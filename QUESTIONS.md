@@ -15,7 +15,7 @@ Answers:
 
 ## 2. Can `vole --here --yes` run on Hephaestus?
 
-It cleans up finished worktrees. The disk is almost full, with about 3 GB of 387 GB left, and builds and tests fail once it runs out.
+It cleans up finished worktrees. The disk is almost full, with about 10 GB of 387 GB left, and builds and tests fail once it runs out.
 
 Answers:
 
