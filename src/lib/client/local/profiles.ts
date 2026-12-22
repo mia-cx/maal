@@ -1,10 +1,13 @@
+import type { Table } from 'dexie';
 import { Data, Schema } from 'effect';
 
 import { createAuthSlotId, MAX_AUTHENTICATED_SLOTS } from '$lib/auth-slots/contracts.js';
 import { DomainIdSchema, UtcInstantSchema } from '$lib/domain/contracts/primitives.js';
 import { ProfileSchema, type Profile } from '$lib/domain/household/contracts.js';
 import { StoredMealSchema, isRecipeFollowingMeal } from '$lib/domain/meals/schema.js';
+import type { CatalogRow } from '$lib/domain/taxonomy/schema.js';
 
+import { catalogIdsInUse } from './catalog-usage.js';
 import type { MaalDatabase } from './database.js';
 
 const ACTIVE_PROFILE_KEY = 'activeProfileId';
@@ -256,6 +259,45 @@ export const finalizeProfileSignOut = async (
 	});
 };
 
+const catalogTables = (database: MaalDatabase) =>
+	[
+		database.units,
+		database.unitAliases,
+		database.foods,
+		database.foodAliases,
+		database.foodWeights
+	] as readonly Table<CatalogRow, string>[];
+
+/**
+ * Deletes the catalog rows this person has in review, except those another record on this device
+ * still uses: a household keeps the foods and names it uses after their submitter leaves.
+ */
+const deleteUnusedSubmissions = async (
+	database: MaalDatabase,
+	workosUserId: string
+): Promise<void> => {
+	const catalog = (
+		await Promise.all(catalogTables(database).map((table) => table.toArray()))
+	).flat();
+	const isOwn = (row: CatalogRow) =>
+		row.status === 'in_review' && row.submittedByUserId === workosUserId;
+	const records = await Promise.all(
+		[
+			database.recipes,
+			database.recipeVersions,
+			database.meals,
+			database.userFoodPreferences,
+			database.userFoodDisplayPreferences,
+			database.userUnitDisplayPreferences,
+			database.householdFoodDisplayPreferences,
+			database.householdUnitDisplayPreferences
+		].map((table) => table.toArray())
+	);
+	const used = catalogIdsInUse([records, catalog.filter((row) => !isOwn(row))], catalog);
+	const unused = catalog.filter((row) => isOwn(row) && !used.has(row.id)).map(({ id }) => id);
+	for (const table of catalogTables(database)) await table.bulkDelete(unused);
+};
+
 export interface RemoveProfileResult {
 	readonly removedProfileId: string;
 	readonly removedHouseholdIds: readonly string[];
@@ -340,23 +382,6 @@ export const removeProfileFromDevice = async (
 		] as const) {
 			await database.table(tableName).where('workosUserId').equals(profile.workosUserId).delete();
 		}
-		// A retained household's meals may use foods this person submitted, so their rows stay with it.
-		if (retainedHouseholdIds.length === 0) {
-			for (const tableName of [
-				'units',
-				'unitAliases',
-				'foods',
-				'foodAliases',
-				'foodWeights'
-			] as const) {
-				await database
-					.table(tableName)
-					.where('submittedByUserId')
-					.equals(profile.workosUserId)
-					.filter(({ status }) => status === 'in_review')
-					.delete();
-			}
-		}
 		await database.mcpKeySummaries.where('ownerUserId').equals(profile.workosUserId).delete();
 
 		for (const householdId of removedHouseholdIds) {
@@ -377,6 +402,10 @@ export const removeProfileFromDevice = async (
 			await database.backfillCheckpoints
 				.filter((checkpoint) => checkpoint.scopeId === householdId)
 				.delete();
+		}
+		// A retained household still sees what this person submitted, so all of it stays.
+		if (retainedHouseholdIds.length === 0) {
+			await deleteUnusedSubmissions(database, profile.workosUserId);
 		}
 
 		await database.memberships.where('workosUserId').equals(profile.workosUserId).delete();

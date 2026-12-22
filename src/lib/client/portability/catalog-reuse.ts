@@ -4,10 +4,14 @@
  *
  * Several people can share one device, and a row in review is private to its submitter's
  * households. Whatever a restored record points at goes into the next export and to the household.
- * So a row from someone else is reused only when that reveals nothing the archive does not hold.
+ * So a row from someone else is reused only when the importer's records already use it, and it
+ * reveals nothing the archive does not hold. Anything else would also tie the restored records to
+ * a row that only its submitter can sync.
  */
+import { catalogIdsInUse } from '$lib/client/local/catalog-usage.js';
 import type { MaalDatabase } from '$lib/client/local/database.js';
 import type { PortableArchive } from '$lib/domain/portability/schema.js';
+import type { CatalogRow } from '$lib/domain/taxonomy/schema.js';
 
 /** In dependency order: each store only refers to the ones before it, or to itself. */
 export const CATALOG_STORES = [
@@ -87,6 +91,25 @@ const trustedSubmitters = async (
 	]);
 };
 
+/** The importer's own records and those of their households. */
+const importerRecords = async (
+	database: MaalDatabase,
+	importerId: string
+): Promise<readonly unknown[]> => {
+	const householdIds = (await database.memberships.toArray())
+		.filter(({ workosUserId, status }) => workosUserId === importerId && status !== 'revoked')
+		.map(({ householdId }) => householdId);
+	return Promise.all([
+		database.recipes.where('ownerUserId').equals(importerId).toArray(),
+		database.userFoodPreferences.where('workosUserId').equals(importerId).toArray(),
+		database.userFoodDisplayPreferences.where('workosUserId').equals(importerId).toArray(),
+		database.userUnitDisplayPreferences.where('workosUserId').equals(importerId).toArray(),
+		database.meals.where('householdId').anyOf(householdIds).toArray(),
+		database.householdFoodDisplayPreferences.where('householdId').anyOf(householdIds).toArray(),
+		database.householdUnitDisplayPreferences.where('householdId').anyOf(householdIds).toArray()
+	]);
+};
+
 /** Returns whether an import may use the row this device holds under an archived ID. */
 export const catalogReuse = async (
 	database: MaalDatabase,
@@ -108,6 +131,11 @@ export const catalogReuse = async (
 	for (const store of CATALOG_STORES) {
 		local.set(store, baseUnitsFirst((await database.table(store).toArray()) as Row[]));
 	}
+
+	const inUse = catalogIdsInUse(
+		await importerRecords(database, importerId),
+		[...local.values()].flat() as unknown as CatalogRow[]
+	);
 
 	// Foods and units whose submitter has a name or weight for them that the archive does not hold.
 	const submitters = new Map(
@@ -140,9 +168,8 @@ export const catalogReuse = async (
 					reusable.has(keyOf(target ?? store, reference))
 				);
 			});
-			if (isShared(row) || (isInArchive(store, row) && refersToReusable && !revealsMore.has(key))) {
-				reusable.add(key);
-			}
+			const isUnchanged = isInArchive(store, row) && refersToReusable && !revealsMore.has(key);
+			if (isShared(row) || (inUse.has(String(row.id)) && isUnchanged)) reusable.add(key);
 		}
 	}
 	return (store, id) => reusable.has(keyOf(store, id));

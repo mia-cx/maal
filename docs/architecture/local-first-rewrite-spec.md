@@ -775,7 +775,8 @@ local recipe, and a check-in pinned to one of those versions pins nothing. A cat
 device stays as it is, and another person's row comes in as the importer's own submission, because only its
 submitter can sync it. An import never reveals more than the archive holds. It
 points at a local row in review from someone else only when that person is in every household of the
-importer, or when the row and the names and weights it brings along still say what the archive says.
+importer, or when the importer's records already use the row, and it and the names and weights it brings along still
+say what the archive says.
 Otherwise the archived row comes in under a new ID and the local one stays as it is. Credentials, PIN verifiers, billing capability,
 sync clocks/cursors/outbox, leases, and MCP secrets are excluded. URL media/provenance is included;
 third-party bytes are not fetched.

@@ -7,6 +7,7 @@ import { uuidv7 } from 'uuidv7';
 import { afterEach, describe, expect, test } from 'vitest';
 
 import { openMaalDatabase, type MaalDatabase } from '$lib/client/local/database.js';
+import { removeProfileFromDevice } from '$lib/client/local/profiles.js';
 import { exportDecodableRecoveryData } from '$lib/client/local/recovery.js';
 import { exportRecoveryArchives } from '$lib/client/local/recovery-export.js';
 import {
@@ -680,6 +681,58 @@ describe('portable archives', () => {
 		expect(exported.preferences.householdFoodDisplayPreferences[0]?.foodId).toBe(
 			exported.taxonomy.foods[0]?.id
 		);
+	});
+
+	test('removing a profile leaves every name another profile uses', async () => {
+		// Alice restores Bob's household as her own copy on the device they share. Her personal
+		// setting uses another name of his, from a household they were both in once.
+		const database = await openDatabase();
+		const bob = await seedIdentity(database, { withHousehold: true, workosUserId: 'user_bob' });
+		const alice = await seedIdentity(database, { withHousehold: false });
+		const restored = scoop(uuidv7(), 'user_bob', 'scoops');
+		const kept = { ...scoop(uuidv7(), 'user_bob', 'ladles'), alias: 'ladle' };
+		const unused = { ...scoop(uuidv7(), 'user_bob', 'pinches'), alias: 'pinch' };
+		await database.unitAliases.bulkPut([restored, kept, unused]);
+		const preference = {
+			baseUnitId: 'grams',
+			locale: 'en-US',
+			preferredUnitId: 'grams',
+			schemaVersion: 1,
+			revision: 1,
+			createdAt: at(10),
+			updatedAt: at(10),
+			deletedAt: null,
+			conflictClocks: {}
+		} as const;
+		await database.householdUnitDisplayPreferences.put({
+			...preference,
+			id: uuidv7(),
+			householdId: bob.householdId,
+			preferredUnitAliasId: restored.id
+		});
+		await database.userUnitDisplayPreferences.put({
+			...preference,
+			id: uuidv7(),
+			workosUserId: 'user_alice',
+			preferredUnitAliasId: kept.id
+		});
+		const archive = await decodePortableArchive(
+			await exportPortableArchive(database, bob.profileId, { createdAt: at(13) })
+		);
+		await commitPortableImport(
+			database,
+			await planPortableImport(database, archive, alice.profileId)
+		);
+
+		await removeProfileFromDevice(database, bob.profileId);
+
+		const copy = (await database.householdUnitDisplayPreferences.toCollection().first())!;
+		await expect(database.unitAliases.get(copy.preferredUnitAliasId!)).resolves.toMatchObject({
+			alias: 'scoop',
+			submittedByUserId: 'user_alice'
+		});
+		await expect(database.unitAliases.get(kept.id)).resolves.toMatchObject({ alias: 'ladle' });
+		await expect(database.unitAliases.get(unused.id)).resolves.toBeUndefined();
 	});
 
 	test('preflights primary and natural-key collisions and supports keep, replace, and copy', async () => {

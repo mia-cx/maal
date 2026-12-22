@@ -11,6 +11,7 @@ import {
 import type { Table } from 'dexie';
 import { Schema } from 'effect';
 
+import { collectCatalogIds } from '$lib/client/local/catalog-usage.js';
 import type { LocalStoreName, MaalDatabase } from '$lib/client/local/database.js';
 import { PortableArchiveError } from '$lib/domain/contracts/errors.js';
 import { GLOBAL_TAXONOMY_SEED_VERSION } from '$lib/domain/taxonomy/global-seed.js';
@@ -230,19 +231,6 @@ export const exportedMeals = (source: PortableSource, exporterId: string): LiveM
 			const copy = resolveMeal(meal, context);
 			return copy === null ? [] : [copy];
 		});
-};
-
-/** IDs of every food, unit, and alias that exported records refer to. */
-const collectCatalogIds = (value: unknown, ids: Set<string>): void => {
-	if (Array.isArray(value)) {
-		for (const item of value) collectCatalogIds(item, ids);
-		return;
-	}
-	if (typeof value !== 'object' || value === null) return;
-	for (const [key, field] of Object.entries(value)) {
-		if (typeof field === 'string' && /(?:food|unit|alias)Id$/i.test(key)) ids.add(field);
-		else collectCatalogIds(field, ids);
-	}
 };
 
 /**
