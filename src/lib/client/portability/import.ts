@@ -483,8 +483,8 @@ const catalogKey = (
  * Plans the archived foods, units, aliases, and weights that were in review (spec §9), and maps
  * their archived IDs to the ones on this device. A row that is already here stays as it is, because
  * the catalog is shared. Another person's row comes in as the importer's own submission, since only
- * its submitter can sync it. A row that says the same is reused only when it is in production or
- * the importer's own: other profiles on this device may have private rows in review.
+ * its submitter can sync it. Rows the importer cannot see are never reused, not even by ID: another
+ * profile on this device may have changed theirs since the archive was made.
  */
 const planCatalogRows = async (
 	database: MaalDatabase,
@@ -493,16 +493,31 @@ const planCatalogRows = async (
 	importerWorkosUserId: string,
 	catalogIds: Map<string, string>
 ): Promise<void> => {
+	// Past members count: the household keeps what its meals use after they leave.
+	const memberships = await database.memberships.toArray();
+	const householdIds = new Set(
+		memberships
+			.filter(({ workosUserId }) => workosUserId === importerWorkosUserId)
+			.map(({ householdId }) => householdId)
+	);
+	const housemates = new Set<unknown>([
+		importerWorkosUserId,
+		...memberships
+			.filter(({ householdId }) => householdIds.has(householdId))
+			.map(({ workosUserId }) => workosUserId)
+	]);
 	for (const store of catalogStores) {
-		const local = (await database.table(store).toArray()) as Record<string, unknown>[];
+		const local = ((await database.table(store).toArray()) as Record<string, unknown>[]).filter(
+			(row) =>
+				row.status === 'in_production' ||
+				row.submittedByUserId === null ||
+				housemates.has(row.submittedByUserId)
+		);
 		const localIds = new Set(local.map((row) => text(row.id)));
 		const idByKey = new Map(
 			local.flatMap((row) => {
-				const reusable =
-					row.deletedAt === null &&
-					row.correctsId === null &&
-					(row.status === 'in_production' || row.submittedByUserId === importerWorkosUserId);
-				const key = reusable ? catalogKey(store, row) : null;
+				const key =
+					row.deletedAt === null && row.correctsId === null ? catalogKey(store, row) : null;
 				return key === null ? [] : [[key, text(row.id)] as const];
 			})
 		);

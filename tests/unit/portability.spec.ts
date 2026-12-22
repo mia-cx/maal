@@ -454,7 +454,10 @@ describe('portable archives', () => {
 		expect(weights.map(({ grams }) => grams).toSorted()).toEqual([110, 125]);
 	});
 
-	test('never reuses the same name another profile on this device has in review', async () => {
+	test.each([
+		{ local: 'the same name', importer: 'user_alice', submitter: 'user_stranger', sameId: false },
+		{ local: 'a newer edit', importer: 'user_bob', submitter: 'user_alice', sameId: true }
+	])('never reuses $local another profile on this device has in review', async (scenario) => {
 		const scoop = (id: string, submittedByUserId: string, pluralAlias: string) => ({
 			...inReview(submittedByUserId),
 			id,
@@ -468,17 +471,15 @@ describe('portable archives', () => {
 		});
 		const source = await openDatabase();
 		const { profileId, workosUserId } = await seedIdentity(source, { withHousehold: false });
-		await source.unitAliases.put(scoop(uuidv7(), workosUserId, 'scoops'));
+		const archivedId = uuidv7();
+		await source.unitAliases.put(scoop(archivedId, workosUserId, 'scoops'));
 		await source.userUnitDisplayPreferences.put({
 			id: uuidv7(),
 			workosUserId,
 			baseUnitId: 'grams',
 			locale: 'en-US',
 			preferredUnitId: 'grams',
-			preferredUnitAliasId: (await source.unitAliases
-				.where('submittedByUserId')
-				.equals(workosUserId)
-				.first())!.id,
+			preferredUnitAliasId: archivedId,
 			schemaVersion: 1,
 			revision: 1,
 			createdAt: at(10),
@@ -491,8 +492,12 @@ describe('portable archives', () => {
 		);
 
 		const target = await openDatabase();
-		const targetIdentity = await seedIdentity(target, { withHousehold: false });
-		await target.unitAliases.put(scoop(uuidv7(), 'user_stranger', 'private plural'));
+		const targetIdentity = await seedIdentity(target, {
+			withHousehold: false,
+			workosUserId: scenario.importer
+		});
+		const privateId = scenario.sameId ? archivedId : uuidv7();
+		await target.unitAliases.put(scoop(privateId, scenario.submitter, 'private plural'));
 		await commitPortableImport(
 			target,
 			await planPortableImport(target, archive, targetIdentity.profileId)
@@ -500,8 +505,12 @@ describe('portable archives', () => {
 
 		const preference = await target.userUnitDisplayPreferences.toCollection().first();
 		await expect(target.unitAliases.get(preference!.preferredUnitAliasId!)).resolves.toMatchObject({
-			submittedByUserId: workosUserId,
+			submittedByUserId: scenario.importer,
 			pluralAlias: 'scoops'
+		});
+		await expect(target.unitAliases.get(privateId)).resolves.toMatchObject({
+			submittedByUserId: scenario.submitter,
+			pluralAlias: 'private plural'
 		});
 	});
 
