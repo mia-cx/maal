@@ -63,13 +63,16 @@ export const HouseholdDeletionStateSchema = Schema.Literal(
 );
 export type HouseholdDeletionState = typeof HouseholdDeletionStateSchema.Type;
 
+/** 0 is Sunday and 6 is Saturday. Settings offers Sunday and Monday. */
+const WeekdaySchema = Schema.Number.pipe(Schema.int(), Schema.between(0, 6));
+
 export const HouseholdSchema = Schema.Struct({
 	...MutableAggregateFields,
 	householdId: Schema.String,
 	name: Schema.String,
 	locale: LocaleSchema,
 	timezone: Schema.NullOr(TimeZoneSchema),
-	weekStartsOn: Schema.Literal(0, 1),
+	weekStartsOn: WeekdaySchema,
 	defaultPlannedYield: Schema.Number.pipe(Schema.int(), Schema.positive()),
 	preferredDinnerTime: Schema.NullOr(LocalTimeSchema),
 	stalenessThresholdMinutes: Schema.optionalWith(StalenessThresholdMinutesSchema, {
@@ -146,7 +149,7 @@ export const HouseholdSettingsPatchSchema = Schema.Struct({
 	name: Schema.optional(Schema.String.pipe(Schema.minLength(1), Schema.maxLength(120))),
 	locale: Schema.optional(LocaleSchema),
 	timezone: Schema.optional(Schema.NullOr(TimeZoneSchema)),
-	weekStartsOn: Schema.optional(Schema.Literal(0, 1)),
+	weekStartsOn: Schema.optional(WeekdaySchema),
 	defaultPlannedYield: Schema.optional(Schema.Number.pipe(Schema.int(), Schema.between(1, 24))),
 	preferredDinnerTime: Schema.optional(Schema.NullOr(LocalTimeSchema)),
 	stalenessThresholdMinutes: Schema.optional(StalenessThresholdMinutesSchema)

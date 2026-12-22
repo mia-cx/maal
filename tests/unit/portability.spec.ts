@@ -411,6 +411,49 @@ describe('portable archives', () => {
 		await expect(target.units.get('grams')).resolves.toMatchObject({ toBaseFactor: 1 });
 	});
 
+	test('restores a site’s own unit name and two weights for the same measure', async () => {
+		const source = await openDatabase();
+		const { profileId } = await seedIdentity(source, { withHousehold: false });
+		const food = submittedFood(uuidv7());
+		await source.foods.put(food);
+		await source.unitAliases.put({
+			...inReview(),
+			id: uuidv7(),
+			unitId: 'grams',
+			baseUnitId: 'grams',
+			alias: 'g',
+			pluralAlias: null,
+			locale: 'en-US',
+			sourceDomain: 'recipes.example',
+			defaultForLocale: false
+		});
+		for (const grams of [110, 125]) {
+			await source.foodWeights.put({
+				...inReview(),
+				id: uuidv7(),
+				foodId: food.id,
+				unitId: 'cups',
+				grams
+			});
+		}
+		const archive = await decodePortableArchive(
+			await exportPortableArchive(source, profileId, { createdAt: at(13) })
+		);
+
+		const target = await openDatabase();
+		const targetIdentity = await seedIdentity(target, { withHousehold: false });
+		await commitPortableImport(
+			target,
+			await planPortableImport(target, archive, targetIdentity.profileId)
+		);
+
+		await expect(
+			target.unitAliases.filter((row) => row.sourceDomain === 'recipes.example').count()
+		).resolves.toBe(1);
+		const weights = await target.foodWeights.toArray();
+		expect(weights.map(({ grams }) => grams).toSorted()).toEqual([110, 125]);
+	});
+
 	test('preflights primary and natural-key collisions and supports keep, replace, and copy', async () => {
 		const recipeId = uuidv7();
 		const source = await openDatabase();

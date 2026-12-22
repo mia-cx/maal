@@ -461,15 +461,21 @@ const catalogStores = [
 	'foodWeights'
 ] as const satisfies readonly PortableImportStore[];
 
-/** What makes two aliases or weights the same entry. A unit or food only has its ID. */
+/** What makes two aliases or weights say the same thing. A unit or food only has its ID. */
 const catalogKey = (
 	store: (typeof catalogStores)[number],
 	row: Record<string, unknown>
 ): string | null => {
-	const name = `${text(row.locale)}\u0000${text(row.alias).trim().toLocaleLowerCase('en-US')}`;
+	const name = [
+		text(row.locale),
+		text(row.sourceDomain ?? ''),
+		text(row.alias).trim().toLocaleLowerCase('en-US')
+	].join('\u0000');
 	if (store === 'unitAliases') return `${text(row.unitId)}\u0000${name}`;
 	if (store === 'foodAliases') return `${text(row.foodId)}\u0000${name}`;
-	if (store === 'foodWeights') return `${text(row.foodId)}\u0000${text(row.unitId)}`;
+	if (store === 'foodWeights') {
+		return `${text(row.foodId)}\u0000${text(row.unitId)}\u0000${String(row.grams)}`;
+	}
 	return null;
 };
 
