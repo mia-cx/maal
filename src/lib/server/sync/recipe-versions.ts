@@ -3,9 +3,7 @@
  * household sync repositories and the MCP domain port.
  */
 import { Schema } from 'effect';
-import { uuidv7 } from 'uuidv7';
 
-import { CURRENT_SCHEMA_VERSION } from '$lib/domain/contracts/versions.js';
 import type { MealResolutionContext } from '$lib/domain/meals/recipe-following.js';
 import {
 	MealCheckInSchema,
@@ -17,6 +15,7 @@ import { RecipeVersionSchema, type RecipeVersion } from '$lib/domain/recipes/ver
 import type { HouseholdSyncChange } from '$lib/sync/household-contracts.js';
 
 import { JSON_IDS, camelize, queryAll, type SqlValue } from './d1-snapshot.js';
+import { sharedChangeStatements, sharedSnapshot, type SharedEntity } from './shared-changes.js';
 
 /** The `recipe_versions` row of a version; its recipe is stored whole as JSON. */
 export const recipeVersionRow = (version: Record<string, unknown>): Record<string, SqlValue> => ({
@@ -204,7 +203,10 @@ export const householdsReceivingRecipe = async (
  */
 export const sharedVersionStatements = (
 	database: D1Database,
-	input: {
+	{
+		versions,
+		...input
+	}: {
 		readonly versions: readonly RecipeVersion[];
 		readonly householdIds: readonly string[];
 		readonly actorUserId: string;
@@ -213,61 +215,23 @@ export const sharedVersionStatements = (
 		readonly receivedAt: string;
 	}
 ): D1PreparedStatement[] =>
-	input.householdIds.flatMap((householdId) =>
-		input.versions.flatMap((version) => {
-			const mutationId = uuidv7();
-			return [
-				database
-					.prepare(
-						`INSERT INTO sync_changes
-						 (mutation_id, actor_user_id, origin_device_id, audience_kind, audience_id, entity_kind,
-						  entity_id, conflict_group, operation, resulting_revision, occurred_at, received_at,
-						  payload, tombstone_expires_at)
-						 VALUES (?, ?, ?, 'household', ?, 'recipeVersion', ?, 'shared', 'upsert', 1, ?, ?, ?, NULL)`
-					)
-					.bind(
-						mutationId,
-						input.actorUserId,
-						input.deviceId,
-						householdId,
-						version.id,
-						input.occurredAt,
-						input.receivedAt,
-						JSON.stringify({
-							schemaVersion: CURRENT_SCHEMA_VERSION,
-							payload: { conflictGroups: ['shared'], aggregate: version }
-						})
-					),
-				database
-					.prepare(
-						`INSERT INTO sync_scope_state
-						 (audience_kind, audience_id, bootstrap_generation, earliest_retained_sequence,
-						  latest_sequence, updated_at)
-						 VALUES ('household', ?, 1, 0, (SELECT seq FROM sync_changes WHERE mutation_id = ?), ?)
-						 ON CONFLICT(audience_kind, audience_id) DO UPDATE SET
-						  latest_sequence = excluded.latest_sequence, updated_at = excluded.updated_at`
-					)
-					.bind(householdId, mutationId, input.receivedAt)
-			];
-		})
-	);
+	sharedChangeStatements(database, { ...input, entities: versions.map(versionEntity) });
+
+/** A version never changes, so its revision is always 1. */
+const versionEntity = (version: RecipeVersion): SharedEntity => ({
+	entityKind: 'recipeVersion',
+	entityId: version.id,
+	revision: 1,
+	aggregate: version
+});
 
 /** A bootstrap entry for a version the household's recipe-following meals resolve among. */
 export const sharedVersionSnapshot = (
 	version: RecipeVersion,
 	sequence: number
-): HouseholdSyncChange => ({
-	sequence,
-	mutationId: uuidv7(),
-	originDeviceId: uuidv7(),
-	actorUserId: version.ownerUserId,
-	entityKind: 'recipeVersion',
-	entityId: version.id,
-	conflictGroups: ['shared'],
-	operation: 'upsert',
-	resultingRevision: 1,
-	occurredAt: version.effectiveAt,
-	receivedAt: version.effectiveAt,
-	aggregate: version,
-	tombstoneExpiresAt: null
-});
+): HouseholdSyncChange =>
+	sharedSnapshot(versionEntity(version), {
+		sequence,
+		actorUserId: version.ownerUserId,
+		at: version.effectiveAt
+	});

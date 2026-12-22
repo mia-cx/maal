@@ -61,7 +61,7 @@ Each D1 database evolves through the committed forward-only migration chain. Rel
 never create a replacement D1 database for an application or schema version. Inspect the target environment,
 record a recovery bookmark, and migrate that database in place.
 
-The one shared device database is `maal-v1:<environment>`. Profiles, domain records, outbox entries, and sync
+The one shared device database is `maal-v2:<environment>`. Profiles, domain records, outbox entries, and sync
 scopes retain explicit user/household ownership. Service-worker cache names use a distinct `maal-v1` namespace.
 Those browser-local version namespaces are independent of Cloudflare resource names.
 

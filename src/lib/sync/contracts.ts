@@ -5,14 +5,13 @@ import {
 	CURRENT_PROTOCOL_VERSION,
 	CURRENT_SCHEMA_VERSION
 } from '$lib/domain/contracts/versions.js';
+import { CATALOG_ENTITY_KINDS } from '$lib/domain/taxonomy/schema.js';
 
+/** Catalog kinds carry only the rows this person submitted, while they are in review (spec §5.5). */
 export const USER_SYNC_ENTITY_KINDS = [
 	'recipe',
 	'recipeVersion',
-	'foodUserAlias',
-	'foodUserEntry',
-	'unitUserAlias',
-	'unitUserEntry',
+	...CATALOG_ENTITY_KINDS,
 	'userFoodPreference',
 	'userFoodDisplayPreference',
 	'userUnitDisplayPreference'
@@ -26,6 +25,12 @@ export const RECIPE_VERSION_IMMUTABLE = 'recipe_version_immutable' as const;
 
 /** Rejects a version of a recipe another user owns, which would change their meals (spec §8.7). */
 export const RECIPE_NOT_OWNED = 'recipe_not_owned' as const;
+
+/**
+ * Rejects a push of a shared food, unit, alias, or weight that is not the writer's own row in
+ * review. Only approval changes what everyone sees (spec §5.5).
+ */
+export const CATALOG_ROW_NOT_EDITABLE = 'catalog_row_not_editable' as const;
 
 export const UserSyncAudienceSchema = Schema.Struct({
 	kind: Schema.Literal('user'),

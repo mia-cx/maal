@@ -336,7 +336,7 @@
 			>
 				<button
 					type="button"
-					class="flex h-full min-h-40 w-full flex-col items-center justify-center gap-3 p-4 text-center text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:outline-none"
+					class="flex h-full min-h-40 w-full flex-col items-center justify-center gap-3 rounded-[inherit] p-4 text-center text-muted-foreground -outline-offset-2! transition-colors hover:text-foreground"
 					onclick={openAddRecipe}
 				>
 					<span

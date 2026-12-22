@@ -1,5 +1,6 @@
 import { Schema } from 'effect';
 
+import { derivedId } from '$lib/domain/contracts/derived-id.js';
 import type { LocalDate } from '$lib/domain/contracts/primitives.js';
 import { CURRENT_SCHEMA_VERSION } from '$lib/domain/contracts/versions.js';
 import {
@@ -23,42 +24,6 @@ import {
 	type MealCheckIn,
 	type RecipeFollowingMeal
 } from './schema.js';
-
-/** cyrb128: a fast, well-mixed 128-bit string hash. Deterministic on every runtime. */
-const hash128 = (input: string): readonly [number, number, number, number] => {
-	let h1 = 1779033703;
-	let h2 = 3144134277;
-	let h3 = 1013904242;
-	let h4 = 2773480762;
-	for (let index = 0; index < input.length; index += 1) {
-		const code = input.charCodeAt(index);
-		h1 = h2 ^ Math.imul(h1 ^ code, 597399067);
-		h2 = h3 ^ Math.imul(h2 ^ code, 2869860233);
-		h3 = h4 ^ Math.imul(h3 ^ code, 951274213);
-		h4 = h1 ^ Math.imul(h4 ^ code, 2716044179);
-	}
-	h1 = Math.imul(h3 ^ (h1 >>> 18), 597399067);
-	h2 = Math.imul(h4 ^ (h2 >>> 22), 2869860233);
-	h3 = Math.imul(h1 ^ (h3 >>> 17), 951274213);
-	h4 = Math.imul(h2 ^ (h4 >>> 19), 2716044179);
-	h1 ^= h2 ^ h3 ^ h4;
-	h2 ^= h1;
-	h3 ^= h1;
-	h4 ^= h1;
-	return [h1 >>> 0, h2 >>> 0, h3 >>> 0, h4 >>> 0];
-};
-
-/**
- * The ID of a meal's row copied from one recipe row. It depends only on the two IDs, so every device
- * that copies or reads the same meal derives the same row IDs. Shaped as a UUIDv7 to fit `DomainId`.
- */
-export const derivedMealRowId = (mealId: string, recipeRowId: string): string => {
-	const hex = hash128(`${mealId}\u0000${recipeRowId}`)
-		.map((part) => part.toString(16).padStart(8, '0'))
-		.join('');
-	const variant = ((Number.parseInt(hex[16]!, 16) & 0x3) | 0x8).toString(16);
-	return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-7${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
-};
 
 /** The fields a meal copy takes from `recipe`, with each row ID passed through `rowId`. */
 const recipeContent = (recipe: RecipeAggregate, rowId: (recipeRowId: string) => string) => ({
@@ -107,7 +72,7 @@ const recipeContent = (recipe: RecipeAggregate, rowId: (recipeRowId: string) => 
 
 /**
  * The meal copy of `recipe` for `meal`. It keeps the meal's own fields and metadata and takes every
- * content field from the recipe, with row IDs from {@link derivedMealRowId}. Reading a
+ * content field from the recipe, with row IDs from {@link derivedId}. Reading a
  * recipe-following meal and copying it give the same result.
  */
 export const copyRecipeIntoMeal = (meal: LiveMeal, recipe: RecipeAggregate): MealAggregate =>
@@ -127,7 +92,7 @@ export const copyRecipeIntoMeal = (meal: LiveMeal, recipe: RecipeAggregate): Mea
 		plannedCookUserId: meal.plannedCookUserId,
 		plannedYield: meal.plannedYield,
 		status: meal.status,
-		...recipeContent(recipe, (recipeRowId) => derivedMealRowId(meal.id, recipeRowId))
+		...recipeContent(recipe, (recipeRowId) => derivedId(meal.id, recipeRowId))
 	});
 
 /** True when two recipes give a meal the same content. Both must be decoded, so fields compare in order. */

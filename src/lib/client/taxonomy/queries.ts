@@ -1,7 +1,12 @@
 import { Schema } from 'effect';
 
+import { visibleSubmitters } from '$lib/client/local/catalog-usage.js';
 import type { MaalDatabase } from '$lib/client/local/database.js';
-import { TaxonomySnapshotSchema, type TaxonomySnapshot } from '$lib/domain/taxonomy/schema.js';
+import {
+	TaxonomySnapshotSchema,
+	type CatalogRow,
+	type TaxonomySnapshot
+} from '$lib/domain/taxonomy/schema.js';
 import {
 	byScopeAndLocale,
 	localeFallbacks,
@@ -81,16 +86,9 @@ export const readTaxonomySnapshot = async (database: MaalDatabase): Promise<Taxo
 		[
 			database.foods,
 			database.foodAliases,
-			database.foodUserAliases,
-			database.foodHouseholdAliases,
-			database.foodUserEntries,
-			database.foodHouseholdEntries,
+			database.foodWeights,
 			database.units,
 			database.unitAliases,
-			database.unitUserAliases,
-			database.unitHouseholdAliases,
-			database.unitUserEntries,
-			database.unitHouseholdEntries,
 			database.userFoodPreferences,
 			database.userFoodDisplayPreferences,
 			database.householdFoodDisplayPreferences,
@@ -101,16 +99,9 @@ export const readTaxonomySnapshot = async (database: MaalDatabase): Promise<Taxo
 			const [
 				foods,
 				foodAliases,
-				foodUserAliases,
-				foodHouseholdAliases,
-				foodUserEntries,
-				foodHouseholdEntries,
+				foodWeights,
 				units,
 				unitAliases,
-				unitUserAliases,
-				unitHouseholdAliases,
-				unitUserEntries,
-				unitHouseholdEntries,
 				userFoodPreferences,
 				userFoodDisplayPreferences,
 				householdFoodDisplayPreferences,
@@ -119,16 +110,9 @@ export const readTaxonomySnapshot = async (database: MaalDatabase): Promise<Taxo
 			] = await Promise.all([
 				database.foods.toArray(),
 				database.foodAliases.toArray(),
-				database.foodUserAliases.toArray(),
-				database.foodHouseholdAliases.toArray(),
-				database.foodUserEntries.toArray(),
-				database.foodHouseholdEntries.toArray(),
+				database.foodWeights.toArray(),
 				database.units.toArray(),
 				database.unitAliases.toArray(),
-				database.unitUserAliases.toArray(),
-				database.unitHouseholdAliases.toArray(),
-				database.unitUserEntries.toArray(),
-				database.unitHouseholdEntries.toArray(),
 				database.userFoodPreferences.toArray(),
 				database.userFoodDisplayPreferences.toArray(),
 				database.householdFoodDisplayPreferences.toArray(),
@@ -138,16 +122,9 @@ export const readTaxonomySnapshot = async (database: MaalDatabase): Promise<Taxo
 			return Schema.decodeUnknownSync(TaxonomySnapshotSchema)({
 				foods,
 				foodAliases,
-				foodUserAliases,
-				foodHouseholdAliases,
-				foodUserEntries,
-				foodHouseholdEntries,
+				foodWeights,
 				units,
 				unitAliases,
-				unitUserAliases,
-				unitHouseholdAliases,
-				unitUserEntries,
-				unitHouseholdEntries,
 				userFoodPreferences,
 				userFoodDisplayPreferences,
 				householdFoodDisplayPreferences,
@@ -183,20 +160,34 @@ const bestByKey = <T extends { locale: string; scopeRank: number }, K>(
 	return result;
 };
 
-const aliasesById = (rows: readonly RankedAlias[], ranks: Map<string, number>) =>
-	bestByKey(rows, (row) => row.id, ranks);
-
-const selectedAlias = (
-	scope: string | null,
-	id: string | null,
-	globalAliases: Map<string, RankedAlias>,
-	householdAliases: Map<string, RankedAlias>,
-	userAliases: Map<string, RankedAlias>
-): RankedAlias | undefined => {
-	if (!id) return undefined;
-	if (scope === 'user') return userAliases.get(id);
-	if (scope === 'household') return householdAliases.get(id);
-	return globalAliases.get(id);
+/**
+ * Keeps the catalog rows someone in this household can pick: what is in production, and what its
+ * members have in review (spec §5.5). A correction is left out, because it changes another row.
+ * Look a row up by ID in the whole snapshot instead: a meal may still use one its submitter left.
+ */
+export const usableCatalog = async (
+	database: MaalDatabase,
+	snapshot: TaxonomySnapshot,
+	params: { workosUserId: string; householdId: string }
+): Promise<Pick<TaxonomySnapshot, 'units' | 'unitAliases' | 'foods' | 'foodAliases'>> => {
+	const members = visibleSubmitters(
+		params.workosUserId,
+		await database.memberships.where('householdId').equals(params.householdId).toArray()
+	);
+	const usable = <T extends CatalogRow>(rows: readonly T[]): T[] =>
+		rows.filter(
+			(row) =>
+				row.deletedAt === null &&
+				row.correctsId === null &&
+				(row.status === 'in_production' ||
+					(row.submittedByUserId !== null && members.has(row.submittedByUserId)))
+		);
+	return {
+		units: usable(snapshot.units),
+		unitAliases: usable(snapshot.unitAliases),
+		foods: usable(snapshot.foods).filter((food) => food.mergedIntoId === null),
+		foodAliases: usable(snapshot.foodAliases)
+	};
 };
 
 export const loadEffectiveTaxonomyPreferences = async (
@@ -210,32 +201,15 @@ export const loadEffectiveTaxonomyPreferences = async (
 	const active = <T extends { deletedAt: string | null }>(rows: readonly T[]): T[] =>
 		rows.filter((row) => row.deletedAt === null);
 
-	const globalUnitAliases: RankedAlias[] = snapshot.unitAliases
+	const catalog = await usableCatalog(database, snapshot, params);
+	const unitAliases: RankedAlias[] = catalog.unitAliases
 		.filter((row) => localeSet.has(row.locale) && row.sourceDomain === null)
-		.map((row) => ({ ...row, scopeRank: 2 }));
-	const householdUnitAliases: RankedAlias[] = active(snapshot.unitHouseholdAliases)
-		.filter((row) => row.householdId === params.householdId && localeSet.has(row.locale))
-		.map((row) => ({ ...row, scopeRank: 1 }));
-	const userUnitAliases: RankedAlias[] = active(snapshot.unitUserAliases)
-		.filter((row) => row.workosUserId === params.workosUserId && localeSet.has(row.locale))
-		.map((row) => ({ ...row, scopeRank: 0 }));
-	const globalFoodAliases: RankedAlias[] = snapshot.foodAliases
-		.filter((row) => localeSet.has(row.locale) && row.sourceDomain === null)
-		.map((row) => ({ ...row, scopeRank: 2 }));
-	const householdFoodAliases: RankedAlias[] = active(snapshot.foodHouseholdAliases)
-		.filter((row) => row.householdId === params.householdId && localeSet.has(row.locale))
-		.map((row) => ({ ...row, scopeRank: 1 }));
-	const userFoodAliases: RankedAlias[] = active(snapshot.foodUserAliases)
-		.filter((row) => row.workosUserId === params.workosUserId && localeSet.has(row.locale))
-		.map((row) => ({ ...row, scopeRank: 0 }));
+		// A name in production wins over the same name in review.
+		.map((row) => ({ ...row, scopeRank: row.status === 'in_production' ? 0 : 1 }));
 
-	const unitAliasLookup = bestByKey(
-		[...userUnitAliases, ...householdUnitAliases, ...globalUnitAliases],
-		(row) => normalizedAlias(row.alias),
-		ranks
-	);
+	const unitAliasLookup = bestByKey(unitAliases, (row) => normalizedAlias(row.alias), ranks);
 	const defaultUnitLabels = bestByKey(
-		globalUnitAliases.map((row) => ({
+		unitAliases.map((row) => ({
 			...row,
 			scopeRank: (ranks.get(row.locale) ?? 100) * 2 + (row.defaultForLocale ? 0 : 1)
 		})),
@@ -243,15 +217,9 @@ export const loadEffectiveTaxonomyPreferences = async (
 		ranks
 	);
 
-	const activeUserUnitEntries = active(snapshot.unitUserEntries).filter(
-		(row) => row.workosUserId === params.workosUserId && row.adoptionStatus !== 'rejected'
-	);
-	const activeHouseholdUnitEntries = active(snapshot.unitHouseholdEntries).filter(
-		(row) => row.householdId === params.householdId && row.adoptionStatus !== 'rejected'
-	);
 	const unitPreferences: UnitPreferences = {
 		unitConversions: Object.fromEntries(
-			[...snapshot.units, ...activeHouseholdUnitEntries, ...activeUserUnitEntries].map((unit) => [
+			active(snapshot.units).map((unit) => [
 				unit.id,
 				{
 					baseUnitId: unit.baseUnitId,
@@ -291,18 +259,10 @@ export const loadEffectiveTaxonomyPreferences = async (
 		(row) => row.baseUnitId,
 		ranks
 	);
-	const globalUnitById = aliasesById(globalUnitAliases, ranks);
-	const householdUnitById = aliasesById(householdUnitAliases, ranks);
-	const userUnitById = aliasesById(userUnitAliases, ranks);
+	const unitAliasById = new Map(active(snapshot.unitAliases).map((row) => [row.id, row]));
 	const unitDisplay: EffectiveTaxonomyPreferences['unitDisplay'] = {};
 	for (const [baseUnitId, row] of unitOverrides) {
-		const alias = selectedAlias(
-			row.preferredUnitAliasScope,
-			row.preferredUnitAliasId,
-			globalUnitById,
-			householdUnitById,
-			userUnitById
-		);
+		const alias = unitAliasById.get(row.preferredUnitAliasId ?? '');
 		const canonical = ingredientUnitById[row.preferredUnitId];
 		unitDisplay[baseUnitId] = {
 			unitId: row.preferredUnitId,
@@ -343,18 +303,10 @@ export const loadEffectiveTaxonomyPreferences = async (
 		(row) => row.foodId,
 		ranks
 	);
-	const globalFoodById = aliasesById(globalFoodAliases, ranks);
-	const householdFoodById = aliasesById(householdFoodAliases, ranks);
-	const userFoodById = aliasesById(userFoodAliases, ranks);
+	const foodAliasById = new Map(active(snapshot.foodAliases).map((row) => [row.id, row]));
 	const foodDisplay: EffectiveTaxonomyPreferences['foodDisplay'] = {};
 	for (const [foodId, row] of foodOverrides) {
-		const alias = selectedAlias(
-			row.preferredFoodAliasScope,
-			row.preferredFoodAliasId,
-			globalFoodById,
-			householdFoodById,
-			userFoodById
-		);
+		const alias = foodAliasById.get(row.preferredFoodAliasId ?? '');
 		const preferredMeasureUnitId = row.preferredMeasureUnitId ?? undefined;
 		const measureUnit = preferredMeasureUnitId
 			? snapshot.units.find((unit) => unit.id === preferredMeasureUnitId)
@@ -405,6 +357,13 @@ export const loadEffectiveTaxonomyPreferences = async (
 
 const labelFromId = (id: string): string => id.replaceAll('_', ' ');
 
+/** Weight, volume, and temperature have their own setting, so they are not unit overrides too. */
+export const PRESET_BASE_UNIT_IDS: ReadonlySet<string> = new Set([
+	'grams',
+	'milliliters',
+	'celsius'
+]);
+
 export const loadTaxonomyOptions = async (
 	database: MaalDatabase,
 	params: { workosUserId: string; householdId: string; locale: string }
@@ -413,8 +372,9 @@ export const loadTaxonomyOptions = async (
 	const effective = await loadEffectiveTaxonomyPreferences(database, params);
 	const ranks = localeRank(params.locale);
 	const localeSet = new Set(effective.localeFallbacks);
-	const globalUnitAliases = snapshot.unitAliases.filter((row) => row.sourceDomain === null);
-	const globalFoodAliases = snapshot.foodAliases.filter((row) => row.sourceDomain === null);
+	const catalog = await usableCatalog(database, snapshot, params);
+	const globalUnitAliases = catalog.unitAliases.filter((row) => row.sourceDomain === null);
+	const globalFoodAliases = catalog.foodAliases.filter((row) => row.sourceDomain === null);
 	const unitLabels = bestByKey(
 		globalUnitAliases
 			.filter((row) => localeSet.has(row.locale))
@@ -435,7 +395,7 @@ export const loadTaxonomyOptions = async (
 		keywords: [id, baseUnitId, labelFromId(id)]
 	});
 	const measureUnitOptions = [
-		...snapshot.units.map((unit) =>
+		...catalog.units.map((unit) =>
 			unitOption(unit.id, unit.baseUnitId, unitLabels.get(unit.id)?.alias)
 		)
 	].sort((left, right) => left.label.localeCompare(right.label));
@@ -451,7 +411,7 @@ export const loadTaxonomyOptions = async (
 				(option, index, rows) => rows.findIndex(({ value }) => value === option.value) === index
 			);
 	const foodOptions = [
-		...snapshot.foods.map((food) => ({
+		...catalog.foods.map((food) => ({
 			value: food.id,
 			label:
 				effective.foodDisplay[food.id]?.alias ??
@@ -465,8 +425,10 @@ export const loadTaxonomyOptions = async (
 		weightPresetOptions: preset('grams'),
 		volumePresetOptions: preset('milliliters'),
 		temperaturePresetOptions: preset('celsius'),
-		baseUnitOptions: measureUnitOptions.filter((unit) =>
-			snapshot.units.some((row) => row.id === unit.value && row.id === row.baseUnitId)
+		baseUnitOptions: measureUnitOptions.filter(
+			(unit) =>
+				!PRESET_BASE_UNIT_IDS.has(unit.value) &&
+				snapshot.units.some((row) => row.id === unit.value && row.id === row.baseUnitId)
 		),
 		unitAliasOptions: aliases.sort((left, right) => left.label.localeCompare(right.label)),
 		measureUnitOptions,

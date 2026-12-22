@@ -7,8 +7,7 @@ import {
 	LocalTimeSchema,
 	MutableAggregateFields,
 	PositionSchema,
-	UtcInstantSchema,
-	isOptionalPair
+	UtcInstantSchema
 } from '$lib/domain/contracts/primitives.js';
 import {
 	ApplianceRequirementSchema,
@@ -241,8 +240,3 @@ export const MEAL_CONTENT_GROUPS = [
 
 /** The groups a copy writes: `source` (which holds `followsRecipe`) and every content group. */
 export const MEAL_COPY_GROUPS = ['source', ...MEAL_CONTENT_GROUPS] as const;
-
-export const mealHasValidOptionalPairs = (meal: MealAggregate): boolean =>
-	meal.ingredients.every(({ baseUnitId, baseUnitFamilyId }) =>
-		isOptionalPair(baseUnitId, baseUnitFamilyId)
-	);
