@@ -346,6 +346,8 @@ interface PlannerState {
 	readonly replacements: Map<PortableImportStore, Set<string>>;
 	readonly collisions: PortableImportCollision[];
 	readonly unresolved: string[];
+	/** Records that are here already as they would be written. They still use the planned catalog. */
+	readonly matched: Record<string, unknown>[];
 	readonly resolutions: Readonly<Record<string, ImportResolution>>;
 	/** Display names by archive ID, for labelling records that only reference a food, unit, or meal. */
 	readonly names: ReadonlyMap<string, string>;
@@ -435,11 +437,11 @@ const resolveCandidate = async (
 	if (!local) return { action: 'write', id: importedId, copied: false };
 	const localId = rowId(store, local);
 	// A same-name match only differs by ID, so compare it as if it already had the local ID.
-	if (
-		versions.some((version) =>
-			portableRecordsEqual(local, kind === 'natural-key' ? { ...version, id: localId } : version)
-		)
-	) {
+	const equal = versions.find((version) =>
+		portableRecordsEqual(local, kind === 'natural-key' ? { ...version, id: localId } : version)
+	);
+	if (equal) {
+		if (equal === row) state.matched.push(row);
 		return { action: 'skip', id: localId, copied: false };
 	}
 
@@ -602,6 +604,7 @@ const dropUnusedCopies = async (
 	const local = await Promise.all(CATALOG_STORES.map((store) => database.table(store).toArray()));
 	const used = catalogIdsInUse(
 		[
+			state.matched,
 			rowsWhere((store) => !isCatalogStore(store)),
 			catalog.filter((row) => !copies.has(text(row.id)))
 		],
@@ -883,6 +886,7 @@ export const planPortableImport = async (
 		replacements: new Map(),
 		collisions: [],
 		unresolved: [],
+		matched: [],
 		resolutions,
 		names: await recordNames(database, archive)
 	};

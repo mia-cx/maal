@@ -882,7 +882,10 @@ describe('portable archives', () => {
 		expect(exported).toContain('dollops');
 	});
 
-	test('a newer backup adds its new names to the copy an older one made', async () => {
+	test.each([
+		{ setting: 'is restored again', clearsAgain: true },
+		{ setting: 'is still there', clearsAgain: false }
+	])('a newer backup adds its new names when the setting $setting', async ({ clearsAgain }) => {
 		const { database, archive, profileId, foodName } = await seedBobsCatalog();
 		await database.foodAliases.put({ ...foodName, id: uuidv7(), alias: 'Bob’s second name' });
 		const newer = await decodePortableArchive(
@@ -891,8 +894,10 @@ describe('portable archives', () => {
 		await database.memberships.bulkDelete(['bob', 'bob_two']);
 
 		for (const backup of [archive, newer]) {
-			await database.householdUnitDisplayPreferences.clear();
-			await database.householdFoodDisplayPreferences.clear();
+			if (backup === archive || clearsAgain) {
+				await database.householdUnitDisplayPreferences.clear();
+				await database.householdFoodDisplayPreferences.clear();
+			}
 			await commitPortableImport(database, await planPortableImport(database, backup, profileId));
 		}
 
