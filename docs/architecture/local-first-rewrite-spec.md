@@ -773,7 +773,8 @@ version to resolve among the imported or local records. Versions import insert-o
 device stays as it is. A recipe kept local brings none of its archived versions, so its meals keep showing the
 local recipe, and a check-in pinned to one of those versions pins nothing. A catalog row already on the
 device stays as it is, and another person's row comes in as the importer's own submission, because only its
-submitter can sync it. Credentials, PIN verifiers, billing capability,
+submitter can sync it. Rows in review that the importer cannot see, such as another profile's, are neither
+reused nor overwritten: the archived row then comes in under a new ID. Credentials, PIN verifiers, billing capability,
 sync clocks/cursors/outbox, leases, and MCP secrets are excluded. URL media/provenance is included;
 third-party bytes are not fetched.
 

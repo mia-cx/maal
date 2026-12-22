@@ -454,21 +454,53 @@ describe('portable archives', () => {
 		expect(weights.map(({ grams }) => grams).toSorted()).toEqual([110, 125]);
 	});
 
+	const scoop = (id: string, submittedByUserId: string, pluralAlias: string) => ({
+		...inReview(submittedByUserId),
+		id,
+		unitId: 'grams',
+		baseUnitId: 'grams',
+		alias: 'scoop',
+		pluralAlias,
+		locale: 'en-US',
+		sourceDomain: null,
+		defaultForLocale: false
+	});
+
+	test('restoring a backup reuses a name the household kept from someone who left', async () => {
+		const database = await openDatabase();
+		const { profileId, householdId } = await seedIdentity(database);
+		const kept = scoop(uuidv7(), 'user_left', 'scoops');
+		await database.unitAliases.put(kept);
+		await database.householdUnitDisplayPreferences.put({
+			id: uuidv7(),
+			householdId,
+			baseUnitId: 'grams',
+			locale: 'en-US',
+			preferredUnitId: 'grams',
+			preferredUnitAliasId: kept.id,
+			schemaVersion: 1,
+			revision: 1,
+			createdAt: at(10),
+			updatedAt: at(10),
+			deletedAt: null,
+			conflictClocks: {}
+		});
+		const archive = await decodePortableArchive(
+			await exportPortableArchive(database, profileId, { createdAt: at(13) })
+		);
+		expect(archive.taxonomy.unitAliases.map(({ id }) => id)).toEqual([kept.id]);
+
+		const plan = await planPortableImport(database, archive, profileId);
+
+		expect(plan.unresolvedCollisionIds).toEqual([]);
+		expect(plan.writes.get('unitAliases') ?? []).toEqual([]);
+	});
+
 	test.each([
 		{ local: 'the same name', importer: 'user_alice', submitter: 'user_stranger', sameId: false },
-		{ local: 'a newer edit', importer: 'user_bob', submitter: 'user_alice', sameId: true }
+		{ local: 'a newer edit', importer: 'user_bob', submitter: 'user_alice', sameId: true },
+		{ local: 'an ID', importer: 'user_alice', submitter: 'user_stranger', sameId: true }
 	])('never reuses $local another profile on this device has in review', async (scenario) => {
-		const scoop = (id: string, submittedByUserId: string, pluralAlias: string) => ({
-			...inReview(submittedByUserId),
-			id,
-			unitId: 'grams',
-			baseUnitId: 'grams',
-			alias: 'scoop',
-			pluralAlias,
-			locale: 'en-US',
-			sourceDomain: null,
-			defaultForLocale: false
-		});
 		const source = await openDatabase();
 		const { profileId, workosUserId } = await seedIdentity(source, { withHousehold: false });
 		const archivedId = uuidv7();
@@ -511,6 +543,54 @@ describe('portable archives', () => {
 		await expect(target.unitAliases.get(privateId)).resolves.toMatchObject({
 			submittedByUserId: scenario.submitter,
 			pluralAlias: 'private plural'
+		});
+	});
+
+	test('restoring one household never gives it a name only another household can see', async () => {
+		// Alice shares one household with Carol, and another with Bob, who has the same name in review.
+		const database = await openDatabase();
+		const { profileId, householdId } = await seedIdentity(database);
+		const membership = (await database.memberships.toCollection().first())!;
+		await database.memberships.bulkPut([
+			{ ...membership, membershipId: 'carol', workosUserId: 'user_carol' },
+			{ ...membership, membershipId: 'alice_two', householdId: 'org_two' },
+			{
+				...membership,
+				membershipId: 'bob_two',
+				householdId: 'org_two',
+				workosUserId: 'user_bob'
+			}
+		]);
+		const own = scoop(uuidv7(), 'user_alice', 'scoops');
+		await database.unitAliases.put(own);
+		await database.householdUnitDisplayPreferences.put({
+			id: uuidv7(),
+			householdId,
+			baseUnitId: 'grams',
+			locale: 'en-US',
+			preferredUnitId: 'grams',
+			preferredUnitAliasId: own.id,
+			schemaVersion: 1,
+			revision: 1,
+			createdAt: at(10),
+			updatedAt: at(10),
+			deletedAt: null,
+			conflictClocks: {}
+		});
+		const archive = await decodePortableArchive(
+			await exportPortableArchive(database, profileId, { createdAt: at(13) })
+		);
+		await database.unitAliases.delete(own.id);
+		await database.householdUnitDisplayPreferences.clear();
+		const bobs = scoop(uuidv7(), 'user_bob', 'private plural');
+		await database.unitAliases.put(bobs);
+
+		await commitPortableImport(database, await planPortableImport(database, archive, profileId));
+
+		const preference = await database.householdUnitDisplayPreferences.toCollection().first();
+		expect(preference?.preferredUnitAliasId).toBe(own.id);
+		await expect(database.unitAliases.get(own.id)).resolves.toMatchObject({
+			pluralAlias: 'scoops'
 		});
 	});
 

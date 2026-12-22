@@ -25,6 +25,8 @@ import {
 } from '$lib/sync/user-entities.js';
 import type { UserSyncEntityKind } from '$lib/sync/contracts.js';
 
+import { visibleCatalogIds } from './archive.js';
+
 export type ImportResolution = 'keep-local' | 'replace' | 'import-as-copy';
 
 export interface PortableImportCollision {
@@ -483,8 +485,12 @@ const catalogKey = (
  * Plans the archived foods, units, aliases, and weights that were in review (spec §9), and maps
  * their archived IDs to the ones on this device. A row that is already here stays as it is, because
  * the catalog is shared. Another person's row comes in as the importer's own submission, since only
- * its submitter can sync it. Rows the importer cannot see are never reused, not even by ID: another
- * profile on this device may have changed theirs since the archive was made.
+ * its submitter can sync it.
+ *
+ * Other profiles on this device may have private rows in review. The importer never gets or
+ * overwrites one of those, even when the archive holds its ID: the archived row then gets a new ID.
+ * A row that only says the same is reused when it is in production or the importer's own, because
+ * another household of the importer may not see a housemate's.
  */
 const planCatalogRows = async (
 	database: MaalDatabase,
@@ -493,32 +499,22 @@ const planCatalogRows = async (
 	importerWorkosUserId: string,
 	catalogIds: Map<string, string>
 ): Promise<void> => {
-	// Past members count: the household keeps what its meals use after they leave.
-	const memberships = await database.memberships.toArray();
-	const householdIds = new Set(
-		memberships
-			.filter(({ workosUserId }) => workosUserId === importerWorkosUserId)
-			.map(({ householdId }) => householdId)
-	);
-	const housemates = new Set<unknown>([
-		importerWorkosUserId,
-		...memberships
-			.filter(({ householdId }) => householdIds.has(householdId))
-			.map(({ workosUserId }) => workosUserId)
-	]);
+	const visibleIds = await visibleCatalogIds(database, importerWorkosUserId);
 	for (const store of catalogStores) {
-		const local = ((await database.table(store).toArray()) as Record<string, unknown>[]).filter(
-			(row) =>
-				row.status === 'in_production' ||
-				row.submittedByUserId === null ||
-				housemates.has(row.submittedByUserId)
+		const local = new Map(
+			((await database.table(store).toArray()) as Record<string, unknown>[]).map((row) => [
+				text(row.id),
+				row
+			])
 		);
-		const localIds = new Set(local.map((row) => text(row.id)));
 		const idByKey = new Map(
-			local.flatMap((row) => {
-				const key =
-					row.deletedAt === null && row.correctsId === null ? catalogKey(store, row) : null;
-				return key === null ? [] : [[key, text(row.id)] as const];
+			[...local].flatMap(([id, row]) => {
+				const reusable =
+					row.deletedAt === null &&
+					row.correctsId === null &&
+					(row.status === 'in_production' || row.submittedByUserId === importerWorkosUserId);
+				const key = reusable ? catalogKey(store, row) : null;
+				return key === null ? [] : [[key, id] as const];
 			})
 		);
 		const archived = (archive.taxonomy[store] as readonly object[])
@@ -529,9 +525,10 @@ const planCatalogRows = async (
 			);
 		for (const original of archived) {
 			const originalId = text(original.id);
-			if (localIds.has(originalId)) continue;
+			const here = local.get(originalId);
+			if (here?.status === 'in_production' || visibleIds.has(originalId)) continue;
 			const own = original.submittedByUserId === importerWorkosUserId;
-			const id = own ? originalId : uuidv7();
+			const id = own && here === undefined ? originalId : uuidv7();
 			catalogIds.set(originalId, id);
 			const row: Record<string, unknown> = {
 				...copyRecord(original),

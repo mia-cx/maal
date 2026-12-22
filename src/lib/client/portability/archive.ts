@@ -250,7 +250,10 @@ const collectCatalogIds = (value: unknown, ids: Set<string>): void => {
  * `referring` records refer to. Rows in production ship with the app, so they stay out (spec §9).
  */
 const exportedCatalog = (
-	source: PortableSource,
+	source: Pick<
+		PortableSource,
+		'memberships' | 'units' | 'unitAliases' | 'foods' | 'foodAliases' | 'foodWeights'
+	>,
 	exporterId: string,
 	householdIds: ReadonlySet<string>,
 	referring: readonly unknown[]
@@ -289,6 +292,51 @@ const exportedCatalog = (
 		foodAliases: foodAliases.map(withoutConflictClocks),
 		foodWeights: foodWeights.map(withoutConflictClocks)
 	};
+};
+
+/**
+ * IDs of the catalog rows in review on this device that `workosUserId` can see: those an export of
+ * theirs would hold. Other rows belong to other profiles on the device. It reads records without
+ * decoding them, so a damaged one never blocks an import.
+ */
+export const visibleCatalogIds = async (
+	database: MaalDatabase,
+	workosUserId: string
+): Promise<Set<string>> => {
+	const [memberships, units, unitAliases, foods, foodAliases, foodWeights] = await Promise.all([
+		database.memberships.toArray(),
+		database.units.toArray(),
+		database.unitAliases.toArray(),
+		database.foods.toArray(),
+		database.foodAliases.toArray(),
+		database.foodWeights.toArray()
+	]);
+	const householdIds = new Set(
+		exporterMemberships({ memberships }, workosUserId).map(({ householdId }) => householdId)
+	);
+	const inHouseholds = [...householdIds];
+	const meals = await database.meals.where('householdId').anyOf(inHouseholds).toArray();
+	const followed = new Set(meals.map(({ sourceRecipeId }) => sourceRecipeId));
+	const referring = await Promise.all([
+		database.recipes.where('ownerUserId').equals(workosUserId).toArray(),
+		database.recipeVersions
+			.filter(({ ownerUserId, recipeId }) => ownerUserId === workosUserId || followed.has(recipeId))
+			.toArray(),
+		database.userFoodPreferences.where('workosUserId').equals(workosUserId).toArray(),
+		database.userFoodDisplayPreferences.where('workosUserId').equals(workosUserId).toArray(),
+		database.userUnitDisplayPreferences.where('workosUserId').equals(workosUserId).toArray(),
+		database.householdFoodDisplayPreferences.where('householdId').anyOf(inHouseholds).toArray(),
+		database.householdUnitDisplayPreferences.where('householdId').anyOf(inHouseholds).toArray()
+	]);
+	const catalog = exportedCatalog(
+		{ memberships, units, unitAliases, foods, foodAliases, foodWeights },
+		workosUserId,
+		householdIds,
+		[meals, referring]
+	);
+	return new Set(
+		Object.values(catalog).flatMap((rows: readonly { id: string }[]) => rows.map(({ id }) => id))
+	);
 };
 
 /**
