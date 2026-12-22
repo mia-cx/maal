@@ -61,9 +61,12 @@ export const catalogReuse = async (
 		activeMembers.get(householdId)?.some(({ workosUserId }) => workosUserId === userId) ?? false;
 	const pickable: ReadonlySet<unknown> = visibleSubmitters(importerId, memberships);
 	const canPick = (userId: unknown) => pickable.has(userId);
-	/** Someone whose rows each of the importer's households sees, so it does not matter which one. */
+	/**
+	 * Someone the importer shares a household with now, and whose rows each of the importer's
+	 * households sees, detached ones included, so it does not matter which one a record is for.
+	 */
 	const isEverywhere = (userId: unknown) =>
-		userId === importerId || (householdIds.length > 0 && householdIds.every(hasMember(userId)));
+		userId === importerId || (canPick(userId) && householdIds.every(hasMember(userId)));
 
 	const ids = new Map<CatalogStore, ReadonlySet<string>>();
 	const catalog: CatalogRow[] = [];

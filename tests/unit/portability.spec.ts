@@ -498,6 +498,56 @@ describe('portable archives', () => {
 		expect(await exported(bob.profileId)).toEqual(['dollop']);
 	});
 
+	test('restoring after you were removed brings back the name you had, not its later edit', async () => {
+		const database = await openDatabase();
+		await seedIdentity(database);
+		const bob = await seedIdentity(database, { withHousehold: false, workosUserId: 'user_bob' });
+		const membership = (await database.memberships.toCollection().first())!;
+		await database.memberships.put({
+			...membership,
+			membershipId: 'bob',
+			workosUserId: 'user_bob'
+		});
+		const alices = scoop(uuidv7(), 'user_alice', 'scoops');
+		await database.unitAliases.put(alices);
+		await database.userUnitDisplayPreferences.put({
+			id: uuidv7(),
+			workosUserId: 'user_bob',
+			baseUnitId: 'grams',
+			locale: 'en-US',
+			preferredUnitId: 'grams',
+			preferredUnitAliasId: alices.id,
+			schemaVersion: 1,
+			revision: 1,
+			createdAt: at(10),
+			updatedAt: at(10),
+			deletedAt: null,
+			conflictClocks: {}
+		});
+		const archive = await decodePortableArchive(
+			await exportPortableArchive(database, bob.profileId, { createdAt: at(13) })
+		);
+		await database.userUnitDisplayPreferences.clear();
+		await database.memberships.update('bob', { status: 'detached' });
+		await database.unitAliases.update(alices.id, { pluralAlias: 'private plural' });
+
+		await commitPortableImport(
+			database,
+			await planPortableImport(database, archive, bob.profileId)
+		);
+
+		const { taxonomy } = await decodePortableArchive(
+			await exportPortableArchive(database, bob.profileId, { createdAt: at(14) })
+		);
+		expect(taxonomy.unitAliases).toMatchObject([
+			{ submittedByUserId: 'user_bob', alias: 'scoop', pluralAlias: 'scoops' }
+		]);
+		await expect(database.unitAliases.get(alices.id)).resolves.toMatchObject({
+			submittedByUserId: 'user_alice',
+			pluralAlias: 'private plural'
+		});
+	});
+
 	test('restoring a backup reuses a name the household kept from someone who left', async () => {
 		const database = await openDatabase();
 		const { profileId, householdId } = await seedIdentity(database);
