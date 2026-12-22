@@ -247,13 +247,11 @@ const collectCatalogIds = (value: unknown, ids: Set<string>): void => {
 
 /**
  * The catalog rows an archive holds: those in review that the exporter's households use, or that
- * `referring` records refer to. Rows in production ship with the app, so they stay out (spec §9).
+ * `referring` records refer to. A food or unit brings the names and weights its own submitter gave
+ * it. Rows in production ship with the app, so they stay out (spec §9).
  */
 const exportedCatalog = (
-	source: Pick<
-		PortableSource,
-		'memberships' | 'units' | 'unitAliases' | 'foods' | 'foodAliases' | 'foodWeights'
-	>,
+	source: PortableSource,
 	exporterId: string,
 	householdIds: ReadonlySet<string>,
 	referring: readonly unknown[]
@@ -277,14 +275,21 @@ const exportedCatalog = (
 					(row.submittedByUserId !== null && members.has(row.submittedByUserId)) ||
 					refersToExported(row))
 		);
+	const submittersOf = (rows: readonly CatalogRow[]) =>
+		new Map(rows.map(({ id, submittedByUserId }) => [id, submittedByUserId]));
 	const foods = select(source.foods, () => false);
-	const foodIds = new Set(foods.map(({ id }) => id));
-	const foodAliases = select(source.foodAliases, ({ foodId }) => foodIds.has(foodId));
-	const foodWeights = select(source.foodWeights, ({ foodId }) => foodIds.has(foodId));
+	const foodSubmitters = submittersOf(foods);
+	const ofExportedFood = (row: { foodId: string; submittedByUserId: string | null }) =>
+		foodSubmitters.get(row.foodId) === row.submittedByUserId;
+	const foodAliases = select(source.foodAliases, ofExportedFood);
+	const foodWeights = select(source.foodWeights, ofExportedFood);
 	collectCatalogIds([foods, foodAliases, foodWeights], used);
 	const units = select(source.units, () => false);
-	const unitIds = new Set(units.map(({ id }) => id));
-	const unitAliases = select(source.unitAliases, ({ unitId }) => unitIds.has(unitId));
+	const unitSubmitters = submittersOf(units);
+	const unitAliases = select(
+		source.unitAliases,
+		(row) => unitSubmitters.get(row.unitId) === row.submittedByUserId
+	);
 	return {
 		units: units.map(withoutConflictClocks),
 		unitAliases: unitAliases.map(withoutConflictClocks),
@@ -292,51 +297,6 @@ const exportedCatalog = (
 		foodAliases: foodAliases.map(withoutConflictClocks),
 		foodWeights: foodWeights.map(withoutConflictClocks)
 	};
-};
-
-/**
- * IDs of the catalog rows in review on this device that `workosUserId` can see: those an export of
- * theirs would hold. Other rows belong to other profiles on the device. It reads records without
- * decoding them, so a damaged one never blocks an import.
- */
-export const visibleCatalogIds = async (
-	database: MaalDatabase,
-	workosUserId: string
-): Promise<Set<string>> => {
-	const [memberships, units, unitAliases, foods, foodAliases, foodWeights] = await Promise.all([
-		database.memberships.toArray(),
-		database.units.toArray(),
-		database.unitAliases.toArray(),
-		database.foods.toArray(),
-		database.foodAliases.toArray(),
-		database.foodWeights.toArray()
-	]);
-	const householdIds = new Set(
-		exporterMemberships({ memberships }, workosUserId).map(({ householdId }) => householdId)
-	);
-	const inHouseholds = [...householdIds];
-	const meals = await database.meals.where('householdId').anyOf(inHouseholds).toArray();
-	const followed = new Set(meals.map(({ sourceRecipeId }) => sourceRecipeId));
-	const referring = await Promise.all([
-		database.recipes.where('ownerUserId').equals(workosUserId).toArray(),
-		database.recipeVersions
-			.filter(({ ownerUserId, recipeId }) => ownerUserId === workosUserId || followed.has(recipeId))
-			.toArray(),
-		database.userFoodPreferences.where('workosUserId').equals(workosUserId).toArray(),
-		database.userFoodDisplayPreferences.where('workosUserId').equals(workosUserId).toArray(),
-		database.userUnitDisplayPreferences.where('workosUserId').equals(workosUserId).toArray(),
-		database.householdFoodDisplayPreferences.where('householdId').anyOf(inHouseholds).toArray(),
-		database.householdUnitDisplayPreferences.where('householdId').anyOf(inHouseholds).toArray()
-	]);
-	const catalog = exportedCatalog(
-		{ memberships, units, unitAliases, foods, foodAliases, foodWeights },
-		workosUserId,
-		householdIds,
-		[meals, referring]
-	);
-	return new Set(
-		Object.values(catalog).flatMap((rows: readonly { id: string }[]) => rows.map(({ id }) => id))
-	);
 };
 
 /**

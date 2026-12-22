@@ -25,7 +25,13 @@ import {
 } from '$lib/sync/user-entities.js';
 import type { UserSyncEntityKind } from '$lib/sync/contracts.js';
 
-import { visibleCatalogIds } from './archive.js';
+import {
+	CATALOG_REFERENCES,
+	CATALOG_STORES,
+	baseUnitsFirst,
+	catalogReuse,
+	type CatalogStore
+} from './catalog-reuse.js';
 
 export type ImportResolution = 'keep-local' | 'replace' | 'import-as-copy';
 
@@ -454,20 +460,8 @@ const resolveCandidate = async (
 	return { action: 'write', id: localId, copied: false };
 };
 
-/** In dependency order: each store only refers to the ones before it, or to itself. */
-const catalogStores = [
-	'units',
-	'unitAliases',
-	'foods',
-	'foodAliases',
-	'foodWeights'
-] as const satisfies readonly PortableImportStore[];
-
 /** What makes two aliases or weights say the same thing. A unit or food only has its ID. */
-const catalogKey = (
-	store: (typeof catalogStores)[number],
-	row: Record<string, unknown>
-): string | null => {
+const catalogKey = (store: CatalogStore, row: Record<string, unknown>): string | null => {
 	const name = [
 		text(row.locale),
 		text(row.sourceDomain ?? ''),
@@ -483,14 +477,10 @@ const catalogKey = (
 
 /**
  * Plans the archived foods, units, aliases, and weights that were in review (spec §9), and maps
- * their archived IDs to the ones on this device. A row that is already here stays as it is, because
- * the catalog is shared. Another person's row comes in as the importer's own submission, since only
- * its submitter can sync it.
- *
- * Other profiles on this device may have private rows in review. The importer never gets or
- * overwrites one of those, even when the archive holds its ID: the archived row then gets a new ID.
- * A row that only says the same is reused when it is in production or the importer's own, because
- * another household of the importer may not see a housemate's.
+ * their archived IDs to the ones on this device. A row that is already here is never overwritten,
+ * because the catalog is shared. `catalogReuse` says whether the import may use it; otherwise the
+ * archived row comes in under a new ID. Another person's row comes in as the importer's own
+ * submission, since only its submitter can sync it.
  */
 const planCatalogRows = async (
 	database: MaalDatabase,
@@ -499,51 +489,34 @@ const planCatalogRows = async (
 	importerWorkosUserId: string,
 	catalogIds: Map<string, string>
 ): Promise<void> => {
-	const visibleIds = await visibleCatalogIds(database, importerWorkosUserId);
-	for (const store of catalogStores) {
-		const local = new Map(
-			((await database.table(store).toArray()) as Record<string, unknown>[]).map((row) => [
-				text(row.id),
-				row
-			])
-		);
+	const mayReuse = await catalogReuse(database, archive, importerWorkosUserId);
+	for (const store of CATALOG_STORES) {
+		const local = (await database.table(store).toArray()) as Record<string, unknown>[];
+		const localIds = new Set(local.map((row) => text(row.id)));
 		const idByKey = new Map(
-			[...local].flatMap(([id, row]) => {
-				const reusable =
+			local.flatMap((row) => {
+				// A housemate's row that says the same may be private to another household.
+				const isCandidate =
 					row.deletedAt === null &&
 					row.correctsId === null &&
 					(row.status === 'in_production' || row.submittedByUserId === importerWorkosUserId);
-				const key = reusable ? catalogKey(store, row) : null;
-				return key === null ? [] : [[key, id] as const];
+				const key = isCandidate ? catalogKey(store, row) : null;
+				return key === null ? [] : [[key, text(row.id)] as const];
 			})
 		);
-		const archived = (archive.taxonomy[store] as readonly object[])
-			.map(asRecord)
-			// A base unit goes before the units that convert to it.
-			.toSorted(
-				(left, right) => Number(right.baseUnitId === right.id) - Number(left.baseUnitId === left.id)
-			);
+		const archived = baseUnitsFirst((archive.taxonomy[store] as readonly object[]).map(asRecord));
 		for (const original of archived) {
 			const originalId = text(original.id);
-			const here = local.get(originalId);
-			if (here?.status === 'in_production' || visibleIds.has(originalId)) continue;
+			if (mayReuse(store, originalId)) continue;
 			const own = original.submittedByUserId === importerWorkosUserId;
-			const id = own && here === undefined ? originalId : uuidv7();
+			const id = own && !localIds.has(originalId) ? originalId : uuidv7();
 			catalogIds.set(originalId, id);
 			const row: Record<string, unknown> = {
 				...copyRecord(original),
 				id,
 				submittedByUserId: importerWorkosUserId
 			};
-			for (const field of [
-				'foodId',
-				'unitId',
-				'baseUnitId',
-				'defaultMeasureUnitId',
-				'defaultMeasureBaseUnitId',
-				'correctsId',
-				'mergedIntoId'
-			]) {
+			for (const field of Object.keys(CATALOG_REFERENCES)) {
 				if (field in row) row[field] = mapId(catalogIds, row[field]);
 			}
 			const key = row.correctsId === null ? catalogKey(store, row) : null;
@@ -663,7 +636,7 @@ const validatePlannedReferences = async (
 	for (const row of state.writes.get('householdAppliances') ?? []) {
 		requireReference(row.householdId, householdIds, 'household appliance');
 	}
-	for (const store of catalogStores) {
+	for (const store of CATALOG_STORES) {
 		for (const row of state.writes.get(store) ?? []) {
 			requireReference(row.foodId, foodIds, 'catalog food');
 			requireReference(row.unitId, unitIds, 'catalog unit');
