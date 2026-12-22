@@ -1268,7 +1268,24 @@ export class D1UserSyncRepository implements UserSyncRepository {
 						)
 					: null;
 		const added = committed?.version ?? null;
-		const guards: CommitGuard[] = [...held, ...(committed?.guards ?? [])];
+		// The submitter's households use a row while it is in review, too (spec §8.8).
+		const catalogHouseholdIds = isCatalogEntityKind(entityKind)
+			? await activeHouseholdIds(this.database, input.actorUserId)
+			: [];
+		const guards: CommitGuard[] = [
+			...held,
+			...(committed?.guards ?? []),
+			// A household the submitter leaves before this commits must not receive the row.
+			...(catalogHouseholdIds.length === 0
+				? []
+				: [
+						{
+							sql: ACTIVE_MEMBERSHIPS_SQL,
+							binds: [input.actorUserId, JSON.stringify(catalogHouseholdIds)],
+							value: catalogHouseholdIds.length
+						}
+					])
+		];
 		const tombstoneExpiresAt =
 			input.mutation.operation === 'delete'
 				? new Date(Date.parse(input.receivedAt) + 365 * 86_400_000).toISOString()
@@ -1371,7 +1388,6 @@ export class D1UserSyncRepository implements UserSyncRepository {
 				receivedAt: input.receivedAt
 			})
 		);
-		// The submitter's households use a row while it is in review, too (spec §5.5).
 		if (isCatalogEntityKind(entityKind)) {
 			statements.push(
 				...sharedChangeStatements(this.database, {
@@ -1383,7 +1399,7 @@ export class D1UserSyncRepository implements UserSyncRepository {
 							aggregate: decodedResult.aggregate
 						}
 					],
-					householdIds: await activeHouseholdIds(this.database, input.actorUserId),
+					householdIds: catalogHouseholdIds,
 					actorUserId: input.actorUserId,
 					deviceId: input.deviceId,
 					occurredAt: input.mutation.occurredAt,

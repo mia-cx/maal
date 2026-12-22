@@ -736,9 +736,10 @@ receives them, read-only, so a meal shows the same food to every member.
 - **Fan-out.** The D1 transaction that commits a submitted row also appends it to every household its
   submitter is an active member of. The transaction that records a new membership appends everything the
   joining person has in review.
-- **Bootstrap.** The first page of a household bootstrap carries every row its active members have in review,
-  and the rows in review that the household's meal copies use. A meal therefore keeps its food names after
-  the submitter leaves.
+- **Bootstrap.** The first page of a household bootstrap carries every row its active members have in review.
+  It also carries what the household keeps after a submitter leaves: the foods and units in review that its
+  meal copies use, with their submitter's own names and weights, and the names its preferences point at.
+  Anyone else's name for the same food or unit stays private to their households.
 - **Wire.** Household pulls and bootstrap pages carry catalog changes. They are pull-only: a household push of
   one is malformed.
 - **Order.** User and household scopes sync independently, so a recipe or meal can reach D1 before a food or

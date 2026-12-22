@@ -156,7 +156,7 @@ const decodeSharedCatalogRow = (
 
 /**
  * Stores the catalog rows shared with the household (spec §5.5). When their submitter uses this
- * device too, their own newer row or unsent edit stays.
+ * device too, their own row stays unless the shared one is newer, and so does an unsent edit.
  */
 const applySharedCatalogRows = async (
 	database: MaalDatabase,
@@ -164,7 +164,7 @@ const applySharedCatalogRows = async (
 ): Promise<void> => {
 	for (const { store, row } of rows) {
 		const stored: CatalogRow | undefined = await database.table(store).get(row.id);
-		if (stored && stored.revision > row.revision) continue;
+		if (stored && stored.revision >= row.revision) continue;
 		const unsent = await database.outbox
 			.where('aggregateId')
 			.equals(row.id)

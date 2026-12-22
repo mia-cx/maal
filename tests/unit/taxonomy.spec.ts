@@ -573,6 +573,73 @@ describe('prototype display compatibility', () => {
 		).resolves.toBe(1);
 	});
 
+	test('changing the weight unit keeps every volume unit the household uses', async () => {
+		const database = await openDatabase();
+		const context = commandContext(database);
+		const params = {
+			workosUserId: 'user_alice',
+			householdId: 'household_one',
+			locale: 'en-US'
+		};
+		const settings = {
+			preferredMassUnit: 'lb',
+			preferredVolumeUnit: 'ml',
+			preferredTemperatureUnit: '°C',
+			unitOverrides: [],
+			ingredientOverrides: []
+		};
+		await saveHouseholdDisplayOverrides(context, params, settings);
+		await upsertTaxonomyRecord(context, 'householdUnitDisplayPreference', {
+			id: uuidv7(),
+			householdId: 'household_one',
+			baseUnitId: 'milliliters',
+			locale: 'en-US',
+			preferredUnitId: 'cups',
+			preferredUnitAliasId: (await database.unitAliases
+				.filter((row) => row.unitId === 'cups' && row.locale === 'en-US')
+				.first())!.id
+		});
+
+		const shown = await loadDisplayOverrideRows(database, params.householdId, params.locale);
+		await saveHouseholdDisplayOverrides(context, params, {
+			...settings,
+			preferredMassUnit: 'oz',
+			preferredVolumeUnit: shown.preferredVolumeUnit!
+		});
+
+		const inUse = await database.householdUnitDisplayPreferences
+			.filter((row) => row.baseUnitId === 'milliliters' && row.deletedAt === null)
+			.toArray();
+		expect(inUse.map(({ preferredUnitId }) => preferredUnitId).toSorted()).toEqual([
+			'cups',
+			'milliliters'
+		]);
+	});
+
+	test('a name someone outside the household has in review is not used for it', async () => {
+		const database = await openDatabase();
+		const save = (workosUserId: string, householdId: string) =>
+			saveHouseholdDisplayOverrides(
+				commandContext(database),
+				{ workosUserId, householdId, locale: 'en-US' },
+				{
+					preferredMassUnit: 'house gram',
+					preferredVolumeUnit: 'ml',
+					preferredTemperatureUnit: '°C',
+					unitOverrides: [],
+					ingredientOverrides: []
+				}
+			);
+		await save('user_alice', 'household_one');
+		await save('user_carol', 'household_two');
+
+		const names = await database.unitAliases.filter((row) => row.alias === 'house gram').toArray();
+		expect(names.map(({ submittedByUserId }) => submittedByUserId).toSorted()).toEqual([
+			'user_alice',
+			'user_carol'
+		]);
+	});
+
 	test('offers a food in review to its submitter’s household only', async () => {
 		const database = await openDatabase();
 		await addFoodFixture(database);

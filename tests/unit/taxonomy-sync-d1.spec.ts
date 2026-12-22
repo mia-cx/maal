@@ -18,6 +18,7 @@ import {
 	type UserSyncTransport
 } from '$lib/client/sync/index.js';
 import {
+	saveHouseholdDisplayOverrides,
 	upsertTaxonomyRecord,
 	type TaxonomyDraft,
 	type TaxonomyEditableRecordMap
@@ -37,6 +38,7 @@ import {
 	pushHouseholdSync,
 	pushUserSync
 } from '$lib/server/sync/index.js';
+import { readHouseholdCatalog } from '$lib/server/sync/catalog.js';
 import { HOUSEHOLD_SYNC_ENTITY_DESCRIPTORS } from '$lib/sync/household-entities.js';
 import { USER_SYNC_ENTITY_DESCRIPTORS } from '$lib/sync/user-entities.js';
 import { applyD1Migrations, readD1MigrationFiles } from './d1-test-migrations.js';
@@ -326,10 +328,25 @@ const addMember = (workosUserId: string, household: string) =>
 			.bind(`${household}:${workosUserId}`, household, workosUserId, timestamp, timestamp)
 	]);
 
-const pushFood = async (actorUserId: string, aggregate: Record<string, unknown>) => {
+const identityMembership = (workosUserId: string, household: string) => ({
+	id: `${household}:${workosUserId}`,
+	householdId: household,
+	workosUserId,
+	roleSlug: 'member' as const,
+	permissions: [],
+	directoryManaged: false,
+	createdAt: timestamp,
+	updatedAt: timestamp
+});
+
+const pushFood = async (
+	actorUserId: string,
+	aggregate: Record<string, unknown>,
+	database: D1Database = d1
+) => {
 	const deviceId = uuidv7();
 	const { receipts } = await pushUserSync(
-		new D1UserSyncRepository(d1),
+		new D1UserSyncRepository(database),
 		actorUserId,
 		{
 			protocolVersion: CURRENT_PROTOCOL_VERSION,
@@ -405,6 +422,36 @@ test('a food in review reaches the households of its submitter, and nobody else'
 	await expect(receivedFoodIds('org_strangers')).resolves.toEqual([]);
 });
 
+test('a household its submitter leaves mid-push does not receive the food', async () => {
+	await addMember('user_bob', householdId);
+	const food = submittedFood('user_bob');
+	let left = false;
+	const leavingBeforeCommit = new Proxy(d1, {
+		get: (target, property) => {
+			if (property !== 'batch') {
+				const value = Reflect.get(target, property);
+				return typeof value === 'function' ? value.bind(target) : value;
+			}
+			return async (statements: D1PreparedStatement[]) => {
+				if (!left) {
+					left = true;
+					await new HouseholdAdministrationRepository(target).markMembershipRevoked(
+						`${householdId}:user_bob`,
+						timestamp
+					);
+				}
+				return target.batch(statements);
+			};
+		}
+	});
+
+	await expect(pushFood('user_bob', food, leavingBeforeCommit)).resolves.toMatchObject({
+		status: 'accepted'
+	});
+
+	await expect(receivedFoodIds(householdId)).resolves.toEqual([]);
+});
+
 test('someone who joins a household brings the foods they have in review', async () => {
 	await addMember('user_bob', 'org_bob');
 	const food = submittedFood('user_bob');
@@ -412,20 +459,161 @@ test('someone who joins a household brings the foods they have in review', async
 	await expect(receivedFoodIds(householdId)).resolves.toEqual([]);
 
 	await new HouseholdAdministrationRepository(d1).projectMembership(
-		{
-			id: 'membership_bob',
-			householdId,
-			workosUserId: 'user_bob',
-			roleSlug: 'member',
-			permissions: [],
-			directoryManaged: false,
-			createdAt: timestamp,
-			updatedAt: timestamp
-		},
+		identityMembership('user_bob', householdId),
 		timestamp
 	);
 
 	await expect(receivedFoodIds(householdId)).resolves.toEqual([food.id]);
+});
+
+test('someone who starts a second household brings the foods they have in review', async () => {
+	await addMember(userId, householdId);
+	const food = submittedFood(userId);
+	await pushFood(userId, food);
+
+	await new HouseholdAdministrationRepository(d1).projectCreatedHousehold({
+		workosUserId: userId,
+		householdId: 'org_second',
+		membership: identityMembership(userId, 'org_second'),
+		settings: { name: 'Second', locale: 'en-US', timezone: null },
+		now: timestamp
+	});
+
+	await expect(receivedFoodIds('org_second')).resolves.toEqual([food.id]);
+});
+
+test('one roster refresh can add someone with foods in review and remove someone else', async () => {
+	await addMember(userId, householdId);
+	await addMember('user_carol', householdId);
+	await addMember('user_bob', 'org_bob');
+	const food = submittedFood('user_bob');
+	await pushFood('user_bob', food);
+
+	await new HouseholdAdministrationRepository(d1).projectMemberships(
+		householdId,
+		[identityMembership(userId, householdId), identityMembership('user_bob', householdId)],
+		timestamp
+	);
+
+	const { results } = await d1
+		.prepare(
+			`SELECT workos_user_id FROM household_memberships
+			 WHERE household_id = ? AND status = 'active' ORDER BY workos_user_id`
+		)
+		.bind(householdId)
+		.all();
+	expect(results).toEqual([{ workos_user_id: userId }, { workos_user_id: 'user_bob' }]);
+	await expect(receivedFoodIds(householdId)).resolves.toEqual([food.id]);
+});
+
+test('a household keeps the names its meals and settings use, and no one else’s', async () => {
+	await addMember(userId, householdId);
+	await addMember('user_stranger', 'org_strangers');
+	const unit = (id: string, submitter: string) =>
+		d1
+			.prepare(
+				`INSERT INTO units (id, base_unit_id, to_base_factor, to_base_offset, status, source, submitted_by_user_id)
+				 VALUES (?, 'grams', 30, 0, 'in_review', 'community', ?)`
+			)
+			.bind(id, submitter);
+	const alias = (id: string, unitRef: string, submitter: string) =>
+		d1
+			.prepare(
+				`INSERT INTO unit_aliases (id, unit_id, base_unit_id, alias, locale, default_for_locale, status, source, submitted_by_user_id)
+				 VALUES (?, ?, 'grams', ?, 'en-US', 0, 'in_review', 'community', ?)`
+			)
+			.bind(id, unitRef, id, submitter);
+	const line = (index: number, unitRef: string) =>
+		d1
+			.prepare(
+				`INSERT INTO meal_ingredients (id, meal_id, line_index, original_text, source_food_label, unit_id, base_unit_id)
+				 VALUES (?, 'meal', ?, 'flour', 'flour', ?, 'grams')`
+			)
+			.bind(`line_${index}`, index, unitRef);
+	await d1.batch([
+		// Someone who left: the household still uses their scoop, and prefers their name for grams.
+		d1.prepare("INSERT INTO users (workos_user_id) VALUES ('user_left')"),
+		unit('scoop', 'user_left'),
+		alias('scoop name', 'scoop', 'user_left'),
+		alias('preferred name', 'grams', 'user_left'),
+		alias('unused name', 'grams', 'user_left'),
+		// Someone who was never a member named the same units.
+		alias('stranger scoop', 'scoop', 'user_stranger'),
+		alias('stranger grams', 'grams', 'user_stranger'),
+		d1
+			.prepare("INSERT INTO meals (id, household_id, title, yield) VALUES ('meal', ?, 'Bread', 1)")
+			.bind(householdId),
+		line(0, 'grams'),
+		line(1, 'scoop'),
+		d1
+			.prepare(
+				`INSERT INTO household_unit_display_overrides
+				 (id, household_id, base_unit_id, locale, preferred_unit_id, preferred_unit_alias_id)
+				 VALUES ('preference', ?, 'grams', 'en-US', 'grams', 'preferred name')`
+			)
+			.bind(householdId)
+	]);
+
+	const received = await readHouseholdCatalog(d1, householdId);
+
+	expect(received.map(({ entityId }) => entityId).toSorted()).toEqual([
+		'preferred name',
+		'scoop',
+		'scoop name'
+	]);
+});
+
+test('two devices that pick the same unit while apart both keep syncing', async () => {
+	await addMember(userId, householdId);
+	const userRepository = new D1UserSyncRepository(d1);
+	const repository = new D1HouseholdSyncRepository(d1);
+	const devices = await Promise.all([openDevice(), openDevice()]);
+	const params = { workosUserId: userId, householdId, locale: 'en-US' };
+	for (const database of devices) {
+		await saveHouseholdDisplayOverrides(
+			{ database, authSlotId, originDeviceId: uuidv7(), occurredAt: timestamp },
+			params,
+			{
+				preferredMassUnit: 'kg',
+				preferredVolumeUnit: 'ml',
+				preferredTemperatureUnit: '°C',
+				unitOverrides: [],
+				ingredientOverrides: [
+					{ baseFood: 'tomatoes', preferredFoodAlias: 'tomato', preferredMeasureUnit: 'grams' }
+				]
+			}
+		);
+	}
+
+	for (const database of [...devices, devices[0]!]) {
+		const shared = { database, authSlotId, workosUserId: userId, environment, now };
+		await expect(
+			createUserSyncCoordinator({
+				...shared,
+				transport: userTransport(userRepository),
+				capabilityResolver: async () => ({ enabled: true, stale: false, householdId })
+			}).syncNow()
+		).resolves.toBe('complete');
+		await expect(
+			createHouseholdSyncCoordinator({
+				...shared,
+				householdId,
+				transport: householdTransport(repository),
+				capabilityResolver: async () => ({
+					enabled: true,
+					stale: false,
+					membershipActive: true,
+					permissions: ['meals:read', 'meals:write', 'households:write']
+				})
+			}).syncNow()
+		).resolves.toBe('complete');
+	}
+
+	const saved = await Promise.all(
+		devices.map((database) => database.householdUnitDisplayPreferences.orderBy('id').toArray())
+	);
+	expect(saved[0]).toHaveLength(3);
+	expect(saved[1]).toEqual(saved[0]);
 });
 
 test('nobody can change a shared food, or approve their own, by pushing it', async () => {

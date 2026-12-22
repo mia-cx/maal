@@ -1,8 +1,8 @@
 import { Schema } from 'effect';
-import { uuidv7 } from 'uuidv7';
 
 import { createDecodedLiveQuery } from '$lib/client/local/live-query.js';
 import type { MaalDatabase } from '$lib/client/local/database.js';
+import { derivedId } from '$lib/domain/contracts/derived-id.js';
 import { TaxonomyInvariantError } from '$lib/domain/contracts/errors.js';
 import type { FoodAlias, UnitAlias } from '$lib/domain/taxonomy/schema.js';
 import { localeFallbacks, localeRank, normalizedAlias } from '$lib/taxonomy/aliases.js';
@@ -13,7 +13,12 @@ import {
 	upsertTaxonomyRecord,
 	type TaxonomyCommandContext
 } from './commands.js';
-import { loadTaxonomyOptions, type TaxonomyOptions } from './queries.js';
+import {
+	loadTaxonomyOptions,
+	readTaxonomySnapshot,
+	usableCatalog,
+	type TaxonomyOptions
+} from './queries.js';
 
 export type UnitOverrideInput = { baseUnit: string; preferredUnitAlias: string };
 export type IngredientOverrideInput = {
@@ -147,9 +152,10 @@ export const loadDisplayOverrideRows = async (
 	for (const [index, row] of unitPreferences.entries()) {
 		const alias = unitAliases[index]?.alias;
 		if (!alias) continue;
-		if (row.baseUnitId === 'grams') result.preferredMassUnit = alias;
-		else if (row.baseUnitId === 'milliliters') result.preferredVolumeUnit = alias;
-		else if (row.baseUnitId === 'celsius') result.preferredTemperatureUnit = alias;
+		// The form shows one unit per family: the first, which is also the one amounts display in.
+		if (row.baseUnitId === 'grams') result.preferredMassUnit ??= alias;
+		else if (row.baseUnitId === 'milliliters') result.preferredVolumeUnit ??= alias;
+		else if (row.baseUnitId === 'celsius') result.preferredTemperatureUnit ??= alias;
 		else {
 			result.unitOverrides.push({
 				id: row.id,
@@ -191,17 +197,16 @@ export const createHouseholdTaxonomyEditorLiveQuery = (
 		query: () => loadHouseholdTaxonomyEditorView(database, params)
 	});
 
-/** The catalog alias this text names, preferring one in production over one in review. */
+/** The usable catalog alias this text names, preferring one in production over one in review. */
 const findAlias = <T extends UnitAlias | FoodAlias>(
 	rows: readonly T[],
 	alias: string,
 	locale: string
 ): T | undefined => {
 	const localeSet = new Set(localeFallbacks(locale));
-	const matches = active(rows).filter(
+	const matches = rows.filter(
 		(row) =>
 			row.sourceDomain === null &&
-			row.correctsId === null &&
 			localeSet.has(row.locale) &&
 			normalizedAlias(row.alias) === normalizedAlias(alias)
 	);
@@ -217,18 +222,38 @@ const invalid = (message: string): never => {
 	throw new TaxonomyInvariantError({ operation: 'save household taxonomy overrides', message });
 };
 
-/** Saves the unit this household uses for a family. A name nobody has used yet goes into review. */
+/**
+ * Saves the unit this household uses for a family. A name its members cannot use yet goes into
+ * review. Saving a unit the household already uses changes nothing, so the others it uses stay.
+ */
 const saveUnitDisplayOverride = async (
 	context: TaxonomyCommandContext,
 	params: HouseholdTaxonomyEditorParams & { baseUnitId: string; preferredUnitAlias: string }
 ): Promise<void> => {
 	const { database } = context;
 	const { baseUnitId, householdId, locale } = params;
-	const inFamily = await database.unitAliases
-		.filter((row) => row.baseUnitId === baseUnitId)
+	const saved = await database.householdUnitDisplayPreferences
+		.where('householdId')
+		.equals(householdId)
+		.filter((row) => row.locale === locale && row.baseUnitId === baseUnitId)
 		.toArray();
+	const inUse = await database.unitAliases.bulkGet(
+		active(saved).map(({ preferredUnitAliasId }) => preferredUnitAliasId ?? '')
+	);
+	const entered = normalizedAlias(params.preferredUnitAlias);
+	if (inUse.some((row) => row && normalizedAlias(row.alias) === entered)) return;
+
+	const { unitAliases } = await usableCatalog(
+		database,
+		await readTaxonomySnapshot(database),
+		params
+	);
 	const alias =
-		findAlias(inFamily, params.preferredUnitAlias, locale) ??
+		findAlias(
+			unitAliases.filter((row) => row.baseUnitId === baseUnitId),
+			params.preferredUnitAlias,
+			locale
+		) ??
 		(await submitCatalogRow(context, 'unitAlias', {
 			submittedByUserId: params.workosUserId,
 			unitId: baseUnitId,
@@ -239,14 +264,10 @@ const saveUnitDisplayOverride = async (
 			sourceDomain: null,
 			defaultForLocale: false
 		}));
-	const saved = await database.householdUnitDisplayPreferences
-		.where('householdId')
-		.equals(householdId)
-		.filter((row) => row.locale === locale && row.baseUnitId === baseUnitId)
-		.toArray();
 	const existing = saved.find((row) => row.preferredUnitId === alias.unitId);
 	await upsertTaxonomyRecord(context, 'householdUnitDisplayPreference', {
-		id: existing?.id ?? uuidv7(),
+		// A household has one row per locale and unit, so two devices that pick a unit must agree on it.
+		id: existing?.id ?? derivedId(householdId, locale, alias.unitId),
 		householdId,
 		baseUnitId,
 		locale,
@@ -274,11 +295,17 @@ const saveFoodDisplayOverride = async (
 	const measureUnit =
 		(await context.database.units.get(measureUnitId)) ??
 		invalid('The selected measure unit does not exist.');
-	const ofFood = await context.database.foodAliases
-		.filter((row) => row.foodId === baseFood)
-		.toArray();
+	const { foodAliases } = await usableCatalog(
+		context.database,
+		await readTaxonomySnapshot(context.database),
+		params
+	);
 	const alias =
-		findAlias(ofFood, aliasText, params.locale) ??
+		findAlias(
+			foodAliases.filter((row) => row.foodId === baseFood),
+			aliasText,
+			params.locale
+		) ??
 		(await submitCatalogRow(context, 'foodAlias', {
 			submittedByUserId: params.workosUserId,
 			foodId: baseFood,
@@ -295,7 +322,7 @@ const saveFoodDisplayOverride = async (
 		.equals([params.householdId, baseFood, params.locale])
 		.first();
 	await upsertTaxonomyRecord(context, 'householdFoodDisplayPreference', {
-		id: existing?.id ?? uuidv7(),
+		id: existing?.id ?? derivedId(params.householdId, params.locale, baseFood),
 		householdId: params.householdId,
 		foodId: baseFood,
 		locale: params.locale,

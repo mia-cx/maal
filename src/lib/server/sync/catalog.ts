@@ -160,7 +160,7 @@ const readCatalog = async (
 				(
 					await queryAll(
 						database,
-						`SELECT * FROM ${CATALOG_TABLES[kind]} WHERE status = 'in_review' AND (${where(kind)})`,
+						`SELECT * FROM ${CATALOG_TABLES[kind]} AS shared WHERE status = 'in_review' AND (${where(kind)})`,
 						bind
 					)
 				).flatMap((row) => sharedEntity(kind, row) ?? [])
@@ -168,18 +168,33 @@ const readCatalog = async (
 		)
 	).flat();
 
-/** The units and foods the household's meal copies use, which it keeps after a submitter leaves. */
 const USED_UNITS = `SELECT i.unit_id FROM meal_ingredients i JOIN meals m ON m.id = i.meal_id
 	WHERE m.household_id = ?1 AND i.unit_id IS NOT NULL`;
 const USED_FOODS = `SELECT i.food_id FROM meal_ingredients i JOIN meals m ON m.id = i.meal_id
 	WHERE m.household_id = ?1 AND i.food_id IS NOT NULL`;
 
+/** Rows about a food or unit in review that the household uses, from the person who submitted it. */
+const fromSubmitterOf = (table: 'units' | 'foods', reference: string, used: string): string =>
+	`EXISTS (SELECT 1 FROM ${table} parent WHERE parent.id = ${reference}
+	  AND parent.status = 'in_review' AND parent.id IN (${used})
+	  AND parent.submitted_by_user_id IS shared.submitted_by_user_id)`;
+
+const preferredBy = (column: string, table: string): string =>
+	`id IN (SELECT ${column} FROM ${table} WHERE household_id = ?1 AND ${column} IS NOT NULL)`;
+
+/**
+ * What the household keeps after a submitter leaves: the foods and units its meal copies use, with
+ * their submitter's names and weights, and the names it prefers. Other people's names for the same
+ * food or unit stay private to their own households.
+ */
 const usedByHousehold: Record<CatalogEntityKind, string> = {
 	unit: `id IN (${USED_UNITS})`,
-	unitAlias: `unit_id IN (${USED_UNITS})`,
+	unitAlias: `${fromSubmitterOf('units', 'unit_id', USED_UNITS)}
+	 OR ${preferredBy('preferred_unit_alias_id', 'household_unit_display_overrides')}`,
 	food: `id IN (${USED_FOODS})`,
-	foodAlias: `food_id IN (${USED_FOODS})`,
-	foodWeight: `food_id IN (${USED_FOODS})`
+	foodAlias: `${fromSubmitterOf('foods', 'food_id', USED_FOODS)}
+	 OR ${preferredBy('preferred_food_alias_id', 'household_food_display_overrides')}`,
+	foodWeight: fromSubmitterOf('foods', 'food_id', USED_FOODS)
 };
 
 /** Every catalog row in review that this household receives. */

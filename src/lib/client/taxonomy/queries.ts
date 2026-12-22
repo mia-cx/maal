@@ -164,7 +164,7 @@ const bestByKey = <T extends { locale: string; scopeRank: number }, K>(
  * members have in review (spec §5.5). A correction is left out, because it changes another row.
  * Look a row up by ID in the whole snapshot instead: a meal may still use one its submitter left.
  */
-const usableCatalog = async (
+export const usableCatalog = async (
 	database: MaalDatabase,
 	snapshot: TaxonomySnapshot,
 	params: { workosUserId: string; householdId: string }
