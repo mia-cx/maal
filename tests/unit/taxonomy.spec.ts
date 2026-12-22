@@ -627,6 +627,30 @@ describe('prototype display compatibility', () => {
 		).resolves.toMatchObject({ preferredVolumeUnit: other });
 	});
 
+	test('weight, volume, and temperature cannot be set a second time as an override', async () => {
+		const database = await openDatabase();
+		const params = {
+			workosUserId: 'user_alice',
+			householdId: 'household_one',
+			locale: 'en-US'
+		};
+		const { baseUnitOptions } = await loadTaxonomyOptions(database, params);
+		const offered = baseUnitOptions.map(({ value }) => value);
+		expect(offered).toContain('each');
+		expect(offered).not.toContain('milliliters');
+
+		await expect(
+			saveHouseholdDisplayOverrides(commandContext(database), params, {
+				preferredMassUnit: 'lb',
+				preferredVolumeUnit: 'ml',
+				preferredTemperatureUnit: '°C',
+				unitOverrides: [{ baseUnit: 'milliliters', preferredUnitAlias: 'cup' }],
+				ingredientOverrides: []
+			})
+		).rejects.toMatchObject({ _tag: 'TaxonomyInvariantError' });
+		await expect(database.outbox.count()).resolves.toBe(0);
+	});
+
 	test('saving another setting keeps names whose submitter has left', async () => {
 		const database = await openDatabase();
 		await addFoodFixture(database);

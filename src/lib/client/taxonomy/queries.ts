@@ -359,6 +359,13 @@ export const loadEffectiveTaxonomyPreferences = async (
 
 const labelFromId = (id: string): string => id.replaceAll('_', ' ');
 
+/** Weight, volume, and temperature have their own setting, so they are not unit overrides too. */
+export const PRESET_BASE_UNIT_IDS: ReadonlySet<string> = new Set([
+	'grams',
+	'milliliters',
+	'celsius'
+]);
+
 export const loadTaxonomyOptions = async (
 	database: MaalDatabase,
 	params: { workosUserId: string; householdId: string; locale: string }
@@ -420,8 +427,10 @@ export const loadTaxonomyOptions = async (
 		weightPresetOptions: preset('grams'),
 		volumePresetOptions: preset('milliliters'),
 		temperaturePresetOptions: preset('celsius'),
-		baseUnitOptions: measureUnitOptions.filter((unit) =>
-			snapshot.units.some((row) => row.id === unit.value && row.id === row.baseUnitId)
+		baseUnitOptions: measureUnitOptions.filter(
+			(unit) =>
+				!PRESET_BASE_UNIT_IDS.has(unit.value) &&
+				snapshot.units.some((row) => row.id === unit.value && row.id === row.baseUnitId)
 		),
 		unitAliasOptions: aliases.sort((left, right) => left.label.localeCompare(right.label)),
 		measureUnitOptions,

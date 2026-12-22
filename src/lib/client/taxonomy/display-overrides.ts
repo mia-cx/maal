@@ -14,6 +14,7 @@ import {
 	type TaxonomyCommandContext
 } from './commands.js';
 import {
+	PRESET_BASE_UNIT_IDS,
 	loadTaxonomyOptions,
 	readTaxonomySnapshot,
 	usableCatalog,
@@ -386,6 +387,9 @@ export const saveHouseholdDisplayOverrides = async (
 		)
 	) {
 		invalid('Ingredient override rows must be complete.');
+	}
+	if (unitRows.some((row) => PRESET_BASE_UNIT_IDS.has(row.baseUnit))) {
+		invalid('Weight, volume, and temperature are set by their own fields.');
 	}
 	await Promise.all(
 		unitRows.map(async (row) => {
