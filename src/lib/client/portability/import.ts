@@ -1,6 +1,7 @@
 import { Schema } from 'effect';
 import { uuidv7 } from 'uuidv7';
 
+import { catalogIdsInUse } from '$lib/client/local/catalog-usage.js';
 import { runTrackedLocalCommit } from '$lib/client/local/commit-activity.js';
 import type { LocalStoreName, MaalDatabase } from '$lib/client/local/database.js';
 import { activeHouseholdKey } from '$lib/client/local/profiles.js';
@@ -8,6 +9,7 @@ import { requestLocalSync, type SyncRequestedScope } from '$lib/client/sync/requ
 import { PortableArchiveError } from '$lib/domain/contracts/errors.js';
 import { sameRecipeContent } from '$lib/domain/meals/recipe-following.js';
 import type { PortableArchive } from '$lib/domain/portability/schema.js';
+import type { CatalogRow } from '$lib/domain/taxonomy/schema.js';
 import { RecipeAggregateSchema } from '$lib/domain/recipes/schema.js';
 import {
 	RecipeVersionSchema,
@@ -25,13 +27,7 @@ import {
 } from '$lib/sync/user-entities.js';
 import type { UserSyncEntityKind } from '$lib/sync/contracts.js';
 
-import {
-	CATALOG_REFERENCES,
-	CATALOG_STORES,
-	baseUnitsFirst,
-	catalogReuse,
-	type CatalogStore
-} from './catalog-reuse.js';
+import { CATALOG_STORES, catalogReuse, type CatalogStore } from './catalog-reuse.js';
 
 export type ImportResolution = 'keep-local' | 'replace' | 'import-as-copy';
 
@@ -431,7 +427,9 @@ const resolveCandidate = async (
 	if (portableRecordsEqual(local, kind === 'natural-key' ? { ...row, id: localId } : row))
 		return { action: 'skip', id: localId, copied: false };
 
-	const collisionId = `${store}:${kind}:${naturalKey(store, row) ?? importedId}:${localId}`;
+	// Choices are looked up by this ID when the plan is made again, and an archived row can get a
+	// different new ID each time. So it names the local record alone.
+	const collisionId = `${store}:${kind}:${localId}`;
 	const allowedResolutions: readonly ImportResolution[] =
 		allowCopy && kind === 'primary-id'
 			? ['keep-local', 'replace', 'import-as-copy']
@@ -481,6 +479,8 @@ const catalogKey = (store: CatalogStore, row: Record<string, unknown>): string |
  * because the catalog is shared. `catalogReuse` says whether the import may use it; otherwise the
  * archived row comes in under a new ID. Another person's row comes in as the importer's own
  * submission, since only its submitter can sync it.
+ *
+ * Returns the IDs of the rows it copied although this device holds the original.
  */
 const planCatalogRows = async (
 	database: MaalDatabase,
@@ -488,8 +488,9 @@ const planCatalogRows = async (
 	archive: PortableArchive,
 	importerWorkosUserId: string,
 	catalogIds: Map<string, string>
-): Promise<void> => {
+): Promise<ReadonlySet<string>> => {
 	const mayReuse = await catalogReuse(database, archive, importerWorkosUserId);
+	const copies = new Set<string>();
 	for (const store of CATALOG_STORES) {
 		const local = (await database.table(store).toArray()) as Record<string, unknown>[];
 		const localIds = new Set(local.map((row) => text(row.id)));
@@ -504,7 +505,12 @@ const planCatalogRows = async (
 				return key === null ? [] : [[key, text(row.id)] as const];
 			})
 		);
-		const archived = baseUnitsFirst((archive.taxonomy[store] as readonly object[]).map(asRecord));
+		const archived = (archive.taxonomy[store] as readonly object[])
+			.map(asRecord)
+			// A base unit goes before the units that convert to it.
+			.toSorted(
+				(left, right) => Number(right.baseUnitId === right.id) - Number(left.baseUnitId === left.id)
+			);
 		for (const original of archived) {
 			const originalId = text(original.id);
 			if (mayReuse(store, originalId)) continue;
@@ -516,7 +522,15 @@ const planCatalogRows = async (
 				id,
 				submittedByUserId: importerWorkosUserId
 			};
-			for (const field of Object.keys(CATALOG_REFERENCES)) {
+			for (const field of [
+				'foodId',
+				'unitId',
+				'baseUnitId',
+				'defaultMeasureUnitId',
+				'defaultMeasureBaseUnitId',
+				'correctsId',
+				'mergedIntoId'
+			]) {
 				if (field in row) row[field] = mapId(catalogIds, row[field]);
 			}
 			const key = row.correctsId === null ? catalogKey(store, row) : null;
@@ -526,8 +540,33 @@ const planCatalogRows = async (
 				continue;
 			}
 			if (key !== null) idByKey.set(key, id);
+			if (localIds.has(originalId)) copies.add(id);
 			addWrite(state, store, row);
 		}
+	}
+	return copies;
+};
+
+/** Leaves out the catalog copies that no planned record needs, such as after keeping a local one. */
+const dropUnusedCopies = (state: PlannerState, copies: ReadonlySet<string>): void => {
+	const isCatalogStore = (store: PortableImportStore) =>
+		(CATALOG_STORES as readonly string[]).includes(store);
+	const rowsWhere = (isIncluded: (store: PortableImportStore) => boolean) =>
+		[...state.writes].flatMap(([store, rows]) => (isIncluded(store) ? rows : []));
+	const catalog = rowsWhere(isCatalogStore);
+	const used = catalogIdsInUse(
+		[
+			rowsWhere((store) => !isCatalogStore(store)),
+			catalog.filter((row) => !copies.has(text(row.id)))
+		],
+		catalog as unknown as CatalogRow[]
+	);
+	for (const store of CATALOG_STORES) {
+		const rows = (state.writes.get(store) ?? []).filter(
+			(row) => !copies.has(text(row.id)) || used.has(text(row.id))
+		);
+		if (rows.length > 0) state.writes.set(store, rows);
+		else state.writes.delete(store);
 	}
 };
 
@@ -853,7 +892,13 @@ export const planPortableImport = async (
 		...[...householdIds].flatMap(([original, mapped]) => (original === mapped ? [original] : []))
 	]);
 
-	await planCatalogRows(database, state, archive, profile.workosUserId, taxonomyIds);
+	const catalogCopies = await planCatalogRows(
+		database,
+		state,
+		archive,
+		profile.workosUserId,
+		taxonomyIds
+	);
 
 	const allRecipes = [...archive.recipes.recipes, ...(archive.deletedRecipes?.recipes ?? [])];
 	for (const archived of allRecipes) {
@@ -979,6 +1024,7 @@ export const planPortableImport = async (
 		}
 	}
 
+	dropUnusedCopies(state, catalogCopies);
 	for (const user of archive.users.users) addWrite(state, 'userAttributions', copyRecord(user));
 	validatePlannedUniqueness(state);
 	await validatePlannedReferences(database, state);

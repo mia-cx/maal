@@ -11,7 +11,7 @@ import {
 import type { Table } from 'dexie';
 import { Schema } from 'effect';
 
-import { collectCatalogIds } from '$lib/client/local/catalog-usage.js';
+import { catalogIdsInUse, collectCatalogIds } from '$lib/client/local/catalog-usage.js';
 import type { LocalStoreName, MaalDatabase } from '$lib/client/local/database.js';
 import { PortableArchiveError } from '$lib/domain/contracts/errors.js';
 import { GLOBAL_TAXONOMY_SEED_VERSION } from '$lib/domain/taxonomy/global-seed.js';
@@ -234,9 +234,10 @@ export const exportedMeals = (source: PortableSource, exporterId: string): LiveM
 };
 
 /**
- * The catalog rows an archive holds: those in review that the exporter's households use, or that
- * `referring` records refer to. A food or unit brings the names and weights its own submitter gave
- * it. Rows in production ship with the app, so they stay out (spec §9).
+ * The catalog rows in review an archive holds: everything the `referring` records need, and what the
+ * members of the exporter's households submitted. A member's row about something the archive does
+ * not hold, such as a name for a former member's food, stays out: it could not be restored. Rows in
+ * production ship with the app, so they stay out too (spec §9).
  */
 const exportedCatalog = (
 	source: PortableSource,
@@ -250,40 +251,49 @@ const exportedCatalog = (
 			.filter(({ householdId, status }) => householdIds.has(householdId) && status !== 'revoked')
 			.map(({ workosUserId }) => workosUserId)
 	]);
-	const used = new Set<string>();
-	collectCatalogIds(referring, used);
-	const select = <T extends CatalogRow>(
-		rows: readonly T[],
-		refersToExported: (row: T) => boolean
-	) =>
-		rows.filter(
-			(row) =>
-				row.status === 'in_review' &&
-				(used.has(row.id) ||
-					(row.submittedByUserId !== null && members.has(row.submittedByUserId)) ||
-					refersToExported(row))
-		);
-	const submittersOf = (rows: readonly CatalogRow[]) =>
-		new Map(rows.map(({ id, submittedByUserId }) => [id, submittedByUserId]));
-	const foods = select(source.foods, () => false);
-	const foodSubmitters = submittersOf(foods);
-	const ofExportedFood = (row: { foodId: string; submittedByUserId: string | null }) =>
-		foodSubmitters.get(row.foodId) === row.submittedByUserId;
-	const foodAliases = select(source.foodAliases, ofExportedFood);
-	const foodWeights = select(source.foodWeights, ofExportedFood);
-	collectCatalogIds([foods, foodAliases, foodWeights], used);
-	const units = select(source.units, () => false);
-	const unitSubmitters = submittersOf(units);
-	const unitAliases = select(
-		source.unitAliases,
-		(row) => unitSubmitters.get(row.unitId) === row.submittedByUserId
-	);
+	const catalog: readonly CatalogRow[] = [
+		...source.units,
+		...source.unitAliases,
+		...source.foods,
+		...source.foodAliases,
+		...source.foodWeights
+	];
+	const needed = catalogIdsInUse(referring, catalog);
+	const isOfMember = (row: CatalogRow) =>
+		row.status === 'in_review' &&
+		row.submittedByUserId !== null &&
+		members.has(row.submittedByUserId);
+	const available = new Set([
+		...needed,
+		...catalog
+			.filter((row) => row.status === 'in_production' || isOfMember(row))
+			.map(({ id }) => id)
+	]);
+	const refersToAvailable = (row: CatalogRow): boolean => {
+		const references = new Set<string>();
+		collectCatalogIds(row, references);
+		return [...references].every((id) => available.has(id));
+	};
+	// Leaving a row out can leave another one without what it refers to.
+	let before: number;
+	do {
+		before = available.size;
+		for (const row of catalog) {
+			if (isOfMember(row) && !needed.has(row.id) && !refersToAvailable(row)) {
+				available.delete(row.id);
+			}
+		}
+	} while (available.size < before);
+	const exported = <T extends CatalogRow>(rows: readonly T[]) =>
+		rows
+			.filter((row) => row.status === 'in_review' && available.has(row.id))
+			.map(withoutConflictClocks);
 	return {
-		units: units.map(withoutConflictClocks),
-		unitAliases: unitAliases.map(withoutConflictClocks),
-		foods: foods.map(withoutConflictClocks),
-		foodAliases: foodAliases.map(withoutConflictClocks),
-		foodWeights: foodWeights.map(withoutConflictClocks)
+		units: exported(source.units),
+		unitAliases: exported(source.unitAliases),
+		foods: exported(source.foods),
+		foodAliases: exported(source.foodAliases),
+		foodWeights: exported(source.foodWeights)
 	};
 };
 

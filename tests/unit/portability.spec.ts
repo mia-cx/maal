@@ -595,12 +595,11 @@ describe('portable archives', () => {
 		});
 	});
 
-	test.each([
-		{ since: 'left every household', left: ['bob', 'bob_two'] },
-		{ since: 'stayed in another one of hers', left: ['bob'] }
-	])('an old backup never reveals later edits of someone who $since', async ({ left }) => {
-		// Alice, Bob and Carol share a household. Alice backed up while it used Bob's name for grams
-		// and Bob's food. Carol only sees this household.
+	/**
+	 * Alice, Bob and Carol share a household, and Alice shares another one with Bob. Theirs uses
+	 * Bob's name for grams and Bob's food, which he weighed in a unit of his own.
+	 */
+	const seedBobsCatalog = async () => {
 		const database = await openDatabase();
 		const carol = await seedIdentity(database, {
 			withHousehold: false,
@@ -629,9 +628,33 @@ describe('portable archives', () => {
 			defaultMeasureUnitId: null,
 			defaultMeasureBaseUnitId: null
 		};
-		await database.unitAliases.put(name);
+		const unit = {
+			...inReview('user_bob'),
+			id: uuidv7(),
+			baseUnitId: 'grams',
+			toBaseFactor: 30,
+			toBaseOffset: 0
+		};
+		const unitName = {
+			...scoop(uuidv7(), 'user_bob', 'dollops'),
+			unitId: unit.id,
+			alias: 'dollop'
+		};
+		await database.units.put(unit);
+		await database.unitAliases.bulkPut([name, unitName]);
 		await database.foods.put(food);
-		await database.foodAliases.put(foodName);
+		// Alice gave his food a name too.
+		await database.foodAliases.bulkPut([
+			foodName,
+			{ ...foodName, ...inReview('user_alice'), id: uuidv7(), alias: 'Alice’s name' }
+		]);
+		await database.foodWeights.put({
+			...inReview('user_bob'),
+			id: uuidv7(),
+			foodId: food.id,
+			unitId: unit.id,
+			grams: 30
+		});
 		const row = {
 			locale: 'en-US',
 			schemaVersion: 1,
@@ -661,26 +684,82 @@ describe('portable archives', () => {
 		const archive = await decodePortableArchive(
 			await exportPortableArchive(database, profileId, { createdAt: at(13) })
 		);
+		return { database, archive, profileId, carol, name, foodName, unitName };
+	};
 
-		// Bob leaves, and the household stops using his rows. Then he changes the names of both.
+	test.each([
+		{ since: 'left every household', left: ['bob', 'bob_two'], edits: 'all' },
+		{ since: 'stayed in another one of hers', left: ['bob'], edits: 'all' },
+		{ since: 'only renamed a unit he weighed with', left: ['bob'], edits: 'unit' }
+	])('an old backup never reveals later edits of someone who $since', async ({ left, edits }) => {
+		const { database, archive, profileId, carol, name, foodName, unitName } =
+			await seedBobsCatalog();
 		await database.memberships.bulkDelete(left);
 		await database.householdUnitDisplayPreferences.clear();
 		await database.householdFoodDisplayPreferences.clear();
-		await database.unitAliases.put({ ...name, revision: 2, pluralAlias: 'private plural' });
-		await database.foodAliases.put({ ...foodName, revision: 2, alias: 'private mix' });
+		await database.unitAliases.put({ ...unitName, revision: 2, pluralAlias: 'private dollops' });
+		if (edits === 'all') {
+			await database.unitAliases.put({ ...name, revision: 2, pluralAlias: 'private plural' });
+			await database.foodAliases.put({ ...foodName, revision: 2, alias: 'private mix' });
+		}
 
 		await commitPortableImport(database, await planPortableImport(database, archive, profileId));
 
-		const exported = await decodePortableArchive(
-			await exportPortableArchive(database, carol.profileId, { createdAt: at(14) })
-		);
+		const blob = await exportPortableArchive(database, carol.profileId, { createdAt: at(14) });
+		const exported = await decodePortableArchive(blob);
 		expect(JSON.stringify(exported)).not.toContain('private');
 		expect(JSON.stringify(exported)).not.toContain('user_bob');
-		expect(exported.taxonomy.unitAliases).toMatchObject([{ pluralAlias: 'scoops' }]);
-		expect(exported.taxonomy.foodAliases).toMatchObject([{ alias: 'Bob’s mix' }]);
-		expect(exported.preferences.householdFoodDisplayPreferences[0]?.foodId).toBe(
-			exported.taxonomy.foods[0]?.id
+		expect(exported.taxonomy.unitAliases.map(({ pluralAlias }) => pluralAlias).toSorted()).toEqual([
+			'dollops',
+			'scoops'
+		]);
+		const { foodId } = exported.preferences.householdFoodDisplayPreferences[0]!;
+		expect(
+			exported.taxonomy.foodAliases.filter((row) => row.foodId === foodId).map(({ alias }) => alias)
+		).toContain('Bob’s mix');
+
+		// Everything the export refers to is in it, so it restores on a new device.
+		const fresh = await openDatabase();
+		const { profileId: freshId } = await seedIdentity(fresh, {
+			withHousehold: false,
+			workosUserId: 'user_carol'
+		});
+		await expect(planPortableImport(fresh, exported, freshId)).resolves.toMatchObject({
+			unresolvedCollisionIds: []
+		});
+	});
+
+	test('a choice for a changed food still counts when the import is planned again', async () => {
+		const { database, archive, profileId, foodName } = await seedBobsCatalog();
+		await database.memberships.bulkDelete(['bob']);
+		await database.foodAliases.put({ ...foodName, revision: 2, alias: 'private mix' });
+		const preview = await planPortableImport(database, archive, profileId);
+		expect(preview.collisions.map(({ store }) => store)).toContain(
+			'householdFoodDisplayPreferences'
 		);
+
+		const keep = await planPortableImport(
+			database,
+			archive,
+			profileId,
+			bulkResolutions(preview.collisions, 'keep-local')
+		);
+		expect(keep.unresolvedCollisionIds).toEqual([]);
+		// Nothing needs a copy of the archived food, so none is made.
+		expect(keep.writes.has('foods')).toBe(false);
+
+		const replace = await planPortableImport(
+			database,
+			archive,
+			profileId,
+			bulkResolutions(preview.collisions, 'replace')
+		);
+		expect(replace.unresolvedCollisionIds).toEqual([]);
+		await commitPortableImport(database, replace);
+		const { foodId } = (await database.householdFoodDisplayPreferences.toCollection().first())!;
+		await expect(database.foods.get(foodId)).resolves.toMatchObject({
+			submittedByUserId: 'user_alice'
+		});
 	});
 
 	test('removing a profile leaves every name another profile uses', async () => {
