@@ -53,6 +53,23 @@ test('names a gram in the weight field, and still shows it after a reload', asyn
 	).resolves.toMatchObject([{ unitId: 'grams', status: 'in_review' }]);
 });
 
+test('draws one focus ring around the whole search field, inside its own edges', async () => {
+	const { screen } = await openSettings();
+
+	await screen.getByTestId('weight-unit').getByRole('button').click();
+	const input = page.getByPlaceholder('Search units').element();
+	await expect.poll(() => document.activeElement).toBe(input);
+
+	const ringed = [input, ...document.querySelectorAll('[role="group"]')].filter(
+		(element) => getComputedStyle(element).outlineStyle === 'solid'
+	);
+	expect(ringed).toHaveLength(1);
+	expect(ringed[0]!.contains(input)).toBe(true);
+	expect(ringed[0]!.querySelector('svg')).not.toBeNull();
+	const { outlineOffset, outlineWidth } = getComputedStyle(ringed[0]!);
+	expect(parseFloat(outlineOffset) + parseFloat(outlineWidth)).toBeLessThanOrEqual(0);
+});
+
 test('saves the approved household unit controls directly to Dexie', async () => {
 	const { database, screen } = await openSettings();
 

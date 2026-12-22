@@ -159,6 +159,19 @@
 	[role='button']:not([aria-disabled='true']) {
 		cursor: pointer;
 	}
+	/* Scrolling a focused control into view leaves room for its ring. */
+	a,
+	button,
+	input,
+	select,
+	textarea {
+		scroll-margin: 12px;
+	}
+	/* The ring follows the control's own corners. Only controls without any get these. */
+	a:focus-visible,
+	button:focus-visible {
+		border-radius: var(--radius-md);
+	}
 }
 
 :where(
@@ -171,18 +184,29 @@
 	[role='button'],
 	[role='menuitem'],
 	[role='tab']
-):focus-visible {
-	border-radius: var(--radius-md);
-	outline: 2px solid var(--foreground) !important;
-	outline-offset: 3px !important;
-	box-shadow: 0 0 0 5px color-mix(in oklab, var(--ring) 28%, transparent) !important;
+):focus-visible,
+label:has(> input.sr-only:focus-visible) {
+	outline: 2px solid var(--foreground);
+	outline-offset: 1px;
+	box-shadow: 0 0 0 1px var(--background);
+}
+
+/* Fields draw the ring over their own border, so a scrolling parent or the list below can't cover it. */
+:where(input:not([type='checkbox']), select, textarea):focus-visible,
+[data-slot='input-group']:has([data-slot='input-group-control']:focus-visible) {
+	outline: 2px solid var(--foreground);
+	outline-offset: -2px;
+	box-shadow: none;
+}
+
+/* An input inside a group or a styled label is one control with it, so only the outer one shows the ring. */
+[data-slot='input-group-control']:focus-visible,
+label > input.sr-only:focus-visible {
+	outline: none;
 }
 
 [data-meal-card-id]:focus-visible {
-	outline-color: var(--primary) !important;
-	box-shadow:
-		0 0 0 1px var(--background),
-		0 0 0 5px color-mix(in oklab, var(--primary) 30%, transparent) !important;
+	outline-color: var(--primary);
 }
 
 .sidebar-resizing,
