@@ -480,7 +480,8 @@ const catalogKey = (store: CatalogStore, row: Record<string, unknown>): string |
  * archived row comes in under a new ID. Another person's row comes in as the importer's own
  * submission, since only its submitter can sync it.
  *
- * Returns the IDs of the rows it copied although this device holds the original.
+ * Returns the IDs of the copies to leave out when no planned record needs them. The device holds
+ * their originals, and the archive holds them for its records, or the importer can pick them already.
  */
 const planCatalogRows = async (
 	database: MaalDatabase,
@@ -489,11 +490,21 @@ const planCatalogRows = async (
 	importerWorkosUserId: string,
 	catalogIds: Map<string, string>
 ): Promise<ReadonlySet<string>> => {
-	const mayReuse = await catalogReuse(database, archive, importerWorkosUserId);
-	const copies = new Set<string>();
+	const { mayReuse, isHousemate } = await catalogReuse(database, archive, importerWorkosUserId);
+	const neededByArchive = catalogIdsInUse(
+		[
+			archive.recipes,
+			archive.deletedRecipes,
+			archive.recipeVersions,
+			archive.meals,
+			archive.preferences
+		],
+		CATALOG_STORES.flatMap((store) => archive.taxonomy[store] as readonly CatalogRow[])
+	);
+	const optionalCopies = new Set<string>();
 	for (const store of CATALOG_STORES) {
 		const local = (await database.table(store).toArray()) as Record<string, unknown>[];
-		const localIds = new Set(local.map((row) => text(row.id)));
+		const localById = new Map(local.map((row) => [text(row.id), row]));
 		const idByKey = new Map(
 			local.flatMap((row) => {
 				// A housemate's row that says the same may be private to another household.
@@ -515,7 +526,8 @@ const planCatalogRows = async (
 			const originalId = text(original.id);
 			if (mayReuse(store, originalId)) continue;
 			const own = original.submittedByUserId === importerWorkosUserId;
-			const id = own && !localIds.has(originalId) ? originalId : uuidv7();
+			const here = localById.get(originalId);
+			const id = own && !here ? originalId : uuidv7();
 			catalogIds.set(originalId, id);
 			const row: Record<string, unknown> = {
 				...copyRecord(original),
@@ -540,11 +552,12 @@ const planCatalogRows = async (
 				continue;
 			}
 			if (key !== null) idByKey.set(key, id);
-			if (localIds.has(originalId)) copies.add(id);
+			const mayPickOriginal = here && isHousemate(here.submittedByUserId as string | null);
+			if (mayPickOriginal || (here && neededByArchive.has(originalId))) optionalCopies.add(id);
 			addWrite(state, store, row);
 		}
 	}
-	return copies;
+	return optionalCopies;
 };
 
 /** Leaves out the catalog copies that no planned record needs, such as after keeping a local one. */

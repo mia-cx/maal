@@ -276,9 +276,10 @@ const deleteUnusedSubmissions = async (
 	database: MaalDatabase,
 	workosUserId: string
 ): Promise<void> => {
-	const catalog = (
-		await Promise.all(catalogTables(database).map((table) => table.toArray()))
-	).flat();
+	const tables = await Promise.all(
+		catalogTables(database).map(async (table) => ({ table, rows: await table.toArray() }))
+	);
+	const catalog = tables.flatMap(({ rows }) => rows);
 	const isOwn = (row: CatalogRow) =>
 		row.status === 'in_review' && row.submittedByUserId === workosUserId;
 	const records = await Promise.all(
@@ -294,8 +295,11 @@ const deleteUnusedSubmissions = async (
 		].map((table) => table.toArray())
 	);
 	const used = catalogIdsInUse([records, catalog.filter((row) => !isOwn(row))], catalog);
-	const unused = catalog.filter((row) => isOwn(row) && !used.has(row.id)).map(({ id }) => id);
-	for (const table of catalogTables(database)) await table.bulkDelete(unused);
+	for (const { table, rows } of tables) {
+		await table.bulkDelete(
+			rows.filter((row) => isOwn(row) && !used.has(row.id)).map(({ id }) => id)
+		);
+	}
 };
 
 export interface RemoveProfileResult {

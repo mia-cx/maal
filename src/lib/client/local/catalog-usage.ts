@@ -1,6 +1,8 @@
 import type { CatalogRow } from '$lib/domain/taxonomy/schema.js';
 
-/** Adds the IDs of every food, unit, and alias that `value` refers to, at any depth. */
+const CATALOG_REFERENCE = /(?:food|unit|alias)Id$|^(?:correctsId|mergedIntoId)$/i;
+
+/** Adds the IDs of every catalog row that `value` refers to, at any depth. */
 export const collectCatalogIds = (value: unknown, ids: Set<string>): void => {
 	if (Array.isArray(value)) {
 		for (const item of value) collectCatalogIds(item, ids);
@@ -8,7 +10,7 @@ export const collectCatalogIds = (value: unknown, ids: Set<string>): void => {
 	}
 	if (typeof value !== 'object' || value === null) return;
 	for (const [key, field] of Object.entries(value)) {
-		if (typeof field === 'string' && /(?:food|unit|alias)Id$/i.test(key)) ids.add(field);
+		if (typeof field === 'string' && CATALOG_REFERENCE.test(key)) ids.add(field);
 		else collectCatalogIds(field, ids);
 	}
 };

@@ -48,6 +48,7 @@ const readImporter = async (database: MaalDatabase, importerId: string) => {
 		.map(({ householdId }) => householdId);
 	const records = await Promise.all([
 		database.recipes.where('ownerUserId').equals(importerId).toArray(),
+		database.recipeVersions.filter(({ ownerUserId }) => ownerUserId === importerId).toArray(),
 		database.userFoodPreferences.where('workosUserId').equals(importerId).toArray(),
 		database.userFoodDisplayPreferences.where('workosUserId').equals(importerId).toArray(),
 		database.userUnitDisplayPreferences.where('workosUserId').equals(importerId).toArray(),
@@ -59,23 +60,31 @@ const readImporter = async (database: MaalDatabase, importerId: string) => {
 		memberships.filter(({ status }) => status === 'active'),
 		({ workosUserId }) => workosUserId
 	);
-	/** True for the importer, and for someone whose rows each of the importer's households sees. */
-	const isTrusted = (userId: string | null): boolean => {
-		if (userId === importerId) return true;
-		if (userId === null || householdIds.length === 0) return false;
-		const theirs = new Set(activeIn.get(userId)?.map(({ householdId }) => householdId));
-		return householdIds.every((householdId) => theirs.has(householdId));
+	const isActiveIn = (userId: string | null) => {
+		const theirs = new Set(activeIn.get(userId ?? '')?.map(({ householdId }) => householdId));
+		return (householdId: string) => theirs.has(householdId);
 	};
-	return { records, isTrusted };
+	/** True for the importer, and for someone whose rows each of the importer's households sees. */
+	const isTrusted = (userId: string | null): boolean =>
+		userId === importerId || (householdIds.length > 0 && householdIds.every(isActiveIn(userId)));
+	/** True for someone whose rows at least one of the importer's households sees. */
+	const isHousemate = (userId: string | null): boolean => householdIds.some(isActiveIn(userId));
+	return { records, isTrusted, isHousemate };
 };
 
-/** Returns whether an import may use the row this device holds under an archived ID. */
+export interface CatalogReuse {
+	/** Whether an import may use the row this device holds under an archived ID. */
+	readonly mayReuse: (store: CatalogStore, id: string) => boolean;
+	/** Whether the importer can already pick this person's rows. */
+	readonly isHousemate: (userId: string | null) => boolean;
+}
+
 export const catalogReuse = async (
 	database: MaalDatabase,
 	archive: PortableArchive,
 	importerId: string
-): Promise<(store: CatalogStore, id: string) => boolean> => {
-	const { records, isTrusted } = await readImporter(database, importerId);
+): Promise<CatalogReuse> => {
+	const { records, isTrusted, isHousemate } = await readImporter(database, importerId);
 	const catalog: CatalogRow[] = [];
 	const unchanged = new Set<CatalogRow>();
 	const ids = new Map<CatalogStore, ReadonlySet<string>>();
@@ -94,9 +103,12 @@ export const catalogReuse = async (
 			!isTrusted(row.submittedByUserId) &&
 			!(unchanged.has(row) && inUse.has(row.id))
 	);
-	return (store, id) => {
-		if (!ids.get(store)!.has(id)) return false;
-		const broughtAlong = catalogIdsInUse([{ foodId: id }], catalog);
-		return !barred.some((row) => broughtAlong.has(row.id));
+	return {
+		isHousemate,
+		mayReuse: (store, id) => {
+			if (!ids.get(store)!.has(id)) return false;
+			const broughtAlong = catalogIdsInUse([{ foodId: id }], catalog);
+			return !barred.some((row) => broughtAlong.has(row.id));
+		}
 	};
 };

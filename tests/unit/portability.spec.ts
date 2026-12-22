@@ -812,6 +812,45 @@ describe('portable archives', () => {
 		});
 		await expect(database.unitAliases.get(kept.id)).resolves.toMatchObject({ alias: 'ladle' });
 		await expect(database.unitAliases.get(unused.id)).resolves.toBeUndefined();
+		// The backup held that name too, so Alice has it as her own.
+		const alices = await database.unitAliases
+			.where('submittedByUserId')
+			.equals('user_alice')
+			.toArray();
+		expect(alices.map(({ alias }) => alias).toSorted()).toEqual(['pinch', 'scoop']);
+	});
+
+	test('restoring an unchanged backup adds nothing, whoever has left since', async () => {
+		const { database, profileId } = await seedBobsCatalog();
+		// Nothing uses this name of Bob's, and Alice still sees it in their other household.
+		await database.unitAliases.put({
+			...scoop(uuidv7(), 'user_bob', 'pinches'),
+			alias: 'pinch'
+		});
+		const archive = await decodePortableArchive(
+			await exportPortableArchive(database, profileId, { createdAt: at(13) })
+		);
+		await database.memberships.bulkDelete(['bob']);
+
+		const plan = await planPortableImport(database, archive, profileId);
+
+		expect(plan.unresolvedCollisionIds).toEqual([]);
+		expect([...plan.writes.keys()]).toEqual(['userAttributions']);
+	});
+
+	test('removing a profile keeps what another person’s correction points at', async () => {
+		const database = await openDatabase();
+		const bob = await seedIdentity(database, { withHousehold: false, workosUserId: 'user_bob' });
+		await seedIdentity(database, { withHousehold: false });
+		const corrected = scoop(uuidv7(), 'user_bob', 'scoops');
+		await database.unitAliases.bulkPut([
+			corrected,
+			{ ...scoop(uuidv7(), 'user_alice', 'scoopfuls'), correctsId: corrected.id } as never
+		]);
+
+		await removeProfileFromDevice(database, bob.profileId);
+
+		await expect(database.unitAliases.get(corrected.id)).resolves.toBeDefined();
 	});
 
 	test('preflights primary and natural-key collisions and supports keep, replace, and copy', async () => {
