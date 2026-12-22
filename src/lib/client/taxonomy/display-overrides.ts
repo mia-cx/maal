@@ -222,14 +222,25 @@ const invalid = (message: string): never => {
 	throw new TaxonomyInvariantError({ operation: 'save household taxonomy overrides', message });
 };
 
+const sameNames = (left: readonly string[], right: readonly string[]): boolean => {
+	const key = (names: readonly string[]) => names.map(normalizedAlias).toSorted().join('\u0000');
+	return key(left) === key(right);
+};
+
 /**
- * Saves the unit this household uses for a family. A name its members cannot use yet goes into
- * review. Saving a unit the household already uses changes nothing, so the others it uses stay.
+ * Makes `entered` the units this household uses for a family. When the form still holds the names it
+ * `shown`, nothing changes, so units the form has no room for stay. A name its members cannot use
+ * yet goes into review.
  */
-const saveUnitDisplayOverride = async (
+const saveUnitFamily = async (
 	context: TaxonomyCommandContext,
-	params: HouseholdTaxonomyEditorParams & { baseUnitId: string; preferredUnitAlias: string }
+	params: HouseholdTaxonomyEditorParams & {
+		baseUnitId: string;
+		entered: readonly string[];
+		shown: readonly string[];
+	}
 ): Promise<void> => {
+	if (sameNames(params.entered, params.shown)) return;
 	const { database } = context;
 	const { baseUnitId, householdId, locale } = params;
 	const saved = await database.householdUnitDisplayPreferences
@@ -237,46 +248,50 @@ const saveUnitDisplayOverride = async (
 		.equals(householdId)
 		.filter((row) => row.locale === locale && row.baseUnitId === baseUnitId)
 		.toArray();
-	const inUse = await database.unitAliases.bulkGet(
-		active(saved).map(({ preferredUnitAliasId }) => preferredUnitAliasId ?? '')
-	);
-	const entered = normalizedAlias(params.preferredUnitAlias);
-	if (inUse.some((row) => row && normalizedAlias(row.alias) === entered)) return;
-
+	// A saved name stays the same row, even when its submitter left the household.
+	const inUse = (
+		await database.unitAliases.bulkGet(
+			active(saved).map(({ preferredUnitAliasId }) => preferredUnitAliasId ?? '')
+		)
+	).filter((row) => row !== undefined);
 	const { unitAliases } = await usableCatalog(
 		database,
 		await readTaxonomySnapshot(database),
 		params
 	);
-	const alias =
-		findAlias(
-			unitAliases.filter((row) => row.baseUnitId === baseUnitId),
-			params.preferredUnitAlias,
-			locale
-		) ??
-		(await submitCatalogRow(context, 'unitAlias', {
-			submittedByUserId: params.workosUserId,
-			unitId: baseUnitId,
-			baseUnitId,
-			alias: params.preferredUnitAlias,
-			pluralAlias: null,
-			locale,
-			sourceDomain: null,
-			defaultForLocale: false
-		}));
-	const existing = saved.find((row) => row.preferredUnitId === alias.unitId);
-	await upsertTaxonomyRecord(context, 'householdUnitDisplayPreference', {
+	const inFamily = unitAliases.filter((row) => row.baseUnitId === baseUnitId);
+
+	const kept = new Set<string>();
+	for (const name of params.entered) {
+		const alias =
+			findAlias(inUse, name, locale) ??
+			findAlias(inFamily, name, locale) ??
+			(await submitCatalogRow(context, 'unitAlias', {
+				submittedByUserId: params.workosUserId,
+				unitId: baseUnitId,
+				baseUnitId,
+				alias: name,
+				pluralAlias: null,
+				locale,
+				sourceDomain: null,
+				defaultForLocale: false
+			}));
+		const existing = saved.find((row) => row.preferredUnitId === alias.unitId);
 		// A household has one row per locale and unit, so two devices that pick a unit must agree on it.
-		id: existing?.id ?? derivedId(householdId, locale, alias.unitId),
-		householdId,
-		baseUnitId,
-		locale,
-		preferredUnitId: alias.unitId,
-		preferredUnitAliasId: alias.id
-	});
-	// The settings form edits one unit per family, so the one it replaces goes.
+		const id = existing?.id ?? derivedId(householdId, locale, alias.unitId);
+		kept.add(id);
+		if (existing?.deletedAt === null && existing.preferredUnitAliasId === alias.id) continue;
+		await upsertTaxonomyRecord(context, 'householdUnitDisplayPreference', {
+			id,
+			householdId,
+			baseUnitId,
+			locale,
+			preferredUnitId: alias.unitId,
+			preferredUnitAliasId: alias.id
+		});
+	}
 	for (const row of active(saved)) {
-		if (row.id !== existing?.id) {
+		if (!kept.has(row.id)) {
 			await deleteTaxonomyRecord(context, 'householdUnitDisplayPreference', row.id);
 		}
 	}
@@ -295,12 +310,24 @@ const saveFoodDisplayOverride = async (
 	const measureUnit =
 		(await context.database.units.get(measureUnitId)) ??
 		invalid('The selected measure unit does not exist.');
+	const existing = await context.database.householdFoodDisplayPreferences
+		.where('[householdId+foodId+locale]')
+		.equals([params.householdId, baseFood, params.locale])
+		.first();
+	// A saved name stays the same row, even when its submitter left the household.
+	const inUse =
+		existing?.deletedAt === null
+			? await context.database.foodAliases.get(existing.preferredFoodAliasId ?? '')
+			: undefined;
+	const keepsName = inUse && normalizedAlias(inUse.alias) === normalizedAlias(aliasText);
+	if (keepsName && existing?.preferredMeasureUnitId === measureUnit.id) return;
 	const { foodAliases } = await usableCatalog(
 		context.database,
 		await readTaxonomySnapshot(context.database),
 		params
 	);
 	const alias =
+		(keepsName ? inUse : undefined) ??
 		findAlias(
 			foodAliases.filter((row) => row.foodId === baseFood),
 			aliasText,
@@ -317,10 +344,6 @@ const saveFoodDisplayOverride = async (
 			defaultMeasureUnitId: null,
 			defaultMeasureBaseUnitId: null
 		}));
-	const existing = await context.database.householdFoodDisplayPreferences
-		.where('[householdId+foodId+locale]')
-		.equals([params.householdId, baseFood, params.locale])
-		.first();
 	await upsertTaxonomyRecord(context, 'householdFoodDisplayPreference', {
 		id: existing?.id ?? derivedId(params.householdId, params.locale, baseFood),
 		householdId: params.householdId,
@@ -383,10 +406,26 @@ export const saveHouseholdDisplayOverrides = async (
 		})
 	);
 
-	for (const { baseUnit, preferredUnitAlias } of [...presetRows, ...unitRows]) {
-		await saveUnitDisplayOverride(context, { ...params, baseUnitId: baseUnit, preferredUnitAlias });
+	const shown = await loadDisplayOverrideRows(context.database, params.householdId, params.locale);
+	const shownUnits = Map.groupBy(
+		[
+			{ baseUnit: 'grams', preferredUnitAlias: shown.preferredMassUnit },
+			{ baseUnit: 'milliliters', preferredUnitAlias: shown.preferredVolumeUnit },
+			{ baseUnit: 'celsius', preferredUnitAlias: shown.preferredTemperatureUnit },
+			...shown.unitOverrides
+		],
+		(row) => row.baseUnit
+	);
+	const enteredUnits = Map.groupBy([...presetRows, ...unitRows], (row) => row.baseUnit);
+	for (const [baseUnitId, rows] of enteredUnits) {
+		await saveUnitFamily(context, {
+			...params,
+			baseUnitId,
+			entered: rows.map((row) => row.preferredUnitAlias),
+			shown: (shownUnits.get(baseUnitId) ?? []).flatMap((row) => row.preferredUnitAlias ?? [])
+		});
 	}
-	const desiredUnitIds = new Set([...presetRows, ...unitRows].map((row) => row.baseUnit));
+	const desiredUnitIds = new Set(enteredUnits.keys());
 	const obsoleteUnitRows = active(
 		await context.database.householdUnitDisplayPreferences
 			.where('householdId')

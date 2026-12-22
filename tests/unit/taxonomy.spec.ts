@@ -614,6 +614,65 @@ describe('prototype display compatibility', () => {
 			'cups',
 			'milliliters'
 		]);
+
+		// Picking the unit the form was not showing replaces the one it was.
+		const other = shown.preferredVolumeUnit === 'ml' ? 'cup' : 'ml';
+		await saveHouseholdDisplayOverrides(context, params, {
+			...settings,
+			preferredMassUnit: 'oz',
+			preferredVolumeUnit: other
+		});
+		await expect(
+			loadDisplayOverrideRows(database, params.householdId, params.locale)
+		).resolves.toMatchObject({ preferredVolumeUnit: other });
+	});
+
+	test('saving another setting keeps names whose submitter has left', async () => {
+		const database = await openDatabase();
+		await addFoodFixture(database);
+		const settings = {
+			preferredMassUnit: 'house gram',
+			preferredVolumeUnit: 'ml',
+			preferredTemperatureUnit: '°C',
+			unitOverrides: [],
+			ingredientOverrides: [
+				{
+					baseFood: 'tomatoes',
+					preferredFoodAlias: 'love apples',
+					preferredMeasureUnit: 'grams'
+				}
+			]
+		};
+		const save = (workosUserId: string, change: Partial<typeof settings> = {}) =>
+			saveHouseholdDisplayOverrides(
+				commandContext(database),
+				{ workosUserId, householdId: 'household_one', locale: 'en-US' },
+				{ ...settings, ...change }
+			);
+		await save('user_alice');
+
+		// Alice is not a member of the household on this device, so Bob cannot pick her names anew.
+		await save('user_bob', {
+			preferredVolumeUnit: 'cup',
+			ingredientOverrides: [
+				{ ...settings.ingredientOverrides[0]!, preferredMeasureUnit: 'kilograms' }
+			]
+		});
+
+		await expect(
+			database.foodAliases.where('submittedByUserId').equals('user_bob').count()
+		).resolves.toBe(0);
+		await expect(
+			database.unitAliases.where('submittedByUserId').equals('user_bob').count()
+		).resolves.toBe(0);
+		await expect(
+			loadDisplayOverrideRows(database, 'household_one', 'en-US')
+		).resolves.toMatchObject({
+			preferredMassUnit: 'house gram',
+			ingredientOverrides: [
+				{ preferredFoodAlias: 'love apples', preferredMeasureUnit: 'kilograms' }
+			]
+		});
 	});
 
 	test('a name someone outside the household has in review is not used for it', async () => {
