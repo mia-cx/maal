@@ -483,7 +483,8 @@ const catalogKey = (
  * Plans the archived foods, units, aliases, and weights that were in review (spec §9), and maps
  * their archived IDs to the ones on this device. A row that is already here stays as it is, because
  * the catalog is shared. Another person's row comes in as the importer's own submission, since only
- * its submitter can sync it.
+ * its submitter can sync it. A row that says the same is reused only when it is in production or
+ * the importer's own: other profiles on this device may have private rows in review.
  */
 const planCatalogRows = async (
 	database: MaalDatabase,
@@ -497,7 +498,11 @@ const planCatalogRows = async (
 		const localIds = new Set(local.map((row) => text(row.id)));
 		const idByKey = new Map(
 			local.flatMap((row) => {
-				const key = row.correctsId === null ? catalogKey(store, row) : null;
+				const reusable =
+					row.deletedAt === null &&
+					row.correctsId === null &&
+					(row.status === 'in_production' || row.submittedByUserId === importerWorkosUserId);
+				const key = reusable ? catalogKey(store, row) : null;
 				return key === null ? [] : [[key, text(row.id)] as const];
 			})
 		);

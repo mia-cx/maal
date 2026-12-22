@@ -180,7 +180,8 @@ const fromSubmitterOf = (table: 'units' | 'foods', reference: string, used: stri
 	  AND parent.submitted_by_user_id IS shared.submitted_by_user_id)`;
 
 const preferredBy = (column: string, table: string): string =>
-	`id IN (SELECT ${column} FROM ${table} WHERE household_id = ?1 AND ${column} IS NOT NULL)`;
+	`id IN (SELECT ${column} FROM ${table}
+	  WHERE household_id = ?1 AND ${column} IS NOT NULL AND deleted_at IS NULL)`;
 
 /**
  * What the household keeps after a submitter leaves: the foods and units its meal copies use, with

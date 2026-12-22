@@ -454,6 +454,57 @@ describe('portable archives', () => {
 		expect(weights.map(({ grams }) => grams).toSorted()).toEqual([110, 125]);
 	});
 
+	test('never reuses the same name another profile on this device has in review', async () => {
+		const scoop = (id: string, submittedByUserId: string, pluralAlias: string) => ({
+			...inReview(submittedByUserId),
+			id,
+			unitId: 'grams',
+			baseUnitId: 'grams',
+			alias: 'scoop',
+			pluralAlias,
+			locale: 'en-US',
+			sourceDomain: null,
+			defaultForLocale: false
+		});
+		const source = await openDatabase();
+		const { profileId, workosUserId } = await seedIdentity(source, { withHousehold: false });
+		await source.unitAliases.put(scoop(uuidv7(), workosUserId, 'scoops'));
+		await source.userUnitDisplayPreferences.put({
+			id: uuidv7(),
+			workosUserId,
+			baseUnitId: 'grams',
+			locale: 'en-US',
+			preferredUnitId: 'grams',
+			preferredUnitAliasId: (await source.unitAliases
+				.where('submittedByUserId')
+				.equals(workosUserId)
+				.first())!.id,
+			schemaVersion: 1,
+			revision: 1,
+			createdAt: at(10),
+			updatedAt: at(10),
+			deletedAt: null,
+			conflictClocks: {}
+		});
+		const archive = await decodePortableArchive(
+			await exportPortableArchive(source, profileId, { createdAt: at(13) })
+		);
+
+		const target = await openDatabase();
+		const targetIdentity = await seedIdentity(target, { withHousehold: false });
+		await target.unitAliases.put(scoop(uuidv7(), 'user_stranger', 'private plural'));
+		await commitPortableImport(
+			target,
+			await planPortableImport(target, archive, targetIdentity.profileId)
+		);
+
+		const preference = await target.userUnitDisplayPreferences.toCollection().first();
+		await expect(target.unitAliases.get(preference!.preferredUnitAliasId!)).resolves.toMatchObject({
+			submittedByUserId: workosUserId,
+			pluralAlias: 'scoops'
+		});
+	});
+
 	test('preflights primary and natural-key collisions and supports keep, replace, and copy', async () => {
 		const recipeId = uuidv7();
 		const source = await openDatabase();
