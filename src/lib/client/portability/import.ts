@@ -402,31 +402,46 @@ const addWrite = (
 	state.writes.set(store, rows);
 };
 
+/**
+ * Decides whether `row`, the record `archived` as it would be written here, is written or clashes
+ * with a local record. A local record that still equals the archived one is left alone, whoever
+ * submitted the foods and units it uses.
+ */
 const resolveCandidate = async (
 	database: MaalDatabase,
 	state: PlannerState,
 	store: PortableImportStore,
 	row: Record<string, unknown>,
+	archived: object,
 	allowCopy: boolean
 ): Promise<{ action: 'write' | 'skip'; id: string; copied: boolean }> => {
 	const importedId = rowId(store, row);
+	// With a new ID, the record goes to another person or household than the archived one.
+	const versions =
+		importedId === rowId(store, asRecord(archived)) ? [row, asRecord(archived)] : [row];
 	const table = database.table(store);
 	const localById = importedId ? await table.get(importedId) : undefined;
 	let local = localById as Record<string, unknown> | undefined;
 	let kind: PortableImportCollision['kind'] = 'primary-id';
 	if (!local) {
-		const key = naturalKey(store, row);
-		if (key) {
-			local = (await table.filter((candidate) => naturalKey(store, candidate) === key).first()) as
-				Record<string, unknown> | undefined;
+		const keys = new Set(versions.flatMap((version) => naturalKey(store, version) ?? []));
+		if (keys.size > 0) {
+			local = (await table
+				.filter((candidate) => keys.has(naturalKey(store, candidate) ?? ''))
+				.first()) as Record<string, unknown> | undefined;
 			if (local) kind = 'natural-key';
 		}
 	}
 	if (!local) return { action: 'write', id: importedId, copied: false };
 	const localId = rowId(store, local);
 	// A same-name match only differs by ID, so compare it as if it already had the local ID.
-	if (portableRecordsEqual(local, kind === 'natural-key' ? { ...row, id: localId } : row))
+	if (
+		versions.some((version) =>
+			portableRecordsEqual(local, kind === 'natural-key' ? { ...version, id: localId } : version)
+		)
+	) {
 		return { action: 'skip', id: localId, copied: false };
+	}
 
 	// Choices are looked up by this ID when the plan is made again, and an archived row can get a
 	// different new ID each time. So it names the local record alone.
@@ -491,7 +506,7 @@ const planCatalogRows = async (
 	importerWorkosUserId: string,
 	catalogIds: Map<string, string>
 ): Promise<ReadonlySet<string>> => {
-	const { mayReuse, isHousemate } = await catalogReuse(database, archive, importerWorkosUserId);
+	const { mayReuse, canPick } = await catalogReuse(database, importerWorkosUserId);
 	const neededByArchive = catalogIdsInUse(
 		[
 			archive.recipes,
@@ -547,7 +562,7 @@ const planCatalogRows = async (
 			// archive again finds it here.
 			const copyId = derivedId(importerWorkosUserId, originalId, contentOf(row));
 			const earlierCopy = localById.get(copyId);
-			if (earlierCopy?.deletedAt === null) {
+			if (earlierCopy?.deletedAt === null && mayReuse(store, copyId)) {
 				catalogIds.set(originalId, copyId);
 				continue;
 			}
@@ -563,8 +578,9 @@ const planCatalogRows = async (
 				continue;
 			}
 			if (key !== null) idByKey.set(key, id);
-			const mayPickOriginal = here && isHousemate(here.submittedByUserId as string | null);
-			if (mayPickOriginal || (here && neededByArchive.has(originalId))) optionalCopies.add(id);
+			if (here && (neededByArchive.has(originalId) || canPick(here.submittedByUserId))) {
+				optionalCopies.add(id);
+			}
 			addWrite(state, store, row);
 		}
 	}
@@ -898,7 +914,14 @@ export const planPortableImport = async (
 			continue;
 		}
 		const candidate = copyRecord(archived);
-		const decision = await resolveCandidate(database, state, 'households', candidate, true);
+		const decision = await resolveCandidate(
+			database,
+			state,
+			'households',
+			candidate,
+			archived,
+			true
+		);
 		const id = decision.copied ? decision.id : originalId;
 		householdIds.set(originalId, id);
 		if (decision.action === 'write') {
@@ -942,7 +965,7 @@ export const planPortableImport = async (
 			taxonomyIds,
 			ownerChanged
 		);
-		const decision = await resolveCandidate(database, state, 'recipes', candidate, true);
+		const decision = await resolveCandidate(database, state, 'recipes', candidate, archived, true);
 		const finalId = decision.id;
 		recipeIds.set(archived.id, finalId);
 		if (decision.action === 'write') {
@@ -977,7 +1000,7 @@ export const planPortableImport = async (
 			taxonomyIds,
 			householdChanged
 		);
-		const decision = await resolveCandidate(database, state, 'meals', candidate, true);
+		const decision = await resolveCandidate(database, state, 'meals', candidate, archived, true);
 		mealIds.set(archived.id, decision.id);
 		if (decision.action === 'write') {
 			candidate = remapMeal(
@@ -1004,6 +1027,7 @@ export const planPortableImport = async (
 			state,
 			'householdAppliances',
 			candidate,
+			archived,
 			false
 		);
 		candidate.id = decision.id;
@@ -1024,7 +1048,14 @@ export const planPortableImport = async (
 					? null
 					: mapId(versionIds, archived.recipeVersionId)
 		};
-		const decision = await resolveCandidate(database, state, 'mealCheckIns', candidate, true);
+		const decision = await resolveCandidate(
+			database,
+			state,
+			'mealCheckIns',
+			candidate,
+			candidate,
+			true
+		);
 		candidate.id = decision.id;
 		if (decision.action === 'write') addWrite(state, 'mealCheckIns', candidate);
 	}
@@ -1048,7 +1079,7 @@ export const planPortableImport = async (
 				taxonomyIds,
 				id
 			);
-			const decision = await resolveCandidate(database, state, store, candidate, false);
+			const decision = await resolveCandidate(database, state, store, candidate, archived, false);
 			candidate.id = decision.id;
 			if (decision.action === 'write') addWrite(state, store, candidate);
 		}

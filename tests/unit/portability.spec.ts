@@ -733,10 +733,13 @@ describe('portable archives', () => {
 		const { database, archive, profileId, foodName } = await seedBobsCatalog();
 		await database.memberships.bulkDelete(['bob']);
 		await database.foodAliases.put({ ...foodName, revision: 2, alias: 'private mix' });
+		await database.householdFoodDisplayPreferences
+			.toCollection()
+			.modify({ preferredMeasureUnitId: 'grams', preferredMeasureBaseUnitId: 'grams' });
 		const preview = await planPortableImport(database, archive, profileId);
-		expect(preview.collisions.map(({ store }) => store)).toContain(
+		expect(preview.collisions.map(({ store }) => store)).toEqual([
 			'householdFoodDisplayPreferences'
-		);
+		]);
 
 		const keep = await planPortableImport(
 			database,
@@ -812,12 +815,12 @@ describe('portable archives', () => {
 		});
 		await expect(database.unitAliases.get(kept.id)).resolves.toMatchObject({ alias: 'ladle' });
 		await expect(database.unitAliases.get(unused.id)).resolves.toBeUndefined();
-		// The backup held that name too, so Alice has it as her own.
+		// The backup held all three names, so Alice has each as her own.
 		const alices = await database.unitAliases
 			.where('submittedByUserId')
 			.equals('user_alice')
 			.toArray();
-		expect(alices.map(({ alias }) => alias).toSorted()).toEqual(['pinch', 'scoop']);
+		expect(alices.map(({ alias }) => alias).toSorted()).toEqual(['ladle', 'pinch', 'scoop']);
 	});
 
 	test('restoring an unchanged backup adds nothing, whoever has left since', async () => {
@@ -856,6 +859,27 @@ describe('portable archives', () => {
 
 		expect(once.foods).toBe(1);
 		await expect(own()).resolves.toEqual(once);
+	});
+
+	test('restoring a backup again never leads to a unit its submitter renamed in between', async () => {
+		const { database, archive, profileId, carol, foodName, unitName } = await seedBobsCatalog();
+		await database.memberships.bulkDelete(['bob', 'bob_two']);
+		await database.foodAliases.put({ ...foodName, revision: 2, alias: 'private mix' });
+		const restore = async () => {
+			await database.householdFoodDisplayPreferences.clear();
+			await commitPortableImport(database, await planPortableImport(database, archive, profileId));
+		};
+		await restore();
+		await database.unitAliases.put({ ...unitName, revision: 2, pluralAlias: 'private dollops' });
+		await restore();
+
+		const exported = JSON.stringify(
+			await decodePortableArchive(
+				await exportPortableArchive(database, carol.profileId, { createdAt: at(14) })
+			)
+		);
+		expect(exported).not.toContain('private');
+		expect(exported).toContain('dollops');
 	});
 
 	test('a newer backup adds its new names to the copy an older one made', async () => {
