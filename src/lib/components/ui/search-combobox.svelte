@@ -73,8 +73,9 @@
 		<Command.Root {value} loop>
 			<Command.Input bind:value={search} placeholder={searchPlaceholder} />
 			<Command.List>
-				<Command.Empty>{emptyText}</Command.Empty>
-				{#if showCustomOption}
+				{#if !showCustomOption}
+					<Command.Empty>{emptyText}</Command.Empty>
+				{:else}
 					<Command.Item
 						value={customValue}
 						forceMount

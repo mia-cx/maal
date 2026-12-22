@@ -166,6 +166,8 @@
 						disabled={fieldDisabled}
 						placeholder={m.household_select_weight_unit()}
 						searchPlaceholder={m.household_search_units()}
+						allowCustom
+						customOptionLabel={(input) => `Call grams “${input}”`}
 					/>
 				</label>
 				<label class="grid min-w-0 gap-1 text-xs font-medium">
@@ -176,6 +178,8 @@
 						disabled={fieldDisabled}
 						placeholder={m.household_select_volume_unit()}
 						searchPlaceholder={m.household_search_units()}
+						allowCustom
+						customOptionLabel={(input) => `Call milliliters “${input}”`}
 					/>
 				</label>
 				<label class="grid min-w-0 gap-1 text-xs font-medium">
@@ -186,6 +190,8 @@
 						disabled={fieldDisabled}
 						placeholder={m.household_select_temperature_unit()}
 						searchPlaceholder={m.household_search_units()}
+						allowCustom
+						customOptionLabel={(input) => `Call degrees Celsius “${input}”`}
 					/>
 				</label>
 			</div>

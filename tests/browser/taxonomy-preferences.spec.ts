@@ -16,10 +16,10 @@ afterEach(async () => {
 	databases.length = 0;
 });
 
-test('saves the approved household unit controls directly to Dexie', async () => {
+const openSettings = async () => {
 	const database = await openMaalDatabase(`taxonomy-browser-${crypto.randomUUID()}`);
 	databases.push(database);
-	const screen = await render(HouseholdTaxonomyPreferences, {
+	const props = {
 		database,
 		authSlotId: 'slot-alice',
 		originDeviceId: uuidv7(),
@@ -27,7 +27,31 @@ test('saves the approved household unit controls directly to Dexie', async () =>
 		householdId: 'household_one',
 		locale: 'en-US',
 		canManageHousehold: true
-	});
+	};
+	return { database, props, screen: await render(HouseholdTaxonomyPreferences, props) };
+};
+
+test('names a gram in the weight field, and still shows it after a reload', async () => {
+	const { database, props, screen } = await openSettings();
+
+	await screen.getByTestId('weight-unit').getByRole('button').click();
+	await page.getByPlaceholder('Search units').fill('house gram');
+	await page.getByText('Call grams “house gram”').click();
+	await screen.getByRole('button', { name: 'Save overrides' }).click();
+	await expect.poll(async () => database.householdUnitDisplayPreferences.count()).toBe(3);
+
+	await screen.unmount();
+	const reloaded = await render(HouseholdTaxonomyPreferences, props);
+	await expect
+		.element(reloaded.getByTestId('weight-unit').getByRole('button'))
+		.toHaveTextContent('house gram');
+	await expect(
+		database.unitAliases.filter((row) => row.alias === 'house gram').toArray()
+	).resolves.toMatchObject([{ unitId: 'grams', status: 'in_review' }]);
+});
+
+test('saves the approved household unit controls directly to Dexie', async () => {
+	const { database, screen } = await openSettings();
 
 	await expect.element(screen.getByRole('heading', { name: 'Aliases & overrides' })).toBeVisible();
 	await screen.getByTestId('weight-unit').getByRole('button').click();
