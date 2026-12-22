@@ -526,11 +526,13 @@ const planCatalogRows = async (
 		const localById = new Map(local.map((row) => [text(row.id), row]));
 		const idByKey = new Map(
 			local.flatMap((row) => {
-				// A housemate's row that says the same may be private to another household.
+				// A housemate's row that says the same may be private to another household, and the
+				// importer's own may use a unit that is.
 				const isCandidate =
 					row.deletedAt === null &&
 					row.correctsId === null &&
-					(row.status === 'in_production' || row.submittedByUserId === importerWorkosUserId);
+					(row.status === 'in_production' ||
+						(row.submittedByUserId === importerWorkosUserId && mayReuse(store, text(row.id))));
 				const key = isCandidate ? catalogKey(store, row) : null;
 				return key === null ? [] : [[key, text(row.id)] as const];
 			})

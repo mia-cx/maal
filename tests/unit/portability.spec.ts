@@ -910,6 +910,45 @@ describe('portable archives', () => {
 		]);
 	});
 
+	test('restoring your own name for a food never leads to a unit its submitter renamed', async () => {
+		const { database, profileId, carol, unitName } = await seedBobsCatalog();
+		const food = { ...submittedFood(uuidv7()), status: 'in_production', source: 'ai' } as const;
+		const name = {
+			...inReview(),
+			id: uuidv7(),
+			foodId: food.id,
+			alias: 'Alice’s flour',
+			pluralAlias: null,
+			locale: 'en-US',
+			sourceDomain: null,
+			defaultForLocale: false,
+			defaultMeasureUnitId: unitName.unitId,
+			defaultMeasureBaseUnitId: 'grams'
+		};
+		await database.foods.put({ ...food, submittedByUserId: null });
+		await database.foodAliases.put(name);
+		await database.householdFoodDisplayPreferences.toCollection().modify({
+			foodId: food.id,
+			preferredFoodAliasId: name.id
+		});
+		const archive = await decodePortableArchive(
+			await exportPortableArchive(database, profileId, { createdAt: at(13) })
+		);
+		await database.householdFoodDisplayPreferences.clear();
+		await database.memberships.bulkDelete(['bob', 'bob_two']);
+		await database.unitAliases.put({ ...unitName, revision: 2, pluralAlias: 'private dollops' });
+
+		await commitPortableImport(database, await planPortableImport(database, archive, profileId));
+
+		const exported = JSON.stringify(
+			await decodePortableArchive(
+				await exportPortableArchive(database, carol.profileId, { createdAt: at(14) })
+			)
+		);
+		expect(exported).toContain('Alice’s flour');
+		expect(exported).not.toContain('private');
+	});
+
 	test('someone else’s backup never replaces your own setting for their food', async () => {
 		// Bob shares one household with Alice, and has another one without her.
 		const database = await openDatabase();
