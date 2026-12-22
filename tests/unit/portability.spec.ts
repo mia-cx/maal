@@ -858,6 +858,61 @@ describe('portable archives', () => {
 		await expect(own()).resolves.toEqual(once);
 	});
 
+	test('a newer backup adds its new names to the copy an older one made', async () => {
+		const { database, archive, profileId, foodName } = await seedBobsCatalog();
+		await database.foodAliases.put({ ...foodName, id: uuidv7(), alias: 'Bob’s second name' });
+		const newer = await decodePortableArchive(
+			await exportPortableArchive(database, profileId, { createdAt: at(14) })
+		);
+		await database.memberships.bulkDelete(['bob', 'bob_two']);
+
+		for (const backup of [archive, newer]) {
+			await database.householdUnitDisplayPreferences.clear();
+			await database.householdFoodDisplayPreferences.clear();
+			await commitPortableImport(database, await planPortableImport(database, backup, profileId));
+		}
+
+		const { foodId } = (await database.householdFoodDisplayPreferences.toCollection().first())!;
+		const names = await database.foodAliases.filter((row) => row.foodId === foodId).toArray();
+		expect(names.map(({ alias }) => alias).toSorted()).toEqual([
+			'Alice’s name',
+			'Bob’s mix',
+			'Bob’s second name'
+		]);
+	});
+
+	test('a restored name follows its unit when the original can be used again', async () => {
+		// Bob's unit has a name from Dana. Both left Alice's household, and only Bob came back.
+		const { database, profileId, unitName } = await seedBobsCatalog();
+		await database.memberships.bulkDelete(['bob_two', 'alice_two']);
+		const bob = (await database.memberships.get('bob'))!;
+		await database.memberships.put({ ...bob, membershipId: 'dana', workosUserId: 'user_dana' });
+		await database.unitAliases.put({
+			...unitName,
+			id: uuidv7(),
+			submittedByUserId: 'user_dana',
+			alias: 'splodge'
+		});
+		const archive = await decodePortableArchive(
+			await exportPortableArchive(database, profileId, { createdAt: at(13) })
+		);
+		await database.memberships.bulkDelete(['bob', 'dana']);
+		const restore = async () => {
+			await database.householdUnitDisplayPreferences.clear();
+			await database.householdFoodDisplayPreferences.clear();
+			await commitPortableImport(database, await planPortableImport(database, archive, profileId));
+		};
+		await restore();
+
+		await database.memberships.put(bob);
+		await restore();
+
+		const names = await database.unitAliases
+			.filter((row) => row.unitId === unitName.unitId && row.submittedByUserId === 'user_alice')
+			.toArray();
+		expect(names.map(({ alias }) => alias)).toEqual(['splodge']);
+	});
+
 	test('a correction does not bring the private name it corrects into a backup', async () => {
 		const { database, carol } = await seedBobsCatalog();
 		const alices = (await database.foodAliases

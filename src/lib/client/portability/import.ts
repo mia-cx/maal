@@ -528,18 +528,8 @@ const planCatalogRows = async (
 			if (mayReuse(store, originalId)) continue;
 			const own = original.submittedByUserId === importerWorkosUserId;
 			const here = localById.get(originalId);
-			// A copy gets the same ID each time, so importing an archive again finds it here.
-			const copyId = derivedId(importerWorkosUserId, originalId, contentOf(original));
-			const earlierCopy = localById.get(copyId);
-			if (earlierCopy?.deletedAt === null) {
-				catalogIds.set(originalId, copyId);
-				continue;
-			}
-			const id = own && !here ? originalId : earlierCopy ? uuidv7() : copyId;
-			catalogIds.set(originalId, id);
 			const row: Record<string, unknown> = {
 				...copyRecord(original),
-				id,
 				submittedByUserId: importerWorkosUserId
 			};
 			for (const field of [
@@ -553,6 +543,19 @@ const planCatalogRows = async (
 			]) {
 				if (field in row) row[field] = mapId(catalogIds, row[field]);
 			}
+			// A copy that says the same about the same rows gets the same ID each time, so importing an
+			// archive again finds it here.
+			const copyId = derivedId(importerWorkosUserId, originalId, contentOf(row));
+			const earlierCopy = localById.get(copyId);
+			if (earlierCopy?.deletedAt === null) {
+				catalogIds.set(originalId, copyId);
+				continue;
+			}
+			const id = own && !here ? originalId : earlierCopy ? uuidv7() : copyId;
+			catalogIds.set(originalId, id);
+			row.id = id;
+			// A base unit converts to itself.
+			if (row.baseUnitId === originalId) row.baseUnitId = id;
 			const key = row.correctsId === null ? catalogKey(store, row) : null;
 			const known = key === null ? undefined : idByKey.get(key);
 			if (known !== undefined) {
@@ -569,18 +572,24 @@ const planCatalogRows = async (
 };
 
 /** Leaves out the catalog copies that no planned record needs, such as after keeping a local one. */
-const dropUnusedCopies = (state: PlannerState, copies: ReadonlySet<string>): void => {
+const dropUnusedCopies = async (
+	database: MaalDatabase,
+	state: PlannerState,
+	copies: ReadonlySet<string>
+): Promise<void> => {
 	const isCatalogStore = (store: PortableImportStore) =>
 		(CATALOG_STORES as readonly string[]).includes(store);
 	const rowsWhere = (isIncluded: (store: PortableImportStore) => boolean) =>
 		[...state.writes].flatMap(([store, rows]) => (isIncluded(store) ? rows : []));
 	const catalog = rowsWhere(isCatalogStore);
+	// A planned record can use a food that is here already, and needs the names planned for it.
+	const local = await Promise.all(CATALOG_STORES.map((store) => database.table(store).toArray()));
 	const used = catalogIdsInUse(
 		[
 			rowsWhere((store) => !isCatalogStore(store)),
 			catalog.filter((row) => !copies.has(text(row.id)))
 		],
-		catalog as unknown as CatalogRow[]
+		[...local.flat(), ...catalog] as CatalogRow[]
 	);
 	for (const store of CATALOG_STORES) {
 		const rows = (state.writes.get(store) ?? []).filter(
@@ -1045,7 +1054,7 @@ export const planPortableImport = async (
 		}
 	}
 
-	dropUnusedCopies(state, catalogCopies);
+	await dropUnusedCopies(database, state, catalogCopies);
 	for (const user of archive.users.users) addWrite(state, 'userAttributions', copyRecord(user));
 	validatePlannedUniqueness(state);
 	await validatePlannedReferences(database, state);
