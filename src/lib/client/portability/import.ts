@@ -405,22 +405,20 @@ const addWrite = (
 };
 
 /**
- * Decides whether `row`, the record `archived` as it would be written here, is written or clashes
- * with a local record. A local record that still equals the archived one is left alone, whoever
- * submitted the foods and units it uses.
+ * Decides whether `row`, an archived record as it would be written here, is written or clashes with a
+ * local record. `withArchivedCatalog` is the same record with the catalog IDs the archive has. A
+ * local record that equals either is left alone, whoever submitted the foods and units it uses.
  */
 const resolveCandidate = async (
 	database: MaalDatabase,
 	state: PlannerState,
 	store: PortableImportStore,
 	row: Record<string, unknown>,
-	archived: object,
-	allowCopy: boolean
+	allowCopy: boolean,
+	withArchivedCatalog: Record<string, unknown> = row
 ): Promise<{ action: 'write' | 'skip'; id: string; copied: boolean }> => {
 	const importedId = rowId(store, row);
-	// With a new ID, the record goes to another person or household than the archived one.
-	const versions =
-		importedId === rowId(store, asRecord(archived)) ? [row, asRecord(archived)] : [row];
+	const versions = [row, withArchivedCatalog];
 	const table = database.table(store);
 	const localById = importedId ? await table.get(importedId) : undefined;
 	let local = localById as Record<string, unknown> | undefined;
@@ -918,14 +916,7 @@ export const planPortableImport = async (
 			continue;
 		}
 		const candidate = copyRecord(archived);
-		const decision = await resolveCandidate(
-			database,
-			state,
-			'households',
-			candidate,
-			archived,
-			true
-		);
+		const decision = await resolveCandidate(database, state, 'households', candidate, true);
 		const id = decision.copied ? decision.id : originalId;
 		householdIds.set(originalId, id);
 		if (decision.action === 'write') {
@@ -961,15 +952,24 @@ export const planPortableImport = async (
 	for (const archived of allRecipes) {
 		const ownerChanged = archived.ownerUserId !== profile.workosUserId;
 		const preliminaryId = ownerChanged ? uuidv7() : archived.id;
-		let candidate = remapRecipe(
-			archived,
-			preliminaryId,
-			profile.workosUserId,
-			knownHouseholdIds,
-			taxonomyIds,
-			ownerChanged
+		const withCatalog = (catalogIds: ReadonlyMap<string, string>) =>
+			remapRecipe(
+				archived,
+				preliminaryId,
+				profile.workosUserId,
+				knownHouseholdIds,
+				catalogIds,
+				ownerChanged
+			);
+		let candidate = withCatalog(taxonomyIds);
+		const decision = await resolveCandidate(
+			database,
+			state,
+			'recipes',
+			candidate,
+			true,
+			withCatalog(new Map())
 		);
-		const decision = await resolveCandidate(database, state, 'recipes', candidate, archived, true);
 		const finalId = decision.id;
 		recipeIds.set(archived.id, finalId);
 		if (decision.action === 'write') {
@@ -996,15 +996,17 @@ export const planPortableImport = async (
 		const householdId = householdIds.get(archived.householdId) ?? archived.householdId;
 		const householdChanged = householdId !== archived.householdId;
 		const preliminaryId = householdChanged ? uuidv7() : archived.id;
-		let candidate = remapMeal(
-			archived,
-			preliminaryId,
-			householdId,
-			recipeIds,
-			taxonomyIds,
-			householdChanged
+		const withCatalog = (catalogIds: ReadonlyMap<string, string>) =>
+			remapMeal(archived, preliminaryId, householdId, recipeIds, catalogIds, householdChanged);
+		let candidate = withCatalog(taxonomyIds);
+		const decision = await resolveCandidate(
+			database,
+			state,
+			'meals',
+			candidate,
+			true,
+			withCatalog(new Map())
 		);
-		const decision = await resolveCandidate(database, state, 'meals', candidate, archived, true);
 		mealIds.set(archived.id, decision.id);
 		if (decision.action === 'write') {
 			candidate = remapMeal(
@@ -1031,7 +1033,6 @@ export const planPortableImport = async (
 			state,
 			'householdAppliances',
 			candidate,
-			archived,
 			false
 		);
 		candidate.id = decision.id;
@@ -1052,14 +1053,7 @@ export const planPortableImport = async (
 					? null
 					: mapId(versionIds, archived.recipeVersionId)
 		};
-		const decision = await resolveCandidate(
-			database,
-			state,
-			'mealCheckIns',
-			candidate,
-			candidate,
-			true
-		);
+		const decision = await resolveCandidate(database, state, 'mealCheckIns', candidate, true);
 		candidate.id = decision.id;
 		if (decision.action === 'write') addWrite(state, 'mealCheckIns', candidate);
 	}
@@ -1074,16 +1068,25 @@ export const planPortableImport = async (
 				typeof original.householdId === 'string' &&
 				householdIds.get(original.householdId) !== original.householdId;
 			const id = ownerChanged || householdChanged ? uuidv7() : text(original.id);
-			const candidate = remapTaxonomyRow(
-				archived,
+			const withCatalog = (catalogIds: ReadonlyMap<string, string>) =>
+				remapTaxonomyRow(
+					archived,
+					store,
+					profile.workosUserId,
+					archive.manifest.exporterWorkosUserId,
+					householdIds,
+					catalogIds,
+					id
+				);
+			const candidate = withCatalog(taxonomyIds);
+			const decision = await resolveCandidate(
+				database,
+				state,
 				store,
-				profile.workosUserId,
-				archive.manifest.exporterWorkosUserId,
-				householdIds,
-				taxonomyIds,
-				id
+				candidate,
+				false,
+				withCatalog(new Map())
 			);
-			const decision = await resolveCandidate(database, state, store, candidate, archived, false);
 			candidate.id = decision.id;
 			if (decision.action === 'write') addWrite(state, store, candidate);
 		}

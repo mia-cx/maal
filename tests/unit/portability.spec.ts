@@ -1447,6 +1447,48 @@ describe('portable imports and sync', () => {
 		expect(titles.get(upcoming.id)).toBe('Changed soup');
 	});
 
+	test('a cooked meal still shows after its recipe and check-in are restored as a copy', async () => {
+		const database = await openDatabase();
+		const seeded = await seedContent(database);
+		const mealContext: MealCommandContext = {
+			authSlotId: 'slot-alice',
+			householdId: seeded.householdId,
+			reporterUserId: seeded.workosUserId,
+			originDeviceId: deviceId,
+			occurredAt: at(12)
+		};
+		const cooked = await planRecipeAsMeal(database, mealContext, seeded.recipe.id, {
+			date: '2020-01-01'
+		});
+		await saveMealCheckIn(database, mealContext, cooked.id, {
+			status: 'cooked',
+			cookTimeMinutes: 30,
+			verdict: 'repeat',
+			reason: null
+		});
+		const archive = await ownArchive(database, seeded.profileId);
+		await database.recipes.update(seeded.recipe.id, { title: 'Edited soup' });
+		await database.mealCheckIns.where('mealId').equals(cooked.id).modify({ verdict: 'avoid' });
+
+		// The meal follows the copy, so it asks for a choice too.
+		const preview = await planPortableImport(database, archive, seeded.profileId, {
+			[`recipes:primary-id:${seeded.recipe.id}`]: 'import-as-copy'
+		});
+		expect(preview.collisions).toContainEqual(
+			expect.objectContaining({ store: 'meals', localId: cooked.id })
+		);
+		await commitPortableImport(
+			database,
+			await planPortableImport(database, archive, seeded.profileId, {
+				...bulkResolutions(preview.collisions, 'replace'),
+				[`recipes:primary-id:${seeded.recipe.id}`]: 'import-as-copy'
+			})
+		);
+
+		const shown = await listHouseholdMeals(database, seeded.householdId);
+		expect(shown.map(({ id }) => id)).toContain(cooked.id);
+	});
+
 	test('imported rows keep their archive timestamps, so importing again changes nothing', async () => {
 		const source = await openDatabase();
 		const seeded = await seedContent(source);
