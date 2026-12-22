@@ -353,19 +353,21 @@ interface PlannerState {
 	readonly names: ReadonlyMap<string, string>;
 }
 
-/** An archive names only foods and units in review, so the ones that ship are named from here. */
+/**
+ * An archive names only foods and units in review, so the ones that ship are named from here. A name
+ * in review here may be private to someone else on this device, so it never labels anything.
+ */
 const recordNames = async (
 	database: MaalDatabase,
 	archive: PortableArchive
 ): Promise<Map<string, string>> => {
 	const names = new Map<string, string>();
 	const { taxonomy } = archive;
-	for (const alias of [
-		...taxonomy.foodAliases,
-		...taxonomy.unitAliases,
+	const shipped = [
 		...(await database.foodAliases.toArray()),
 		...(await database.unitAliases.toArray())
-	]) {
+	].filter(({ status, deletedAt }) => status === 'in_production' && deletedAt === null);
+	for (const alias of [...taxonomy.foodAliases, ...taxonomy.unitAliases, ...shipped]) {
 		const targetId = 'foodId' in alias ? alias.foodId : alias.unitId;
 		if (alias.defaultForLocale || !names.has(targetId)) names.set(targetId, alias.alias);
 	}

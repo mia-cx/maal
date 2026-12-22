@@ -548,6 +548,57 @@ describe('portable archives', () => {
 		});
 	});
 
+	test('the import preview never shows a name from someone else on this device', async () => {
+		const database = await openDatabase();
+		// Carol shares her food with Alice, and with Bob in another household. Only Bob named it.
+		const { profileId } = await seedIdentity(database);
+		const membership = (await database.memberships.toCollection().first())!;
+		const carol = { ...membership, workosUserId: 'user_carol' };
+		await database.memberships.bulkPut([
+			{ ...carol, membershipId: 'carol' },
+			{ ...carol, membershipId: 'carol_two', householdId: 'org_two' },
+			{ ...carol, membershipId: 'bob_two', householdId: 'org_two', workosUserId: 'user_bob' }
+		]);
+		const food = submittedFood(uuidv7(), 'user_carol');
+		await database.foods.put(food);
+		await database.foodAliases.put({
+			...inReview('user_bob'),
+			id: uuidv7(),
+			foodId: food.id,
+			alias: 'Bob’s secret sauce',
+			pluralAlias: null,
+			locale: 'en-US',
+			sourceDomain: null,
+			defaultForLocale: false,
+			defaultMeasureUnitId: null,
+			defaultMeasureBaseUnitId: null
+		});
+		await database.userFoodPreferences.put({
+			id: uuidv7(),
+			workosUserId: 'user_alice',
+			foodId: food.id,
+			preference: 'like',
+			reason: null,
+			schemaVersion: 1,
+			revision: 1,
+			createdAt: at(10),
+			updatedAt: at(10),
+			deletedAt: null,
+			conflictClocks: {}
+		});
+		const archive = await decodePortableArchive(
+			await exportPortableArchive(database, profileId, { createdAt: at(13) })
+		);
+		await database.userFoodPreferences.toCollection().modify({ preference: 'dislike' });
+
+		const { collisions } = await planPortableImport(database, archive, profileId);
+
+		// Without a name, the dialog says what kind of record it is.
+		expect(collisions.map(({ store, label }) => [store, label])).toEqual([
+			['userFoodPreferences', '']
+		]);
+	});
+
 	test('restoring a backup reuses a name the household kept from someone who left', async () => {
 		const database = await openDatabase();
 		const { profileId, householdId } = await seedIdentity(database);
