@@ -760,6 +760,14 @@ describe('prototype display compatibility', () => {
 
 		expect(await offered('user_bob', 'household_one')).toContain(food.id);
 		expect(await offered('user_carol', 'household_two')).toEqual(['tomatoes']);
+
+		// Someone removed from the household keeps an old copy of it on this device.
+		await database.memberships.update('household_one:user_bob', { status: 'detached' });
+		expect(await offered('user_bob', 'household_one')).not.toContain(food.id);
+		await database.memberships.update('household_one:user_bob', { status: 'active' });
+		await database.memberships.update('household_one:user_alice', { status: 'detached' });
+		expect(await offered('user_bob', 'household_one')).not.toContain(food.id);
+		expect(await offered('user_alice', 'household_one')).toContain(food.id);
 	});
 
 	test('retains preferred mass and ingredient-specific display behavior', async () => {

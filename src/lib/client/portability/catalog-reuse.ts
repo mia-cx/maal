@@ -8,7 +8,7 @@
  * from someone outside any of the importer's households: that person may have changed it since the
  * archive was made, and only they can sync it.
  */
-import { catalogIdsInUse } from '$lib/client/local/catalog-usage.js';
+import { catalogIdsInUse, visibleSubmitters } from '$lib/client/local/catalog-usage.js';
 import type { MaalDatabase } from '$lib/client/local/database.js';
 import type { CatalogRow } from '$lib/domain/taxonomy/schema.js';
 
@@ -59,8 +59,8 @@ export const catalogReuse = async (
 	);
 	const hasMember = (userId: unknown) => (householdId: string) =>
 		activeMembers.get(householdId)?.some(({ workosUserId }) => workosUserId === userId) ?? false;
-	const canPick = (userId: unknown) =>
-		userId === importerId || householdIds.some(hasMember(userId));
+	const pickable: ReadonlySet<unknown> = visibleSubmitters(importerId, memberships);
+	const canPick = (userId: unknown) => pickable.has(userId);
 	/** Someone whose rows each of the importer's households sees, so it does not matter which one. */
 	const isEverywhere = (userId: unknown) =>
 		userId === importerId || (householdIds.length > 0 && householdIds.every(hasMember(userId)));

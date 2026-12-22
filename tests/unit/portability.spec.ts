@@ -467,6 +467,37 @@ describe('portable archives', () => {
 		defaultForLocale: false
 	});
 
+	test('someone removed from a household and its members leave each other’s new names out', async () => {
+		const database = await openDatabase();
+		const alice = await seedIdentity(database);
+		const bob = await seedIdentity(database, { withHousehold: false, workosUserId: 'user_bob' });
+		const membership = (await database.memberships.toCollection().first())!;
+		await database.memberships.put({
+			...membership,
+			membershipId: 'bob',
+			workosUserId: 'user_bob'
+		});
+		const names = [
+			scoop(uuidv7(), 'user_alice', 'Alice’s scoops'),
+			{ ...scoop(uuidv7(), 'user_bob', 'Bob’s scoops'), alias: 'dollop' }
+		];
+		await database.unitAliases.bulkPut(names);
+		const exported = async (profileId: string) =>
+			(
+				await decodePortableArchive(
+					await exportPortableArchive(database, profileId, { createdAt: at(13) })
+				)
+			).taxonomy.unitAliases
+				.map(({ alias }) => alias)
+				.toSorted();
+		expect(await exported(alice.profileId)).toEqual(['dollop', 'scoop']);
+
+		await database.memberships.update('bob', { status: 'detached' });
+
+		expect(await exported(alice.profileId)).toEqual(['scoop']);
+		expect(await exported(bob.profileId)).toEqual(['dollop']);
+	});
+
 	test('restoring a backup reuses a name the household kept from someone who left', async () => {
 		const database = await openDatabase();
 		const { profileId, householdId } = await seedIdentity(database);

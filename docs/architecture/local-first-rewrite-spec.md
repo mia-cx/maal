@@ -740,6 +740,9 @@ receives them, read-only, so a meal shows the same food to every member.
   It also carries what the household keeps after a submitter leaves: the foods and units in review that its
   meal copies use, with their submitter's own names and weights, and the names its preferences point at.
   Anyone else's name for the same food or unit stays private to their households.
+- **On the device.** Several people can share one device, so the picker and exports check too: someone's rows
+  show only to people who are active members of a household with them now. A detached member (§4.3) shares
+  nothing new in either direction. Both sides keep the rows their retained records use.
 - **Wire.** Household pulls and bootstrap pages carry catalog changes. They are pull-only: a household push of
   one is malformed.
 - **Order.** User and household scopes sync independently, so a recipe or meal can reach D1 before a food or

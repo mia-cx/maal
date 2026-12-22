@@ -1,5 +1,6 @@
 import { Schema } from 'effect';
 
+import { visibleSubmitters } from '$lib/client/local/catalog-usage.js';
 import type { MaalDatabase } from '$lib/client/local/database.js';
 import {
 	TaxonomySnapshotSchema,
@@ -169,13 +170,10 @@ export const usableCatalog = async (
 	snapshot: TaxonomySnapshot,
 	params: { workosUserId: string; householdId: string }
 ): Promise<Pick<TaxonomySnapshot, 'units' | 'unitAliases' | 'foods' | 'foodAliases'>> => {
-	const members = new Set([params.workosUserId]);
-	for (const { workosUserId, status } of await database.memberships
-		.where('householdId')
-		.equals(params.householdId)
-		.toArray()) {
-		if (status !== 'revoked') members.add(workosUserId);
-	}
+	const members = visibleSubmitters(
+		params.workosUserId,
+		await database.memberships.where('householdId').equals(params.householdId).toArray()
+	);
 	const usable = <T extends CatalogRow>(rows: readonly T[]): T[] =>
 		rows.filter(
 			(row) =>

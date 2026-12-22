@@ -1,3 +1,4 @@
+import type { Membership } from '$lib/domain/household/contracts.js';
 import type { CatalogRow } from '$lib/domain/taxonomy/schema.js';
 
 const CATALOG_REFERENCE = /(?:food|unit|alias)Id$|^(?:correctsId|mergedIntoId)$/i;
@@ -13,6 +14,28 @@ export const collectCatalogIds = (value: unknown, ids: Set<string>): void => {
 		if (typeof field === 'string' && CATALOG_REFERENCE.test(key)) ids.add(field);
 		else collectCatalogIds(field, ids);
 	}
+};
+
+/**
+ * Whose rows in review a person can pick: their own, and those of everyone they are in a household
+ * with now. A detached member keeps an old copy of the household, but shares nothing new with it.
+ */
+export const visibleSubmitters = (
+	viewerId: string,
+	memberships: readonly Pick<Membership, 'householdId' | 'workosUserId' | 'status'>[]
+): ReadonlySet<string> => {
+	const active = memberships.filter(({ status }) => status === 'active');
+	const shared = new Set(
+		active
+			.filter(({ workosUserId }) => workosUserId === viewerId)
+			.map(({ householdId }) => householdId)
+	);
+	return new Set([
+		viewerId,
+		...active
+			.filter(({ householdId }) => shared.has(householdId))
+			.map(({ workosUserId }) => workosUserId)
+	]);
 };
 
 /** The food or unit that an alias or weight describes. */

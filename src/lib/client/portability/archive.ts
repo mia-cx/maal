@@ -11,7 +11,11 @@ import {
 import type { Table } from 'dexie';
 import { Schema } from 'effect';
 
-import { catalogIdsInUse, collectCatalogIds } from '$lib/client/local/catalog-usage.js';
+import {
+	catalogIdsInUse,
+	collectCatalogIds,
+	visibleSubmitters
+} from '$lib/client/local/catalog-usage.js';
 import type { LocalStoreName, MaalDatabase } from '$lib/client/local/database.js';
 import { PortableArchiveError } from '$lib/domain/contracts/errors.js';
 import { GLOBAL_TAXONOMY_SEED_VERSION } from '$lib/domain/taxonomy/global-seed.js';
@@ -235,22 +239,16 @@ export const exportedMeals = (source: PortableSource, exporterId: string): LiveM
 
 /**
  * The catalog rows in review an archive holds: everything the `referring` records need, and what the
- * members of the exporter's households submitted. A member's row about something the archive does
+ * people in the exporter's households now have in review. A member's row about something the archive does
  * not hold, such as a name for a former member's food, stays out: it could not be restored. Rows in
  * production ship with the app, so they stay out too (spec §9).
  */
 const exportedCatalog = (
 	source: PortableSource,
 	exporterId: string,
-	householdIds: ReadonlySet<string>,
 	referring: readonly unknown[]
 ) => {
-	const members = new Set([
-		exporterId,
-		...source.memberships
-			.filter(({ householdId, status }) => householdIds.has(householdId) && status !== 'revoked')
-			.map(({ workosUserId }) => workosUserId)
-	]);
+	const members = visibleSubmitters(exporterId, source.memberships);
 	const catalog: readonly CatalogRow[] = [
 		...source.units,
 		...source.unitAliases,
@@ -374,12 +372,7 @@ export const buildPortableArchive = (
 	const taxonomy = {
 		version: PORTABLE_FILE_VERSION,
 		globalSeedVersion: GLOBAL_TAXONOMY_SEED_VERSION,
-		...exportedCatalog(source, exporterId, householdIds, [
-			recipes,
-			portableVersions,
-			portableMeals,
-			preferences
-		])
+		...exportedCatalog(source, exporterId, [recipes, portableVersions, portableMeals, preferences])
 	};
 
 	const referencedUserIds = new Set<string>([
