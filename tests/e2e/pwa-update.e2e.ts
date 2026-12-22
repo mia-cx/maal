@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-const databaseName = 'maal-v1:production';
+const databaseName = 'maal-v2:production';
 
 const controllerScript = async (page: Page): Promise<string> => {
 	try {

@@ -5,7 +5,7 @@ import { BlobReader, TextWriter, ZipReader, configure } from '@zip.js/zip.js';
 
 configure({ useWebWorkers: false });
 
-const databaseName = 'maal-v1:production';
+const databaseName = 'maal-v2:production';
 const safeRecipeId = '01990c69-7f00-7000-8000-000000000077';
 const damagedRecipeId = '01990c69-7f00-7000-8000-000000000078';
 
@@ -165,7 +165,7 @@ test('failed IndexedDB upgrade stays in recovery and exports safe data', async (
 		databaseName,
 		safeRecipeId,
 		damagedRecipeId,
-		nativeVersion: 50
+		nativeVersion: 5
 	});
 	await page.addInitScript(
 		({ databaseName, injectedFailureKey }) => {
@@ -193,7 +193,7 @@ test('failed IndexedDB upgrade stays in recovery and exports safe data', async (
 	await expectSafeRecoveryArtifact(page, await downloadRecoveryArtifact(page));
 	await expect
 		.poll(() => page.evaluate(readRecoverySourceState, databaseName))
-		.toEqual({ count: 2, version: 50 });
+		.toEqual({ count: 2, version: 5 });
 
 	await page.goto('/plan');
 	await expect(page).toHaveURL(/\/recovery$/);

@@ -18,6 +18,7 @@ import {
 	nonEmptyMediaPayload,
 	nonNegative,
 	nullablePair,
+	quantityRange,
 	updatedAt
 } from './common.js';
 import {
@@ -75,9 +76,6 @@ export const recipes = sqliteTable(
 	(table) => [
 		index('recipes_owner_visible_idx').on(table.ownerUserId, table.deletedAt),
 		index('recipes_saved_from_household_idx').on(table.savedFromHouseholdId),
-		index('recipes_source_url_idx').on(table.sourceUrl),
-		index('recipes_source_html_hash_idx').on(table.sourceHtmlHash),
-		index('recipes_updated_idx').on(table.updatedAt),
 		check('recipes_revision_positive', sql`${table.revision} > 0`),
 		check('recipes_parse_confidence_range', confidenceRange(table.parseConfidence)),
 		check('recipes_ingredient_confidence_range', confidenceRange(table.ingredientConfidence)),
@@ -119,13 +117,14 @@ export const recipeIngredients = sqliteTable(
 		lineIndex: integer('line_index').notNull(),
 		originalText: text('original_text').notNull(),
 		sourceAmountText: text('source_amount_text'),
-		sourceQuantity: real('source_quantity'),
 		sourceUnitLabel: text('source_unit_label'),
 		sourceFoodLabel: text('source_food_label').notNull(),
-		baseFoodId: text('base_food_id').references(() => foods.id, { onDelete: 'set null' }),
-		baseQuantity: real('base_quantity'),
+		foodId: text('food_id').references(() => foods.id, { onDelete: 'set null' }),
+		/** The amount in `unit_id`, as the recipe gives it. `quantity_max` ends a range ("2–3 cups"). */
+		quantity: real('quantity'),
+		quantityMax: real('quantity_max'),
+		unitId: text('unit_id'),
 		baseUnitId: text('base_unit_id'),
-		baseUnitFamilyId: text('base_unit_family_id'),
 		optional: integer('optional', { mode: 'boolean' }).notNull().default(false),
 		confidence: real('confidence').notNull().default(0),
 		createdAt: createdAt()
@@ -133,17 +132,14 @@ export const recipeIngredients = sqliteTable(
 	(table) => [
 		uniqueIndex('recipe_ingredients_recipe_line_unique').on(table.recipeId, table.lineIndex),
 		foreignKey({
-			columns: [table.baseUnitId, table.baseUnitFamilyId],
+			columns: [table.unitId, table.baseUnitId],
 			foreignColumns: [units.id, units.baseUnitId],
-			name: 'recipe_ingredients_base_unit_family_fk'
+			name: 'recipe_ingredients_unit_base_fk'
 		}).onDelete('set null'),
-		index('recipe_ingredients_recipe_idx').on(table.recipeId),
-		index('recipe_ingredients_food_idx').on(table.baseFoodId),
+		index('recipe_ingredients_food_idx').on(table.foodId),
 		check('recipe_ingredients_line_nonnegative', nonNegative(table.lineIndex)),
-		check(
-			'recipe_ingredients_base_unit_pair_check',
-			nullablePair(table.baseUnitId, table.baseUnitFamilyId)
-		),
+		check('recipe_ingredients_unit_pair_check', nullablePair(table.unitId, table.baseUnitId)),
+		check('recipe_ingredients_range_check', quantityRange(table.quantity, table.quantityMax)),
 		check('recipe_ingredients_confidence_range', confidenceRange(table.confidence))
 	]
 );

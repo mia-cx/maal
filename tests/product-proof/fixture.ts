@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 
-export const databaseName = 'maal-v1:production';
+export const databaseName = 'maal-v2:production';
 export const profileId = '01990c69-7f00-7000-8000-000000000080';
 export const secondProfileId = '01990c69-7f00-7000-8000-000000000081';
 export const recipeId = '01990c69-7f00-7000-8000-000000000082';

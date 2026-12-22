@@ -30,6 +30,16 @@ import {
 import { decodeUserSyncAggregate } from '$lib/sync/user-entities.js';
 import { pruneSyncRetentionBatch } from '$lib/server/maintenance/sync-retention.js';
 
+import { isCatalogEntityKind, type CatalogRow } from '$lib/domain/taxonomy/schema.js';
+
+import {
+	CATALOG_TABLES,
+	CATALOG_TABLE_COLUMNS,
+	activeHouseholdIds,
+	catalogRowFromD1,
+	refuseCatalogWrite,
+	requireCatalogRows
+} from './catalog.js';
 import {
 	COMMIT_RACED,
 	JSON_IDENTITIES,
@@ -66,6 +76,7 @@ import {
 	sharedVersionStatements
 } from './recipe-versions.js';
 import { incomingWinsHistoricalConflict, type WinningClock } from './reconciliation.js';
+import { sharedChangeStatements } from './shared-changes.js';
 import {
 	syncEntityKey,
 	type ServerBootstrapPage,
@@ -125,75 +136,14 @@ interface StoredChangePayload {
 }
 
 const USER_TABLES = {
-	foodUserAlias: 'food_user_aliases',
-	foodUserEntry: 'food_user_entries',
-	unitUserAlias: 'unit_user_aliases',
-	unitUserEntry: 'unit_user_entries',
+	...CATALOG_TABLES,
 	userFoodPreference: 'user_food_preferences',
 	userFoodDisplayPreference: 'user_food_display_overrides',
 	userUnitDisplayPreference: 'user_unit_display_overrides'
 } as const;
 
 const USER_TABLE_COLUMNS = {
-	foodUserAlias: [
-		'id',
-		'workosUserId',
-		'foodId',
-		'alias',
-		'locale',
-		'sourceDomain',
-		'adoptionStatus',
-		'defaultMeasureUnitId',
-		'defaultMeasureBaseUnitId',
-		'schemaVersion',
-		'revision',
-		'createdAt',
-		'updatedAt',
-		'deletedAt'
-	],
-	foodUserEntry: [
-		'id',
-		'workosUserId',
-		'canonicalLabel',
-		'defaultMeasureUnitId',
-		'defaultMeasureBaseUnitId',
-		'adoptionStatus',
-		'schemaVersion',
-		'revision',
-		'createdAt',
-		'updatedAt',
-		'deletedAt'
-	],
-	unitUserAlias: [
-		'id',
-		'workosUserId',
-		'unitId',
-		'baseUnitId',
-		'alias',
-		'pluralAlias',
-		'locale',
-		'sourceDomain',
-		'adoptionStatus',
-		'schemaVersion',
-		'revision',
-		'createdAt',
-		'updatedAt',
-		'deletedAt'
-	],
-	unitUserEntry: [
-		'id',
-		'workosUserId',
-		'canonicalLabel',
-		'baseUnitId',
-		'toBaseFactor',
-		'toBaseOffset',
-		'adoptionStatus',
-		'schemaVersion',
-		'revision',
-		'createdAt',
-		'updatedAt',
-		'deletedAt'
-	],
+	...CATALOG_TABLE_COLUMNS,
 	userFoodPreference: [
 		'id',
 		'workosUserId',
@@ -209,7 +159,6 @@ const USER_TABLE_COLUMNS = {
 	userFoodDisplayPreference: [
 		'id',
 		'workosUserId',
-		'preferredFoodAliasScope',
 		'foodId',
 		'locale',
 		'preferredFoodAliasId',
@@ -224,7 +173,6 @@ const USER_TABLE_COLUMNS = {
 	userUnitDisplayPreference: [
 		'id',
 		'workosUserId',
-		'preferredUnitAliasScope',
 		'baseUnitId',
 		'locale',
 		'preferredUnitId',
@@ -636,7 +584,7 @@ const entityTable = (kind: UserSyncEntityKind): readonly [table: string, owner: 
 		? ['recipes', 'owner_user_id']
 		: kind === 'recipeVersion'
 			? ['recipe_versions', 'owner_user_id']
-			: [USER_TABLES[kind], 'workos_user_id'];
+			: [USER_TABLES[kind], isCatalogEntityKind(kind) ? 'submitted_by_user_id' : 'workos_user_id'];
 
 export type UserEntityIdentity = EntityIdentity<UserSyncEntityKind>;
 
@@ -768,7 +716,10 @@ const readSnapshotChanges = async (
 							}
 						: entityKind === 'recipeVersion'
 							? { ...recipeVersionFromRow(row), conflictClocks: clocks }
-							: { ...camelize(row), conflictClocks: clocks },
+							: {
+									...(isCatalogEntityKind(entityKind) ? catalogRowFromD1(row) : camelize(row)),
+									conflictClocks: clocks
+								},
 					versions
 				)
 			);
@@ -1173,6 +1124,22 @@ export class D1UserSyncRepository implements UserSyncRepository {
 			const refusal = await this.refuseVersion(input, decodedIncoming.aggregate as RecipeVersion);
 			if (refusal !== null) return rejected(refusal);
 		}
+		const { entityKind } = input.mutation;
+		if (isCatalogEntityKind(entityKind)) {
+			const refusal = await refuseCatalogWrite(
+				this.database,
+				entityKind,
+				input.actorUserId,
+				decodedIncoming.aggregate as unknown as CatalogRow
+			);
+			if (refusal !== null) return rejected(refusal);
+		}
+		if (isRecipeCommit && isRecipeAggregate(decodedIncoming.aggregate as StoredRecipe)) {
+			await requireCatalogRows(
+				this.database,
+				(decodedIncoming.aggregate as unknown as RecipeAggregate).ingredients
+			);
+		}
 		// Read the head before the tombstone: a deletion committing in between moves the head, so the
 		// guarded batch retries and the revival decision sees it.
 		const versions = await readVersions(
@@ -1404,6 +1371,26 @@ export class D1UserSyncRepository implements UserSyncRepository {
 				receivedAt: input.receivedAt
 			})
 		);
+		// The submitter's households use a row while it is in review, too (spec §5.5).
+		if (isCatalogEntityKind(entityKind)) {
+			statements.push(
+				...sharedChangeStatements(this.database, {
+					entities: [
+						{
+							entityKind,
+							entityId: input.mutation.entityId,
+							revision,
+							aggregate: decodedResult.aggregate
+						}
+					],
+					householdIds: await activeHouseholdIds(this.database, input.actorUserId),
+					actorUserId: input.actorUserId,
+					deviceId: input.deviceId,
+					occurredAt: input.mutation.occurredAt,
+					receivedAt: input.receivedAt
+				})
+			);
+		}
 		try {
 			await this.database.batch(statements);
 		} catch (error) {

@@ -4,6 +4,12 @@ import type { MaalDatabase } from '$lib/client/local/database.js';
 import type { OutboxRecord, SyncScopeRecord } from '$lib/client/local/records.js';
 import { LocalDecodeError } from '$lib/domain/contracts/errors.js';
 import { RecipeVersionSchema, type RecipeVersion } from '$lib/domain/recipes/versions.js';
+import {
+	CatalogSchemas,
+	isCatalogEntityKind,
+	type CatalogEntityKind,
+	type CatalogRow
+} from '$lib/domain/taxonomy/schema.js';
 import type { MutationReceipt } from '$lib/sync/contracts.js';
 import {
 	HOUSEHOLD_SHARED_VERSION_KIND,
@@ -18,6 +24,7 @@ import {
 	HOUSEHOLD_SYNC_ENTITY_DESCRIPTORS,
 	type DecodedHouseholdSyncAggregate
 } from '$lib/sync/household-entities.js';
+import { USER_SYNC_ENTITY_DESCRIPTORS } from '$lib/sync/user-entities.js';
 
 import { pruneAcknowledgedOutbox, recordServerChanges, scopeOutbox } from './outbox.js';
 import { noteReinstatement } from './reinstatements.js';
@@ -83,13 +90,10 @@ const pendingHouseholdOutbox = async (
 
 type HouseholdEntityChange = HouseholdSyncChange & { readonly entityKind: HouseholdSyncEntityKind };
 
-const isSharedVersionChange = (change: HouseholdSyncChange): boolean =>
-	change.entityKind === HOUSEHOLD_SHARED_VERSION_KIND;
-
 /**
  * Splits a page into the household's own changes, each decoded alongside the change it came from,
- * and the recipe versions shared with it. Shared versions are decoded too, so a malformed one fails
- * the page like any other change.
+ * and the rows shared with it: recipe versions, and catalog rows its members have in review. Shared
+ * rows are decoded too, so a malformed one fails the page like any other change.
  */
 const decodeChanges = (
 	householdId: string,
@@ -99,13 +103,17 @@ const decodeChanges = (
 	let prior = -1;
 	const own: HouseholdEntityChange[] = [];
 	const sharedVersions: RecipeVersion[] = [];
+	const sharedCatalogRows: SharedCatalogRow[] = [];
 	for (const change of changes) {
 		if (requireSequenceOrder && change.sequence <= prior) {
 			throw new TypeError('Sync changes must be strictly ordered.');
 		}
 		prior = change.sequence;
-		if (isSharedVersionChange(change)) sharedVersions.push(decodeSharedVersion(change));
-		else own.push(change as HouseholdEntityChange);
+		if (change.entityKind === HOUSEHOLD_SHARED_VERSION_KIND) {
+			sharedVersions.push(decodeSharedVersion(change));
+		} else if (isCatalogEntityKind(change.entityKind)) {
+			sharedCatalogRows.push(decodeSharedCatalogRow(change.entityKind, change));
+		} else own.push(change as HouseholdEntityChange);
 	}
 	return {
 		own,
@@ -118,8 +126,52 @@ const decodeChanges = (
 			),
 			change
 		})),
-		sharedVersions
+		sharedVersions,
+		sharedCatalogRows
 	};
+};
+
+interface SharedCatalogRow {
+	readonly store: (typeof USER_SYNC_ENTITY_DESCRIPTORS)[CatalogEntityKind]['store'];
+	readonly row: CatalogRow;
+}
+
+const decodeSharedCatalogRow = (
+	kind: CatalogEntityKind,
+	change: HouseholdSyncChange
+): SharedCatalogRow => {
+	const { store } = USER_SYNC_ENTITY_DESCRIPTORS[kind];
+	try {
+		const schema: Schema.Schema.AnyNoContext = CatalogSchemas[kind];
+		const row = Schema.decodeUnknownSync(schema)(change.aggregate) as CatalogRow;
+		if (row.id !== change.entityId) throw new Error('entity mismatch');
+		return { store, row };
+	} catch {
+		throw new LocalDecodeError({
+			operation: `decode shared ${kind}`,
+			message: 'A food or unit shared with the household did not match its contract.'
+		});
+	}
+};
+
+/**
+ * Stores the catalog rows shared with the household (spec §5.5). When their submitter uses this
+ * device too, their own newer row or unsent edit stays.
+ */
+const applySharedCatalogRows = async (
+	database: MaalDatabase,
+	rows: readonly SharedCatalogRow[]
+): Promise<void> => {
+	for (const { store, row } of rows) {
+		const stored: CatalogRow | undefined = await database.table(store).get(row.id);
+		if (stored && stored.revision > row.revision) continue;
+		const unsent = await database.outbox
+			.where('aggregateId')
+			.equals(row.id)
+			.filter(({ scopeKind, status }) => scopeKind === 'user' && status !== 'acknowledged')
+			.count();
+		if (unsent === 0) await database.table(store).put(row);
+	}
 };
 
 const decodeSharedVersion = (change: HouseholdSyncChange): RecipeVersion => {
@@ -159,11 +211,15 @@ export const applyHouseholdPullPage = async (
 	now = new Date()
 ): Promise<void> => {
 	const { householdId } = scope;
-	const { own, decoded, sharedVersions } = decodeChanges(householdId, response.changes, true);
+	const { own, decoded, sharedVersions, sharedCatalogRows } = decodeChanges(
+		householdId,
+		response.changes,
+		true
+	);
 	if (response.changes.some(({ sequence }) => sequence > response.throughSequence)) {
 		throw new TypeError('A sync page cannot advance behind one of its changes.');
 	}
-	const tables = decoded.map(({ store }) => database.table(store));
+	const tables = [...decoded, ...sharedCatalogRows].map(({ store }) => database.table(store));
 	await database.transaction(
 		'rw',
 		[
@@ -177,6 +233,7 @@ export const applyHouseholdPullPage = async (
 		],
 		async () => {
 			await applySharedVersions(database, sharedVersions);
+			await applySharedCatalogRows(database, sharedCatalogRows);
 			const pending = await pendingHouseholdOutbox(database, householdId, decoded);
 			const pendingKeys = new Set(pending.map((row) => keyFor(row.entityKind, row.aggregateId)));
 			const pendingByKey = Map.groupBy(pending, (row) => keyFor(row.entityKind, row.aggregateId));
@@ -323,8 +380,12 @@ export const applyHouseholdBootstrap = async (
 ): Promise<void> => {
 	const { householdId } = scope;
 	// Bootstrap pages are sorted by stable entity key for pagination, not by commit sequence.
-	const { own, decoded, sharedVersions } = decodeChanges(householdId, response.aggregates, false);
-	const tables = decoded.map(({ store }) => database.table(store));
+	const { own, decoded, sharedVersions, sharedCatalogRows } = decodeChanges(
+		householdId,
+		response.aggregates,
+		false
+	);
+	const tables = [...decoded, ...sharedCatalogRows].map(({ store }) => database.table(store));
 	for (const instruction of response.instructions) {
 		tables.push(database.table(HOUSEHOLD_SYNC_ENTITY_DESCRIPTORS[instruction.entityKind].store));
 	}
@@ -341,6 +402,7 @@ export const applyHouseholdBootstrap = async (
 		],
 		async () => {
 			await applySharedVersions(database, sharedVersions);
+			await applySharedCatalogRows(database, sharedCatalogRows);
 			const pending = await pendingHouseholdOutbox(database, householdId, [
 				...decoded,
 				...response.instructions

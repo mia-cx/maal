@@ -21,11 +21,11 @@ test('creates and reloads a recipe without content API requests', async ({
 	await page.goto('/menu');
 	await expect(page.getByRole('button', { name: 'Add recipe' })).toBeVisible();
 	await page.waitForFunction(async () =>
-		(await indexedDB.databases()).some((candidate) => candidate.name?.startsWith('maal-v1:'))
+		(await indexedDB.databases()).some((candidate) => candidate.name?.startsWith('maal-v2:'))
 	);
 	await page.evaluate(async () => {
 		const databaseInfo = await indexedDB.databases();
-		const name = databaseInfo.find((candidate) => candidate.name?.startsWith('maal-v1:'))?.name;
+		const name = databaseInfo.find((candidate) => candidate.name?.startsWith('maal-v2:'))?.name;
 		if (!name) throw new Error('Maal database was not initialized.');
 		const database = await new Promise<IDBDatabase>((resolve, reject) => {
 			const request = indexedDB.open(name);

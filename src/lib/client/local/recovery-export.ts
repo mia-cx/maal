@@ -22,22 +22,16 @@ import {
 } from '$lib/domain/taxonomy/global-seed.js';
 import {
 	FoodAliasSchema,
-	FoodHouseholdAliasSchema,
-	FoodHouseholdEntrySchema,
 	FoodSchema,
-	FoodUserAliasSchema,
-	FoodUserEntrySchema,
+	FoodWeightSchema,
 	HouseholdFoodDisplayPreferenceSchema,
 	HouseholdUnitDisplayPreferenceSchema,
 	UnitAliasSchema,
-	UnitHouseholdAliasSchema,
-	UnitHouseholdEntrySchema,
 	UnitSchema,
-	UnitUserAliasSchema,
-	UnitUserEntrySchema,
 	UserFoodDisplayPreferenceSchema,
 	UserFoodPreferenceSchema,
-	UserUnitDisplayPreferenceSchema
+	UserUnitDisplayPreferenceSchema,
+	type CatalogRow
 } from '$lib/domain/taxonomy/schema.js';
 
 import {
@@ -71,16 +65,9 @@ const recoveryDecoders = {
 	mealCheckIns: MealCheckInSchema,
 	foods: FoodSchema,
 	foodAliases: FoodAliasSchema,
-	foodUserAliases: FoodUserAliasSchema,
-	foodHouseholdAliases: FoodHouseholdAliasSchema,
-	foodUserEntries: FoodUserEntrySchema,
-	foodHouseholdEntries: FoodHouseholdEntrySchema,
+	foodWeights: FoodWeightSchema,
 	units: UnitSchema,
 	unitAliases: UnitAliasSchema,
-	unitUserAliases: UnitUserAliasSchema,
-	unitHouseholdAliases: UnitHouseholdAliasSchema,
-	unitUserEntries: UnitUserEntrySchema,
-	unitHouseholdEntries: UnitHouseholdEntrySchema,
 	userFoodPreferences: UserFoodPreferenceSchema,
 	userFoodDisplayPreferences: UserFoodDisplayPreferenceSchema,
 	householdFoodDisplayPreferences: HouseholdFoodDisplayPreferenceSchema,
@@ -176,56 +163,37 @@ const closeRecoverySource = (
 			'householdId' in row && !readableHouseholdIds.has(row.householdId as string) ? null : row
 		);
 	}
-	// Global rows are never imported. Only the bundled seed is available after a reset.
-	const unitIds = new Set(GLOBAL_UNIT_SEED.map((row) => row.id));
-	for (const store of ['unitUserEntries', 'unitHouseholdEntries'] as const) {
-		const pending = [...closed[store]];
-		const retained: (typeof pending)[number][] = [];
-		// Preserve dependency order for the importer's ID remapping, pruning unresolvable chains.
-		while (pending.length > 0) {
-			const index = pending.findIndex(
-				(row) => unitIds.has(row.baseUnitId) || row.baseUnitId === row.id
-			);
-			if (index === -1) break;
-			const [row] = pending.splice(index, 1);
-			retained.push(row);
-			unitIds.add(row.id);
-		}
-		for (const row of pending) report(store, row, 'skipped');
-		closed[store] = retained as never;
+	// Only rows in review go into an archive. After a reset, the rest comes from the bundled seed.
+	for (const store of ['units', 'unitAliases', 'foods', 'foodAliases', 'foodWeights'] as const) {
+		closed[store] = (closed[store] as readonly CatalogRow[]).filter(
+			({ status }) => status === 'in_review'
+		) as never;
 	}
-	for (const store of ['foodUserEntries', 'foodHouseholdEntries'] as const) {
-		repairStore(store, (row) =>
-			clearPair(row, 'defaultMeasureUnitId', 'defaultMeasureBaseUnitId', unitIds)
-		);
-	}
-	const foodIds = new Set([
-		...GLOBAL_FOOD_SEED.map((row) => row.id),
-		...closed.foodUserEntries.map((row) => row.id),
-		...closed.foodHouseholdEntries.map((row) => row.id)
-	]);
-	for (const store of ['foodUserAliases', 'foodHouseholdAliases'] as const) {
-		repairStore(store, (row) =>
-			foodIds.has(row.foodId)
-				? clearPair(row, 'defaultMeasureUnitId', 'defaultMeasureBaseUnitId', unitIds)
-				: null
-		);
-	}
-	for (const store of ['unitUserAliases', 'unitHouseholdAliases'] as const) {
-		repairStore(store, (row) =>
-			unitIds.has(row.unitId) && unitIds.has(row.baseUnitId) ? row : null
-		);
-	}
-	const foodAliasIds = new Set([
-		...GLOBAL_FOOD_ALIAS_SEED.map((row) => row.id),
-		...closed.foodUserAliases.map((row) => row.id),
-		...closed.foodHouseholdAliases.map((row) => row.id)
-	]);
-	const unitAliasIds = new Set([
-		...GLOBAL_UNIT_ALIAS_SEED.map((row) => row.id),
-		...closed.unitUserAliases.map((row) => row.id),
-		...closed.unitHouseholdAliases.map((row) => row.id)
-	]);
+	const idsWith = (seed: readonly { id: string }[], rows: readonly { id: string }[]) =>
+		new Set([...seed, ...rows].map(({ id }) => id));
+	const baseUnitIds = idsWith(
+		GLOBAL_UNIT_SEED,
+		closed.units.filter((row) => row.baseUnitId === row.id)
+	);
+	repairStore('units', (row) => (baseUnitIds.has(row.baseUnitId) ? row : null));
+	const unitIds = idsWith(GLOBAL_UNIT_SEED, closed.units);
+	repairStore('unitAliases', (row) =>
+		unitIds.has(row.unitId) && unitIds.has(row.baseUnitId) ? row : null
+	);
+	repairStore('foods', (row) =>
+		clearPair(row, 'defaultMeasureUnitId', 'defaultMeasureBaseUnitId', unitIds)
+	);
+	const foodIds = idsWith(GLOBAL_FOOD_SEED, closed.foods);
+	repairStore('foodAliases', (row) =>
+		foodIds.has(row.foodId)
+			? clearPair(row, 'defaultMeasureUnitId', 'defaultMeasureBaseUnitId', unitIds)
+			: null
+	);
+	repairStore('foodWeights', (row) =>
+		foodIds.has(row.foodId) && unitIds.has(row.unitId) ? row : null
+	);
+	const foodAliasIds = idsWith(GLOBAL_FOOD_ALIAS_SEED, closed.foodAliases);
+	const unitAliasIds = idsWith(GLOBAL_UNIT_ALIAS_SEED, closed.unitAliases);
 	repairStore('userFoodPreferences', (row) => (foodIds.has(row.foodId) ? row : null));
 	for (const store of ['userFoodDisplayPreferences', 'householdFoodDisplayPreferences'] as const) {
 		repairStore(store, (row) => {
@@ -233,7 +201,7 @@ const closeRecoverySource = (
 			const next = clearPair(row, 'preferredMeasureUnitId', 'preferredMeasureBaseUnitId', unitIds);
 			return has(foodAliasIds, next.preferredFoodAliasId)
 				? next
-				: { ...next, preferredFoodAliasId: null, preferredFoodAliasScope: null };
+				: { ...next, preferredFoodAliasId: null };
 		});
 	}
 	for (const store of ['userUnitDisplayPreferences', 'householdUnitDisplayPreferences'] as const) {
@@ -241,7 +209,7 @@ const closeRecoverySource = (
 			if (!unitIds.has(row.baseUnitId) || !unitIds.has(row.preferredUnitId)) return null;
 			return has(unitAliasIds, row.preferredUnitAliasId)
 				? row
-				: { ...row, preferredUnitAliasId: null, preferredUnitAliasScope: null };
+				: { ...row, preferredUnitAliasId: null };
 		});
 	}
 	const repairContent = <A extends typeof StoredRecipeSchema.Type | typeof StoredMealSchema.Type>(
@@ -249,9 +217,8 @@ const closeRecoverySource = (
 	): A => {
 		if (!('ingredients' in row)) return row;
 		const ingredients = row.ingredients.map((ingredient) => {
-			const next = clearPair(ingredient, 'baseUnitId', 'baseUnitFamilyId', unitIds);
-			const measured = next === ingredient ? next : { ...next, baseQuantity: null };
-			return has(foodIds, measured.baseFoodId) ? measured : { ...measured, baseFoodId: null };
+			const next = clearPair(ingredient, 'unitId', 'baseUnitId', unitIds);
+			return has(foodIds, next.foodId) ? next : { ...next, foodId: null };
 		});
 		const instructionEvents = row.instructionEvents.filter(
 			(event) => has(unitIds, event.unitId) && has(unitIds, event.baseUnitId)
@@ -328,10 +295,6 @@ export const exportRecoveryArchives = async (
 	// check-ins can cache other household members and are not evidence of a local user.
 	const owners = [
 		...source.recipes.map((row) => row.ownerUserId),
-		...source.foodUserEntries.map((row) => row.workosUserId),
-		...source.foodUserAliases.map((row) => row.workosUserId),
-		...source.unitUserEntries.map((row) => row.workosUserId),
-		...source.unitUserAliases.map((row) => row.workosUserId),
 		...source.userFoodPreferences.map((row) => row.workosUserId),
 		...source.userFoodDisplayPreferences.map((row) => row.workosUserId),
 		...source.userUnitDisplayPreferences.map((row) => row.workosUserId)

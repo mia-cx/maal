@@ -4,10 +4,12 @@ import { uuidv7 } from 'uuidv7';
 import { createDecodedLiveQuery } from '$lib/client/local/live-query.js';
 import type { MaalDatabase } from '$lib/client/local/database.js';
 import { TaxonomyInvariantError } from '$lib/domain/contracts/errors.js';
+import type { FoodAlias, UnitAlias } from '$lib/domain/taxonomy/schema.js';
 import { localeFallbacks, localeRank, normalizedAlias } from '$lib/taxonomy/aliases.js';
 
 import {
 	deleteTaxonomyRecord,
+	submitCatalogRow,
 	upsertTaxonomyRecord,
 	type TaxonomyCommandContext
 } from './commands.js';
@@ -115,15 +117,7 @@ export const loadDisplayOverrideRows = async (
 	householdId: string,
 	locale: string
 ): Promise<DisplayOverrideRows> => {
-	const fallbackLocales = new Set(localeFallbacks(locale));
-	const [
-		unitPreferences,
-		foodPreferences,
-		globalUnitAliases,
-		householdUnitAliases,
-		globalFoodAliases,
-		householdFoodAliases
-	] = await Promise.all([
+	const [unitPreferences, foodPreferences] = await Promise.all([
 		database.householdUnitDisplayPreferences
 			.where('householdId')
 			.equals(householdId)
@@ -133,35 +127,16 @@ export const loadDisplayOverrideRows = async (
 			.where('householdId')
 			.equals(householdId)
 			.filter((row) => row.deletedAt === null && row.locale === locale)
-			.toArray(),
-		database.unitAliases.filter((row) => fallbackLocales.has(row.locale)).toArray(),
-		database.unitHouseholdAliases
-			.where('householdId')
-			.equals(householdId)
-			.filter((row) => row.deletedAt === null && fallbackLocales.has(row.locale))
-			.toArray(),
-		database.foodAliases.filter((row) => fallbackLocales.has(row.locale)).toArray(),
-		database.foodHouseholdAliases
-			.where('householdId')
-			.equals(householdId)
-			.filter((row) => row.deletedAt === null && fallbackLocales.has(row.locale))
 			.toArray()
 	]);
-	const aliasFor = (
-		scope: string | null,
-		id: string | null,
-		globalRows: readonly { id: string; alias: string; locale: string }[],
-		householdRows: readonly { id: string; alias: string; locale: string }[]
-	): string => {
-		if (!id) return '';
-		const rows = scope === 'household' ? householdRows : globalRows;
-		return (
-			bestLocaleRow(
-				rows.filter((row) => row.id === id),
-				locale
-			)?.alias ?? ''
-		);
-	};
+	const [unitAliases, foodAliases] = await Promise.all([
+		database.unitAliases.bulkGet(
+			unitPreferences.map(({ preferredUnitAliasId }) => preferredUnitAliasId ?? '')
+		),
+		database.foodAliases.bulkGet(
+			foodPreferences.map(({ preferredFoodAliasId }) => preferredFoodAliasId ?? '')
+		)
+	]);
 	const result: {
 		preferredMassUnit?: string;
 		preferredVolumeUnit?: string;
@@ -169,13 +144,8 @@ export const loadDisplayOverrideRows = async (
 		unitOverrides: Array<UnitOverrideInput & { id: string }>;
 		ingredientOverrides: Array<IngredientOverrideInput & { id: string }>;
 	} = { unitOverrides: [], ingredientOverrides: [] };
-	for (const row of unitPreferences) {
-		const alias = aliasFor(
-			row.preferredUnitAliasScope,
-			row.preferredUnitAliasId,
-			globalUnitAliases,
-			householdUnitAliases
-		);
+	for (const [index, row] of unitPreferences.entries()) {
+		const alias = unitAliases[index]?.alias;
 		if (!alias) continue;
 		if (row.baseUnitId === 'grams') result.preferredMassUnit = alias;
 		else if (row.baseUnitId === 'milliliters') result.preferredVolumeUnit = alias;
@@ -188,16 +158,11 @@ export const loadDisplayOverrideRows = async (
 			});
 		}
 	}
-	for (const row of foodPreferences) {
+	for (const [index, row] of foodPreferences.entries()) {
 		result.ingredientOverrides.push({
 			id: row.id,
 			baseFood: row.foodId,
-			preferredFoodAlias: aliasFor(
-				row.preferredFoodAliasScope,
-				row.preferredFoodAliasId,
-				globalFoodAliases,
-				householdFoodAliases
-			),
+			preferredFoodAlias: foodAliases[index]?.alias ?? '',
 			preferredMeasureUnit: row.preferredMeasureUnitId ?? ''
 		});
 	}
@@ -226,117 +191,79 @@ export const createHouseholdTaxonomyEditorLiveQuery = (
 		query: () => loadHouseholdTaxonomyEditorView(database, params)
 	});
 
-type UnitAliasMatch = {
-	unitId: string;
-	baseUnitId: string;
-	aliasScope: 'global' | 'household';
-	aliasId: string;
-};
-
-const unitByAlias = async (
-	database: MaalDatabase,
-	householdId: string,
+/** The catalog alias this text names, preferring one in production over one in review. */
+const findAlias = <T extends UnitAlias | FoodAlias>(
+	rows: readonly T[],
 	alias: string,
-	locale: string,
-	baseUnitId?: string
-): Promise<UnitAliasMatch | null> => {
+	locale: string
+): T | undefined => {
 	const localeSet = new Set(localeFallbacks(locale));
-	const matches = (candidate: { alias: string; locale: string; baseUnitId: string }) =>
-		normalizedAlias(candidate.alias) === normalizedAlias(alias) &&
-		localeSet.has(candidate.locale) &&
-		(!baseUnitId || candidate.baseUnitId === baseUnitId);
-	const global = bestLocaleRow(
-		await database.unitAliases.filter((row) => row.sourceDomain === null && matches(row)).toArray(),
-		locale
+	const matches = active(rows).filter(
+		(row) =>
+			row.sourceDomain === null &&
+			row.correctsId === null &&
+			localeSet.has(row.locale) &&
+			normalizedAlias(row.alias) === normalizedAlias(alias)
 	);
-	if (global) {
-		return {
-			unitId: global.unitId,
-			baseUnitId: global.baseUnitId,
-			aliasScope: 'global',
-			aliasId: global.id
-		};
-	}
-	const household = bestLocaleRow(
-		active(
-			await database.unitHouseholdAliases
-				.where('householdId')
-				.equals(householdId)
-				.filter(matches)
-				.toArray()
-		),
-		locale
+	return (
+		bestLocaleRow(
+			matches.filter(({ status }) => status === 'in_production'),
+			locale
+		) ?? bestLocaleRow(matches, locale)
 	);
-	return household
-		? {
-				unitId: household.unitId,
-				baseUnitId: household.baseUnitId,
-				aliasScope: 'household',
-				aliasId: household.id
-			}
-		: null;
 };
 
 const invalid = (message: string): never => {
 	throw new TaxonomyInvariantError({ operation: 'save household taxonomy overrides', message });
 };
 
-const upsertUnitDisplayOverride = async (
+/** Saves the unit this household uses for a family. A name nobody has used yet goes into review. */
+const saveUnitDisplayOverride = async (
 	context: TaxonomyCommandContext,
-	params: { householdId: string; locale: string; baseUnitId?: string; preferredUnitAlias: string }
+	params: HouseholdTaxonomyEditorParams & { baseUnitId: string; preferredUnitAlias: string }
 ): Promise<void> => {
-	const aliasText = params.preferredUnitAlias.trim();
-	if (!aliasText) return;
-	let alias = await unitByAlias(
-		context.database,
-		params.householdId,
-		aliasText,
-		params.locale,
-		params.baseUnitId
-	);
-	if (!alias) {
-		if (!params.baseUnitId) invalid('The selected unit alias does not exist.');
-		const baseUnitId = params.baseUnitId ?? invalid('The selected base unit does not exist.');
-		const existingUnit = await context.database.units.get(baseUnitId);
-		if (!existingUnit || existingUnit.id !== existingUnit.baseUnitId) {
-			invalid('A custom alias must reference a base unit.');
-		}
-		const created = await upsertTaxonomyRecord(context, 'unitHouseholdAlias', {
-			id: uuidv7(),
-			householdId: params.householdId,
+	const { database } = context;
+	const { baseUnitId, householdId, locale } = params;
+	const inFamily = await database.unitAliases
+		.filter((row) => row.baseUnitId === baseUnitId)
+		.toArray();
+	const alias =
+		findAlias(inFamily, params.preferredUnitAlias, locale) ??
+		(await submitCatalogRow(context, 'unitAlias', {
+			submittedByUserId: params.workosUserId,
 			unitId: baseUnitId,
 			baseUnitId,
-			alias: aliasText,
+			alias: params.preferredUnitAlias,
 			pluralAlias: null,
-			locale: params.locale,
+			locale,
 			sourceDomain: null,
-			adoptionStatus: 'accepted'
-		});
-		alias = {
-			unitId: created.unitId,
-			baseUnitId: created.baseUnitId,
-			aliasScope: 'household',
-			aliasId: created.id
-		};
-	}
-	const existing = await context.database.householdUnitDisplayPreferences
-		.where('[householdId+baseUnitId+locale]')
-		.equals([params.householdId, alias.baseUnitId, params.locale])
-		.first();
+			defaultForLocale: false
+		}));
+	const saved = await database.householdUnitDisplayPreferences
+		.where('householdId')
+		.equals(householdId)
+		.filter((row) => row.locale === locale && row.baseUnitId === baseUnitId)
+		.toArray();
+	const existing = saved.find((row) => row.preferredUnitId === alias.unitId);
 	await upsertTaxonomyRecord(context, 'householdUnitDisplayPreference', {
 		id: existing?.id ?? uuidv7(),
-		householdId: params.householdId,
-		baseUnitId: alias.baseUnitId,
-		locale: params.locale,
+		householdId,
+		baseUnitId,
+		locale,
 		preferredUnitId: alias.unitId,
-		preferredUnitAliasScope: alias.aliasScope,
-		preferredUnitAliasId: alias.aliasId
+		preferredUnitAliasId: alias.id
 	});
+	// The settings form edits one unit per family, so the one it replaces goes.
+	for (const row of active(saved)) {
+		if (row.id !== existing?.id) {
+			await deleteTaxonomyRecord(context, 'householdUnitDisplayPreference', row.id);
+		}
+	}
 };
 
-const upsertFoodDisplayOverride = async (
+const saveFoodDisplayOverride = async (
 	context: TaxonomyCommandContext,
-	params: { householdId: string; locale: string; row: IngredientOverrideInput }
+	params: HouseholdTaxonomyEditorParams & { row: IngredientOverrideInput }
 ): Promise<void> => {
 	const baseFood = params.row.baseFood.trim();
 	const aliasText = params.row.preferredFoodAlias.trim();
@@ -347,56 +274,22 @@ const upsertFoodDisplayOverride = async (
 	const measureUnit =
 		(await context.database.units.get(measureUnitId)) ??
 		invalid('The selected measure unit does not exist.');
-	const localeSet = new Set(localeFallbacks(params.locale));
-	const globalAlias = bestLocaleRow(
-		await context.database.foodAliases
-			.filter(
-				(row) =>
-					row.foodId === baseFood &&
-					row.sourceDomain === null &&
-					localeSet.has(row.locale) &&
-					normalizedAlias(row.alias) === normalizedAlias(aliasText)
-			)
-			.toArray(),
-		params.locale
-	);
-	let preferredFoodAliasScope: 'global' | 'household';
-	let preferredFoodAliasId: string;
-	if (globalAlias) {
-		preferredFoodAliasScope = 'global';
-		preferredFoodAliasId = globalAlias.id;
-	} else {
-		const householdAlias = bestLocaleRow(
-			active(
-				await context.database.foodHouseholdAliases
-					.where('householdId')
-					.equals(params.householdId)
-					.filter(
-						(row) =>
-							row.foodId === baseFood &&
-							localeSet.has(row.locale) &&
-							normalizedAlias(row.alias) === normalizedAlias(aliasText)
-					)
-					.toArray()
-			),
-			params.locale
-		);
-		const alias =
-			householdAlias ??
-			(await upsertTaxonomyRecord(context, 'foodHouseholdAlias', {
-				id: uuidv7(),
-				householdId: params.householdId,
-				foodId: baseFood,
-				alias: aliasText,
-				locale: params.locale,
-				sourceDomain: null,
-				adoptionStatus: 'accepted',
-				defaultMeasureUnitId: measureUnit.id,
-				defaultMeasureBaseUnitId: measureUnit.baseUnitId
-			}));
-		preferredFoodAliasScope = 'household';
-		preferredFoodAliasId = alias.id;
-	}
+	const ofFood = await context.database.foodAliases
+		.filter((row) => row.foodId === baseFood)
+		.toArray();
+	const alias =
+		findAlias(ofFood, aliasText, params.locale) ??
+		(await submitCatalogRow(context, 'foodAlias', {
+			submittedByUserId: params.workosUserId,
+			foodId: baseFood,
+			alias: aliasText,
+			pluralAlias: null,
+			locale: params.locale,
+			sourceDomain: null,
+			defaultForLocale: false,
+			defaultMeasureUnitId: null,
+			defaultMeasureBaseUnitId: null
+		}));
 	const existing = await context.database.householdFoodDisplayPreferences
 		.where('[householdId+foodId+locale]')
 		.equals([params.householdId, baseFood, params.locale])
@@ -406,8 +299,7 @@ const upsertFoodDisplayOverride = async (
 		householdId: params.householdId,
 		foodId: baseFood,
 		locale: params.locale,
-		preferredFoodAliasScope,
-		preferredFoodAliasId,
+		preferredFoodAliasId: alias.id,
 		preferredMeasureUnitId: measureUnit.id,
 		preferredMeasureBaseUnitId: measureUnit.baseUnitId
 	});
@@ -464,38 +356,10 @@ export const saveHouseholdDisplayOverrides = async (
 		})
 	);
 
-	await upsertUnitDisplayOverride(context, {
-		householdId: params.householdId,
-		locale: params.locale,
-		baseUnitId: 'grams',
-		preferredUnitAlias: presetRows[0].preferredUnitAlias
-	});
-	await upsertUnitDisplayOverride(context, {
-		householdId: params.householdId,
-		locale: params.locale,
-		baseUnitId: 'milliliters',
-		preferredUnitAlias: presetRows[1].preferredUnitAlias
-	});
-	await upsertUnitDisplayOverride(context, {
-		householdId: params.householdId,
-		locale: params.locale,
-		baseUnitId: 'celsius',
-		preferredUnitAlias: presetRows[2].preferredUnitAlias
-	});
-	for (const row of unitRows) {
-		await upsertUnitDisplayOverride(context, {
-			householdId: params.householdId,
-			locale: params.locale,
-			baseUnitId: row.baseUnit,
-			preferredUnitAlias: row.preferredUnitAlias
-		});
+	for (const { baseUnit, preferredUnitAlias } of [...presetRows, ...unitRows]) {
+		await saveUnitDisplayOverride(context, { ...params, baseUnitId: baseUnit, preferredUnitAlias });
 	}
-	const desiredUnitIds = new Set([
-		...unitRows.map((row) => row.baseUnit),
-		'grams',
-		'milliliters',
-		'celsius'
-	]);
+	const desiredUnitIds = new Set([...presetRows, ...unitRows].map((row) => row.baseUnit));
 	const obsoleteUnitRows = active(
 		await context.database.householdUnitDisplayPreferences
 			.where('householdId')
@@ -508,11 +372,7 @@ export const saveHouseholdDisplayOverrides = async (
 	}
 
 	for (const row of ingredientRows) {
-		await upsertFoodDisplayOverride(context, {
-			householdId: params.householdId,
-			locale: params.locale,
-			row
-		});
+		await saveFoodDisplayOverride(context, { ...params, row });
 	}
 	const desiredFoodIds = new Set(ingredientRows.map((row) => row.baseFood));
 	const obsoleteFoodRows = active(

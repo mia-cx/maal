@@ -15,7 +15,9 @@ import {
 	encodeTaxonomyRecord,
 	loadDisplayOverrideRows,
 	loadEffectiveTaxonomyPreferences,
+	loadTaxonomyOptions,
 	saveHouseholdDisplayOverrides,
+	submitCatalogRow,
 	upsertTaxonomyRecord,
 	type TaxonomyCommandContext,
 	type TaxonomyDraft,
@@ -29,7 +31,6 @@ import {
 import { GLOBAL_TAXONOMY_SEED_VERSION } from '$lib/domain/taxonomy/global-seed.js';
 import {
 	FoodAliasSchema,
-	FoodUserAliasSchema,
 	HouseholdFoodDisplayPreferenceSchema,
 	type TaxonomyEditableEntityKind
 } from '$lib/domain/taxonomy/schema.js';
@@ -54,25 +55,54 @@ afterEach(async () => {
 
 const timestamp = '2026-08-21T12:00:00.000Z';
 
+const inProduction = {
+	status: 'in_production',
+	source: 'ai',
+	submittedByUserId: null,
+	correctsId: null,
+	schemaVersion: 1,
+	revision: 1,
+	createdAt: timestamp,
+	updatedAt: timestamp,
+	deletedAt: null,
+	conflictClocks: {}
+} as const;
+
+const inReview = (submittedByUserId = 'user_alice') =>
+	({ status: 'in_review', source: 'community', submittedByUserId, correctsId: null }) as const;
+
 const addFoodFixture = async (database: MaalDatabase): Promise<void> => {
 	await database.foods.put({
+		...inProduction,
 		id: 'tomatoes',
 		defaultMeasureUnitId: 'grams',
-		defaultMeasureBaseUnitId: 'grams'
+		defaultMeasureBaseUnitId: 'grams',
+		mergedIntoId: null
 	});
 	await database.foodAliases.put({
+		...inProduction,
 		id: 'food_alias_tomatoes_en',
 		foodId: 'tomatoes',
 		alias: 'tomatoes',
+		pluralAlias: null,
 		locale: 'en-US',
 		sourceDomain: null,
 		defaultForLocale: true,
 		defaultMeasureUnitId: 'grams',
-		defaultMeasureBaseUnitId: 'grams',
-		createdAt: timestamp,
-		updatedAt: timestamp
+		defaultMeasureBaseUnitId: 'grams'
 	});
 };
+
+const foodAlias = (alias: string, locale = 'en-US') => ({
+	foodId: 'tomatoes',
+	alias,
+	pluralAlias: null,
+	locale,
+	sourceDomain: null,
+	defaultForLocale: false,
+	defaultMeasureUnitId: null,
+	defaultMeasureBaseUnitId: null
+});
 
 const commandContext = (database: MaalDatabase): TaxonomyCommandContext => ({
 	database,
@@ -87,8 +117,9 @@ describe('global taxonomy seed', () => {
 
 		expect(await database.units.count()).toBe(40);
 		expect(await database.unitAliases.count()).toBeGreaterThan(150);
-		await expect(database.units.get('fahrenheit')).resolves.toEqual({
+		await expect(database.units.get('fahrenheit')).resolves.toMatchObject({
 			id: 'fahrenheit',
+			status: 'in_production',
 			baseUnitId: 'celsius',
 			toBaseFactor: 0.555555555555556,
 			toBaseOffset: -17.7777777777778
@@ -109,25 +140,25 @@ describe('global taxonomy seed', () => {
 
 		const count = await database.unitAliases.count();
 		database.close();
-		const reopened = await openMaalDatabase(database.name.slice('maal-v1:'.length));
+		const reopened = await openMaalDatabase(database.name.slice('maal-v2:'.length));
 		databases.push(reopened);
 		await expect(reopened.unitAliases.count()).resolves.toBe(count);
 	});
 });
 
 describe('Effect taxonomy contracts', () => {
-	test('enforces paired references, domain defaults, adoption states, and alias scope pairs', () => {
+	test('enforces paired references, domain defaults, and corrections in review', () => {
 		const baseAlias = {
+			...inProduction,
 			id: uuidv7(),
 			foodId: 'tomatoes',
 			alias: 'tomato',
+			pluralAlias: null,
 			locale: 'en-US',
 			sourceDomain: null,
 			defaultForLocale: false,
 			defaultMeasureUnitId: null,
-			defaultMeasureBaseUnitId: null,
-			createdAt: timestamp,
-			updatedAt: timestamp
+			defaultMeasureBaseUnitId: null
 		};
 		expect(Schema.decodeUnknownSync(FoodAliasSchema)(baseAlias)).toEqual(baseAlias);
 		expect(() =>
@@ -144,14 +175,9 @@ describe('Effect taxonomy contracts', () => {
 			})
 		).toThrow();
 		expect(() =>
-			Schema.decodeUnknownSync(FoodUserAliasSchema)({
+			Schema.decodeUnknownSync(FoodAliasSchema)({
 				...baseAlias,
-				workosUserId: 'user_alice',
-				adoptionStatus: 'maybe',
-				schemaVersion: 1,
-				revision: 1,
-				deletedAt: null,
-				conflictClocks: {}
+				correctsId: 'food_alias_tomatoes_en'
 			})
 		).toThrow();
 		expect(() =>
@@ -160,9 +186,8 @@ describe('Effect taxonomy contracts', () => {
 				householdId: 'household_one',
 				foodId: 'tomatoes',
 				locale: 'en-US',
-				preferredFoodAliasScope: 'household',
 				preferredFoodAliasId: null,
-				preferredMeasureUnitId: null,
+				preferredMeasureUnitId: 'kilograms',
 				preferredMeasureBaseUnitId: null,
 				schemaVersion: 1,
 				revision: 1,
@@ -181,91 +206,50 @@ describe('offline taxonomy commands and lossless round trips', () => {
 		const replica = await openDatabase();
 		await addFoodFixture(database);
 		const context = commandContext(database);
-		const userFoodAliasId = uuidv7();
-		const householdFoodAliasId = uuidv7();
-		const userUnitAliasId = uuidv7();
-		const householdUnitAliasId = uuidv7();
+		const foodAliasId = uuidv7();
+		const unitAliasId = uuidv7();
+		const foodId = uuidv7();
 		const fixtures: {
 			[K in TaxonomyEditableEntityKind]: TaxonomyDraft<TaxonomyEditableRecordMap[K]>;
 		} = {
-			foodUserAlias: {
-				id: userFoodAliasId,
-				workosUserId: 'user_alice',
-				foodId: 'tomatoes',
-				alias: 'pomodori',
-				locale: 'it-IT',
-				sourceDomain: 'recipes.example',
-				adoptionStatus: 'accepted',
-				defaultMeasureUnitId: 'kilograms',
-				defaultMeasureBaseUnitId: 'grams'
-			},
-			foodHouseholdAlias: {
-				id: householdFoodAliasId,
-				householdId: 'household_one',
-				foodId: 'tomatoes',
-				alias: 'tomaatjes',
-				locale: 'nl-NL',
-				sourceDomain: null,
-				adoptionStatus: 'pending_review',
-				defaultMeasureUnitId: null,
-				defaultMeasureBaseUnitId: null
-			},
-			foodUserEntry: {
+			unit: {
+				...inReview(),
 				id: uuidv7(),
-				workosUserId: 'user_alice',
-				canonicalLabel: 'smoked salt',
-				defaultMeasureUnitId: 'grams',
-				defaultMeasureBaseUnitId: 'grams',
-				adoptionStatus: 'accepted'
+				baseUnitId: 'grams',
+				toBaseFactor: 0.5,
+				toBaseOffset: 0.25
 			},
-			foodHouseholdEntry: {
-				id: uuidv7(),
-				householdId: 'household_one',
-				canonicalLabel: 'weeknight sauce',
-				defaultMeasureUnitId: null,
-				defaultMeasureBaseUnitId: null,
-				adoptionStatus: 'rejected'
-			},
-			unitUserAlias: {
-				id: userUnitAliasId,
-				workosUserId: 'user_alice',
+			unitAlias: {
+				...inReview(),
+				id: unitAliasId,
 				unitId: 'kilograms',
 				baseUnitId: 'grams',
 				alias: 'kilo bag',
 				pluralAlias: 'kilo bags',
 				locale: 'en-NL',
 				sourceDomain: 'recipes.example',
-				adoptionStatus: 'accepted'
+				defaultForLocale: false
 			},
-			unitHouseholdAlias: {
-				id: householdUnitAliasId,
-				householdId: 'household_one',
-				unitId: 'kilograms',
-				baseUnitId: 'grams',
-				alias: 'grote kilo',
-				pluralAlias: null,
-				locale: 'nl-NL',
-				sourceDomain: null,
-				adoptionStatus: 'pending_review'
+			food: {
+				...inReview(),
+				id: foodId,
+				defaultMeasureUnitId: null,
+				defaultMeasureBaseUnitId: null,
+				mergedIntoId: null
 			},
-			unitUserEntry: {
-				id: uuidv7(),
-				workosUserId: 'user_alice',
-				canonicalLabel: 'half gram scoop',
-				baseUnitId: 'grams',
-				toBaseFactor: 0.5,
-				toBaseOffset: 0.25,
-				adoptionStatus: 'accepted'
+			foodAlias: {
+				...inReview(),
+				id: foodAliasId,
+				foodId: 'tomatoes',
+				alias: 'pomodoro',
+				pluralAlias: 'pomodori',
+				locale: 'it-IT',
+				sourceDomain: 'recipes.example',
+				defaultForLocale: false,
+				defaultMeasureUnitId: 'kilograms',
+				defaultMeasureBaseUnitId: 'grams'
 			},
-			unitHouseholdEntry: {
-				id: uuidv7(),
-				householdId: 'household_one',
-				canonicalLabel: 'house scoop',
-				baseUnitId: 'grams',
-				toBaseFactor: 12.5,
-				toBaseOffset: -0.5,
-				adoptionStatus: 'pending_review'
-			},
+			foodWeight: { ...inReview(), id: uuidv7(), foodId, unitId: 'cups', grams: 120 },
 			userFoodPreference: {
 				id: uuidv7(),
 				workosUserId: 'user_alice',
@@ -278,8 +262,7 @@ describe('offline taxonomy commands and lossless round trips', () => {
 				workosUserId: 'user_alice',
 				foodId: 'tomatoes',
 				locale: 'it-IT',
-				preferredFoodAliasScope: 'user',
-				preferredFoodAliasId: userFoodAliasId,
+				preferredFoodAliasId: foodAliasId,
 				preferredMeasureUnitId: 'kilograms',
 				preferredMeasureBaseUnitId: 'grams'
 			},
@@ -288,8 +271,7 @@ describe('offline taxonomy commands and lossless round trips', () => {
 				householdId: 'household_one',
 				foodId: 'tomatoes',
 				locale: 'nl-NL',
-				preferredFoodAliasScope: 'household',
-				preferredFoodAliasId: householdFoodAliasId,
+				preferredFoodAliasId: foodAliasId,
 				preferredMeasureUnitId: null,
 				preferredMeasureBaseUnitId: null
 			},
@@ -299,8 +281,7 @@ describe('offline taxonomy commands and lossless round trips', () => {
 				baseUnitId: 'grams',
 				locale: 'en-NL',
 				preferredUnitId: 'kilograms',
-				preferredUnitAliasScope: 'user',
-				preferredUnitAliasId: userUnitAliasId
+				preferredUnitAliasId: unitAliasId
 			},
 			householdUnitDisplayPreference: {
 				id: uuidv7(),
@@ -308,20 +289,16 @@ describe('offline taxonomy commands and lossless round trips', () => {
 				baseUnitId: 'grams',
 				locale: 'nl-NL',
 				preferredUnitId: 'kilograms',
-				preferredUnitAliasScope: 'household',
-				preferredUnitAliasId: householdUnitAliasId
+				preferredUnitAliasId: unitAliasId
 			}
 		};
 
 		const storeByKind: Record<TaxonomyEditableEntityKind, string> = {
-			foodUserAlias: 'foodUserAliases',
-			foodHouseholdAlias: 'foodHouseholdAliases',
-			foodUserEntry: 'foodUserEntries',
-			foodHouseholdEntry: 'foodHouseholdEntries',
-			unitUserAlias: 'unitUserAliases',
-			unitHouseholdAlias: 'unitHouseholdAliases',
-			unitUserEntry: 'unitUserEntries',
-			unitHouseholdEntry: 'unitHouseholdEntries',
+			unit: 'units',
+			unitAlias: 'unitAliases',
+			food: 'foods',
+			foodAlias: 'foodAliases',
+			foodWeight: 'foodWeights',
 			userFoodPreference: 'userFoodPreferences',
 			userFoodDisplayPreference: 'userFoodDisplayPreferences',
 			householdFoodDisplayPreference: 'householdFoodDisplayPreferences',
@@ -345,15 +322,13 @@ describe('offline taxonomy commands and lossless round trips', () => {
 			await replica.table(storeByKind[kind]).put(restored);
 			await expect(replica.table(storeByKind[kind]).get(record.id)).resolves.toEqual(record);
 		}
-		const mutation = await database.outbox
-			.filter((row) => row.entityKind === 'foodUserAlias')
-			.first();
+		const mutation = await database.outbox.filter((row) => row.entityKind === 'foodAlias').first();
 		expect(mutation).toMatchObject({
 			scopeKind: 'user',
 			scopeId: 'user_alice',
 			payload: {
 				sourceDomain: 'recipes.example',
-				adoptionStatus: 'accepted',
+				status: 'in_review',
 				defaultMeasureUnitId: 'kilograms',
 				defaultMeasureBaseUnitId: 'grams'
 			}
@@ -365,42 +340,30 @@ describe('offline taxonomy commands and lossless round trips', () => {
 		await addFoodFixture(database);
 
 		await expect(
-			upsertTaxonomyRecord(commandContext(database), 'foodUserAlias', {
-				id: uuidv7(),
-				workosUserId: 'user_alice',
-				foodId: 'tomatoes',
-				alias: 'broken',
-				locale: 'en-US',
-				sourceDomain: null,
-				adoptionStatus: 'accepted',
+			submitCatalogRow(commandContext(database), 'foodAlias', {
+				submittedByUserId: 'user_alice',
+				...foodAlias('broken'),
 				defaultMeasureUnitId: 'kilograms',
 				defaultMeasureBaseUnitId: 'milliliters'
 			})
 		).rejects.toMatchObject({ _tag: 'TaxonomyInvariantError' });
-		await expect(database.foodUserAliases.count()).resolves.toBe(0);
+		await expect(database.foodAliases.count()).resolves.toBe(1);
 		await expect(database.outbox.count()).resolves.toBe(0);
 	});
 
-	test('enforces equivalent user and household identity uniqueness in IndexedDB', async () => {
+	test('refuses to change a row in production from a device', async () => {
 		const database = await openDatabase();
 		await addFoodFixture(database);
-		const context = commandContext(database);
-		const base = {
-			workosUserId: 'user_alice',
-			foodId: 'tomatoes',
-			alias: 'tomato',
-			locale: 'en-US',
-			sourceDomain: null,
-			adoptionStatus: 'accepted' as const,
-			defaultMeasureUnitId: null,
-			defaultMeasureBaseUnitId: null
-		};
-		await upsertTaxonomyRecord(context, 'foodUserAlias', { id: uuidv7(), ...base });
 		await expect(
-			upsertTaxonomyRecord(context, 'foodUserAlias', { id: uuidv7(), ...base })
-		).rejects.toMatchObject({ _tag: 'LocalPersistenceError' });
-		await expect(database.foodUserAliases.count()).resolves.toBe(1);
-		await expect(database.outbox.count()).resolves.toBe(1);
+			upsertTaxonomyRecord(commandContext(database), 'foodAlias', {
+				...inReview(),
+				...foodAlias('love apples'),
+				id: 'food_alias_tomatoes_en'
+			})
+		).rejects.toMatchObject({ _tag: 'TaxonomyInvariantError' });
+		await expect(database.foodAliases.get('food_alias_tomatoes_en')).resolves.toMatchObject({
+			alias: 'tomatoes'
+		});
 	});
 });
 
@@ -409,34 +372,21 @@ describe('query-time resolution and affine conversion', () => {
 		const database = await openDatabase();
 		await addFoodFixture(database);
 		const context = commandContext(database);
-		const householdAlias = await upsertTaxonomyRecord(context, 'foodHouseholdAlias', {
-			id: uuidv7(),
-			householdId: 'household_one',
-			foodId: 'tomatoes',
-			alias: 'tomaatjes',
-			locale: 'nl-NL',
-			sourceDomain: null,
-			adoptionStatus: 'accepted',
-			defaultMeasureUnitId: null,
-			defaultMeasureBaseUnitId: null
-		});
-		const userAlias = await upsertTaxonomyRecord(context, 'foodUserAlias', {
-			id: uuidv7(),
-			workosUserId: 'user_alice',
-			foodId: 'tomatoes',
-			alias: 'mijn tomaat',
-			locale: 'nl-NL',
-			sourceDomain: null,
-			adoptionStatus: 'accepted',
-			defaultMeasureUnitId: null,
-			defaultMeasureBaseUnitId: null
-		});
+		const [householdAlias, userAlias] = [
+			await submitCatalogRow(context, 'foodAlias', {
+				submittedByUserId: 'user_alice',
+				...foodAlias('tomaatjes', 'nl-NL')
+			}),
+			await submitCatalogRow(context, 'foodAlias', {
+				submittedByUserId: 'user_alice',
+				...foodAlias('mijn tomaat', 'nl-NL')
+			})
+		];
 		await upsertTaxonomyRecord(context, 'householdFoodDisplayPreference', {
 			id: uuidv7(),
 			householdId: 'household_one',
 			foodId: 'tomatoes',
 			locale: 'nl-NL',
-			preferredFoodAliasScope: 'household',
 			preferredFoodAliasId: householdAlias.id,
 			preferredMeasureUnitId: null,
 			preferredMeasureBaseUnitId: null
@@ -446,7 +396,6 @@ describe('query-time resolution and affine conversion', () => {
 			workosUserId: 'user_alice',
 			foodId: 'tomatoes',
 			locale: 'nl-NL',
-			preferredFoodAliasScope: 'user',
 			preferredFoodAliasId: userAlias.id,
 			preferredMeasureUnitId: null,
 			preferredMeasureBaseUnitId: null
@@ -568,8 +517,13 @@ describe('prototype display compatibility', () => {
 				}
 			]
 		});
-		await expect(database.unitHouseholdAliases.count()).resolves.toBe(1);
-		await expect(database.foodHouseholdAliases.count()).resolves.toBe(1);
+		// A name nobody has used yet goes into review; it never becomes the household's own.
+		await expect(
+			database.unitAliases.where('submittedByUserId').equals('user_alice').toArray()
+		).resolves.toMatchObject([{ alias: 'portion', status: 'in_review' }]);
+		await expect(
+			database.foodAliases.where('submittedByUserId').equals('user_alice').toArray()
+		).resolves.toMatchObject([{ alias: 'love apples', status: 'in_review' }]);
 		await expect(database.outbox.count()).resolves.toBe(7);
 
 		await saveHouseholdDisplayOverrides(context, params, {
@@ -591,6 +545,73 @@ describe('prototype display compatibility', () => {
 		unsubscribe();
 	});
 
+	test('changing the weight unit replaces the household’s old one', async () => {
+		const database = await openDatabase();
+		const context = commandContext(database);
+		const params = {
+			workosUserId: 'user_alice',
+			householdId: 'household_one',
+			locale: 'en-US'
+		};
+		const save = (preferredMassUnit: string) =>
+			saveHouseholdDisplayOverrides(context, params, {
+				preferredMassUnit,
+				preferredVolumeUnit: 'ml',
+				preferredTemperatureUnit: '°C',
+				unitOverrides: [],
+				ingredientOverrides: []
+			});
+		await save('lb');
+		await save('oz');
+		await expect(
+			loadDisplayOverrideRows(database, params.householdId, params.locale)
+		).resolves.toMatchObject({ preferredMassUnit: 'oz' });
+		await expect(
+			database.householdUnitDisplayPreferences
+				.filter((row) => row.baseUnitId === 'grams' && row.deletedAt === null)
+				.count()
+		).resolves.toBe(1);
+	});
+
+	test('offers a food in review to its submitter’s household only', async () => {
+		const database = await openDatabase();
+		await addFoodFixture(database);
+		const food = await submitCatalogRow(commandContext(database), 'food', {
+			submittedByUserId: 'user_alice',
+			defaultMeasureUnitId: null,
+			defaultMeasureBaseUnitId: null,
+			mergedIntoId: null
+		});
+		for (const [workosUserId, householdId] of [
+			['user_alice', 'household_one'],
+			['user_bob', 'household_one'],
+			['user_carol', 'household_two']
+		] as const) {
+			await database.memberships.put({
+				membershipId: `${householdId}:${workosUserId}`,
+				householdId,
+				workosUserId,
+				roleSlug: 'member',
+				permissions: [],
+				status: 'active',
+				directoryManaged: false,
+				workosCreatedAt: timestamp,
+				lastVerifiedAt: timestamp,
+				updatedAt: timestamp,
+				source: 'workos',
+				detachedAt: null,
+				denialCode: null
+			});
+		}
+		const offered = async (workosUserId: string, householdId: string) =>
+			(
+				await loadTaxonomyOptions(database, { workosUserId, householdId, locale: 'en-US' })
+			).foodOptions.map(({ value }) => value);
+
+		expect(await offered('user_bob', 'household_one')).toContain(food.id);
+		expect(await offered('user_carol', 'household_two')).toEqual(['tomatoes']);
+	});
+
 	test('retains preferred mass and ingredient-specific display behavior', async () => {
 		const database = await openDatabase();
 		const preferences = await loadEffectiveTaxonomyPreferences(database, {
@@ -604,7 +625,7 @@ describe('prototype display compatibility', () => {
 		expect(
 			displayIngredient(
 				{
-					sourceQuantity: 2,
+					quantity: 2,
 					sourceUnitLabel: 'clove',
 					sourceFoodLabel: 'knoflook',
 					originalText: '2 cloves knoflook'

@@ -48,6 +48,27 @@ const at = (hour: number): `${string}Z` => `2026-08-21T${String(hour).padStart(2
 const deviceId = uuidv7();
 const tomatoFoodId = uuidv7();
 
+const inReview = (submittedByUserId = 'user_alice') =>
+	({
+		status: 'in_review',
+		source: 'community',
+		submittedByUserId,
+		correctsId: null,
+		schemaVersion: 1,
+		revision: 1,
+		createdAt: at(10),
+		updatedAt: at(10),
+		deletedAt: null,
+		conflictClocks: {}
+	}) as const;
+const submittedFood = (id: string, submittedByUserId?: string) => ({
+	...inReview(submittedByUserId),
+	id,
+	defaultMeasureUnitId: null as string | null,
+	defaultMeasureBaseUnitId: null as string | null,
+	mergedIntoId: null
+});
+
 const openDatabase = async (): Promise<MaalDatabase> => {
 	const database = await openMaalDatabase(`portability-${crypto.randomUUID()}`);
 	databases.push(database);
@@ -178,15 +199,15 @@ const candidate = (title = 'Sunday soup'): RecipeImportedCandidate => {
 			{
 				id: uuidv7(),
 				lineIndex: 0,
-				originalText: '1 cup water',
-				sourceAmountText: '1',
-				sourceQuantity: 1,
+				originalText: '1–2 cups water',
+				sourceAmountText: '1–2',
 				sourceUnitLabel: 'cup',
 				sourceFoodLabel: 'water',
-				baseFoodId: null,
-				baseQuantity: 236.5882365,
-				baseUnitId: 'cups',
-				baseUnitFamilyId: 'milliliters',
+				foodId: null,
+				quantity: 1,
+				quantityMax: 2,
+				unitId: 'cups',
+				baseUnitId: 'milliliters',
 				optional: false,
 				confidence: 0.9,
 				createdAt: at(9)
@@ -273,19 +294,22 @@ const seedContent = async (database: MaalDatabase, recipeId = uuidv7()) => {
 		deletedAt: null,
 		conflictClocks: {}
 	});
-	await database.foodUserEntries.put({
-		id: tomatoFoodId,
-		workosUserId: identity.workosUserId,
-		canonicalLabel: 'Tomato',
+	await database.foods.put(submittedFood(tomatoFoodId, identity.workosUserId));
+	// A name in production stays out of the archive, so an import names the food from this device.
+	await database.foodAliases.put({
+		...inReview(),
+		status: 'in_production',
+		source: 'ai',
+		submittedByUserId: null,
+		id: 'food_alias_tomato_en',
+		foodId: tomatoFoodId,
+		alias: 'Tomato',
+		pluralAlias: 'Tomatoes',
+		locale: 'en-US',
+		sourceDomain: null,
+		defaultForLocale: true,
 		defaultMeasureUnitId: null,
-		defaultMeasureBaseUnitId: null,
-		adoptionStatus: 'accepted',
-		schemaVersion: 1,
-		revision: 1,
-		createdAt: at(10),
-		updatedAt: at(10),
-		deletedAt: null,
-		conflictClocks: {}
+		defaultMeasureBaseUnitId: null
 	});
 	return { ...identity, recipe, meal };
 };
@@ -357,15 +381,22 @@ describe('portable archives', () => {
 		expect(events[0]?.mealInstructionId).toBe(instructions[0]?.id);
 	});
 
-	test('never replaces the current bundled global taxonomy with archive seed rows', async () => {
+	test('leaves shipped units out of archives, and never lets one replace them', async () => {
 		const source = await openDatabase();
 		const sourceIdentity = await seedIdentity(source, { withHousehold: false });
-		const archive = await decodePortableArchive(
+		const exported = await decodePortableArchive(
 			await exportPortableArchive(source, sourceIdentity.profileId, { createdAt: at(13) })
 		);
-		const archivedGram = archive.taxonomy.units.find(({ id }) => id === 'grams');
-		expect(archivedGram).toBeDefined();
-		(archivedGram as { toBaseFactor: number }).toBaseFactor = 999;
+		expect(exported.taxonomy.units).toEqual([]);
+		const archive: PortableArchive = {
+			...exported,
+			taxonomy: {
+				...exported.taxonomy,
+				units: [
+					{ ...inReview(), id: 'grams', baseUnitId: 'grams', toBaseFactor: 999, toBaseOffset: 0 }
+				]
+			}
+		};
 
 		const target = await openDatabase();
 		const targetIdentity = await seedIdentity(target, { withHousehold: false });
@@ -480,20 +511,7 @@ describe('portable archives', () => {
 			retryCount: 0
 		});
 		const localPreferenceId = uuidv7();
-		await target.foodUserEntries.put({
-			id: tomatoFoodId,
-			workosUserId: 'user_alice',
-			canonicalLabel: 'Tomato',
-			defaultMeasureUnitId: null,
-			defaultMeasureBaseUnitId: null,
-			adoptionStatus: 'accepted',
-			schemaVersion: 1,
-			revision: 1,
-			createdAt: at(10),
-			updatedAt: at(10),
-			deletedAt: null,
-			conflictClocks: {}
-		});
+		await target.foods.put(submittedFood(tomatoFoodId));
 		await target.userFoodPreferences.put({
 			id: localPreferenceId,
 			workosUserId: 'user_alice',
@@ -603,11 +621,9 @@ describe('portable archives', () => {
 			createdByUserId: 'user_alice'
 		});
 		await expect(
-			target.memberships
-				.where('[householdId+status]')
-				.equals([copiedHousehold!.householdId, 'active'])
-				.first()
+			target.memberships.where('householdId').equals(copiedHousehold!.householdId).first()
 		).resolves.toMatchObject({
+			status: 'active',
 			workosUserId: 'user_alice',
 			roleSlug: 'admin',
 			source: 'localFork'
@@ -628,34 +644,27 @@ describe('portable archives', () => {
 			deletedAt: null,
 			conflictClocks: {}
 		};
-		await source.unitUserEntries.put({
-			...metadata,
+		await source.units.put({
+			...inReview(seeded.workosUserId),
 			id: unitId,
-			workosUserId: seeded.workosUserId,
-			canonicalLabel: 'pinch',
 			baseUnitId: 'grams',
 			toBaseFactor: 0.25,
-			toBaseOffset: 0,
-			adoptionStatus: 'accepted'
+			toBaseOffset: 0
 		});
-		await source.foodUserEntries.put({
-			...metadata,
-			id: foodId,
-			workosUserId: seeded.workosUserId,
-			canonicalLabel: 'spice mix',
+		await source.foods.put({
+			...submittedFood(foodId, seeded.workosUserId),
 			defaultMeasureUnitId: unitId,
-			defaultMeasureBaseUnitId: 'grams',
-			adoptionStatus: 'accepted'
+			defaultMeasureBaseUnitId: 'grams'
 		});
-		await source.foodUserAliases.put({
-			...metadata,
+		await source.foodAliases.put({
+			...inReview(seeded.workosUserId),
 			id: foodAliasId,
-			workosUserId: seeded.workosUserId,
 			foodId,
 			alias: 'house spice',
+			pluralAlias: null,
 			locale: 'en-US',
 			sourceDomain: null,
-			adoptionStatus: 'accepted',
+			defaultForLocale: false,
 			defaultMeasureUnitId: unitId,
 			defaultMeasureBaseUnitId: 'grams'
 		});
@@ -665,7 +674,6 @@ describe('portable archives', () => {
 			workosUserId: seeded.workosUserId,
 			foodId,
 			locale: 'en-US',
-			preferredFoodAliasScope: 'user',
 			preferredFoodAliasId: foodAliasId,
 			preferredMeasureUnitId: unitId,
 			preferredMeasureBaseUnitId: 'grams'
@@ -683,18 +691,11 @@ describe('portable archives', () => {
 		expect(plan.unresolvedCollisionIds).toEqual([]);
 		await commitPortableImport(target, plan);
 
-		const importedUnit = await target.unitUserEntries
-			.where('workosUserId')
-			.equals('user_bob')
-			.first();
-		const importedFood = await target.foodUserEntries
-			.where('workosUserId')
-			.equals('user_bob')
-			.first();
-		const importedAlias = await target.foodUserAliases
-			.where('workosUserId')
-			.equals('user_bob')
-			.first();
+		const [importedUnit, importedFood, importedAlias] = await Promise.all([
+			target.units.where('submittedByUserId').equals('user_bob').first(),
+			target.foods.where('submittedByUserId').equals('user_bob').first(),
+			target.foodAliases.where('submittedByUserId').equals('user_bob').first()
+		]);
 		const importedPreference = await target.userFoodDisplayPreferences
 			.where('workosUserId')
 			.equals('user_bob')
@@ -771,10 +772,7 @@ describe('portable imports and sync', () => {
 		const archived = archive.preferences.userFoodPreferences[0]!;
 		const target = await openDatabase();
 		const targetIdentity = await seedIdentity(target);
-		await target.foodUserEntries.put({
-			...archive.taxonomy.foodUserEntries[0]!,
-			conflictClocks: {}
-		});
+		await target.foods.put({ ...archive.taxonomy.foods[0]!, conflictClocks: {} });
 		const local = { ...archived, preference: 'dislike' as const, revision: 3, conflictClocks: {} };
 		await target.userFoodPreferences.put(local);
 

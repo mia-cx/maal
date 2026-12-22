@@ -56,8 +56,7 @@ test('saves the approved household unit controls directly to Dexie', async () =>
 	await expect.poll(async () => database.outbox.count()).toBe(3);
 	await expect(
 		database.householdUnitDisplayPreferences
-			.where('[householdId+baseUnitId+locale]')
-			.equals(['household_one', 'grams', 'en-US'])
+			.filter((row) => row.householdId === 'household_one' && row.baseUnitId === 'grams')
 			.first()
 	).resolves.toMatchObject({ preferredUnitId: 'pounds', deletedAt: null });
 	await expect.element(page.getByText('lb', { exact: true })).toBeVisible();

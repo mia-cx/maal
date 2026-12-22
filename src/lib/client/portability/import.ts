@@ -210,9 +210,9 @@ const remapRecipe = (
 	if (Array.isArray(row.ingredients)) {
 		row.ingredients = row.ingredients.map((ingredient) => ({
 			...asRecord(ingredient as object),
-			baseFoodId: mapId(taxonomyIds, asRecord(ingredient as object).baseFoodId),
-			baseUnitId: mapId(taxonomyIds, asRecord(ingredient as object).baseUnitId),
-			baseUnitFamilyId: mapId(taxonomyIds, asRecord(ingredient as object).baseUnitFamilyId)
+			foodId: mapId(taxonomyIds, asRecord(ingredient as object).foodId),
+			unitId: mapId(taxonomyIds, asRecord(ingredient as object).unitId),
+			baseUnitId: mapId(taxonomyIds, asRecord(ingredient as object).baseUnitId)
 		}));
 	}
 	if (Array.isArray(row.nutritionFacts)) {
@@ -270,9 +270,9 @@ const remapMeal = (
 	if (Array.isArray(row.ingredients)) {
 		row.ingredients = row.ingredients.map((ingredient) => ({
 			...asRecord(ingredient as object),
-			baseFoodId: mapId(taxonomyIds, asRecord(ingredient as object).baseFoodId),
-			baseUnitId: mapId(taxonomyIds, asRecord(ingredient as object).baseUnitId),
-			baseUnitFamilyId: mapId(taxonomyIds, asRecord(ingredient as object).baseUnitFamilyId)
+			foodId: mapId(taxonomyIds, asRecord(ingredient as object).foodId),
+			unitId: mapId(taxonomyIds, asRecord(ingredient as object).unitId),
+			baseUnitId: mapId(taxonomyIds, asRecord(ingredient as object).baseUnitId)
 		}));
 	}
 	if (Array.isArray(row.nutritionFacts)) {
@@ -286,24 +286,9 @@ const remapMeal = (
 };
 
 const naturalKey = (store: PortableImportStore, row: Record<string, unknown>): string | null => {
-	const lower = (value: unknown): string => text(value).trim().toLocaleLowerCase('en-US');
 	switch (store) {
 		case 'householdAppliances':
 			return `${text(row.householdId)}\u0000${text(row.appliance)}`;
-		case 'foodUserEntries':
-		case 'unitUserEntries':
-			return `${text(row.workosUserId)}\u0000${lower(row.canonicalLabel)}`;
-		case 'foodHouseholdEntries':
-		case 'unitHouseholdEntries':
-			return `${text(row.householdId)}\u0000${lower(row.canonicalLabel)}`;
-		case 'foodUserAliases':
-			return `${text(row.workosUserId)}\u0000${text(row.foodId)}\u0000${text(row.locale)}\u0000${lower(row.alias)}`;
-		case 'foodHouseholdAliases':
-			return `${text(row.householdId)}\u0000${text(row.foodId)}\u0000${text(row.locale)}\u0000${lower(row.alias)}`;
-		case 'unitUserAliases':
-			return `${text(row.workosUserId)}\u0000${text(row.baseUnitId)}\u0000${text(row.locale)}\u0000${lower(row.alias)}`;
-		case 'unitHouseholdAliases':
-			return `${text(row.householdId)}\u0000${text(row.baseUnitId)}\u0000${text(row.locale)}\u0000${lower(row.alias)}`;
 		case 'userFoodPreferences':
 			return `${text(row.workosUserId)}\u0000${text(row.foodId)}`;
 		case 'userFoodDisplayPreferences':
@@ -311,9 +296,9 @@ const naturalKey = (store: PortableImportStore, row: Record<string, unknown>): s
 		case 'householdFoodDisplayPreferences':
 			return `${text(row.householdId)}\u0000${text(row.foodId)}\u0000${text(row.locale)}`;
 		case 'userUnitDisplayPreferences':
-			return `${text(row.workosUserId)}\u0000${text(row.baseUnitId)}\u0000${text(row.locale)}`;
+			return `${text(row.workosUserId)}\u0000${text(row.locale)}\u0000${text(row.preferredUnitId)}`;
 		case 'householdUnitDisplayPreferences':
-			return `${text(row.householdId)}\u0000${text(row.baseUnitId)}\u0000${text(row.locale)}`;
+			return `${text(row.householdId)}\u0000${text(row.locale)}\u0000${text(row.preferredUnitId)}`;
 		case 'mealCheckIns':
 			return row.mealId === null ? null : `${text(row.mealId)}\u0000${text(row.reporterUserId)}`;
 		default:
@@ -361,23 +346,21 @@ interface PlannerState {
 	readonly names: ReadonlyMap<string, string>;
 }
 
-const archiveNames = (archive: PortableArchive): Map<string, string> => {
+/** An archive names only foods and units in review, so the ones that ship are named from here. */
+const recordNames = async (
+	database: MaalDatabase,
+	archive: PortableArchive
+): Promise<Map<string, string>> => {
 	const names = new Map<string, string>();
 	const { taxonomy } = archive;
-	for (const alias of [...taxonomy.foodAliases, ...taxonomy.unitAliases]) {
+	for (const alias of [
+		...taxonomy.foodAliases,
+		...taxonomy.unitAliases,
+		...(await database.foodAliases.toArray()),
+		...(await database.unitAliases.toArray())
+	]) {
 		const targetId = 'foodId' in alias ? alias.foodId : alias.unitId;
 		if (alias.defaultForLocale || !names.has(targetId)) names.set(targetId, alias.alias);
-	}
-	for (const alias of [...taxonomy.foodUserAliases, ...taxonomy.foodHouseholdAliases]) {
-		if (!names.has(alias.foodId)) names.set(alias.foodId, alias.alias);
-	}
-	for (const entry of [
-		...taxonomy.foodUserEntries,
-		...taxonomy.foodHouseholdEntries,
-		...taxonomy.unitUserEntries,
-		...taxonomy.unitHouseholdEntries
-	]) {
-		names.set(entry.id, entry.canonicalLabel);
 	}
 	const recipeTitles = new Map(
 		[...archive.recipes.recipes, ...(archive.deletedRecipes?.recipes ?? [])].map(
@@ -397,7 +380,7 @@ const recordLabel = (
 	row: Record<string, unknown>,
 	names: ReadonlyMap<string, string>
 ): string => {
-	const own = row.title ?? row.name ?? row.canonicalLabel ?? row.alias ?? row.appliance;
+	const own = row.title ?? row.name ?? row.alias ?? row.appliance;
 	if (typeof own === 'string') {
 		return store === 'meals' && typeof row.date === 'string' ? `${own} · ${row.date}` : own;
 	}
@@ -469,27 +452,88 @@ const resolveCandidate = async (
 	return { action: 'write', id: localId, copied: false };
 };
 
-const taxonomyStores = [
+/** In dependency order: each store only refers to the ones before it, or to itself. */
+const catalogStores = [
 	'units',
-	'unitUserEntries',
-	'unitHouseholdEntries',
-	'foods',
-	'foodUserEntries',
-	'foodHouseholdEntries',
 	'unitAliases',
-	'unitUserAliases',
-	'unitHouseholdAliases',
+	'foods',
 	'foodAliases',
-	'foodUserAliases',
-	'foodHouseholdAliases'
+	'foodWeights'
 ] as const satisfies readonly PortableImportStore[];
 
-const globalTaxonomyStores = new Set<PortableImportStore>([
-	'units',
-	'unitAliases',
-	'foods',
-	'foodAliases'
-]);
+/** What makes two aliases or weights the same entry. A unit or food only has its ID. */
+const catalogKey = (
+	store: (typeof catalogStores)[number],
+	row: Record<string, unknown>
+): string | null => {
+	const name = `${text(row.locale)}\u0000${text(row.alias).trim().toLocaleLowerCase('en-US')}`;
+	if (store === 'unitAliases') return `${text(row.unitId)}\u0000${name}`;
+	if (store === 'foodAliases') return `${text(row.foodId)}\u0000${name}`;
+	if (store === 'foodWeights') return `${text(row.foodId)}\u0000${text(row.unitId)}`;
+	return null;
+};
+
+/**
+ * Plans the archived foods, units, aliases, and weights that were in review (spec §9), and maps
+ * their archived IDs to the ones on this device. A row that is already here stays as it is, because
+ * the catalog is shared. Another person's row comes in as the importer's own submission, since only
+ * its submitter can sync it.
+ */
+const planCatalogRows = async (
+	database: MaalDatabase,
+	state: PlannerState,
+	archive: PortableArchive,
+	importerWorkosUserId: string,
+	catalogIds: Map<string, string>
+): Promise<void> => {
+	for (const store of catalogStores) {
+		const local = (await database.table(store).toArray()) as Record<string, unknown>[];
+		const localIds = new Set(local.map((row) => text(row.id)));
+		const idByKey = new Map(
+			local.flatMap((row) => {
+				const key = row.correctsId === null ? catalogKey(store, row) : null;
+				return key === null ? [] : [[key, text(row.id)] as const];
+			})
+		);
+		const archived = (archive.taxonomy[store] as readonly object[])
+			.map(asRecord)
+			// A base unit goes before the units that convert to it.
+			.toSorted(
+				(left, right) => Number(right.baseUnitId === right.id) - Number(left.baseUnitId === left.id)
+			);
+		for (const original of archived) {
+			const originalId = text(original.id);
+			if (localIds.has(originalId)) continue;
+			const own = original.submittedByUserId === importerWorkosUserId;
+			const id = own ? originalId : uuidv7();
+			catalogIds.set(originalId, id);
+			const row: Record<string, unknown> = {
+				...copyRecord(original),
+				id,
+				submittedByUserId: importerWorkosUserId
+			};
+			for (const field of [
+				'foodId',
+				'unitId',
+				'baseUnitId',
+				'defaultMeasureUnitId',
+				'defaultMeasureBaseUnitId',
+				'correctsId',
+				'mergedIntoId'
+			]) {
+				if (field in row) row[field] = mapId(catalogIds, row[field]);
+			}
+			const key = row.correctsId === null ? catalogKey(store, row) : null;
+			const known = key === null ? undefined : idByKey.get(key);
+			if (known !== undefined) {
+				catalogIds.set(originalId, known);
+				continue;
+			}
+			if (key !== null) idByKey.set(key, id);
+			addWrite(state, store, row);
+		}
+	}
+};
 
 const preferenceStores = [
 	'userFoodPreferences',
@@ -498,14 +542,6 @@ const preferenceStores = [
 	'userUnitDisplayPreferences',
 	'householdUnitDisplayPreferences'
 ] as const satisfies readonly PortableImportStore[];
-
-const archiveRowsForStore = (
-	archive: PortableArchive,
-	store: (typeof taxonomyStores)[number] | (typeof preferenceStores)[number]
-): readonly object[] => {
-	if (store in archive.taxonomy) return asRecord(archive.taxonomy)[store] as object[];
-	return asRecord(archive.preferences)[store] as object[];
-};
 
 const localForkMembership = (
 	householdId: string,
@@ -582,10 +618,10 @@ const validatePlannedReferences = async (
 		idsFor('recipes'),
 		idsFor('recipeVersions'),
 		idsFor('meals'),
-		idsFor('foods', 'foodUserEntries', 'foodHouseholdEntries'),
-		idsFor('units', 'unitUserEntries', 'unitHouseholdEntries'),
-		idsFor('foodAliases', 'foodUserAliases', 'foodHouseholdAliases'),
-		idsFor('unitAliases', 'unitUserAliases', 'unitHouseholdAliases')
+		idsFor('foods'),
+		idsFor('units'),
+		idsFor('foodAliases'),
+		idsFor('unitAliases')
 	]);
 	const requireReference = (
 		value: unknown,
@@ -604,36 +640,21 @@ const validatePlannedReferences = async (
 	for (const row of state.writes.get('householdAppliances') ?? []) {
 		requireReference(row.householdId, householdIds, 'household appliance');
 	}
-	for (const store of ['foodUserAliases', 'foodHouseholdAliases'] as const) {
+	for (const store of catalogStores) {
 		for (const row of state.writes.get(store) ?? []) {
-			requireReference(row.foodId, foodIds, 'food alias');
-			requireReference(row.defaultMeasureUnitId, unitIds, 'food alias unit');
-			requireReference(row.defaultMeasureBaseUnitId, unitIds, 'food alias base unit');
-		}
-	}
-	for (const store of ['unitUserAliases', 'unitHouseholdAliases'] as const) {
-		for (const row of state.writes.get(store) ?? []) {
-			requireReference(row.unitId, unitIds, 'unit alias');
-			requireReference(row.baseUnitId, unitIds, 'unit alias base');
-		}
-	}
-	for (const store of ['foodUserEntries', 'foodHouseholdEntries'] as const) {
-		for (const row of state.writes.get(store) ?? []) {
-			requireReference(row.defaultMeasureUnitId, unitIds, 'food entry unit');
-			requireReference(row.defaultMeasureBaseUnitId, unitIds, 'food entry base unit');
-		}
-	}
-	for (const store of ['unitUserEntries', 'unitHouseholdEntries'] as const) {
-		for (const row of state.writes.get(store) ?? []) {
-			requireReference(row.baseUnitId, unitIds, 'unit entry base');
+			requireReference(row.foodId, foodIds, 'catalog food');
+			requireReference(row.unitId, unitIds, 'catalog unit');
+			requireReference(row.baseUnitId, unitIds, 'catalog base unit');
+			requireReference(row.defaultMeasureUnitId, unitIds, 'food unit');
+			requireReference(row.defaultMeasureBaseUnitId, unitIds, 'food base unit');
 		}
 	}
 	for (const row of state.writes.get('recipes') ?? []) {
 		requireReference(row.savedFromHouseholdId, householdIds, 'saved recipe household');
 		for (const ingredient of (row.ingredients as Record<string, unknown>[] | undefined) ?? []) {
-			requireReference(ingredient.baseFoodId, foodIds, 'recipe food');
-			requireReference(ingredient.baseUnitId, unitIds, 'recipe unit');
-			requireReference(ingredient.baseUnitFamilyId, unitIds, 'recipe unit family');
+			requireReference(ingredient.foodId, foodIds, 'recipe food');
+			requireReference(ingredient.unitId, unitIds, 'recipe unit');
+			requireReference(ingredient.baseUnitId, unitIds, 'recipe base unit');
 		}
 	}
 	// A meal copy's provenance may name another member's recipe, which syncs only to its owner, so
@@ -645,9 +666,9 @@ const validatePlannedReferences = async (
 			requireReference(row.sourceRecipeId, recipeIds, 'followed recipe');
 		}
 		for (const ingredient of (row.ingredients as Record<string, unknown>[] | undefined) ?? []) {
-			requireReference(ingredient.baseFoodId, foodIds, 'meal food');
-			requireReference(ingredient.baseUnitId, unitIds, 'meal unit');
-			requireReference(ingredient.baseUnitFamilyId, unitIds, 'meal unit family');
+			requireReference(ingredient.foodId, foodIds, 'meal food');
+			requireReference(ingredient.unitId, unitIds, 'meal unit');
+			requireReference(ingredient.baseUnitId, unitIds, 'meal base unit');
 		}
 	}
 	for (const row of state.writes.get('mealCheckIns') ?? []) {
@@ -782,7 +803,7 @@ export const planPortableImport = async (
 		collisions: [],
 		unresolved: [],
 		resolutions,
-		names: archiveNames(archive)
+		names: await recordNames(database, archive)
 	};
 	const warnings: string[] = [];
 	const householdIds = new Map<string, string>();
@@ -836,37 +857,7 @@ export const planPortableImport = async (
 		...[...householdIds].flatMap(([original, mapped]) => (original === mapped ? [original] : []))
 	]);
 
-	for (const store of taxonomyStores) {
-		for (const archived of archiveRowsForStore(archive, store)) {
-			const original = copyRecord(archived);
-			const originalId = text(original.id);
-			if (globalTaxonomyStores.has(store)) {
-				taxonomyIds.set(originalId, originalId);
-				continue;
-			}
-			const ownerChanged =
-				original.workosUserId === archive.manifest.exporterWorkosUserId &&
-				archive.manifest.exporterWorkosUserId !== profile.workosUserId;
-			const householdChanged =
-				typeof original.householdId === 'string' &&
-				householdIds.get(original.householdId) !== original.householdId;
-			const initialId = ownerChanged || householdChanged ? uuidv7() : originalId;
-			taxonomyIds.set(originalId, initialId);
-			const candidate = remapTaxonomyRow(
-				archived,
-				store,
-				profile.workosUserId,
-				archive.manifest.exporterWorkosUserId,
-				householdIds,
-				taxonomyIds,
-				initialId
-			);
-			const decision = await resolveCandidate(database, state, store, candidate, false);
-			taxonomyIds.set(originalId, decision.id);
-			candidate.id = decision.id;
-			if (decision.action === 'write') addWrite(state, store, candidate);
-		}
-	}
+	await planCatalogRows(database, state, archive, profile.workosUserId, taxonomyIds);
 
 	const allRecipes = [...archive.recipes.recipes, ...(archive.deletedRecipes?.recipes ?? [])];
 	for (const archived of allRecipes) {
@@ -968,7 +959,7 @@ export const planPortableImport = async (
 	}
 
 	for (const store of preferenceStores) {
-		for (const archived of archiveRowsForStore(archive, store)) {
+		for (const archived of archive.preferences[store]) {
 			const original = copyRecord(archived);
 			const ownerChanged =
 				original.workosUserId === archive.manifest.exporterWorkosUserId &&

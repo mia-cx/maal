@@ -334,15 +334,28 @@ export const removeProfileFromDevice = async (
 			)
 			.delete();
 		for (const tableName of [
-			'foodUserAliases',
-			'foodUserEntries',
-			'unitUserAliases',
-			'unitUserEntries',
 			'userFoodPreferences',
 			'userFoodDisplayPreferences',
 			'userUnitDisplayPreferences'
 		] as const) {
 			await database.table(tableName).where('workosUserId').equals(profile.workosUserId).delete();
+		}
+		// A retained household's meals may use foods this person submitted, so their rows stay with it.
+		if (retainedHouseholdIds.length === 0) {
+			for (const tableName of [
+				'units',
+				'unitAliases',
+				'foods',
+				'foodAliases',
+				'foodWeights'
+			] as const) {
+				await database
+					.table(tableName)
+					.where('submittedByUserId')
+					.equals(profile.workosUserId)
+					.filter(({ status }) => status === 'in_review')
+					.delete();
+			}
 		}
 		await database.mcpKeySummaries.where('ownerUserId').equals(profile.workosUserId).delete();
 
@@ -353,10 +366,6 @@ export const removeProfileFromDevice = async (
 			await database.householdAppliances.where('householdId').equals(householdId).delete();
 			await database.meals.where('householdId').equals(householdId).delete();
 			for (const tableName of [
-				'foodHouseholdAliases',
-				'foodHouseholdEntries',
-				'unitHouseholdAliases',
-				'unitHouseholdEntries',
 				'householdFoodDisplayPreferences',
 				'householdUnitDisplayPreferences'
 			] as const) {

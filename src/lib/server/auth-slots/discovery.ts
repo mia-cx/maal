@@ -12,6 +12,7 @@ import {
 } from '$lib/domain/household/contracts.js';
 import type { HouseholdDiscoveryEntry } from '$lib/domain/household/administration.js';
 import { deletionAllowsProjectedSubscription } from '$lib/server/billing/subscription-identity.js';
+import { newMemberCatalogStatements } from '$lib/server/sync/catalog.js';
 
 import type { LiveWorkOSMembership } from './adapter.js';
 
@@ -135,6 +136,14 @@ export const discoverActiveHouseholds = async (input: {
 				)
 		);
 	}
+	writes.push(
+		...(await newMemberCatalogStatements(
+			input.database,
+			input.workosUserId,
+			memberships.map(({ live }) => live.householdId),
+			input.now
+		))
+	);
 	await input.database.batch(writes);
 
 	return Promise.all(

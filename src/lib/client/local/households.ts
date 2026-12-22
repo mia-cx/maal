@@ -341,10 +341,6 @@ export const detachHouseholdSnapshot = async (
 };
 
 const householdScopedStores = [
-	'foodHouseholdAliases',
-	'foodHouseholdEntries',
-	'unitHouseholdAliases',
-	'unitHouseholdEntries',
 	'householdFoodDisplayPreferences',
 	'householdUnitDisplayPreferences'
 ] as const;

@@ -70,7 +70,7 @@ try {
 		throw new Error('The deployed staging probe did not mark the canary auth-slot request.');
 	}
 	await page.waitForFunction(async () =>
-		(await indexedDB.databases()).some((candidate) => candidate.name?.startsWith('maal-v1:'))
+		(await indexedDB.databases()).some((candidate) => candidate.name?.startsWith('maal-v2:'))
 	);
 	await seedFreeProfile(page);
 	await page.reload();
@@ -150,7 +150,7 @@ function countClass(routeClass) {
 async function seedFreeProfile(target) {
 	await target.evaluate(async () => {
 		const databaseInfo = await indexedDB.databases();
-		const name = databaseInfo.find((candidate) => candidate.name?.startsWith('maal-v1:'))?.name;
+		const name = databaseInfo.find((candidate) => candidate.name?.startsWith('maal-v2:'))?.name;
 		if (!name) throw new Error('Maal database was not initialized.');
 		const database = await new Promise((resolve, reject) => {
 			const request = indexedDB.open(name);

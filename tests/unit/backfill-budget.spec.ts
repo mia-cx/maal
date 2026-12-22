@@ -15,7 +15,7 @@ import {
 	type UserSyncTransport
 } from '$lib/client/sync/index.js';
 import { MealAggregateSchema } from '$lib/domain/meals/schema.js';
-import { UnitUserEntrySchema } from '$lib/domain/taxonomy/schema.js';
+import { UnitSchema } from '$lib/domain/taxonomy/schema.js';
 import type { BackfillRequest } from '$lib/sync/contracts.js';
 import type { HouseholdBackfillRequest } from '$lib/sync/household-contracts.js';
 
@@ -83,15 +83,16 @@ test('scheduled household backfill progresses before a large user backlog drains
 		stale: false,
 		source: 'stripe-d1'
 	});
-	const units = Array.from({ length: 150 }, (_, index) =>
-		Schema.decodeUnknownSync(UnitUserEntrySchema)({
+	const units = Array.from({ length: 150 }, () =>
+		Schema.decodeUnknownSync(UnitSchema)({
 			id: uuidv7(),
-			workosUserId: userId,
-			canonicalLabel: `spoon ${index}`,
+			status: 'in_review',
+			source: 'community',
+			submittedByUserId: userId,
+			correctsId: null,
 			baseUnitId: 'grams',
 			toBaseFactor: 3.5,
 			toBaseOffset: 0,
-			adoptionStatus: 'accepted',
 			schemaVersion: 1,
 			revision: 1,
 			createdAt: timestamp,
@@ -100,7 +101,7 @@ test('scheduled household backfill progresses before a large user backlog drains
 			conflictClocks: {}
 		})
 	);
-	await database.unitUserEntries.bulkPut(units);
+	await database.units.bulkPut(units);
 	const mealId = uuidv7();
 	await database.meals.put(
 		Schema.decodeUnknownSync(MealAggregateSchema)({

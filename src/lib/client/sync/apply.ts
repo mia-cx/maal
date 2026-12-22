@@ -1,6 +1,10 @@
 import type { MaalDatabase } from '$lib/client/local/database.js';
 import type { OutboxRecord, SyncScopeRecord } from '$lib/client/local/records.js';
-import { decodeUserSyncAggregate, USER_SYNC_ENTITY_DESCRIPTORS } from '$lib/sync/user-entities.js';
+import {
+	decodeUserSyncAggregate,
+	syncsForUser,
+	USER_SYNC_ENTITY_DESCRIPTORS
+} from '$lib/sync/user-entities.js';
 import type {
 	BootstrapResponse,
 	MutationReceipt,
@@ -263,8 +267,7 @@ export const buildUserSnapshotManifest = async (
 	][]) {
 		const records = (await database.table(descriptor.store).toArray()) as Record<string, unknown>[];
 		for (const record of records) {
-			const owner = record.ownerUserId ?? record.workosUserId;
-			if (owner !== workosUserId) continue;
+			if (!syncsForUser(record, workosUserId)) continue;
 			const decoded = decodeUserSyncAggregate(entityKind, String(record.id), workosUserId, record);
 			manifest.push({
 				entityKind,

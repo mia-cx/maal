@@ -131,7 +131,8 @@ export type HouseholdAppliance = typeof HouseholdApplianceSchema.Type;
 export const HouseholdInviteSummarySchema = Schema.Struct({
 	id: DomainIdSchema,
 	householdId: Schema.String,
-	createdByUserId: Schema.String,
+	/** Null once the person who made it deletes their account. The invite keeps working. */
+	createdByUserId: Schema.NullOr(Schema.String),
 	roleSlug: HouseholdRoleSchema,
 	maxUses: Schema.NullOr(Schema.Number.pipe(Schema.int(), Schema.between(1, 100))),
 	usesCount: Schema.NonNegativeInt,

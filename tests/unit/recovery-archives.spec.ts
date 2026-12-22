@@ -128,13 +128,7 @@ const seedContent = async (database: MaalDatabase) => {
 			instructions: [{ id: null, position: 1, text: 'Simmer gently.' }]
 		}
 	);
-	const ingredients = recipe.ingredients.map((row) => ({
-		...row,
-		baseUnitId: 'cups',
-		baseUnitFamilyId: 'milliliters',
-		baseQuantity: 236.5882365
-	}));
-	await database.recipes.update(recipe.id, { savedFromHouseholdId: householdId, ingredients });
+	await database.recipes.update(recipe.id, { savedFromHouseholdId: householdId });
 	const context = {
 		authSlotId: 'slot-alice',
 		householdId,
@@ -155,8 +149,40 @@ const seedContent = async (database: MaalDatabase) => {
 		cookTimeMinutes: 20,
 		reason: 'Keep the verdict'
 	});
-	return { profileId, recipe: { ...recipe, ingredients }, meal };
+	return { profileId, recipe, meal };
 };
+
+const inReview = (submittedByUserId = userId) =>
+	({
+		...metadata,
+		status: 'in_review',
+		source: 'community',
+		submittedByUserId,
+		correctsId: null
+	}) as const;
+const food = (id: string, submittedByUserId = userId) => ({
+	...inReview(submittedByUserId),
+	id,
+	defaultMeasureUnitId: null as string | null,
+	defaultMeasureBaseUnitId: null as string | null,
+	mergedIntoId: null
+});
+const unit = (id: string, baseUnitId = 'grams') => ({
+	...inReview(),
+	id,
+	baseUnitId,
+	toBaseFactor: 1,
+	toBaseOffset: 0
+});
+const alias = (id: string, name: string) => ({
+	...inReview(),
+	id,
+	alias: name,
+	pluralAlias: null,
+	locale: 'en-US',
+	sourceDomain: null,
+	defaultForLocale: false
+});
 
 const restoreFresh = async (archive: PortableArchive, workosUserId = userId) => {
 	const target = await openDatabase();
@@ -185,84 +211,39 @@ describe('recovery archive reference closure', () => {
 		const goodFood = uuidv7();
 		const foodAlias = uuidv7();
 		const missingAlias = uuidv7();
-		await source.foodUserEntries.put({
-			...metadata,
-			id: missingFood,
-			workosUserId: userId,
-			canonicalLabel: 'damaged',
-			defaultMeasureUnitId: null,
-			defaultMeasureBaseUnitId: null,
-			adoptionStatus: 'accepted'
-		});
-		await source.foodUserEntries.update(missingFood, { canonicalLabel: '' });
-		await source.unitUserEntries.put({
-			...metadata,
-			id: missingUnit,
-			workosUserId: userId,
-			canonicalLabel: 'damaged',
-			baseUnitId: 'grams',
-			toBaseFactor: 1,
-			toBaseOffset: 0,
-			adoptionStatus: 'accepted'
-		});
-		await source.unitUserEntries.update(missingUnit, { toBaseFactor: NaN });
-		await source.unitUserEntries.put({
-			...metadata,
-			id: orphanUnit,
-			workosUserId: userId,
-			canonicalLabel: 'orphan',
-			baseUnitId: missingUnit,
-			toBaseFactor: 1,
-			toBaseOffset: 0,
-			adoptionStatus: 'accepted'
-		});
-		await source.foodUserEntries.put({
-			...metadata,
-			id: goodFood,
-			workosUserId: userId,
-			canonicalLabel: 'Readable food',
+		await source.foods.put({ ...food(missingFood), mergedIntoId: missingFood });
+		await source.units.bulkPut([
+			{ ...unit(missingUnit), toBaseFactor: NaN },
+			unit(orphanUnit, missingUnit)
+		]);
+		await source.foods.put({
+			...food(goodFood),
 			defaultMeasureUnitId: orphanUnit,
-			defaultMeasureBaseUnitId: 'grams',
-			adoptionStatus: 'accepted'
+			defaultMeasureBaseUnitId: 'grams'
 		});
-		await source.foodUserAliases.bulkPut([
+		await source.foodAliases.bulkPut([
 			{
-				...metadata,
-				id: foodAlias,
-				workosUserId: userId,
+				...alias(foodAlias, 'Readable alias'),
 				foodId: goodFood,
-				alias: 'Readable alias',
-				locale: 'en-US',
-				sourceDomain: null,
-				adoptionStatus: 'accepted',
 				defaultMeasureUnitId: missingUnit,
 				defaultMeasureBaseUnitId: 'grams'
 			},
 			{
-				...metadata,
-				id: missingAlias,
-				workosUserId: userId,
+				...alias(missingAlias, 'Dangling alias'),
 				foodId: missingFood,
-				alias: 'Dangling alias',
-				locale: 'en-US',
-				sourceDomain: null,
-				adoptionStatus: 'accepted',
 				defaultMeasureUnitId: null,
 				defaultMeasureBaseUnitId: null
 			}
 		]);
-		await source.unitUserAliases.put({
-			...metadata,
-			id: uuidv7(),
-			workosUserId: userId,
+		await source.unitAliases.put({
+			...alias(uuidv7(), 'Dangling unit'),
 			unitId: orphanUnit,
-			baseUnitId: 'grams',
-			alias: 'Dangling unit',
-			pluralAlias: null,
-			locale: 'en-US',
-			sourceDomain: null,
-			adoptionStatus: 'accepted'
+			baseUnitId: 'grams'
 		});
+		await source.foodWeights.bulkPut([
+			{ ...inReview(), id: uuidv7(), foodId: goodFood, unitId: 'cups', grams: 120 },
+			{ ...inReview(), id: uuidv7(), foodId: missingFood, unitId: 'cups', grams: 120 }
+		]);
 		await source.userFoodPreferences.bulkPut([
 			{
 				...metadata,
@@ -287,7 +268,6 @@ describe('recovery archive reference closure', () => {
 			workosUserId: userId,
 			foodId: goodFood,
 			locale: 'en-US',
-			preferredFoodAliasScope: 'user',
 			preferredFoodAliasId: missingAlias,
 			preferredMeasureUnitId: missingUnit,
 			preferredMeasureBaseUnitId: 'grams'
@@ -300,8 +280,7 @@ describe('recovery archive reference closure', () => {
 				baseUnitId: 'grams',
 				locale: 'en-US',
 				preferredUnitId: orphanUnit,
-				preferredUnitAliasId: null,
-				preferredUnitAliasScope: null
+				preferredUnitAliasId: null
 			},
 			{
 				...metadata,
@@ -310,31 +289,31 @@ describe('recovery archive reference closure', () => {
 				baseUnitId: 'milliliters',
 				locale: 'en-US',
 				preferredUnitId: 'cups',
-				preferredUnitAliasId: uuidv7(),
-				preferredUnitAliasScope: 'user'
+				preferredUnitAliasId: uuidv7()
 			}
 		]);
 		const ingredients = recipe.ingredients.map((row) => ({
 			...row,
-			baseFoodId: missingFood,
-			baseUnitId: orphanUnit,
-			baseUnitFamilyId: 'grams',
-			baseQuantity: 10
+			foodId: missingFood,
+			unitId: orphanUnit,
+			baseUnitId: 'grams',
+			quantity: 10
 		}));
 		await source.recipes.update(recipe.id, { ingredients, deletedAt: at });
 		await source.meals.update(meal.id, { ingredients, sourceRecipeId: uuidv7() });
 		const recovery = await exportRecoveryArchives(source);
 		expect(recovery.skipped).toEqual({
-			foodUserEntries: 1,
-			unitUserEntries: 2,
-			foodUserAliases: 1,
-			unitUserAliases: 1,
+			foods: 1,
+			units: 2,
+			foodAliases: 1,
+			unitAliases: 1,
+			foodWeights: 1,
 			userFoodPreferences: 1,
 			userUnitDisplayPreferences: 1
 		});
 		expect(recovery.repaired).toEqual({
-			foodUserEntries: 1,
-			foodUserAliases: 1,
+			foods: 1,
+			foodAliases: 1,
 			userFoodDisplayPreferences: 1,
 			userUnitDisplayPreferences: 1,
 			recipes: 1,
@@ -344,26 +323,25 @@ describe('recovery archive reference closure', () => {
 		expect(JSON.stringify(archive)).not.toContain('secret-');
 		expect(archive.deletedRecipes?.recipes[0]?.ingredients[0]).toMatchObject({
 			originalText: recipe.ingredients[0]!.originalText,
-			baseFoodId: null,
+			foodId: null,
+			unitId: null,
 			baseUnitId: null,
-			baseUnitFamilyId: null,
-			baseQuantity: null
+			// The amount is the recipe's own, so it outlives its unit.
+			quantity: 10
 		});
-		expect(archive.taxonomy.foodUserEntries[0]).toMatchObject({
+		expect(archive.taxonomy.foods[0]).toMatchObject({
 			id: goodFood,
 			defaultMeasureUnitId: null,
 			defaultMeasureBaseUnitId: null
 		});
 		expect(archive.preferences.userFoodDisplayPreferences[0]).toMatchObject({
 			preferredFoodAliasId: null,
-			preferredFoodAliasScope: null,
 			preferredMeasureUnitId: null,
 			preferredMeasureBaseUnitId: null
 		});
 		expect(archive.preferences.userUnitDisplayPreferences[0]).toMatchObject({
 			preferredUnitId: 'cups',
-			preferredUnitAliasId: null,
-			preferredUnitAliasScope: null
+			preferredUnitAliasId: null
 		});
 		const target = await restoreFresh(archive);
 		await expect(target.recipes.get(recipe.id)).resolves.toMatchObject({
@@ -372,35 +350,23 @@ describe('recovery archive reference closure', () => {
 		});
 		await expect(target.meals.count()).resolves.toBe(1);
 		await expect(target.mealCheckIns.count()).resolves.toBe(1);
-		await expect(target.foodUserEntries.count()).resolves.toBe(1);
-		await expect(target.unitUserEntries.count()).resolves.toBe(0);
+		await expect(target.foods.count()).resolves.toBe(1);
+		await expect(target.foodWeights.count()).resolves.toBe(1);
+		await expect(target.units.where('submittedByUserId').equals(userId).count()).resolves.toBe(0);
 	});
 
-	test.each(['households', 'meals', 'units', 'foodUserEntries', 'unitUserEntries'] as const)(
+	test.each(['households', 'meals', 'units', 'foods'] as const)(
 		'restores archives when %s is unreadable',
 		async (store) => {
 			const source = await openDatabase();
 			const { recipe } = await seedContent(source);
 			const foodId = uuidv7();
 			const unitId = uuidv7();
-			await source.unitUserEntries.put({
-				...metadata,
-				id: unitId,
-				workosUserId: userId,
-				canonicalLabel: 'Readable unit',
-				baseUnitId: 'grams',
-				toBaseFactor: 1,
-				toBaseOffset: 0,
-				adoptionStatus: 'accepted'
-			});
-			await source.foodUserEntries.put({
-				...metadata,
-				id: foodId,
-				workosUserId: userId,
-				canonicalLabel: 'Readable food',
+			await source.units.put(unit(unitId));
+			await source.foods.put({
+				...food(foodId),
 				defaultMeasureUnitId: unitId,
-				defaultMeasureBaseUnitId: 'grams',
-				adoptionStatus: 'accepted'
+				defaultMeasureBaseUnitId: 'grams'
 			});
 			await source.userFoodPreferences.put({
 				...metadata,
@@ -414,9 +380,14 @@ describe('recovery archive reference closure', () => {
 			expect(recovery.unreadable).toEqual([store]);
 			const archive = await decodePortableArchive(recovery.archives[0]!.blob);
 			if (store === 'units') {
-				expect(archive.recipes.recipes[0]?.ingredients[0]?.baseUnitId).toBe('cups');
-				expect(recovery.skipped.recipes).toBeUndefined();
-				expect(recovery.repaired.recipes).toBeUndefined();
+				// Shipped units come back with the app, so only the submitted one is lost.
+				expect(archive.recipes.recipes[0]?.ingredients[0]?.unitId).toBe('cups');
+				expect(recovery.skipped).toEqual({});
+				expect(recovery.repaired).toEqual({ foods: 1 });
+				expect(archive.taxonomy.foods[0]).toMatchObject({
+					defaultMeasureUnitId: null,
+					defaultMeasureBaseUnitId: null
+				});
 			}
 			if (store === 'households') {
 				expect(recovery.skipped).toEqual({
@@ -434,15 +405,7 @@ describe('recovery archive reference closure', () => {
 				expect(recovery.skipped).toEqual({});
 				expect(recovery.repaired).toEqual({ mealCheckIns: 1 });
 			}
-			if (store === 'foodUserEntries') expect(recovery.skipped.userFoodPreferences).toBe(1);
-			if (store === 'unitUserEntries') {
-				expect(recovery.skipped).toEqual({});
-				expect(recovery.repaired).toEqual({ foodUserEntries: 1 });
-				expect(archive.taxonomy.foodUserEntries[0]).toMatchObject({
-					defaultMeasureUnitId: null,
-					defaultMeasureBaseUnitId: null
-				});
-			}
+			if (store === 'foods') expect(recovery.skipped.userFoodPreferences).toBe(1);
 			const target = await restoreFresh(archive);
 			await expect(target.recipes.get(recipe.id)).resolves.toMatchObject({
 				title: 'Readable soup'
@@ -486,7 +449,6 @@ describe('recovery archive reference closure', () => {
 			baseUnitId: 'grams',
 			locale: 'en-US',
 			preferredUnitId: 'grams',
-			preferredUnitAliasScope: null,
 			preferredUnitAliasId: null
 		});
 		const recovery = await exportRecoveryArchives(source);
@@ -586,46 +548,26 @@ describe('recovery archive reference closure', () => {
 	test('orders readable custom unit dependencies for a different importing user', async () => {
 		const source = await openDatabase();
 		await seedProfile(source);
-		const childId = uuidv7();
-		const baseId = uuidv7();
-		await source.unitUserEntries.bulkPut([
-			{
-				...metadata,
-				id: childId,
-				workosUserId: userId,
-				canonicalLabel: 'Child unit',
-				baseUnitId: baseId,
-				toBaseFactor: 2,
-				toBaseOffset: 0,
-				adoptionStatus: 'accepted'
-			},
-			{
-				...metadata,
-				id: baseId,
-				workosUserId: userId,
-				canonicalLabel: 'Base unit',
-				baseUnitId: 'grams',
-				toBaseFactor: 1,
-				toBaseOffset: 0,
-				adoptionStatus: 'accepted'
-			}
+		// The child sorts first, so the importer has to put its base unit in front.
+		const [childId, baseId] = [uuidv7(), uuidv7()].toSorted() as [string, string];
+		await source.units.bulkPut([
+			{ ...unit(childId, baseId), toBaseFactor: 2 },
+			unit(baseId, baseId)
 		]);
 		const recovery = await exportRecoveryArchives(source);
 		expect(recovery.skipped).toEqual({});
 		expect(recovery.repaired).toEqual({});
 		const archive = await decodePortableArchive(recovery.archives[0]!.blob);
-		expect(archive.taxonomy.unitUserEntries.map((row) => row.id)).toEqual([baseId, childId]);
 		const target = await restoreFresh(archive, 'user_bob');
-		const units = await target.unitUserEntries.toArray();
-		const base = units.find((row) => row.canonicalLabel === 'Base unit');
+		const units = await target.units.where('submittedByUserId').equals('user_bob').toArray();
+		const base = units.find((row) => row.toBaseFactor === 1);
+		expect(units).toHaveLength(2);
 		expect(base?.id).not.toBe(baseId);
-		expect(units.find((row) => row.canonicalLabel === 'Child unit')).toMatchObject({
-			workosUserId: 'user_bob',
-			baseUnitId: base?.id
-		});
+		expect(base?.baseUnitId).toBe(base?.id);
+		expect(units.find((row) => row.toBaseFactor === 2)?.baseUnitId).toBe(base?.id);
 	});
 
-	test('resolves dependencies per exporter and counts shared repairs once', async () => {
+	test('keeps a household member’s food in review, and counts shared repairs once', async () => {
 		const source = await openDatabase();
 		const { recipe, meal } = await seedContent(source);
 		const otherId = 'user_bob';
@@ -633,40 +575,26 @@ describe('recovery archive reference closure', () => {
 		const membership = (await source.memberships.toArray())[0]!;
 		await source.memberships.put({ ...membership, membershipId: uuidv7(), workosUserId: otherId });
 		const foodId = uuidv7();
-		await source.foodUserEntries.put({
-			...metadata,
-			id: foodId,
-			workosUserId: otherId,
-			canonicalLabel: 'Bobs food',
-			defaultMeasureUnitId: null,
-			defaultMeasureBaseUnitId: null,
-			adoptionStatus: 'accepted'
-		});
-		const ingredients = recipe.ingredients.map((row) => ({ ...row, baseFoodId: foodId }));
+		await source.foods.put(food(foodId, otherId));
+		const ingredients = recipe.ingredients.map((row) => ({ ...row, foodId }));
 		await source.recipes.update(recipe.id, { ingredients });
 		await source.meals.update(meal.id, {
-			ingredients: ingredients.map((row) => ({ ...row, baseFoodId: 'missing-for-everyone' }))
+			ingredients: ingredients.map((row) => ({ ...row, foodId: 'missing-for-everyone' }))
 		});
-		await source.unitHouseholdEntries.put({
-			...metadata,
-			id: uuidv7(),
-			householdId,
-			canonicalLabel: 'Dangling shared unit',
-			baseUnitId: 'missing-for-everyone',
-			toBaseFactor: 1,
-			toBaseOffset: 0,
-			adoptionStatus: 'accepted'
-		});
+		await source.units.put(unit(uuidv7(), 'missing-for-everyone'));
 		const recovery = await exportRecoveryArchives(source);
-		expect(recovery.skipped).toEqual({ unitHouseholdEntries: 1 });
-		expect(recovery.repaired).toEqual({ recipes: 1, meals: 1 });
+		expect(recovery.skipped).toEqual({ units: 1 });
+		expect(recovery.repaired).toEqual({ meals: 1 });
+		expect(recovery.archives).toHaveLength(2);
 		for (const exported of recovery.archives) {
 			const archive = await decodePortableArchive(exported.blob);
-			if (exported.workosUserId === userId) {
-				expect(archive.recipes.recipes[0]?.ingredients[0]?.baseFoodId).toBeNull();
-				expect(archive.taxonomy.foodUserEntries).toEqual([]);
-			} else expect(archive.taxonomy.foodUserEntries[0]?.id).toBe(foodId);
-			await restoreFresh(archive, exported.workosUserId);
+			expect(archive.taxonomy.foods.map(({ id }) => id)).toEqual([foodId]);
+			const target = await restoreFresh(archive, exported.workosUserId);
+			// The importer can only sync a row that is their own, so another member's comes in as theirs.
+			const [imported] = await target.foods.toArray();
+			expect(imported?.submittedByUserId).toBe(exported.workosUserId);
+			const restored = (await target.recipes.toArray())[0]?.ingredients as { foodId: string }[];
+			if (exported.workosUserId === userId) expect(restored[0]?.foodId).toBe(imported?.id);
 		}
 	});
 });

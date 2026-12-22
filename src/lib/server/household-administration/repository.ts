@@ -9,6 +9,7 @@ import type { CreateRemoteHouseholdRequest } from '$lib/domain/household/adminis
 import { expandWorkOSPermissions } from '$lib/domain/household/permissions.js';
 import { BillingRepository } from '$lib/server/billing/repository.js';
 import { billingOwnerMayLeave } from '$lib/server/billing/transfer.js';
+import { newMemberCatalogStatements } from '$lib/server/sync/catalog.js';
 import {
 	MAX_COMMIT_ATTEMPTS,
 	readCommitGuard,
@@ -59,7 +60,7 @@ interface InviteRow {
 	id: string;
 	household_id: string;
 	code_hash: string;
-	created_by_user_id: string;
+	created_by_user_id: string | null;
 	role_slug: 'admin' | 'member' | 'child';
 	max_uses: number | null;
 	uses_count: number;
@@ -318,7 +319,13 @@ export class HouseholdAdministrationRepository {
 				this.database
 					.prepare('INSERT INTO users (workos_user_id) VALUES (?) ON CONFLICT DO NOTHING')
 					.bind(membership.workosUserId),
-				this.membershipStatement(membership, now)
+				this.membershipStatement(membership, now),
+				...(await newMemberCatalogStatements(
+					this.database,
+					membership.workosUserId,
+					[householdId],
+					now
+				))
 			);
 		}
 		const ids = memberships.map(({ id }) => id);
@@ -354,7 +361,13 @@ export class HouseholdAdministrationRepository {
 				this.database
 					.prepare('INSERT INTO users (workos_user_id) VALUES (?) ON CONFLICT DO NOTHING')
 					.bind(membership.workosUserId),
-				this.membershipStatement(membership, now)
+				this.membershipStatement(membership, now),
+				...(await newMemberCatalogStatements(
+					this.database,
+					membership.workosUserId,
+					[membership.householdId],
+					now
+				))
 			]);
 		} catch (cause) {
 			throw asHouseholdAdministrationError(cause, 'projection_write_failed');

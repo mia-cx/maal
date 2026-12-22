@@ -41,6 +41,7 @@ import {
 } from '$lib/domain/meals/schema.js';
 import { StoredRecipeSchema, isRecipeAggregate } from '$lib/domain/recipes/schema.js';
 import { RecipeVersionSchema } from '$lib/domain/recipes/versions.js';
+import type { CatalogRow } from '$lib/domain/taxonomy/schema.js';
 
 configure({ useWebWorkers: false });
 
@@ -145,18 +146,11 @@ export const PORTABLE_SOURCE_STORES = [
 	'meals',
 	'mealCheckIns',
 	'userAttributions',
-	'foods',
-	'foodAliases',
-	'foodUserAliases',
-	'foodHouseholdAliases',
-	'foodUserEntries',
-	'foodHouseholdEntries',
 	'units',
 	'unitAliases',
-	'unitUserAliases',
-	'unitHouseholdAliases',
-	'unitUserEntries',
-	'unitHouseholdEntries',
+	'foods',
+	'foodAliases',
+	'foodWeights',
 	'userFoodPreferences',
 	'userFoodDisplayPreferences',
 	'householdFoodDisplayPreferences',
@@ -238,6 +232,65 @@ export const exportedMeals = (source: PortableSource, exporterId: string): LiveM
 		});
 };
 
+/** IDs of every food, unit, and alias that exported records refer to. */
+const collectCatalogIds = (value: unknown, ids: Set<string>): void => {
+	if (Array.isArray(value)) {
+		for (const item of value) collectCatalogIds(item, ids);
+		return;
+	}
+	if (typeof value !== 'object' || value === null) return;
+	for (const [key, field] of Object.entries(value)) {
+		if (typeof field === 'string' && /(?:food|unit|alias)Id$/i.test(key)) ids.add(field);
+		else collectCatalogIds(field, ids);
+	}
+};
+
+/**
+ * The catalog rows an archive holds: those in review that the exporter's households use, or that
+ * `referring` records refer to. Rows in production ship with the app, so they stay out (spec §9).
+ */
+const exportedCatalog = (
+	source: PortableSource,
+	exporterId: string,
+	householdIds: ReadonlySet<string>,
+	referring: readonly unknown[]
+) => {
+	const members = new Set([
+		exporterId,
+		...source.memberships
+			.filter(({ householdId, status }) => householdIds.has(householdId) && status !== 'revoked')
+			.map(({ workosUserId }) => workosUserId)
+	]);
+	const used = new Set<string>();
+	collectCatalogIds(referring, used);
+	const select = <T extends CatalogRow>(
+		rows: readonly T[],
+		refersToExported: (row: T) => boolean
+	) =>
+		rows.filter(
+			(row) =>
+				row.status === 'in_review' &&
+				(used.has(row.id) ||
+					(row.submittedByUserId !== null && members.has(row.submittedByUserId)) ||
+					refersToExported(row))
+		);
+	const foods = select(source.foods, () => false);
+	const foodIds = new Set(foods.map(({ id }) => id));
+	const foodAliases = select(source.foodAliases, ({ foodId }) => foodIds.has(foodId));
+	const foodWeights = select(source.foodWeights, ({ foodId }) => foodIds.has(foodId));
+	collectCatalogIds([foods, foodAliases, foodWeights], used);
+	const units = select(source.units, () => false);
+	const unitIds = new Set(units.map(({ id }) => id));
+	const unitAliases = select(source.unitAliases, ({ unitId }) => unitIds.has(unitId));
+	return {
+		units: units.map(withoutConflictClocks),
+		unitAliases: unitAliases.map(withoutConflictClocks),
+		foods: foods.map(withoutConflictClocks),
+		foodAliases: foodAliases.map(withoutConflictClocks),
+		foodWeights: foodWeights.map(withoutConflictClocks)
+	};
+};
+
 /**
  * Builds the archive of everything `exporter` can see in `source`. `localUsers` are this
  * device's profiles; their attribution wins over cached attributions of the same user.
@@ -298,22 +351,6 @@ export const buildPortableArchive = (
 	const portableMeals = meals.map(withoutConflictClocks);
 	const portableCheckIns = checkIns.map(withoutConflictClocks);
 
-	const taxonomy = {
-		version: PORTABLE_FILE_VERSION,
-		globalSeedVersion: GLOBAL_TAXONOMY_SEED_VERSION,
-		foods: source.foods,
-		foodAliases: source.foodAliases,
-		foodUserAliases: portableUserRows(source.foodUserAliases, exporterId),
-		foodHouseholdAliases: portableHouseholdRows(source.foodHouseholdAliases, householdIds),
-		foodUserEntries: portableUserRows(source.foodUserEntries, exporterId),
-		foodHouseholdEntries: portableHouseholdRows(source.foodHouseholdEntries, householdIds),
-		units: source.units,
-		unitAliases: source.unitAliases,
-		unitUserAliases: portableUserRows(source.unitUserAliases, exporterId),
-		unitHouseholdAliases: portableHouseholdRows(source.unitHouseholdAliases, householdIds),
-		unitUserEntries: portableUserRows(source.unitUserEntries, exporterId),
-		unitHouseholdEntries: portableHouseholdRows(source.unitHouseholdEntries, householdIds)
-	};
 	const preferences = {
 		version: PORTABLE_FILE_VERSION,
 		userFoodPreferences: portableUserRows(source.userFoodPreferences, exporterId),
@@ -327,6 +364,16 @@ export const buildPortableArchive = (
 			source.householdUnitDisplayPreferences,
 			householdIds
 		)
+	};
+	const taxonomy = {
+		version: PORTABLE_FILE_VERSION,
+		globalSeedVersion: GLOBAL_TAXONOMY_SEED_VERSION,
+		...exportedCatalog(source, exporterId, householdIds, [
+			recipes,
+			portableVersions,
+			portableMeals,
+			preferences
+		])
 	};
 
 	const referencedUserIds = new Set<string>([
