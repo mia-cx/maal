@@ -33,7 +33,7 @@ const BOOKKEEPING = new Set([
 ]);
 
 /** What a row says, whatever its revision. */
-const contentOf = (row: object): string =>
+export const contentOf = (row: object): string =>
 	JSON.stringify(
 		Object.entries(row)
 			.filter(([field]) => !BOOKKEEPING.has(field))

@@ -838,6 +838,50 @@ describe('portable archives', () => {
 		expect([...plan.writes.keys()]).toEqual(['userAttributions']);
 	});
 
+	test('restoring the same backup twice makes one copy of a food nobody can see', async () => {
+		const { database, archive, profileId } = await seedBobsCatalog();
+		await database.memberships.bulkDelete(['bob', 'bob_two']);
+		await database.householdUnitDisplayPreferences.clear();
+		await database.householdFoodDisplayPreferences.clear();
+		const own = async () => ({
+			foods: await database.foods.where('submittedByUserId').equals('user_alice').count(),
+			names: await database.foodAliases.where('submittedByUserId').equals('user_alice').count()
+		});
+
+		await commitPortableImport(database, await planPortableImport(database, archive, profileId));
+		const once = await own();
+		await database.householdUnitDisplayPreferences.clear();
+		await database.householdFoodDisplayPreferences.clear();
+		await commitPortableImport(database, await planPortableImport(database, archive, profileId));
+
+		expect(once.foods).toBe(1);
+		await expect(own()).resolves.toEqual(once);
+	});
+
+	test('a correction does not bring the private name it corrects into a backup', async () => {
+		const { database, carol } = await seedBobsCatalog();
+		const alices = (await database.foodAliases
+			.where('submittedByUserId')
+			.equals('user_alice')
+			.first())!;
+		await database.foodAliases.put({
+			...alices,
+			id: uuidv7(),
+			submittedByUserId: 'user_bob',
+			alias: 'Bob’s correction',
+			correctsId: alices.id
+		});
+		await database.memberships.where('workosUserId').equals('user_alice').delete();
+		await database.foodAliases.put({ ...alices, revision: 2, alias: 'private name' });
+
+		const exported = await decodePortableArchive(
+			await exportPortableArchive(database, carol.profileId, { createdAt: at(14) })
+		);
+
+		const names = exported.taxonomy.foodAliases.map(({ alias }) => alias);
+		expect(names).toEqual(['Bob’s mix']);
+	});
+
 	test('removing a profile keeps what another person’s correction points at', async () => {
 		const database = await openDatabase();
 		const bob = await seedIdentity(database, { withHousehold: false, workosUserId: 'user_bob' });

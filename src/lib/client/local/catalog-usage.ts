@@ -21,7 +21,8 @@ const describedId = (row: CatalogRow): string | null =>
 
 /**
  * IDs of the catalog rows `records` need: those they refer to, what those refer to in turn, and the
- * names and weights a food's or unit's own submitter gave it.
+ * names and weights a food's or unit's own submitter gave it. A correction is only a proposal, so a
+ * food does not need the corrections about it.
  */
 export const catalogIdsInUse = (
 	records: readonly unknown[],
@@ -38,6 +39,7 @@ export const catalogIdsInUse = (
 			const described = describedId(row);
 			if (
 				described !== null &&
+				row.correctsId === null &&
 				used.has(described) &&
 				submitters.get(described) === row.submittedByUserId
 			) {

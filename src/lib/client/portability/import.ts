@@ -6,6 +6,7 @@ import { runTrackedLocalCommit } from '$lib/client/local/commit-activity.js';
 import type { LocalStoreName, MaalDatabase } from '$lib/client/local/database.js';
 import { activeHouseholdKey } from '$lib/client/local/profiles.js';
 import { requestLocalSync, type SyncRequestedScope } from '$lib/client/sync/requests.js';
+import { derivedId } from '$lib/domain/contracts/derived-id.js';
 import { PortableArchiveError } from '$lib/domain/contracts/errors.js';
 import { sameRecipeContent } from '$lib/domain/meals/recipe-following.js';
 import type { PortableArchive } from '$lib/domain/portability/schema.js';
@@ -27,7 +28,7 @@ import {
 } from '$lib/sync/user-entities.js';
 import type { UserSyncEntityKind } from '$lib/sync/contracts.js';
 
-import { CATALOG_STORES, catalogReuse, type CatalogStore } from './catalog-reuse.js';
+import { CATALOG_STORES, catalogReuse, contentOf, type CatalogStore } from './catalog-reuse.js';
 
 export type ImportResolution = 'keep-local' | 'replace' | 'import-as-copy';
 
@@ -527,7 +528,14 @@ const planCatalogRows = async (
 			if (mayReuse(store, originalId)) continue;
 			const own = original.submittedByUserId === importerWorkosUserId;
 			const here = localById.get(originalId);
-			const id = own && !here ? originalId : uuidv7();
+			// A copy gets the same ID each time, so importing an archive again finds it here.
+			const copyId = derivedId(importerWorkosUserId, originalId, contentOf(original));
+			const earlierCopy = localById.get(copyId);
+			if (earlierCopy?.deletedAt === null) {
+				catalogIds.set(originalId, copyId);
+				continue;
+			}
+			const id = own && !here ? originalId : earlierCopy ? uuidv7() : copyId;
 			catalogIds.set(originalId, id);
 			const row: Record<string, unknown> = {
 				...copyRecord(original),
