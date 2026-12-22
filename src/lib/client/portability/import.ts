@@ -418,30 +418,33 @@ const resolveCandidate = async (
 	withArchivedCatalog: Record<string, unknown> = row
 ): Promise<{ action: 'write' | 'skip'; id: string; copied: boolean }> => {
 	const importedId = rowId(store, row);
-	const versions = [row, withArchivedCatalog];
 	const table = database.table(store);
+	const findByNaturalKey = async (version: Record<string, unknown>) => {
+		const key = naturalKey(store, version);
+		return key === null
+			? undefined
+			: ((await table.filter((candidate) => naturalKey(store, candidate) === key).first()) as
+					Record<string, unknown> | undefined);
+	};
 	const localById = importedId ? await table.get(importedId) : undefined;
-	let local = localById as Record<string, unknown> | undefined;
-	let kind: PortableImportCollision['kind'] = 'primary-id';
-	if (!local) {
-		const keys = new Set(versions.flatMap((version) => naturalKey(store, version) ?? []));
-		if (keys.size > 0) {
-			local = (await table
-				.filter((candidate) => keys.has(naturalKey(store, candidate) ?? ''))
-				.first()) as Record<string, unknown> | undefined;
-			if (local) kind = 'natural-key';
-		}
-	}
-	if (!local) return { action: 'write', id: importedId, copied: false };
-	const localId = rowId(store, local);
+	const local: Record<string, unknown> | undefined = localById ?? (await findByNaturalKey(row));
+	const kind: PortableImportCollision['kind'] = localById ? 'primary-id' : 'natural-key';
 	// A same-name match only differs by ID, so compare it as if it already had the local ID.
-	const equal = versions.find((version) =>
-		portableRecordsEqual(local, kind === 'natural-key' ? { ...version, id: localId } : version)
-	);
-	if (equal) {
-		if (equal === row) state.matched.push(row);
+	const equals = (other: Record<string, unknown>, version: Record<string, unknown>) =>
+		portableRecordsEqual(other, { ...version, id: other.id });
+	if (!local) {
+		// A setting for the original food is about another food than the copy, so it never clashes.
+		const forOriginal = await findByNaturalKey(withArchivedCatalog);
+		return forOriginal && equals(forOriginal, withArchivedCatalog)
+			? { action: 'skip', id: rowId(store, forOriginal), copied: false }
+			: { action: 'write', id: importedId, copied: false };
+	}
+	const localId = rowId(store, local);
+	if (equals(local, row)) {
+		state.matched.push(row);
 		return { action: 'skip', id: localId, copied: false };
 	}
+	if (equals(local, withArchivedCatalog)) return { action: 'skip', id: localId, copied: false };
 
 	// Choices are looked up by this ID when the plan is made again, and an archived row can get a
 	// different new ID each time. So it names the local record alone.

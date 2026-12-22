@@ -910,6 +910,54 @@ describe('portable archives', () => {
 		]);
 	});
 
+	test('someone else’s backup never replaces your own setting for their food', async () => {
+		// Bob shares one household with Alice, and has another one without her.
+		const database = await openDatabase();
+		const alice = await seedIdentity(database);
+		const bob = await seedIdentity(database, { withHousehold: false, workosUserId: 'user_bob' });
+		const membership = (await database.memberships.toCollection().first())!;
+		await database.memberships.bulkPut([
+			{ ...membership, membershipId: 'bob', workosUserId: 'user_bob' },
+			{ ...membership, membershipId: 'bob_own', workosUserId: 'user_bob', householdId: 'org_bob' }
+		]);
+		const food = submittedFood(uuidv7(), 'user_alice');
+		await database.foods.put(food);
+		const preference = (workosUserId: string, value: 'like' | 'disallowed') => ({
+			id: uuidv7(),
+			workosUserId,
+			foodId: food.id,
+			preference: value,
+			reason: null,
+			schemaVersion: 1 as const,
+			revision: 1,
+			createdAt: at(10),
+			updatedAt: at(10),
+			deletedAt: null,
+			conflictClocks: {}
+		});
+		const bobs = preference('user_bob', 'disallowed');
+		await database.userFoodPreferences.bulkPut([preference('user_alice', 'like'), bobs]);
+		const archive = await decodePortableArchive(
+			await exportPortableArchive(database, alice.profileId, { createdAt: at(13) })
+		);
+
+		const preview = await planPortableImport(database, archive, bob.profileId);
+		await commitPortableImport(
+			database,
+			await planPortableImport(
+				database,
+				archive,
+				bob.profileId,
+				bulkResolutions(preview.collisions, 'replace')
+			)
+		);
+
+		await expect(database.userFoodPreferences.get(bobs.id)).resolves.toMatchObject({
+			foodId: food.id,
+			preference: 'disallowed'
+		});
+	});
+
 	test('a restored name follows its unit when the original can be used again', async () => {
 		// Bob's unit has a name from Dana. Both left Alice's household, and only Bob came back.
 		const { database, profileId, unitName } = await seedBobsCatalog();
