@@ -35,6 +35,9 @@ test('names a gram in the weight field, and still shows it after a reload', asyn
 	const { database, props, screen } = await openSettings();
 
 	await screen.getByTestId('weight-unit').getByRole('button').click();
+	// Saving "lb." picks pounds, so the option must not promise to rename grams.
+	await page.getByPlaceholder('Search units').fill('lb.');
+	await expect.element(page.getByText('Use “lb”')).toBeVisible();
 	await page.getByPlaceholder('Search units').fill('house gram');
 	await page.getByText('Call grams “house gram”').click();
 	await screen.getByRole('button', { name: 'Save overrides' }).click();

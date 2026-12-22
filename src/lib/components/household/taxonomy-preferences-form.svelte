@@ -1,6 +1,7 @@
 <script lang="ts">
 	import * as m from '$lib/paraglide/messages';
 	import { Button } from '$lib/components/ui/button';
+	import { normalizedAlias } from '$lib/taxonomy/aliases.js';
 	import SearchCombobox from '$lib/components/ui/search-combobox.svelte';
 	import type {
 		HouseholdTaxonomyEditorView,
@@ -138,6 +139,13 @@
 	const removeIngredientOverrideRow = (id: string) => {
 		ingredientOverrideRows = ingredientOverrideRows.filter((row) => row.id !== id);
 	};
+	/** Says what saving a typed name does: use the unit it already names ("lb."), or name `unit`. */
+	const nameLabel =
+		(unit: string, options: readonly { readonly value: string }[]) =>
+		(input: string): string => {
+			const known = options.find(({ value }) => normalizedAlias(value) === normalizedAlias(input));
+			return known ? `Use “${known.value}”` : `Call ${unit} “${input}”`;
+		};
 	const submit = async (event: SubmitEvent) => {
 		event.preventDefault();
 		await onsave({
@@ -167,7 +175,7 @@
 						placeholder={m.household_select_weight_unit()}
 						searchPlaceholder={m.household_search_units()}
 						allowCustom
-						customOptionLabel={(input) => `Call grams “${input}”`}
+						customOptionLabel={nameLabel('grams', view.taxonomyOptions.weightPresetOptions)}
 					/>
 				</label>
 				<label class="grid min-w-0 gap-1 text-xs font-medium">
@@ -179,7 +187,7 @@
 						placeholder={m.household_select_volume_unit()}
 						searchPlaceholder={m.household_search_units()}
 						allowCustom
-						customOptionLabel={(input) => `Call milliliters “${input}”`}
+						customOptionLabel={nameLabel('milliliters', view.taxonomyOptions.volumePresetOptions)}
 					/>
 				</label>
 				<label class="grid min-w-0 gap-1 text-xs font-medium">
@@ -191,7 +199,10 @@
 						placeholder={m.household_select_temperature_unit()}
 						searchPlaceholder={m.household_search_units()}
 						allowCustom
-						customOptionLabel={(input) => `Call degrees Celsius “${input}”`}
+						customOptionLabel={nameLabel(
+							'degrees Celsius',
+							view.taxonomyOptions.temperaturePresetOptions
+						)}
 					/>
 				</label>
 			</div>
