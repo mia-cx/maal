@@ -1,21 +1,12 @@
-import { expect, it, vi } from 'vitest';
+import { expect, it } from 'vitest';
 
-import worker from '../../src/worker.js';
+import { withoutWww } from '$lib/www-redirect.js';
 
-// The build writes this module, and unit tests run without a build.
-vi.mock('../../.svelte-kit/cloudflare/_worker.js', () => ({
-	default: { fetch: () => new Response('the app') }
-}));
-
-const visit = (url: string) =>
-	worker.fetch(new Request(url) as never, {} as Env, {} as ExecutionContext);
-
-it('sends www visitors to the same page on maal.is and leaves maal.is alone', async () => {
-	const redirected = await visit('http://www.maal.is/legal/privacy?from=mail&lang=nl');
-	expect(redirected.status).toBe(301);
-	expect(redirected.headers.get('location')).toBe(
+// `src/worker.ts` can't be imported here: it needs a file that only a build writes.
+it('sends www visitors to the same page on maal.is and leaves other hosts alone', () => {
+	expect(withoutWww('http://www.maal.is/legal/privacy?from=mail&lang=nl')).toBe(
 		'https://maal.is/legal/privacy?from=mail&lang=nl'
 	);
-
-	expect(await (await visit('https://maal.is/legal/privacy')).text()).toBe('the app');
+	expect(withoutWww('https://maal.is/legal/privacy')).toBeNull();
+	expect(withoutWww('https://staging.maal.is/plan')).toBeNull();
 });
