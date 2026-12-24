@@ -214,4 +214,25 @@ describe('scheduled D1 sync retention', () => {
 			database.prepare('SELECT COUNT(*) AS count FROM sync_changes').first<{ count: number }>()
 		).resolves.toEqual({ count: 0 });
 	});
+
+	test('prunes a full scheduled batch within the D1 limit of 100 bound parameters', async () => {
+		let sequence = 0;
+		for (let index = 0; index < 101; index += 1) {
+			sequence = await insertChange({
+				audienceKind: 'user',
+				audienceId: 'user_alice',
+				mutationId: `mutation_${index}`
+			});
+			await insertExpiringMetadata('user', 'user_alice', sequence, String(index));
+		}
+		await insertScope('user', 'user_alice', sequence);
+
+		const [userResult] = await runScheduledSyncRetention(database);
+
+		expect(userResult).toMatchObject({
+			changesDeleted: 101,
+			receiptsDeleted: 101,
+			tombstonesDeleted: 101
+		});
+	});
 });

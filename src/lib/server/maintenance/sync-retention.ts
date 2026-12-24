@@ -1,3 +1,5 @@
+import { JSON_IDS } from '$lib/server/sync/d1-snapshot.js';
+
 export type SyncAudienceKind = 'user' | 'household';
 
 interface ChangeRetentionRow {
@@ -39,10 +41,9 @@ const deleteRows = async (
 	rowIds: readonly number[]
 ): Promise<number> => {
 	if (rowIds.length === 0) return 0;
-	const placeholders = rowIds.map(() => '?').join(', ');
 	const result = await database
-		.prepare(`DELETE FROM ${table} WHERE rowid IN (${placeholders})`)
-		.bind(...rowIds)
+		.prepare(`DELETE FROM ${table} WHERE rowid IN (${JSON_IDS})`)
+		.bind(JSON.stringify(rowIds))
 		.run();
 	return result.meta.changes;
 };
@@ -56,12 +57,11 @@ const deleteChangesAndAdvanceFloors = async (
 	}
 ): Promise<number> => {
 	if (input.changes.length === 0) return 0;
-	const placeholders = input.changes.map(() => '?').join(', ');
 	const affectedScopes = [...new Set(input.changes.map(({ audience_id }) => audience_id))];
 	const results = await database.batch([
 		database
-			.prepare(`DELETE FROM sync_changes WHERE rowid IN (${placeholders})`)
-			.bind(...input.changes.map(({ seq }) => seq)),
+			.prepare(`DELETE FROM sync_changes WHERE rowid IN (${JSON_IDS})`)
+			.bind(JSON.stringify(input.changes.map(({ seq }) => seq))),
 		...affectedScopes.map((audienceId) =>
 			database
 				.prepare(
