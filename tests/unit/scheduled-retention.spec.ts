@@ -215,6 +215,52 @@ describe('scheduled D1 sync retention', () => {
 		).resolves.toEqual({ count: 0 });
 	});
 
+	test('sends a device to bootstrap when an edit was pruned behind a kept deletion', async () => {
+		const insertAliceChange = (
+			mutationId: string,
+			fields: { receivedAt?: string; tombstoneExpiresAt?: string } = {}
+		): Promise<number> =>
+			insertChange({ audienceKind: 'user', audienceId: 'user_alice', mutationId, ...fields });
+		const pullAsAlice = (after: number) =>
+			pullUserSync(new D1UserSyncRepository(database), 'user_alice', {
+				protocolVersion: 1,
+				deviceId: '01990c69-7f00-7000-8000-000000000001',
+				audience: { kind: 'user', id: 'user_alice' },
+				after,
+				limit: 10
+			});
+		await insertAliceChange('deletion_1', { tombstoneExpiresAt: '2026-09-01T00:00:00.000Z' });
+		const lastSeen = await insertAliceChange('deletion_2', {
+			tombstoneExpiresAt: '2026-12-01T00:00:00.000Z'
+		});
+		await insertAliceChange('pruned_edit');
+		const latest = await insertAliceChange('recent_edit', {
+			receivedAt: '2026-08-21T00:00:00.000Z'
+		});
+		await insertScope('user', 'user_alice', latest);
+
+		await pruneSyncRetentionBatch(database, {
+			audienceKind: 'user',
+			now: '2026-08-22T00:00:00.000Z',
+			changeCutoff: '2026-05-24T00:00:00.000Z'
+		});
+		await expect(pullAsAlice(lastSeen)).rejects.toMatchObject({
+			_tag: 'SyncBootstrapRequired',
+			retainedFloor: latest
+		});
+
+		// The first deletion expires while the second is still kept: the floor must not move back.
+		await pruneSyncRetentionBatch(database, {
+			audienceKind: 'user',
+			now: '2026-09-02T00:00:00.000Z',
+			changeCutoff: '2026-06-04T00:00:00.000Z'
+		});
+		await expect(pullAsAlice(lastSeen)).rejects.toMatchObject({
+			_tag: 'SyncBootstrapRequired',
+			retainedFloor: latest
+		});
+	});
+
 	test('prunes a full scheduled batch within the D1 limit of 100 bound parameters', async () => {
 		let sequence = 0;
 		for (let index = 0; index < 101; index += 1) {
