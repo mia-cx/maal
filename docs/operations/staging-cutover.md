@@ -117,12 +117,12 @@ blocks the launch. Apply the fresh migration chain only to that verified empty d
 ```sh
 pnpm exec wrangler d1 migrations apply maal-staging --remote --config wrangler.jsonc --env staging
 pnpm exec wrangler d1 migrations list maal-staging --remote --config wrangler.jsonc --env staging
-pnpm exec wrangler d1 execute maal-staging --remote --config wrangler.jsonc --env staging --command "SELECT name FROM d1_migrations ORDER BY id; SELECT (SELECT COUNT(*) FROM units) AS units, (SELECT COUNT(*) FROM unit_aliases) AS unit_aliases, (SELECT COUNT(*) FROM foods) AS foods, (SELECT COUNT(*) FROM food_aliases) AS food_aliases" --json
+pnpm exec wrangler d1 execute maal-staging --remote --config wrangler.jsonc --env staging --command "SELECT name FROM d1_migrations ORDER BY id; SELECT (SELECT COUNT(*) FROM units) AS units, (SELECT COUNT(*) FROM unit_aliases) AS unit_aliases, (SELECT COUNT(*) FROM foods) AS foods, (SELECT COUNT(*) FROM food_aliases) AS food_aliases, (SELECT COUNT(*) FROM food_weights) AS food_weights" --json
 ```
 
 The migration list must be empty afterward. `d1_migrations` must list exactly the `.sql` files in `drizzle/`,
 in order, starting with `0000_rewrite_baseline.sql`. The seed counts must be `40` units, `184`
-unit aliases, and the intentionally empty current global food sets at `0` and `0`. Do not attach raw D1 output
+unit aliases, and `0` for each of the three food tables, which have no seed yet. Do not attach raw D1 output
 to a public issue because it can contain infrastructure metadata. D1 records applied files in
 `d1_migrations`. See [D1 migrations](https://developers.cloudflare.com/d1/reference/migrations/),
 [D1 Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/), and
@@ -406,7 +406,7 @@ Production keeps separate provider objects from staging and uses the existing `m
    ```sh
    pnpm exec wrangler d1 migrations apply maal-prod --remote --config wrangler.jsonc --env production
    pnpm exec wrangler d1 migrations list maal-prod --remote --config wrangler.jsonc --env production
-   pnpm exec wrangler d1 execute maal-prod --remote --config wrangler.jsonc --env production --command "SELECT name FROM d1_migrations ORDER BY id; SELECT (SELECT COUNT(*) FROM units) AS units, (SELECT COUNT(*) FROM unit_aliases) AS unit_aliases, (SELECT COUNT(*) FROM foods) AS foods, (SELECT COUNT(*) FROM food_aliases) AS food_aliases" --json
+   pnpm exec wrangler d1 execute maal-prod --remote --config wrangler.jsonc --env production --command "SELECT name FROM d1_migrations ORDER BY id; SELECT (SELECT COUNT(*) FROM units) AS units, (SELECT COUNT(*) FROM unit_aliases) AS unit_aliases, (SELECT COUNT(*) FROM foods) AS foods, (SELECT COUNT(*) FROM food_aliases) AS food_aliases, (SELECT COUNT(*) FROM food_weights) AS food_weights" --json
    ```
 
 4. Confirm the WorkOS application redirects, roles/permissions, branding, production API key, and Client ID.

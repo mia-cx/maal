@@ -24,7 +24,7 @@ import {
 import { createRecipeFromEditor } from '$lib/client/recipes/commands.js';
 import { deleteTaxonomyRecord, upsertTaxonomyRecord } from '$lib/client/taxonomy/commands.js';
 import { CURRENT_PROTOCOL_VERSION } from '$lib/domain/contracts/versions.js';
-import { UnitUserEntrySchema, type UnitUserEntry } from '$lib/domain/taxonomy/schema.js';
+import { UnitAliasSchema, type UnitAlias } from '$lib/domain/taxonomy/schema.js';
 import {
 	PullResponseSchema,
 	SyncBootstrapRequired,
@@ -85,15 +85,20 @@ const environment = (
 	on: () => () => undefined
 });
 
-const userUnit = (overrides: Partial<UnitUserEntry> = {}): UnitUserEntry =>
-	Schema.decodeUnknownSync(UnitUserEntrySchema)({
+const userUnit = (overrides: Partial<UnitAlias> = {}): UnitAlias =>
+	Schema.decodeUnknownSync(UnitAliasSchema)({
 		id: uuidv7(),
-		workosUserId: userId,
-		canonicalLabel: 'my spoon',
+		status: 'in_review',
+		source: 'community',
+		submittedByUserId: userId,
+		correctsId: null,
+		unitId: 'grams',
 		baseUnitId: 'grams',
-		toBaseFactor: 3.5,
-		toBaseOffset: 0,
-		adoptionStatus: 'accepted',
+		alias: 'my spoon',
+		pluralAlias: null,
+		locale: 'en-NL',
+		sourceDomain: null,
+		defaultForLocale: false,
 		schemaVersion: 1,
 		revision: 1,
 		createdAt: timestamp,
@@ -180,9 +185,7 @@ describe('versioned user sync contracts', () => {
 		expect(() =>
 			Schema.decodeUnknownSync(PullResponseSchema)({ ...emptyPull(), protocolVersion: 2 })
 		).toThrow();
-		expect(() =>
-			Schema.decodeUnknownSync(UnitUserEntrySchema)({ ...userUnit(), toBaseFactor: Number.NaN })
-		).toThrow();
+		expect(() => Schema.decodeUnknownSync(UnitAliasSchema)({ ...userUnit(), alias: '' })).toThrow();
 	});
 });
 
@@ -190,8 +193,8 @@ describe('foreground user coordinator', () => {
 	test('applies entity-key bootstrap pages whose commit sequences are not monotonic', async () => {
 		const database = await openDatabase();
 		const [firstId, secondId] = [uuidv7(), uuidv7()].toSorted();
-		const first = userUnit({ id: firstId, canonicalLabel: 'first spoon' });
-		const second = userUnit({ id: secondId, canonicalLabel: 'second spoon' });
+		const first = userUnit({ id: firstId, alias: 'first spoon' });
+		const second = userUnit({ id: secondId, alias: 'second spoon' });
 
 		await applyUserBootstrap(database, userScope, {
 			protocolVersion: 1,
@@ -200,7 +203,7 @@ describe('foreground user coordinator', () => {
 					sequence: 2,
 					mutationId: uuidv7(),
 					originDeviceId: uuidv7(),
-					entityKind: 'unitUserEntry',
+					entityKind: 'unitAlias',
 					entityId: firstId,
 					conflictGroups: ['row'],
 					operation: 'upsert',
@@ -214,7 +217,7 @@ describe('foreground user coordinator', () => {
 					sequence: 1,
 					mutationId: uuidv7(),
 					originDeviceId: uuidv7(),
-					entityKind: 'unitUserEntry',
+					entityKind: 'unitAlias',
 					entityId: secondId,
 					conflictGroups: ['row'],
 					operation: 'upsert',
@@ -233,13 +236,13 @@ describe('foreground user coordinator', () => {
 			nextEntityKey: null
 		});
 
-		expect(await database.unitUserEntries.bulkGet([firstId, secondId])).toEqual([first, second]);
+		expect(await database.unitAliases.bulkGet([firstId, secondId])).toEqual([first, second]);
 	});
 
 	test('proves routine free use generates zero sync Worker or D1 transport requests', async () => {
 		const database = await openDatabase();
 		const row = userUnit();
-		await database.unitUserEntries.put(row);
+		await database.unitAliases.put(row);
 		await database.outbox.put({
 			mutationId: uuidv7(),
 			authSlotId,
@@ -248,7 +251,7 @@ describe('foreground user coordinator', () => {
 			status: 'pending',
 			occurredAt: timestamp,
 			aggregateId: row.id,
-			entityKind: 'unitUserEntry',
+			entityKind: 'unitAlias',
 			conflictGroup: 'row',
 			operation: 'upsert',
 			originDeviceId: uuidv7(),
@@ -317,7 +320,7 @@ describe('foreground user coordinator', () => {
 			...row,
 			conflictClocks: { row: { mutationId, originDeviceId, occurredAt: timestamp } }
 		};
-		await database.unitUserEntries.put(aggregate);
+		await database.unitAliases.put(aggregate);
 		await database.outbox.put({
 			mutationId,
 			authSlotId,
@@ -326,7 +329,7 @@ describe('foreground user coordinator', () => {
 			status: 'pending',
 			occurredAt: timestamp,
 			aggregateId: row.id,
-			entityKind: 'unitUserEntry',
+			entityKind: 'unitAlias',
 			conflictGroup: 'row',
 			operation: 'upsert',
 			originDeviceId,
@@ -355,7 +358,7 @@ describe('foreground user coordinator', () => {
 					sequence: 1,
 					mutationId,
 					originDeviceId,
-					entityKind: 'unitUserEntry',
+					entityKind: 'unitAlias',
 					entityId: row.id,
 					conflictGroups: ['row'],
 					operation: 'upsert',
@@ -392,7 +395,7 @@ describe('foreground user coordinator', () => {
 			cursor: 1,
 			state: 'idle'
 		});
-		await expect(database.unitUserEntries.get(row.id)).resolves.toEqual(aggregate);
+		await expect(database.unitAliases.get(row.id)).resolves.toEqual(aggregate);
 	});
 
 	test('reveals a masked authoritative aggregate when the pending mutation is rejected', async () => {
@@ -403,19 +406,19 @@ describe('foreground user coordinator', () => {
 		const originDeviceId = uuidv7();
 		const local = userUnit({
 			id: entityId,
-			canonicalLabel: 'local spoon',
+			alias: 'local spoon',
 			conflictClocks: { row: { mutationId, originDeviceId, occurredAt: timestamp } }
 		});
 		const remoteMutationId = uuidv7();
 		const remote = userUnit({
 			id: entityId,
-			canonicalLabel: 'remote spoon',
+			alias: 'remote spoon',
 			revision: 2,
 			conflictClocks: {
 				row: { mutationId: remoteMutationId, originDeviceId: uuidv7(), occurredAt: timestamp }
 			}
 		});
-		await database.unitUserEntries.put(local);
+		await database.unitAliases.put(local);
 		await database.outbox.put({
 			mutationId,
 			authSlotId,
@@ -424,7 +427,7 @@ describe('foreground user coordinator', () => {
 			status: 'pending',
 			occurredAt: timestamp,
 			aggregateId: entityId,
-			entityKind: 'unitUserEntry',
+			entityKind: 'unitAlias',
 			conflictGroup: 'row',
 			operation: 'upsert',
 			originDeviceId,
@@ -442,7 +445,7 @@ describe('foreground user coordinator', () => {
 								sequence: 1,
 								mutationId: remoteMutationId,
 								originDeviceId: remote.conflictClocks.row!.originDeviceId,
-								entityKind: 'unitUserEntry',
+								entityKind: 'unitAlias',
 								entityId,
 								conflictGroups: ['row'],
 								operation: 'upsert',
@@ -481,7 +484,7 @@ describe('foreground user coordinator', () => {
 			status: 'rejected',
 			rejectionCode: 'historical_loser'
 		});
-		await expect(database.unitUserEntries.get(entityId)).resolves.toEqual(remote);
+		await expect(database.unitAliases.get(entityId)).resolves.toEqual(remote);
 	});
 
 	test('keeps a newer pending intent until every mutation masking the remote aggregate is rejected', async () => {
@@ -490,9 +493,9 @@ describe('foreground user coordinator', () => {
 		const firstMutationId = uuidv7();
 		const secondMutationId = uuidv7();
 		const originDeviceId = uuidv7();
-		const local = userUnit({ id: entityId, canonicalLabel: 'latest local spoon' });
-		const remote = userUnit({ id: entityId, canonicalLabel: 'remote spoon', revision: 2 });
-		await database.unitUserEntries.put(local);
+		const local = userUnit({ id: entityId, alias: 'latest local spoon' });
+		const remote = userUnit({ id: entityId, alias: 'remote spoon', revision: 2 });
+		await database.unitAliases.put(local);
 		await database.outbox.bulkPut(
 			[firstMutationId, secondMutationId].map((mutationId) => ({
 				mutationId,
@@ -502,7 +505,7 @@ describe('foreground user coordinator', () => {
 				status: 'pending' as const,
 				occurredAt: timestamp,
 				aggregateId: entityId,
-				entityKind: 'unitUserEntry',
+				entityKind: 'unitAlias',
 				conflictGroup: 'row',
 				operation: 'upsert' as const,
 				originDeviceId,
@@ -518,7 +521,7 @@ describe('foreground user coordinator', () => {
 					sequence: 1,
 					mutationId: uuidv7(),
 					originDeviceId: uuidv7(),
-					entityKind: 'unitUserEntry',
+					entityKind: 'unitAlias',
 					entityId,
 					conflictGroups: ['row'],
 					operation: 'upsert',
@@ -539,10 +542,10 @@ describe('foreground user coordinator', () => {
 			errorCode: 'historical_loser'
 		});
 		await applyUserMutationReceipts(database, userId, [rejected(secondMutationId)]);
-		await expect(database.unitUserEntries.get(entityId)).resolves.toEqual(local);
+		await expect(database.unitAliases.get(entityId)).resolves.toEqual(local);
 
 		await applyUserMutationReceipts(database, userId, [rejected(firstMutationId)]);
-		await expect(database.unitUserEntries.get(entityId)).resolves.toEqual(remote);
+		await expect(database.unitAliases.get(entityId)).resolves.toEqual(remote);
 	});
 
 	test('does not leave Dexie or its cursor half-applied when a remote aggregate is malformed', async () => {
@@ -556,7 +559,7 @@ describe('foreground user coordinator', () => {
 					sequence: 4,
 					mutationId: uuidv7(),
 					originDeviceId: uuidv7(),
-					entityKind: 'unitUserEntry',
+					entityKind: 'unitAlias',
 					entityId: uuidv7(),
 					conflictGroups: ['row'],
 					operation: 'upsert',
@@ -580,14 +583,16 @@ describe('foreground user coordinator', () => {
 		await expect(database.syncScopes.get(['user', userId])).resolves.toMatchObject({
 			cursor: null
 		});
-		await expect(database.unitUserEntries.count()).resolves.toBe(0);
+		await expect(
+			database.unitAliases.where('submittedByUserId').equals(userId).count()
+		).resolves.toBe(0);
 	});
 
 	test('bootstraps an expired cursor and applies authoritative deletion instructions', async () => {
 		const database = await openDatabase();
 		await seedPaidProfile(database);
 		const row = userUnit();
-		await database.unitUserEntries.put(row);
+		await database.unitAliases.put(row);
 		await database.outbox.put({
 			mutationId: uuidv7(),
 			authSlotId,
@@ -596,7 +601,7 @@ describe('foreground user coordinator', () => {
 			status: 'acknowledged',
 			occurredAt: timestamp,
 			aggregateId: row.id,
-			entityKind: 'unitUserEntry',
+			entityKind: 'unitAlias',
 			conflictGroup: 'row',
 			operation: 'upsert',
 			originDeviceId: uuidv7(),
@@ -628,7 +633,7 @@ describe('foreground user coordinator', () => {
 					protocolVersion: 1,
 					aggregates: [],
 					instructions: [
-						{ entityKind: 'unitUserEntry', entityId: row.id, action: 'delete_acknowledged_absence' }
+						{ entityKind: 'unitAlias', entityId: row.id, action: 'delete_acknowledged_absence' }
 					],
 					throughSequence: 3,
 					retainedFloor: 3,
@@ -647,7 +652,7 @@ describe('foreground user coordinator', () => {
 		});
 
 		await expect(coordinator.syncNow()).resolves.toBe('complete');
-		await expect(database.unitUserEntries.get(row.id)).resolves.toBeUndefined();
+		await expect(database.unitAliases.get(row.id)).resolves.toBeUndefined();
 		await expect(database.syncScopes.get(['user', userId])).resolves.toMatchObject({
 			cursor: 3,
 			bootstrapGeneration: 2
@@ -702,7 +707,7 @@ describe('foreground user coordinator', () => {
 		const row = userUnit();
 		const mutationId = uuidv7();
 		const originDeviceId = uuidv7();
-		await database.unitUserEntries.put({
+		await database.unitAliases.put({
 			...row,
 			conflictClocks: { row: { mutationId, originDeviceId, occurredAt: timestamp } }
 		});
@@ -714,7 +719,7 @@ describe('foreground user coordinator', () => {
 			status: 'pending',
 			occurredAt: timestamp,
 			aggregateId: row.id,
-			entityKind: 'unitUserEntry',
+			entityKind: 'unitAlias',
 			conflictGroup: 'row',
 			operation: 'upsert',
 			originDeviceId,
@@ -781,11 +786,11 @@ describe('foreground user coordinator', () => {
 	test('uploads historical snapshots in a bounded, slow, checkpointed batch', async () => {
 		const database = await openDatabase();
 		await seedPaidProfile(database);
-		await database.unitUserEntries.bulkPut(
+		await database.unitAliases.bulkPut(
 			Array.from({ length: 30 }, (_, index) =>
 				userUnit({
 					id: uuidv7(),
-					canonicalLabel: `spoon ${String(index).padStart(2, '0')}`
+					alias: `spoon ${String(index).padStart(2, '0')}`
 				})
 			)
 		);
@@ -837,12 +842,12 @@ describe('foreground user coordinator', () => {
 		const database = await openDatabase();
 		await seedPaidProfile(database);
 		const [oversizedId, laterId] = [uuidv7(), uuidv7()].toSorted();
-		await database.unitUserEntries.bulkPut([
+		await database.unitAliases.bulkPut([
 			userUnit({
 				id: oversizedId,
-				canonicalLabel: 'x'.repeat(BACKFILL_SINGLE_RECORD_MAX_BYTES + 1_024)
+				alias: 'x'.repeat(BACKFILL_SINGLE_RECORD_MAX_BYTES + 1_024)
 			}),
-			userUnit({ id: laterId, canonicalLabel: 'later spoon' })
+			userUnit({ id: laterId, alias: 'later spoon' })
 		]);
 		const transport = noOpTransport();
 		const backfill = vi.fn<UserSyncTransport['backfill']>(async (_slot, request) => ({
@@ -879,7 +884,7 @@ describe('foreground user coordinator', () => {
 			backfill: true
 		});
 		await expect(
-			database.backfillCheckpoints.get(['user', userId, 'unitUserEntry'])
+			database.backfillCheckpoints.get(['user', userId, 'unitAlias'])
 		).resolves.toMatchObject({ lastAggregateId: laterId, processedCount: 2 });
 	});
 });
@@ -899,7 +904,7 @@ describe('server ordering and bootstrap rules', () => {
 			schemaVersion: 1 as const,
 			mutationId: uuidv7(),
 			originDeviceId: uuidv7(),
-			entityKind: 'unitUserEntry' as const,
+			entityKind: 'unitAlias' as const,
 			entityId: validAggregate.id,
 			conflictGroups: ['row'] as [string, ...string[]],
 			operation: 'upsert' as const,
@@ -952,7 +957,7 @@ describe('server ordering and bootstrap rules', () => {
 			schemaVersion: 1,
 			mutationId: uuidv7(),
 			originDeviceId: uuidv7(),
-			entityKind: 'unitUserEntry',
+			entityKind: 'unitAlias',
 			entityId: aggregate.id,
 			conflictGroups: ['row'],
 			operation: 'upsert',
@@ -1075,12 +1080,17 @@ const deviceIdOf = async (database: MaalDatabase): Promise<string> =>
 
 const unitDraft = (id: string, label = 'cup') => ({
 	id,
-	workosUserId: userId,
-	canonicalLabel: label,
+	status: 'in_review' as const,
+	source: 'community' as const,
+	submittedByUserId: userId,
+	correctsId: null,
+	unitId: 'grams',
 	baseUnitId: 'grams',
-	toBaseFactor: 3.5,
-	toBaseOffset: 0,
-	adoptionStatus: 'accepted' as const
+	alias: label,
+	pluralAlias: null,
+	locale: 'en-NL',
+	sourceDomain: null,
+	defaultForLocale: false
 });
 
 const acceptingRepository = (): UserSyncRepository => {
@@ -1136,7 +1146,7 @@ describe('user outbox recovery', () => {
 			status: 'pending',
 			occurredAt: new Date(Date.parse(timestamp) + index * 1000).toISOString() as `${string}Z`,
 			aggregateId: index >= 1 && index <= 3 ? `other-${index}` : 'folded',
-			entityKind: 'unitUserEntry',
+			entityKind: 'unitAlias',
 			conflictGroup: 'row',
 			operation: 'upsert',
 			originDeviceId,
@@ -1200,7 +1210,7 @@ describe('user outbox recovery', () => {
 	test('keeps a pending local hard delete when a pull brings the record back', async () => {
 		const database = await openDatabase();
 		const originDeviceId = await deviceIdOf(database);
-		const remote = userUnit({ revision: 4, toBaseFactor: 9 });
+		const remote = userUnit({ revision: 4, alias: 'remote spoon' });
 		const mutationId = uuidv7();
 		// A hard delete removes the record and leaves only its pending outbox intent.
 		await database.outbox.add({
@@ -1211,7 +1221,7 @@ describe('user outbox recovery', () => {
 			status: 'pending',
 			occurredAt: timestamp,
 			aggregateId: remote.id,
-			entityKind: 'unitUserEntry',
+			entityKind: 'unitAlias',
 			conflictGroup: 'row',
 			operation: 'delete',
 			originDeviceId,
@@ -1229,7 +1239,7 @@ describe('user outbox recovery', () => {
 					sequence: 1,
 					mutationId: uuidv7(),
 					originDeviceId: uuidv7(),
-					entityKind: 'unitUserEntry',
+					entityKind: 'unitAlias',
 					entityId: remote.id,
 					conflictGroups: ['row'],
 					operation: 'upsert',
@@ -1242,7 +1252,7 @@ describe('user outbox recovery', () => {
 			]
 		});
 
-		expect(await database.unitUserEntries.get(remote.id)).toBeUndefined();
+		expect(await database.unitAliases.get(remote.id)).toBeUndefined();
 		expect(await database.outbox.get(mutationId)).toMatchObject({
 			status: 'pending',
 			authoritativeSnapshot: remote
@@ -1256,12 +1266,12 @@ describe('user outbox recovery', () => {
 		const id = uuidv7();
 		await upsertTaxonomyRecord(
 			{ ...context, occurredAt: '2026-08-21T11:00:00.000Z' },
-			'unitUserEntry',
+			'unitAlias',
 			unitDraft(id)
 		);
 		await deleteTaxonomyRecord(
 			{ ...context, occurredAt: '2026-08-21T11:01:00.000Z' },
-			'unitUserEntry',
+			'unitAlias',
 			id
 		);
 		const pushes: PushRequest[] = [];
@@ -1290,12 +1300,12 @@ describe('user outbox recovery', () => {
 		const [badId, goodId] = [uuidv7(), uuidv7()];
 		await upsertTaxonomyRecord(
 			{ ...context, occurredAt: timestamp },
-			'unitUserEntry',
+			'unitAlias',
 			unitDraft(badId, 'bad')
 		);
 		await upsertTaxonomyRecord(
 			{ ...context, occurredAt: timestamp },
-			'unitUserEntry',
+			'unitAlias',
 			unitDraft(goodId, 'good')
 		);
 		const accepting = validatingTransport();
@@ -1338,12 +1348,12 @@ describe('user outbox recovery', () => {
 		const context = { database, authSlotId, originDeviceId: await deviceIdOf(database) };
 		await upsertTaxonomyRecord(
 			{ ...context, occurredAt: timestamp },
-			'unitUserEntry',
+			'unitAlias',
 			unitDraft(uuidv7())
 		);
 		await upsertTaxonomyRecord(
 			{ ...context, occurredAt: timestamp },
-			'unitUserEntry',
+			'unitAlias',
 			unitDraft(uuidv7(), 'mug')
 		);
 		const push = vi.fn(async () => {
@@ -1372,7 +1382,7 @@ describe('user outbox recovery', () => {
 		for (let index = 0; index < 120; index += 1) {
 			await upsertTaxonomyRecord(
 				{ ...context, occurredAt: timestamp },
-				'unitUserEntry',
+				'unitAlias',
 				unitDraft(uuidv7(), `unit ${index}`)
 			);
 		}
@@ -1390,7 +1400,7 @@ describe('user outbox recovery', () => {
 		await expect(coordinator.syncNow()).resolves.toBe('complete');
 
 		expect(pushes.map(({ mutations }) => mutations.length)).toEqual([50, 50, 20]);
-		expect(table.mock.calls.filter(([store]) => store === 'unitUserEntries')).toHaveLength(120);
+		expect(table.mock.calls.filter(([store]) => store === 'unitAliases')).toHaveLength(120);
 		expect(
 			await database.outbox
 				.where('[scopeKind+scopeId+status]')
@@ -1405,7 +1415,7 @@ describe('user outbox recovery', () => {
 		const context = { database, authSlotId, originDeviceId: await deviceIdOf(database) };
 		await upsertTaxonomyRecord(
 			{ ...context, occurredAt: timestamp },
-			'unitUserEntry',
+			'unitAlias',
 			unitDraft(uuidv7())
 		);
 		const scan = vi.spyOn(database.outbox, 'toArray');
@@ -1565,13 +1575,13 @@ describe('user sync scheduling', () => {
 });
 
 /** A server change carrying a complete unit entry, as pull and bootstrap return it. */
-const unitChange = (unit: UnitUserEntry, sequence: number): SyncChange => {
+const unitChange = (unit: UnitAlias, sequence: number): SyncChange => {
 	const mutationId = uuidv7();
 	return {
 		sequence,
 		mutationId,
 		originDeviceId: uuidv7(),
-		entityKind: 'unitUserEntry',
+		entityKind: 'unitAlias',
 		entityId: unit.id,
 		conflictGroups: ['row'],
 		operation: 'upsert',
@@ -1607,9 +1617,9 @@ describe('bootstrap reconciliation', () => {
 	test('backfills only records the server has never acknowledged', async () => {
 		const database = await openDatabase();
 		await seedPaidProfile(database);
-		const [pulled, pushed, localOnly] = ['pulled', 'pushed', 'local'].map((canonicalLabel) =>
-			userUnit({ canonicalLabel })
-		) as [UnitUserEntry, UnitUserEntry, UnitUserEntry];
+		const [pulled, pushed, localOnly] = ['pulled', 'pushed', 'local'].map((alias) =>
+			userUnit({ alias })
+		) as [UnitAlias, UnitAlias, UnitAlias];
 		await applyUserPullPage(database, userScope, {
 			...emptyPull(1),
 			changes: [unitChange(pulled, 1)]
@@ -1617,11 +1627,11 @@ describe('bootstrap reconciliation', () => {
 		const context = { database, authSlotId, originDeviceId: await deviceIdOf(database) };
 		await upsertTaxonomyRecord(
 			{ ...context, occurredAt: timestamp },
-			'unitUserEntry',
+			'unitAlias',
 			unitDraft(pushed.id)
 		);
 		// Imported or pre-outbox data: present locally, with no outbox history at all.
-		await database.unitUserEntries.put(localOnly);
+		await database.unitAliases.put(localOnly);
 		const backfills: BackfillRequest[] = [];
 		const coordinator = createUserSyncCoordinator({
 			database,
@@ -1654,17 +1664,16 @@ describe('bootstrap reconciliation', () => {
 			expect.objectContaining({ entityId: unit.id, previousServerAck: true })
 		]);
 		expect(reconciliationInstructions(manifest, new Set())).toEqual([
-			{ entityKind: 'unitUserEntry', entityId: unit.id, action: 'delete_acknowledged_absence' }
+			{ entityKind: 'unitAlias', entityId: unit.id, action: 'delete_acknowledged_absence' }
 		]);
 	});
 
 	test('keeps an edit committed between bootstrap pages', async () => {
 		const database = await openDatabase();
 		await seedPaidProfile(database);
-		const [first, second] = [
-			userUnit({ canonicalLabel: 'first' }),
-			userUnit({ canonicalLabel: 'second' })
-		].toSorted((left, right) => left.id.localeCompare(right.id));
+		const [first, second] = [userUnit({ alias: 'first' }), userUnit({ alias: 'second' })].toSorted(
+			(left, right) => left.id.localeCompare(right.id)
+		);
 		const log: SyncChange[] = [unitChange(first, 1), unitChange(second, 2)];
 		const latest = () =>
 			[...Map.groupBy(log, ({ entityId }) => entityId).values()].map((changes) => changes.at(-1)!);
@@ -1722,7 +1731,7 @@ describe('bootstrap reconciliation', () => {
 					const page = await bootstrapUserSync(repository, userId, { ...request, limit: 1 });
 					bootstrapPages += 1;
 					// Another device edits the first entity while this device is still paging.
-					if (bootstrapPages === 1) log.push(unitChange({ ...first, toBaseFactor: 99 }, 3));
+					if (bootstrapPages === 1) log.push(unitChange({ ...first, alias: 'renamed' }, 3));
 					return page;
 				}
 			},
@@ -1732,7 +1741,7 @@ describe('bootstrap reconciliation', () => {
 		await expect(coordinator.syncNow()).resolves.toBe('complete');
 
 		expect(bootstrapPages).toBe(2);
-		expect((await database.unitUserEntries.get(first.id))?.toBaseFactor).toBe(99);
+		expect((await database.unitAliases.get(first.id))?.alias).toBe('renamed');
 		expect((await database.syncScopes.get(['user', userId]))?.cursor).toBe(3);
 	});
 });
@@ -1741,7 +1750,7 @@ describe('device backfill budget', () => {
 	test('sends one backfill batch per device every 30 seconds across scopes', async () => {
 		const database = await openDatabase();
 		const bob = 'user_bob';
-		await database.unitUserEntries.bulkPut([userUnit(), userUnit({ workosUserId: bob })]);
+		await database.unitAliases.bulkPut([userUnit(), userUnit({ submittedByUserId: bob })]);
 		const backfills: BackfillRequest[] = [];
 		const coordinatorFor = (workosUserId: string, slot: string) =>
 			createUserSyncCoordinator({

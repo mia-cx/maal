@@ -127,7 +127,7 @@ describe('shared remote D1 domain port', () => {
 		const foodId = '0198d3bc-e600-7000-8000-000000000000';
 		await database
 			.prepare(
-				'INSERT INTO foods (id, default_measure_unit_id, default_measure_base_unit_id) VALUES (?, ?, ?)'
+				"INSERT INTO foods (id, status, source, default_measure_unit_id, default_measure_base_unit_id) VALUES (?, 'in_production', 'ai', ?, ?)"
 			)
 			.bind(foodId, 'each', 'each')
 			.run();

@@ -7,7 +7,7 @@ const BOB_PROFILE = '01990c69-7f00-7000-8000-000000000002';
 const timestamp = '2026-08-22T09:00:00.000Z';
 
 const resetDatabase = async () => {
-	const databaseName = 'maal-v1:production';
+	const databaseName = 'maal-v2:production';
 	await new Promise<void>((resolve, reject) => {
 		const request = indexedDB.deleteDatabase(databaseName);
 		request.onerror = () => reject(request.error);
@@ -20,7 +20,7 @@ const seedProfiles = async (options: {
 	aliceNeedsReauth: boolean;
 	bobFeatureFlags?: string[];
 }) => {
-	const databaseName = 'maal-v1:production';
+	const databaseName = 'maal-v2:production';
 	const aliceSlot = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 	const bobSlot = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
 	const aliceProfile = '01990c69-7f00-7000-8000-000000000001';
@@ -122,7 +122,7 @@ const prepareDatabase = async (
 	await expect
 		.poll(() =>
 			page.evaluate(async () => {
-				const databaseName = 'maal-v1:production';
+				const databaseName = 'maal-v2:production';
 				const database = await new Promise<IDBDatabase>((resolve, reject) => {
 					const request = indexedDB.open(databaseName);
 					request.onerror = () => reject(request.error);
@@ -157,7 +157,7 @@ test('opens the original previews for the active flagged profile', async ({ page
 
 const readProjection = async (page: Page) =>
 	page.evaluate(async () => {
-		const databaseName = 'maal-v1:production';
+		const databaseName = 'maal-v2:production';
 		const database = await new Promise<IDBDatabase>((resolve, reject) => {
 			const request = indexedDB.open(databaseName);
 			request.onerror = () => reject(request.error);

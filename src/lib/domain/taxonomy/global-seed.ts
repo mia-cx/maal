@@ -1,12 +1,16 @@
 import { Schema } from 'effect';
 
+import { CURRENT_SCHEMA_VERSION } from '$lib/domain/contracts/versions.js';
+
 import {
 	FoodAliasSchema,
 	FoodSchema,
+	FoodWeightSchema,
 	UnitAliasSchema,
 	UnitSchema,
 	type Food,
 	type FoodAlias,
+	type FoodWeight,
 	type Unit,
 	type UnitAlias
 } from './schema.js';
@@ -15,10 +19,25 @@ export const GLOBAL_TAXONOMY_SEED_VERSION = 1 as const;
 
 const seededAt = '2026-08-21T00:00:00.000Z' as const;
 
+/** The catalog fields of a row that ships with the app. */
+const shipped = {
+	status: 'in_production',
+	source: 'reference',
+	submittedByUserId: null,
+	correctsId: null,
+	schemaVersion: CURRENT_SCHEMA_VERSION,
+	revision: 1,
+	createdAt: seededAt,
+	updatedAt: seededAt,
+	deletedAt: null,
+	conflictClocks: {}
+} as const;
+
 export const GLOBAL_FOOD_SEED: readonly Food[] = [];
 export const GLOBAL_FOOD_ALIAS_SEED: readonly FoodAlias[] = [];
+export const GLOBAL_FOOD_WEIGHT_SEED: readonly FoodWeight[] = [];
 
-export const GLOBAL_UNIT_SEED: readonly Unit[] = [
+const unitRows: readonly Pick<Unit, 'id' | 'baseUnitId' | 'toBaseFactor' | 'toBaseOffset'>[] = [
 	{ id: 'grams', baseUnitId: 'grams', toBaseFactor: 1, toBaseOffset: 0 },
 	{ id: 'kilograms', baseUnitId: 'grams', toBaseFactor: 1000, toBaseOffset: 0 },
 	{ id: 'milligrams', baseUnitId: 'grams', toBaseFactor: 0.001, toBaseOffset: 0 },
@@ -65,6 +84,8 @@ export const GLOBAL_UNIT_SEED: readonly Unit[] = [
 		toBaseOffset: -17.7777777777778
 	}
 ];
+
+export const GLOBAL_UNIT_SEED: readonly Unit[] = unitRows.map((unit) => ({ ...shipped, ...unit }));
 
 type AliasSeedGroup = readonly [
 	unitId: string,
@@ -201,6 +222,7 @@ const aliasId = (locale: string, unitId: string, index: number): string =>
 export const GLOBAL_UNIT_ALIAS_SEED: readonly UnitAlias[] = aliasGroups.flatMap(
 	([unitId, locale, aliases, defaultAlias]) =>
 		aliases.map((alias, index) => ({
+			...shipped,
 			id: aliasId(locale, unitId, index),
 			unitId,
 			baseUnitId: baseByUnit.get(unitId) ?? unitId,
@@ -208,9 +230,7 @@ export const GLOBAL_UNIT_ALIAS_SEED: readonly UnitAlias[] = aliasGroups.flatMap(
 			pluralAlias: pluralByAlias[alias] ?? null,
 			locale,
 			sourceDomain: null,
-			defaultForLocale: alias === defaultAlias,
-			createdAt: seededAt,
-			updatedAt: seededAt
+			defaultForLocale: alias === defaultAlias
 		}))
 );
 
@@ -223,6 +243,9 @@ export const validateGlobalTaxonomySeed = (): void => {
 	const unitAliases = Schema.decodeUnknownSync(Schema.Array(UnitAliasSchema))(
 		GLOBAL_UNIT_ALIAS_SEED
 	);
+	const foodWeights = Schema.decodeUnknownSync(Schema.Array(FoodWeightSchema))(
+		GLOBAL_FOOD_WEIGHT_SEED
+	);
 	const unitById = new Map(units.map((unit) => [unit.id, unit]));
 	if (unitById.size !== units.length) throw new TypeError('Global unit seed IDs must be unique.');
 	for (const unit of units) {
@@ -231,9 +254,22 @@ export const validateGlobalTaxonomySeed = (): void => {
 		}
 	}
 	for (const food of foods) {
-		if (unitById.get(food.defaultMeasureUnitId)?.baseUnitId !== food.defaultMeasureBaseUnitId) {
+		if (
+			food.defaultMeasureUnitId !== null &&
+			unitById.get(food.defaultMeasureUnitId)?.baseUnitId !== food.defaultMeasureBaseUnitId
+		) {
 			throw new TypeError('Every global food default measure must reference a valid unit pair.');
 		}
+	}
+	const foodIds = new Set(foods.map(({ id }) => id));
+	const weightKeys = new Set<string>();
+	for (const { foodId, unitId } of foodWeights) {
+		if (!foodIds.has(foodId) || !unitById.has(unitId)) {
+			throw new TypeError('Every global food weight must reference a known food and unit.');
+		}
+		const key = `${foodId}\u0000${unitId}`;
+		if (weightKeys.has(key)) throw new TypeError('A food can only have one weight per unit.');
+		weightKeys.add(key);
 	}
 	const defaultFoodAliases = new Set<string>();
 	for (const alias of foodAliases) {

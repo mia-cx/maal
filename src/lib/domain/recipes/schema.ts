@@ -36,20 +36,26 @@ export const RecipeIngredientSchema = Schema.Struct({
 	lineIndex: PositionSchema,
 	originalText: Schema.String,
 	sourceAmountText: NullableStringSchema,
-	sourceQuantity: NullableFiniteNumberSchema,
 	sourceUnitLabel: NullableStringSchema,
 	sourceFoodLabel: NonEmptyStringSchema,
-	baseFoodId: NullableStringSchema,
-	baseQuantity: NullableFiniteNumberSchema,
+	foodId: NullableStringSchema,
+	/** The amount in `unitId`, as the recipe gives it. `quantityMax` ends a range ("2–3 cups"). */
+	quantity: NullableFiniteNumberSchema,
+	quantityMax: NullableFiniteNumberSchema,
+	unitId: NullableStringSchema,
 	baseUnitId: NullableStringSchema,
-	baseUnitFamilyId: NullableStringSchema,
 	optional: Schema.Boolean,
 	confidence: ConfidenceSchema,
 	createdAt: UtcInstantSchema
 }).pipe(
-	Schema.filter((row) => isOptionalPair(row.baseUnitId, row.baseUnitFamilyId), {
-		message: () => 'Ingredient unit and family must both be set or both be null.'
-	})
+	Schema.filter((row) => isOptionalPair(row.unitId, row.baseUnitId), {
+		message: () => 'Ingredient unit and base unit must both be set or both be null.'
+	}),
+	Schema.filter(
+		({ quantity, quantityMax }) =>
+			quantityMax === null || (quantity !== null && quantityMax > quantity),
+		{ message: () => 'A range must end above the amount it starts at.' }
+	)
 );
 export type RecipeIngredient = typeof RecipeIngredientSchema.Type;
 

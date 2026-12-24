@@ -11,25 +11,19 @@ import { RecipeAggregateSchema } from '$lib/domain/recipes/schema.js';
 import { RecipeVersionSchema } from '$lib/domain/recipes/versions.js';
 import {
 	FoodAliasSchema,
-	FoodHouseholdAliasSchema,
-	FoodHouseholdEntrySchema,
 	FoodSchema,
-	FoodUserAliasSchema,
-	FoodUserEntrySchema,
+	FoodWeightSchema,
 	HouseholdFoodDisplayPreferenceSchema,
 	HouseholdUnitDisplayPreferenceSchema,
 	UnitAliasSchema,
-	UnitHouseholdAliasSchema,
-	UnitHouseholdEntrySchema,
 	UnitSchema,
-	UnitUserAliasSchema,
-	UnitUserEntrySchema,
 	UserFoodDisplayPreferenceSchema,
 	UserFoodPreferenceSchema,
 	UserUnitDisplayPreferenceSchema
 } from '$lib/domain/taxonomy/schema.js';
 
-export const PORTABLE_ARCHIVE_FORMAT_VERSION = 2 as const;
+/** Versions 1 and 2 were written by pre-launch staging builds and cannot be read. */
+export const PORTABLE_ARCHIVE_FORMAT_VERSION = 3 as const;
 export const PORTABLE_FILE_VERSION = 1 as const;
 
 const FileVersionFields = { version: Schema.Literal(PORTABLE_FILE_VERSION) } as const;
@@ -44,22 +38,6 @@ export const PortableMealSchema = Schema.Union(
 	RecipeFollowingMealSchema.pipe(Schema.omit('conflictClocks'))
 );
 export const PortableMealCheckInSchema = MealCheckInSchema.pipe(Schema.omit('conflictClocks'));
-const PortableFoodUserAliasSchema = FoodUserAliasSchema.pipe(Schema.omit('conflictClocks'));
-const PortableFoodHouseholdAliasSchema = FoodHouseholdAliasSchema.pipe(
-	Schema.omit('conflictClocks')
-);
-const PortableFoodUserEntrySchema = FoodUserEntrySchema.pipe(Schema.omit('conflictClocks'));
-const PortableFoodHouseholdEntrySchema = FoodHouseholdEntrySchema.pipe(
-	Schema.omit('conflictClocks')
-);
-const PortableUnitUserAliasSchema = UnitUserAliasSchema.pipe(Schema.omit('conflictClocks'));
-const PortableUnitHouseholdAliasSchema = UnitHouseholdAliasSchema.pipe(
-	Schema.omit('conflictClocks')
-);
-const PortableUnitUserEntrySchema = UnitUserEntrySchema.pipe(Schema.omit('conflictClocks'));
-const PortableUnitHouseholdEntrySchema = UnitHouseholdEntrySchema.pipe(
-	Schema.omit('conflictClocks')
-);
 const PortableUserFoodPreferenceSchema = UserFoodPreferenceSchema.pipe(
 	Schema.omit('conflictClocks')
 );
@@ -83,7 +61,7 @@ export const PortableUserAttributionSchema = Schema.Struct({
 });
 
 export const PortableManifestSchema = Schema.Struct({
-	archiveFormatVersion: Schema.Literal(1, PORTABLE_ARCHIVE_FORMAT_VERSION),
+	archiveFormatVersion: Schema.Literal(PORTABLE_ARCHIVE_FORMAT_VERSION),
 	domainContractVersion: Schema.Number.pipe(Schema.int(), Schema.positive()),
 	createdAt: UtcInstantSchema,
 	exporterWorkosUserId: Schema.String.pipe(Schema.minLength(1)),
@@ -127,18 +105,12 @@ export const PortableCheckInsFileSchema = Schema.Struct({
 export const PortableTaxonomyFileSchema = Schema.Struct({
 	...FileVersionFields,
 	globalSeedVersion: Schema.Number.pipe(Schema.int(), Schema.nonNegative()),
-	foods: Schema.Array(FoodSchema),
-	foodAliases: Schema.Array(FoodAliasSchema),
-	foodUserAliases: Schema.Array(PortableFoodUserAliasSchema),
-	foodHouseholdAliases: Schema.Array(PortableFoodHouseholdAliasSchema),
-	foodUserEntries: Schema.Array(PortableFoodUserEntrySchema),
-	foodHouseholdEntries: Schema.Array(PortableFoodHouseholdEntrySchema),
-	units: Schema.Array(UnitSchema),
-	unitAliases: Schema.Array(UnitAliasSchema),
-	unitUserAliases: Schema.Array(PortableUnitUserAliasSchema),
-	unitHouseholdAliases: Schema.Array(PortableUnitHouseholdAliasSchema),
-	unitUserEntries: Schema.Array(PortableUnitUserEntrySchema),
-	unitHouseholdEntries: Schema.Array(PortableUnitHouseholdEntrySchema)
+	/** Rows still in review. What is in production ships with the app (§9). */
+	units: Schema.Array(UnitSchema.pipe(Schema.omit('conflictClocks'))),
+	unitAliases: Schema.Array(UnitAliasSchema.pipe(Schema.omit('conflictClocks'))),
+	foods: Schema.Array(FoodSchema.pipe(Schema.omit('conflictClocks'))),
+	foodAliases: Schema.Array(FoodAliasSchema.pipe(Schema.omit('conflictClocks'))),
+	foodWeights: Schema.Array(FoodWeightSchema.pipe(Schema.omit('conflictClocks')))
 });
 
 export const PortablePreferencesFileSchema = Schema.Struct({
