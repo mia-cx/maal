@@ -11,14 +11,12 @@
 		type ProgrammaticScrollBehavior
 	} from '$lib/interaction/scroll-sdk';
 	import { onMount, tick } from 'svelte';
-	import ScheduleMealPoolBar from './schedule-meal-pool-bar.svelte';
 	import MonthDayCell from './month-day-cell.svelte';
 	import {
 		addDays,
 		addMonths,
 		dateFromKey,
 		dateKey,
-		formatMonthHeading,
 		startOfDay,
 		startOfWeek
 	} from './schedule-date';
@@ -27,7 +25,7 @@
 	import { scheduleDaysFor } from './schedule-types';
 
 	const pageSizeWeeks = 6;
-	const visibleWeekCount = 6;
+	const visibleWeekCount = 5;
 	const trackpadInputActiveMs = 360;
 	const trackpadTailSnapIdleMs = 96;
 	const touchPanThresholdPx = 6;
@@ -47,9 +45,7 @@
 	const scrollSnapIdleMs = 140;
 
 	let {
-		mealPool,
 		plannedMeals,
-		showMealPoolImages = false,
 		anchorDate,
 		weekStartsOn = 'monday',
 		draggingMealId,
@@ -63,9 +59,7 @@
 		onanchordatechange,
 		onloadedrangechange
 	}: {
-		mealPool: Meal[];
 		plannedMeals: Meal[];
-		showMealPoolImages?: boolean;
 		anchorDate: Date;
 		weekStartsOn?: 'sunday' | 'monday';
 		draggingMealId?: string;
@@ -247,7 +241,7 @@
 		return key ? dateFromKey(key) : undefined;
 	};
 
-	const weekRowHeight = $derived(Math.max(96, contentHeight / visibleWeekCount || 96));
+	const weekRowHeight = $derived(Math.max(104, contentHeight / visibleWeekCount || 104));
 	const rowHeight = (): number => weekRowHeight;
 
 	const loadMoreWeeks = () => {
@@ -671,28 +665,13 @@
 	});
 </script>
 
-<div class="flex h-full min-w-0 flex-col overflow-hidden">
-	<ScheduleMealPoolBar
-		{draggingMealId}
-		{draggedMeal}
-		{dropTarget}
-		{onaddmeal}
-		{onpick}
-		{onselect}
-		meals={mealPool}
-		density="title"
-		showImages={showMealPoolImages}
-	/>
-	<div class="border-b border-border px-4 py-1 text-xs font-medium">
-		{formatMonthHeading(anchorDate)}
-	</div>
-	<div class="grid grid-cols-[repeat(7,minmax(0,1fr))] border-b border-border">
-		{#each scheduleDaysFor(weekStartsOn) as day, index (day)}
+<div class="@container/month flex h-full min-w-0 flex-col overflow-hidden px-1 md:px-3">
+	<div class="grid grid-cols-[repeat(7,minmax(0,1fr))]">
+		{#each scheduleDaysFor(weekStartsOn) as day (day)}
 			<div
-				class="min-w-0 border-border px-4 py-1 text-xs font-medium text-muted-foreground"
-				class:border-l={index > 0}
+				class="min-w-0 py-2 text-center text-[0.8125rem] font-semibold text-muted-foreground @min-[49rem]/month:pl-3.5 @min-[49rem]/month:text-left"
 			>
-				<span class="inline-flex h-5 items-center">{day}</span>
+				{day}
 			</div>
 		{/each}
 	</div>
@@ -712,15 +691,14 @@
 			class:select-none={draggingScroller}
 		>
 			<div class="grid grid-cols-1" style="grid-auto-rows: {weekRowHeight}px;">
-				{#each weeks as week, weekIndex (dateKey(week))}
+				{#each weeks as week (dateKey(week))}
 					<div
 						data-week-start={dateKey(week)}
-						class="grid min-h-0 grid-cols-[repeat(7,minmax(0,1fr))]"
+						class="grid min-h-0 grid-cols-[repeat(7,minmax(0,1fr))] gap-px border-t border-border py-1"
 					>
-						{#each daysForWeek(week) as day, dayIndex (dateKey(day))}
+						{#each daysForWeek(week) as day (dateKey(day))}
 							<MonthDayCell
 								{day}
-								index={weekIndex * 7 + dayIndex}
 								{anchorDate}
 								meals={mealsForDate(day)}
 								{draggingMealId}
@@ -739,10 +717,10 @@
 		</div>
 		{#if fastScrollOverlayVisible}
 			<div
-				class="pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-foreground/10 backdrop-blur-[1px] dark:bg-background/45"
+				class="pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-background/70"
 			>
 				<div
-					class="rounded-md border border-border bg-background/90 px-4 py-2 text-sm font-semibold shadow-sm"
+					class="rounded-full bg-[var(--brand-salmon)] px-6 py-3 text-lg font-bold text-white [font-family:var(--font-display)]"
 				>
 					{fastScrollOverlayLabel}
 				</div>

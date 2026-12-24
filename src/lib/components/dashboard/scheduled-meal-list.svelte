@@ -1,11 +1,11 @@
 <script lang="ts">
 	import EmptyScheduleSlot from './empty-schedule-slot.svelte';
 	import MealDropSkeleton from './meal-drop-skeleton.svelte';
-	import PlannedMeal from './planned-meal.svelte';
+	import MealPlanCard from './meal-plan-card.svelte';
 	import type {
 		Meal,
 		MealAddHandler,
-		MealCardDensity,
+		MealCardLayout,
 		MealCheckInHandler,
 		MealPickHandler,
 		MealSelectHandler
@@ -16,12 +16,8 @@
 		previewIndex = -1,
 		draggingMealId,
 		draggedMeal,
-		density = 'summary',
-		compact = false,
+		layout = 'column',
 		showEmpty = true,
-		showImages = false,
-		imageLayout = 'side',
-		cardClass,
 		date,
 		onaddmeal,
 		onpick,
@@ -32,41 +28,35 @@
 		previewIndex?: number;
 		draggingMealId?: string;
 		draggedMeal?: Meal | null;
-		density?: MealCardDensity;
-		compact?: boolean;
+		layout?: MealCardLayout;
 		showEmpty?: boolean;
-		showImages?: boolean;
-		imageLayout?: 'side' | 'side-compact' | 'top' | 'adaptive';
-		cardClass?: string;
 		date?: string;
 		onaddmeal?: MealAddHandler;
 		onpick?: MealPickHandler;
 		onselect?: MealSelectHandler;
 		oncheckin?: MealCheckInHandler;
 	} = $props();
+
+	const solo = $derived(meals.length + (previewIndex >= 0 ? 1 : 0) === 1);
 </script>
 
 {#each meals as meal, index (meal.id)}
 	{#if previewIndex === index}
-		<MealDropSkeleton meal={draggedMeal} {density} {showImages} {imageLayout} />
+		<MealDropSkeleton meal={draggedMeal} {layout} {solo} />
 	{/if}
-	<PlannedMeal
+	<MealPlanCard
 		{meal}
-		{density}
-		{compact}
-		showImage={showImages}
-		{imageLayout}
+		{layout}
+		{solo}
 		hidden={previewIndex < 0 && meal.id === draggingMealId}
 		{onpick}
 		{onselect}
 		{oncheckin}
-		class={cardClass}
+		class="w-full"
 	/>
 {/each}
 {#if previewIndex >= meals.length}
-	<MealDropSkeleton meal={draggedMeal} {density} {showImages} {imageLayout} />
+	<MealDropSkeleton meal={draggedMeal} {layout} {solo} />
 {:else if showEmpty && meals.length === 0}
-	<div class="min-h-8">
-		<EmptyScheduleSlot {date} {onaddmeal} />
-	</div>
+	<EmptyScheduleSlot {date} {layout} {onaddmeal} />
 {/if}
