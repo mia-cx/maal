@@ -17,7 +17,7 @@ import {
 	canonicalIngredientUnit,
 	instructionUnitPatternFor,
 	parseIngredientLine,
-	parseQuantity,
+	parseQuantityRange,
 	type IngredientUnitAliases,
 	type ParsedIngredientLine
 } from './ingredient-text.js';
@@ -26,13 +26,13 @@ type IngredientSourceFields = Pick<
 	RecipeIngredient,
 	| 'originalText'
 	| 'sourceAmountText'
-	| 'sourceQuantity'
 	| 'sourceUnitLabel'
 	| 'sourceFoodLabel'
-	| 'baseFoodId'
-	| 'baseQuantity'
+	| 'foodId'
+	| 'quantity'
+	| 'quantityMax'
+	| 'unitId'
 	| 'baseUnitId'
-	| 'baseUnitFamilyId'
 >;
 
 const TEMPERATURE_BASE_UNIT_ID = 'celsius';
@@ -67,8 +67,8 @@ const seedUnitFor = (label: string | null) => {
 };
 
 /**
- * Derives quantity and seed unit references for one ingredient. Source text is kept exactly as
- * given; `baseQuantity` is expressed in `baseUnitId`. No food seed exists, so `baseFoodId` is null.
+ * Derives the amount and seed unit of one ingredient. Source text is kept exactly as given. No food
+ * seed exists, so `foodId` is null.
  */
 export const normalizeIngredientSource = (source: {
 	originalText: string;
@@ -78,18 +78,16 @@ export const normalizeIngredientSource = (source: {
 }): IngredientSourceFields => {
 	const sourceAmountText = source.amount || null;
 	const sourceUnitLabel = source.unit || null;
-	const sourceQuantity = sourceAmountText === null ? null : parseQuantity(sourceAmountText);
 	const unit = seedUnitFor(sourceUnitLabel);
 	return {
 		originalText: source.originalText,
 		sourceAmountText,
-		sourceQuantity,
 		sourceUnitLabel,
 		sourceFoodLabel: source.item,
-		baseFoodId: null,
-		baseQuantity: unit ? sourceQuantity : null,
-		baseUnitId: unit?.id ?? null,
-		baseUnitFamilyId: unit?.baseUnitId ?? null
+		foodId: null,
+		...parseQuantityRange(sourceAmountText ?? ''),
+		unitId: unit?.id ?? null,
+		baseUnitId: unit?.baseUnitId ?? null
 	};
 };
 

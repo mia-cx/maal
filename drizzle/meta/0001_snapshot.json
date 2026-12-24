@@ -1,6 +1,6 @@
 {
-  "id": "276da534-2df2-4622-8b20-db94401d14f3",
-  "prevId": "c57e74f1-f380-45a7-a8c0-4387264046c3",
+  "id": "8a374a36-6bcd-4a9e-bd97-e793a36c867a",
+  "prevId": "e7266e6b-d8fa-4824-a9e4-55f3605e200d",
   "version": "6",
   "dialect": "sqlite",
   "tables": {
@@ -91,13 +91,6 @@
             "appliance"
           ],
           "isUnique": true
-        },
-        "household_appliances_household_idx": {
-          "name": "household_appliances_household_idx",
-          "columns": [
-            "household_id"
-          ],
-          "isUnique": false
         }
       },
       "foreignKeys": {
@@ -152,7 +145,7 @@
           "name": "created_by_user_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": true,
+          "notNull": false,
           "autoincrement": false
         },
         "role_slug": {
@@ -250,7 +243,7 @@
             "workos_user_id"
           ],
           "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
@@ -534,6 +527,14 @@
           "notNull": false,
           "autoincrement": false
         },
+        "staleness_threshold_minutes": {
+          "name": "staleness_threshold_minutes",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 180
+        },
         "created_by_user_id": {
           "name": "created_by_user_id",
           "type": "text",
@@ -602,7 +603,7 @@
       "checkConstraints": {
         "households_week_starts_on_range": {
           "name": "households_week_starts_on_range",
-          "value": "\"households\".\"week_starts_on\" IN (0, 1)"
+          "value": "\"households\".\"week_starts_on\" BETWEEN 0 AND 6"
         },
         "households_default_planned_yield_positive": {
           "name": "households_default_planned_yield_positive",
@@ -630,21 +631,6 @@
         },
         "timezone": {
           "name": "timezone",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "cached_cook_time_coefficient": {
-          "name": "cached_cook_time_coefficient",
-          "type": "real",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 1
-        },
-        "cook_time_coefficient_updated_at": {
-          "name": "cook_time_coefficient_updated_at",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
@@ -810,126 +796,6 @@
         }
       }
     },
-    "meal_check_in_recovery": {
-      "name": "meal_check_in_recovery",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "household_id": {
-          "name": "household_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "reporter_user_id": {
-          "name": "reporter_user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "meal_id": {
-          "name": "meal_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "cook_time_minutes": {
-          "name": "cook_time_minutes",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "verdict": {
-          "name": "verdict",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "reason": {
-          "name": "reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "schema_version": {
-          "name": "schema_version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 1
-        },
-        "revision": {
-          "name": "revision",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 1
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "deleted_at": {
-          "name": "deleted_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "recovery_reason": {
-          "name": "recovery_reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "preserved_at": {
-          "name": "preserved_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {
-        "meal_check_in_recovery_verdict_check": {
-          "name": "meal_check_in_recovery_verdict_check",
-          "value": "\"meal_check_in_recovery\".\"verdict\" IN ('repeat', 'neutral', 'avoid')"
-        },
-        "meal_check_in_recovery_reason_check": {
-          "name": "meal_check_in_recovery_reason_check",
-          "value": "\"meal_check_in_recovery\".\"recovery_reason\" IN ('household_unresolved')"
-        }
-      }
-    },
     "meal_check_ins": {
       "name": "meal_check_ins",
       "columns": {
@@ -977,6 +843,13 @@
         },
         "reason": {
           "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "recipe_version_id": {
+          "name": "recipe_version_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
@@ -1259,13 +1132,6 @@
           "notNull": false,
           "autoincrement": false
         },
-        "source_quantity": {
-          "name": "source_quantity",
-          "type": "real",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
         "source_unit_label": {
           "name": "source_unit_label",
           "type": "text",
@@ -1280,29 +1146,36 @@
           "notNull": true,
           "autoincrement": false
         },
-        "base_food_id": {
-          "name": "base_food_id",
+        "food_id": {
+          "name": "food_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
         },
-        "base_quantity": {
-          "name": "base_quantity",
+        "quantity": {
+          "name": "quantity",
           "type": "real",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "quantity_max": {
+          "name": "quantity_max",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "unit_id": {
+          "name": "unit_id",
+          "type": "text",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
         },
         "base_unit_id": {
           "name": "base_unit_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "base_unit_family_id": {
-          "name": "base_unit_family_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
@@ -1342,10 +1215,10 @@
           ],
           "isUnique": true
         },
-        "meal_ingredients_meal_idx": {
-          "name": "meal_ingredients_meal_idx",
+        "meal_ingredients_food_idx": {
+          "name": "meal_ingredients_food_idx",
           "columns": [
-            "meal_id"
+            "food_id"
           ],
           "isUnique": false
         }
@@ -1364,11 +1237,11 @@
           "onUpdate": "no action",
           "onDelete": "cascade"
         },
-        "meal_ingredients_base_food_id_foods_id_fk": {
-          "name": "meal_ingredients_base_food_id_foods_id_fk",
+        "meal_ingredients_food_id_foods_id_fk": {
+          "name": "meal_ingredients_food_id_foods_id_fk",
           "tableFrom": "meal_ingredients",
           "columnsFrom": [
-            "base_food_id"
+            "food_id"
           ],
           "tableTo": "foods",
           "columnsTo": [
@@ -1377,12 +1250,12 @@
           "onUpdate": "no action",
           "onDelete": "set null"
         },
-        "meal_ingredients_base_unit_family_fk": {
-          "name": "meal_ingredients_base_unit_family_fk",
+        "meal_ingredients_unit_base_fk": {
+          "name": "meal_ingredients_unit_base_fk",
           "tableFrom": "meal_ingredients",
           "columnsFrom": [
-            "base_unit_id",
-            "base_unit_family_id"
+            "unit_id",
+            "base_unit_id"
           ],
           "tableTo": "units",
           "columnsTo": [
@@ -1400,9 +1273,13 @@
           "name": "meal_ingredients_line_nonnegative",
           "value": "\"meal_ingredients\".\"line_index\" >= 0"
         },
-        "meal_ingredients_base_unit_pair_check": {
-          "name": "meal_ingredients_base_unit_pair_check",
-          "value": "((\"meal_ingredients\".\"base_unit_id\" IS NULL AND \"meal_ingredients\".\"base_unit_family_id\" IS NULL) OR (\"meal_ingredients\".\"base_unit_id\" IS NOT NULL AND \"meal_ingredients\".\"base_unit_family_id\" IS NOT NULL))"
+        "meal_ingredients_unit_pair_check": {
+          "name": "meal_ingredients_unit_pair_check",
+          "value": "((\"meal_ingredients\".\"unit_id\" IS NULL AND \"meal_ingredients\".\"base_unit_id\" IS NULL) OR (\"meal_ingredients\".\"unit_id\" IS NOT NULL AND \"meal_ingredients\".\"base_unit_id\" IS NOT NULL))"
+        },
+        "meal_ingredients_range_check": {
+          "name": "meal_ingredients_range_check",
+          "value": "\"meal_ingredients\".\"quantity_max\" IS NULL OR (\"meal_ingredients\".\"quantity\" IS NOT NULL AND \"meal_ingredients\".\"quantity_max\" > \"meal_ingredients\".\"quantity\")"
         },
         "meal_ingredients_confidence_range": {
           "name": "meal_ingredients_confidence_range",
@@ -1961,11 +1838,18 @@
           "notNull": false,
           "autoincrement": false
         },
+        "followed_recipe_id": {
+          "name": "followed_recipe_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "title": {
           "name": "title",
           "type": "text",
           "primaryKey": false,
-          "notNull": true,
+          "notNull": false,
           "autoincrement": false
         },
         "description": {
@@ -2258,17 +2142,17 @@
           ],
           "isUnique": false
         },
+        "meals_followed_recipe_idx": {
+          "name": "meals_followed_recipe_idx",
+          "columns": [
+            "followed_recipe_id"
+          ],
+          "isUnique": false
+        },
         "meals_planned_cook_idx": {
           "name": "meals_planned_cook_idx",
           "columns": [
             "planned_cook_user_id"
-          ],
-          "isUnique": false
-        },
-        "meals_updated_idx": {
-          "name": "meals_updated_idx",
-          "columns": [
-            "updated_at"
           ],
           "isUnique": false
         }
@@ -2320,6 +2204,10 @@
         "meals_status_check": {
           "name": "meals_status_check",
           "value": "\"meals\".\"status\" IN ('planned', 'cooked', 'skipped')"
+        },
+        "meals_title_unless_following": {
+          "name": "meals_title_unless_following",
+          "value": "(\"meals\".\"title\" IS NULL) = (\"meals\".\"followed_recipe_id\" IS NOT NULL)"
         },
         "meals_revision_positive": {
           "name": "meals_revision_positive",
@@ -3075,6 +2963,27 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "stripe_subscription_id": {
+          "name": "stripe_subscription_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "stripe_created_at": {
+          "name": "stripe_created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "event_status": {
+          "name": "event_status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {
@@ -3083,6 +2992,14 @@
           "columns": [
             "state",
             "received_at"
+          ],
+          "isUnique": false
+        },
+        "stripe_events_subscription_created_idx": {
+          "name": "stripe_events_subscription_created_idx",
+          "columns": [
+            "stripe_subscription_id",
+            "stripe_created_at"
           ],
           "isUnique": false
         }
@@ -4031,13 +3948,6 @@
           "notNull": false,
           "autoincrement": false
         },
-        "source_quantity": {
-          "name": "source_quantity",
-          "type": "real",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
         "source_unit_label": {
           "name": "source_unit_label",
           "type": "text",
@@ -4052,29 +3962,36 @@
           "notNull": true,
           "autoincrement": false
         },
-        "base_food_id": {
-          "name": "base_food_id",
+        "food_id": {
+          "name": "food_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
         },
-        "base_quantity": {
-          "name": "base_quantity",
+        "quantity": {
+          "name": "quantity",
           "type": "real",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "quantity_max": {
+          "name": "quantity_max",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "unit_id": {
+          "name": "unit_id",
+          "type": "text",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
         },
         "base_unit_id": {
           "name": "base_unit_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "base_unit_family_id": {
-          "name": "base_unit_family_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
@@ -4114,17 +4031,10 @@
           ],
           "isUnique": true
         },
-        "recipe_ingredients_recipe_idx": {
-          "name": "recipe_ingredients_recipe_idx",
-          "columns": [
-            "recipe_id"
-          ],
-          "isUnique": false
-        },
         "recipe_ingredients_food_idx": {
           "name": "recipe_ingredients_food_idx",
           "columns": [
-            "base_food_id"
+            "food_id"
           ],
           "isUnique": false
         }
@@ -4143,11 +4053,11 @@
           "onUpdate": "no action",
           "onDelete": "cascade"
         },
-        "recipe_ingredients_base_food_id_foods_id_fk": {
-          "name": "recipe_ingredients_base_food_id_foods_id_fk",
+        "recipe_ingredients_food_id_foods_id_fk": {
+          "name": "recipe_ingredients_food_id_foods_id_fk",
           "tableFrom": "recipe_ingredients",
           "columnsFrom": [
-            "base_food_id"
+            "food_id"
           ],
           "tableTo": "foods",
           "columnsTo": [
@@ -4156,12 +4066,12 @@
           "onUpdate": "no action",
           "onDelete": "set null"
         },
-        "recipe_ingredients_base_unit_family_fk": {
-          "name": "recipe_ingredients_base_unit_family_fk",
+        "recipe_ingredients_unit_base_fk": {
+          "name": "recipe_ingredients_unit_base_fk",
           "tableFrom": "recipe_ingredients",
           "columnsFrom": [
-            "base_unit_id",
-            "base_unit_family_id"
+            "unit_id",
+            "base_unit_id"
           ],
           "tableTo": "units",
           "columnsTo": [
@@ -4179,9 +4089,13 @@
           "name": "recipe_ingredients_line_nonnegative",
           "value": "\"recipe_ingredients\".\"line_index\" >= 0"
         },
-        "recipe_ingredients_base_unit_pair_check": {
-          "name": "recipe_ingredients_base_unit_pair_check",
-          "value": "((\"recipe_ingredients\".\"base_unit_id\" IS NULL AND \"recipe_ingredients\".\"base_unit_family_id\" IS NULL) OR (\"recipe_ingredients\".\"base_unit_id\" IS NOT NULL AND \"recipe_ingredients\".\"base_unit_family_id\" IS NOT NULL))"
+        "recipe_ingredients_unit_pair_check": {
+          "name": "recipe_ingredients_unit_pair_check",
+          "value": "((\"recipe_ingredients\".\"unit_id\" IS NULL AND \"recipe_ingredients\".\"base_unit_id\" IS NULL) OR (\"recipe_ingredients\".\"unit_id\" IS NOT NULL AND \"recipe_ingredients\".\"base_unit_id\" IS NOT NULL))"
+        },
+        "recipe_ingredients_range_check": {
+          "name": "recipe_ingredients_range_check",
+          "value": "\"recipe_ingredients\".\"quantity_max\" IS NULL OR (\"recipe_ingredients\".\"quantity\" IS NOT NULL AND \"recipe_ingredients\".\"quantity_max\" > \"recipe_ingredients\".\"quantity\")"
         },
         "recipe_ingredients_confidence_range": {
           "name": "recipe_ingredients_confidence_range",
@@ -4731,6 +4645,120 @@
         }
       }
     },
+    "recipe_versions": {
+      "name": "recipe_versions",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "owner_user_id": {
+          "name": "owner_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "recipe_id": {
+          "name": "recipe_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "effective_at": {
+          "name": "effective_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "recipe": {
+          "name": "recipe",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "schema_version": {
+          "name": "schema_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        },
+        "deleted_at": {
+          "name": "deleted_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "recipe_versions_recipe_idx": {
+          "name": "recipe_versions_recipe_idx",
+          "columns": [
+            "recipe_id",
+            "effective_at"
+          ],
+          "isUnique": false
+        },
+        "recipe_versions_owner_idx": {
+          "name": "recipe_versions_owner_idx",
+          "columns": [
+            "owner_user_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "recipe_versions_owner_user_id_users_workos_user_id_fk": {
+          "name": "recipe_versions_owner_user_id_users_workos_user_id_fk",
+          "tableFrom": "recipe_versions",
+          "columnsFrom": [
+            "owner_user_id"
+          ],
+          "tableTo": "users",
+          "columnsTo": [
+            "workos_user_id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
     "recipes": {
       "name": "recipes",
       "columns": {
@@ -5000,27 +5028,6 @@
             "saved_from_household_id"
           ],
           "isUnique": false
-        },
-        "recipes_source_url_idx": {
-          "name": "recipes_source_url_idx",
-          "columns": [
-            "source_url"
-          ],
-          "isUnique": false
-        },
-        "recipes_source_html_hash_idx": {
-          "name": "recipes_source_html_hash_idx",
-          "columns": [
-            "source_html_hash"
-          ],
-          "isUnique": false
-        },
-        "recipes_updated_idx": {
-          "name": "recipes_updated_idx",
-          "columns": [
-            "updated_at"
-          ],
-          "isUnique": false
         }
       },
       "foreignKeys": {
@@ -5100,6 +5107,13 @@
           "notNull": true,
           "autoincrement": false
         },
+        "plural_alias": {
+          "name": "plural_alias",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "locale": {
           "name": "locale",
           "type": "text",
@@ -5136,6 +5150,51 @@
           "notNull": false,
           "autoincrement": false
         },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'in_review'"
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "submitted_by_user_id": {
+          "name": "submitted_by_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "corrects_id": {
+          "name": "corrects_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "schema_version": {
+          "name": "schema_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        },
         "created_at": {
           "name": "created_at",
           "type": "text",
@@ -5151,6 +5210,13 @@
           "notNull": true,
           "autoincrement": false,
           "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        },
+        "deleted_at": {
+          "name": "deleted_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {
@@ -5160,8 +5226,15 @@
             "food_id",
             "locale"
           ],
-          "where": "\"food_aliases\".\"default_for_locale\" = 1 AND \"food_aliases\".\"source_domain\" IS NULL",
+          "where": "\"food_aliases\".\"default_for_locale\" = 1 AND \"food_aliases\".\"source_domain\" IS NULL AND \"food_aliases\".\"status\" = 'in_production'",
           "isUnique": true
+        },
+        "food_aliases_food_idx": {
+          "name": "food_aliases_food_idx",
+          "columns": [
+            "food_id"
+          ],
+          "isUnique": false
         },
         "food_aliases_lookup_idx": {
           "name": "food_aliases_lookup_idx",
@@ -5169,6 +5242,13 @@
             "source_domain",
             "locale",
             "alias"
+          ],
+          "isUnique": false
+        },
+        "food_aliases_submitter_idx": {
+          "name": "food_aliases_submitter_idx",
+          "columns": [
+            "submitted_by_user_id"
           ],
           "isUnique": false
         }
@@ -5181,6 +5261,32 @@
             "food_id"
           ],
           "tableTo": "foods",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "food_aliases_submitted_by_user_id_users_workos_user_id_fk": {
+          "name": "food_aliases_submitted_by_user_id_users_workos_user_id_fk",
+          "tableFrom": "food_aliases",
+          "columnsFrom": [
+            "submitted_by_user_id"
+          ],
+          "tableTo": "users",
+          "columnsTo": [
+            "workos_user_id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "set null"
+        },
+        "food_aliases_corrects_id_food_aliases_id_fk": {
+          "name": "food_aliases_corrects_id_food_aliases_id_fk",
+          "tableFrom": "food_aliases",
+          "columnsFrom": [
+            "corrects_id"
+          ],
+          "tableTo": "food_aliases",
           "columnsTo": [
             "id"
           ],
@@ -5200,7 +5306,7 @@
             "base_unit_id"
           ],
           "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
@@ -5213,23 +5319,28 @@
         "food_aliases_default_measure_pair_check": {
           "name": "food_aliases_default_measure_pair_check",
           "value": "((\"food_aliases\".\"default_measure_unit_id\" IS NULL AND \"food_aliases\".\"default_measure_base_unit_id\" IS NULL) OR (\"food_aliases\".\"default_measure_unit_id\" IS NOT NULL AND \"food_aliases\".\"default_measure_base_unit_id\" IS NOT NULL))"
+        },
+        "food_aliases_status_check": {
+          "name": "food_aliases_status_check",
+          "value": "\"food_aliases\".\"status\" IN ('in_review', 'in_production')"
+        },
+        "food_aliases_source_check": {
+          "name": "food_aliases_source_check",
+          "value": "\"food_aliases\".\"source\" IN ('ai', 'reference', 'community')"
+        },
+        "food_aliases_correction_in_review_check": {
+          "name": "food_aliases_correction_in_review_check",
+          "value": "\"food_aliases\".\"corrects_id\" IS NULL OR \"food_aliases\".\"status\" = 'in_review'"
         }
       }
     },
-    "food_household_aliases": {
-      "name": "food_household_aliases",
+    "food_weights": {
+      "name": "food_weights",
       "columns": {
         "id": {
           "name": "id",
           "type": "text",
           "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "household_id": {
-          "name": "household_id",
-          "type": "text",
-          "primaryKey": false,
           "notNull": true,
           "autoincrement": false
         },
@@ -5240,44 +5351,44 @@
           "notNull": true,
           "autoincrement": false
         },
-        "alias": {
-          "name": "alias",
+        "unit_id": {
+          "name": "unit_id",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
         },
-        "locale": {
-          "name": "locale",
-          "type": "text",
+        "grams": {
+          "name": "grams",
+          "type": "real",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
         },
-        "source_domain": {
-          "name": "source_domain",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "adoption_status": {
-          "name": "adoption_status",
+        "status": {
+          "name": "status",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "default": "'pending_review'"
+          "default": "'in_review'"
         },
-        "default_measure_unit_id": {
-          "name": "default_measure_unit_id",
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "submitted_by_user_id": {
+          "name": "submitted_by_user_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
         },
-        "default_measure_base_unit_id": {
-          "name": "default_measure_base_unit_id",
+        "corrects_id": {
+          "name": "corrects_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
@@ -5324,43 +5435,34 @@
         }
       },
       "indexes": {
-        "food_household_aliases_identity_unique": {
-          "name": "food_household_aliases_identity_unique",
+        "food_weights_production_unique": {
+          "name": "food_weights_production_unique",
           "columns": [
-            "household_id",
             "food_id",
-            "locale",
-            "alias"
+            "unit_id"
           ],
+          "where": "\"food_weights\".\"status\" = 'in_production'",
           "isUnique": true
         },
-        "food_household_aliases_lookup_idx": {
-          "name": "food_household_aliases_lookup_idx",
+        "food_weights_food_idx": {
+          "name": "food_weights_food_idx",
           "columns": [
-            "household_id",
-            "locale",
-            "alias"
+            "food_id"
+          ],
+          "isUnique": false
+        },
+        "food_weights_submitter_idx": {
+          "name": "food_weights_submitter_idx",
+          "columns": [
+            "submitted_by_user_id"
           ],
           "isUnique": false
         }
       },
       "foreignKeys": {
-        "food_household_aliases_household_id_households_household_id_fk": {
-          "name": "food_household_aliases_household_id_households_household_id_fk",
-          "tableFrom": "food_household_aliases",
-          "columnsFrom": [
-            "household_id"
-          ],
-          "tableTo": "households",
-          "columnsTo": [
-            "household_id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
-        },
-        "food_household_aliases_food_id_foods_id_fk": {
-          "name": "food_household_aliases_food_id_foods_id_fk",
-          "tableFrom": "food_household_aliases",
+        "food_weights_food_id_foods_id_fk": {
+          "name": "food_weights_food_id_foods_id_fk",
+          "tableFrom": "food_weights",
           "columnsFrom": [
             "food_id"
           ],
@@ -5371,494 +5473,64 @@
           "onUpdate": "no action",
           "onDelete": "cascade"
         },
-        "food_household_aliases_default_measure_unit_base_fk": {
-          "name": "food_household_aliases_default_measure_unit_base_fk",
-          "tableFrom": "food_household_aliases",
+        "food_weights_unit_id_units_id_fk": {
+          "name": "food_weights_unit_id_units_id_fk",
+          "tableFrom": "food_weights",
           "columnsFrom": [
-            "default_measure_unit_id",
-            "default_measure_base_unit_id"
+            "unit_id"
           ],
           "tableTo": "units",
-          "columnsTo": [
-            "id",
-            "base_unit_id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {
-        "food_household_aliases_adoption_check": {
-          "name": "food_household_aliases_adoption_check",
-          "value": "\"food_household_aliases\".\"adoption_status\" IN ('pending_review', 'accepted', 'rejected')"
-        },
-        "food_household_aliases_default_measure_pair_check": {
-          "name": "food_household_aliases_default_measure_pair_check",
-          "value": "((\"food_household_aliases\".\"default_measure_unit_id\" IS NULL AND \"food_household_aliases\".\"default_measure_base_unit_id\" IS NULL) OR (\"food_household_aliases\".\"default_measure_unit_id\" IS NOT NULL AND \"food_household_aliases\".\"default_measure_base_unit_id\" IS NOT NULL))"
-        }
-      }
-    },
-    "food_household_entries": {
-      "name": "food_household_entries",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "household_id": {
-          "name": "household_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "canonical_label": {
-          "name": "canonical_label",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "default_measure_unit_id": {
-          "name": "default_measure_unit_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "default_measure_base_unit_id": {
-          "name": "default_measure_base_unit_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "adoption_status": {
-          "name": "adoption_status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "'pending_review'"
-        },
-        "schema_version": {
-          "name": "schema_version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 1
-        },
-        "revision": {
-          "name": "revision",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 1
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
-        },
-        "deleted_at": {
-          "name": "deleted_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "food_household_entries_label_unique": {
-          "name": "food_household_entries_label_unique",
-          "columns": [
-            "household_id",
-            "canonical_label"
-          ],
-          "isUnique": true
-        }
-      },
-      "foreignKeys": {
-        "food_household_entries_household_id_households_household_id_fk": {
-          "name": "food_household_entries_household_id_households_household_id_fk",
-          "tableFrom": "food_household_entries",
-          "columnsFrom": [
-            "household_id"
-          ],
-          "tableTo": "households",
-          "columnsTo": [
-            "household_id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
-        },
-        "food_household_entries_default_measure_unit_base_fk": {
-          "name": "food_household_entries_default_measure_unit_base_fk",
-          "tableFrom": "food_household_entries",
-          "columnsFrom": [
-            "default_measure_unit_id",
-            "default_measure_base_unit_id"
-          ],
-          "tableTo": "units",
-          "columnsTo": [
-            "id",
-            "base_unit_id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {
-        "food_household_entries_adoption_check": {
-          "name": "food_household_entries_adoption_check",
-          "value": "\"food_household_entries\".\"adoption_status\" IN ('pending_review', 'accepted', 'rejected')"
-        },
-        "food_household_entries_default_measure_pair_check": {
-          "name": "food_household_entries_default_measure_pair_check",
-          "value": "((\"food_household_entries\".\"default_measure_unit_id\" IS NULL AND \"food_household_entries\".\"default_measure_base_unit_id\" IS NULL) OR (\"food_household_entries\".\"default_measure_unit_id\" IS NOT NULL AND \"food_household_entries\".\"default_measure_base_unit_id\" IS NOT NULL))"
-        }
-      }
-    },
-    "food_user_aliases": {
-      "name": "food_user_aliases",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "workos_user_id": {
-          "name": "workos_user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "food_id": {
-          "name": "food_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "alias": {
-          "name": "alias",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "locale": {
-          "name": "locale",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "source_domain": {
-          "name": "source_domain",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "adoption_status": {
-          "name": "adoption_status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "'pending_review'"
-        },
-        "default_measure_unit_id": {
-          "name": "default_measure_unit_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "default_measure_base_unit_id": {
-          "name": "default_measure_base_unit_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "schema_version": {
-          "name": "schema_version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 1
-        },
-        "revision": {
-          "name": "revision",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 1
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
-        },
-        "deleted_at": {
-          "name": "deleted_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "food_user_aliases_identity_unique": {
-          "name": "food_user_aliases_identity_unique",
-          "columns": [
-            "workos_user_id",
-            "food_id",
-            "locale",
-            "alias"
-          ],
-          "isUnique": true
-        },
-        "food_user_aliases_lookup_idx": {
-          "name": "food_user_aliases_lookup_idx",
-          "columns": [
-            "workos_user_id",
-            "locale",
-            "alias"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {
-        "food_user_aliases_workos_user_id_users_workos_user_id_fk": {
-          "name": "food_user_aliases_workos_user_id_users_workos_user_id_fk",
-          "tableFrom": "food_user_aliases",
-          "columnsFrom": [
-            "workos_user_id"
-          ],
-          "tableTo": "users",
-          "columnsTo": [
-            "workos_user_id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
-        },
-        "food_user_aliases_food_id_foods_id_fk": {
-          "name": "food_user_aliases_food_id_foods_id_fk",
-          "tableFrom": "food_user_aliases",
-          "columnsFrom": [
-            "food_id"
-          ],
-          "tableTo": "foods",
           "columnsTo": [
             "id"
           ],
           "onUpdate": "no action",
           "onDelete": "cascade"
         },
-        "food_user_aliases_default_measure_unit_base_fk": {
-          "name": "food_user_aliases_default_measure_unit_base_fk",
-          "tableFrom": "food_user_aliases",
+        "food_weights_submitted_by_user_id_users_workos_user_id_fk": {
+          "name": "food_weights_submitted_by_user_id_users_workos_user_id_fk",
+          "tableFrom": "food_weights",
           "columnsFrom": [
-            "default_measure_unit_id",
-            "default_measure_base_unit_id"
-          ],
-          "tableTo": "units",
-          "columnsTo": [
-            "id",
-            "base_unit_id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {
-        "food_user_aliases_adoption_check": {
-          "name": "food_user_aliases_adoption_check",
-          "value": "\"food_user_aliases\".\"adoption_status\" IN ('pending_review', 'accepted', 'rejected')"
-        },
-        "food_user_aliases_default_measure_pair_check": {
-          "name": "food_user_aliases_default_measure_pair_check",
-          "value": "((\"food_user_aliases\".\"default_measure_unit_id\" IS NULL AND \"food_user_aliases\".\"default_measure_base_unit_id\" IS NULL) OR (\"food_user_aliases\".\"default_measure_unit_id\" IS NOT NULL AND \"food_user_aliases\".\"default_measure_base_unit_id\" IS NOT NULL))"
-        }
-      }
-    },
-    "food_user_entries": {
-      "name": "food_user_entries",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "workos_user_id": {
-          "name": "workos_user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "canonical_label": {
-          "name": "canonical_label",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "default_measure_unit_id": {
-          "name": "default_measure_unit_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "default_measure_base_unit_id": {
-          "name": "default_measure_base_unit_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "adoption_status": {
-          "name": "adoption_status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "'pending_review'"
-        },
-        "schema_version": {
-          "name": "schema_version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 1
-        },
-        "revision": {
-          "name": "revision",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 1
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
-        },
-        "deleted_at": {
-          "name": "deleted_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "food_user_entries_label_unique": {
-          "name": "food_user_entries_label_unique",
-          "columns": [
-            "workos_user_id",
-            "canonical_label"
-          ],
-          "isUnique": true
-        }
-      },
-      "foreignKeys": {
-        "food_user_entries_workos_user_id_users_workos_user_id_fk": {
-          "name": "food_user_entries_workos_user_id_users_workos_user_id_fk",
-          "tableFrom": "food_user_entries",
-          "columnsFrom": [
-            "workos_user_id"
+            "submitted_by_user_id"
           ],
           "tableTo": "users",
           "columnsTo": [
             "workos_user_id"
           ],
           "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "set null"
         },
-        "food_user_entries_default_measure_unit_base_fk": {
-          "name": "food_user_entries_default_measure_unit_base_fk",
-          "tableFrom": "food_user_entries",
+        "food_weights_corrects_id_food_weights_id_fk": {
+          "name": "food_weights_corrects_id_food_weights_id_fk",
+          "tableFrom": "food_weights",
           "columnsFrom": [
-            "default_measure_unit_id",
-            "default_measure_base_unit_id"
+            "corrects_id"
           ],
-          "tableTo": "units",
+          "tableTo": "food_weights",
           "columnsTo": [
-            "id",
-            "base_unit_id"
+            "id"
           ],
           "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {
-        "food_user_entries_adoption_check": {
-          "name": "food_user_entries_adoption_check",
-          "value": "\"food_user_entries\".\"adoption_status\" IN ('pending_review', 'accepted', 'rejected')"
+        "food_weights_grams_positive": {
+          "name": "food_weights_grams_positive",
+          "value": "\"food_weights\".\"grams\" > 0"
         },
-        "food_user_entries_default_measure_pair_check": {
-          "name": "food_user_entries_default_measure_pair_check",
-          "value": "((\"food_user_entries\".\"default_measure_unit_id\" IS NULL AND \"food_user_entries\".\"default_measure_base_unit_id\" IS NULL) OR (\"food_user_entries\".\"default_measure_unit_id\" IS NOT NULL AND \"food_user_entries\".\"default_measure_base_unit_id\" IS NOT NULL))"
+        "food_weights_status_check": {
+          "name": "food_weights_status_check",
+          "value": "\"food_weights\".\"status\" IN ('in_review', 'in_production')"
+        },
+        "food_weights_source_check": {
+          "name": "food_weights_source_check",
+          "value": "\"food_weights\".\"source\" IN ('ai', 'reference', 'community')"
+        },
+        "food_weights_correction_in_review_check": {
+          "name": "food_weights_correction_in_review_check",
+          "value": "\"food_weights\".\"corrects_id\" IS NULL OR \"food_weights\".\"status\" = 'in_review'"
         }
       }
     },
@@ -5876,19 +5548,148 @@
           "name": "default_measure_unit_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": true,
+          "notNull": false,
           "autoincrement": false
         },
         "default_measure_base_unit_id": {
           "name": "default_measure_base_unit_id",
           "type": "text",
           "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "merged_into_id": {
+          "name": "merged_into_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
           "notNull": true,
+          "autoincrement": false,
+          "default": "'in_review'"
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "submitted_by_user_id": {
+          "name": "submitted_by_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "corrects_id": {
+          "name": "corrects_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "schema_version": {
+          "name": "schema_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        },
+        "deleted_at": {
+          "name": "deleted_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
           "autoincrement": false
         }
       },
-      "indexes": {},
+      "indexes": {
+        "foods_merged_into_idx": {
+          "name": "foods_merged_into_idx",
+          "columns": [
+            "merged_into_id"
+          ],
+          "isUnique": false
+        },
+        "foods_submitter_idx": {
+          "name": "foods_submitter_idx",
+          "columns": [
+            "submitted_by_user_id"
+          ],
+          "isUnique": false
+        }
+      },
       "foreignKeys": {
+        "foods_merged_into_id_foods_id_fk": {
+          "name": "foods_merged_into_id_foods_id_fk",
+          "tableFrom": "foods",
+          "columnsFrom": [
+            "merged_into_id"
+          ],
+          "tableTo": "foods",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "set null"
+        },
+        "foods_submitted_by_user_id_users_workos_user_id_fk": {
+          "name": "foods_submitted_by_user_id_users_workos_user_id_fk",
+          "tableFrom": "foods",
+          "columnsFrom": [
+            "submitted_by_user_id"
+          ],
+          "tableTo": "users",
+          "columnsTo": [
+            "workos_user_id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "set null"
+        },
+        "foods_corrects_id_foods_id_fk": {
+          "name": "foods_corrects_id_foods_id_fk",
+          "tableFrom": "foods",
+          "columnsFrom": [
+            "corrects_id"
+          ],
+          "tableTo": "foods",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
         "foods_default_measure_unit_base_fk": {
           "name": "foods_default_measure_unit_base_fk",
           "tableFrom": "foods",
@@ -5902,12 +5703,33 @@
             "base_unit_id"
           ],
           "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
-      "checkConstraints": {}
+      "checkConstraints": {
+        "foods_default_measure_pair_check": {
+          "name": "foods_default_measure_pair_check",
+          "value": "((\"foods\".\"default_measure_unit_id\" IS NULL AND \"foods\".\"default_measure_base_unit_id\" IS NULL) OR (\"foods\".\"default_measure_unit_id\" IS NOT NULL AND \"foods\".\"default_measure_base_unit_id\" IS NOT NULL))"
+        },
+        "foods_not_merged_into_itself": {
+          "name": "foods_not_merged_into_itself",
+          "value": "\"foods\".\"merged_into_id\" IS NULL OR \"foods\".\"merged_into_id\" <> \"foods\".\"id\""
+        },
+        "foods_status_check": {
+          "name": "foods_status_check",
+          "value": "\"foods\".\"status\" IN ('in_review', 'in_production')"
+        },
+        "foods_source_check": {
+          "name": "foods_source_check",
+          "value": "\"foods\".\"source\" IN ('ai', 'reference', 'community')"
+        },
+        "foods_correction_in_review_check": {
+          "name": "foods_correction_in_review_check",
+          "value": "\"foods\".\"corrects_id\" IS NULL OR \"foods\".\"status\" = 'in_review'"
+        }
+      }
     },
     "household_food_display_overrides": {
       "name": "household_food_display_overrides",
@@ -5924,13 +5746,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true,
-          "autoincrement": false
-        },
-        "preferred_food_alias_scope": {
-          "name": "preferred_food_alias_scope",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
           "autoincrement": false
         },
         "food_id": {
@@ -6046,6 +5861,19 @@
           "onUpdate": "no action",
           "onDelete": "cascade"
         },
+        "household_food_display_overrides_preferred_food_alias_id_food_aliases_id_fk": {
+          "name": "household_food_display_overrides_preferred_food_alias_id_food_aliases_id_fk",
+          "tableFrom": "household_food_display_overrides",
+          "columnsFrom": [
+            "preferred_food_alias_id"
+          ],
+          "tableTo": "food_aliases",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "set null"
+        },
         "household_food_display_preferences_measure_fk": {
           "name": "household_food_display_preferences_measure_fk",
           "tableFrom": "household_food_display_overrides",
@@ -6059,23 +5887,15 @@
             "base_unit_id"
           ],
           "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {
-        "household_food_display_preferences_alias_pair_check": {
-          "name": "household_food_display_preferences_alias_pair_check",
-          "value": "((\"household_food_display_overrides\".\"preferred_food_alias_scope\" IS NULL AND \"household_food_display_overrides\".\"preferred_food_alias_id\" IS NULL) OR (\"household_food_display_overrides\".\"preferred_food_alias_scope\" IS NOT NULL AND \"household_food_display_overrides\".\"preferred_food_alias_id\" IS NOT NULL))"
-        },
         "household_food_display_preferences_measure_pair_check": {
           "name": "household_food_display_preferences_measure_pair_check",
           "value": "((\"household_food_display_overrides\".\"preferred_measure_unit_id\" IS NULL AND \"household_food_display_overrides\".\"preferred_measure_base_unit_id\" IS NULL) OR (\"household_food_display_overrides\".\"preferred_measure_unit_id\" IS NOT NULL AND \"household_food_display_overrides\".\"preferred_measure_base_unit_id\" IS NOT NULL))"
-        },
-        "household_food_display_preferences_alias_scope_check": {
-          "name": "household_food_display_preferences_alias_scope_check",
-          "value": "\"household_food_display_overrides\".\"preferred_food_alias_scope\" IS NULL OR \"household_food_display_overrides\".\"preferred_food_alias_scope\" IN ('global', 'household')"
         }
       }
     },
@@ -6094,13 +5914,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true,
-          "autoincrement": false
-        },
-        "preferred_unit_alias_scope": {
-          "name": "preferred_unit_alias_scope",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
           "autoincrement": false
         },
         "base_unit_id": {
@@ -6176,8 +5989,8 @@
           "name": "household_unit_display_preferences_unique",
           "columns": [
             "household_id",
-            "base_unit_id",
-            "locale"
+            "locale",
+            "preferred_unit_id"
           ],
           "isUnique": true
         }
@@ -6196,18 +6009,18 @@
           "onUpdate": "no action",
           "onDelete": "cascade"
         },
-        "household_unit_display_overrides_base_unit_id_units_id_fk": {
-          "name": "household_unit_display_overrides_base_unit_id_units_id_fk",
+        "household_unit_display_overrides_preferred_unit_alias_id_unit_aliases_id_fk": {
+          "name": "household_unit_display_overrides_preferred_unit_alias_id_unit_aliases_id_fk",
           "tableFrom": "household_unit_display_overrides",
           "columnsFrom": [
-            "base_unit_id"
+            "preferred_unit_alias_id"
           ],
-          "tableTo": "units",
+          "tableTo": "unit_aliases",
           "columnsTo": [
             "id"
           ],
           "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "set null"
         },
         "household_unit_display_preferences_preferred_unit_fk": {
           "name": "household_unit_display_preferences_preferred_unit_fk",
@@ -6222,21 +6035,12 @@
             "base_unit_id"
           ],
           "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
-      "checkConstraints": {
-        "household_unit_display_preferences_alias_pair_check": {
-          "name": "household_unit_display_preferences_alias_pair_check",
-          "value": "((\"household_unit_display_overrides\".\"preferred_unit_alias_scope\" IS NULL AND \"household_unit_display_overrides\".\"preferred_unit_alias_id\" IS NULL) OR (\"household_unit_display_overrides\".\"preferred_unit_alias_scope\" IS NOT NULL AND \"household_unit_display_overrides\".\"preferred_unit_alias_id\" IS NOT NULL))"
-        },
-        "household_unit_display_preferences_alias_scope_check": {
-          "name": "household_unit_display_preferences_alias_scope_check",
-          "value": "\"household_unit_display_overrides\".\"preferred_unit_alias_scope\" IS NULL OR \"household_unit_display_overrides\".\"preferred_unit_alias_scope\" IN ('global', 'household')"
-        }
-      }
+      "checkConstraints": {}
     },
     "unit_aliases": {
       "name": "unit_aliases",
@@ -6298,6 +6102,51 @@
           "autoincrement": false,
           "default": false
         },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'in_review'"
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "submitted_by_user_id": {
+          "name": "submitted_by_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "corrects_id": {
+          "name": "corrects_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "schema_version": {
+          "name": "schema_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        },
         "created_at": {
           "name": "created_at",
           "type": "text",
@@ -6313,6 +6162,13 @@
           "notNull": true,
           "autoincrement": false,
           "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        },
+        "deleted_at": {
+          "name": "deleted_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {
@@ -6322,7 +6178,7 @@
             "base_unit_id",
             "locale"
           ],
-          "where": "\"unit_aliases\".\"default_for_locale\" = 1 AND \"unit_aliases\".\"source_domain\" IS NULL",
+          "where": "\"unit_aliases\".\"default_for_locale\" = 1 AND \"unit_aliases\".\"source_domain\" IS NULL AND \"unit_aliases\".\"status\" = 'in_production'",
           "isUnique": true
         },
         "unit_aliases_unit_idx": {
@@ -6340,9 +6196,42 @@
             "alias"
           ],
           "isUnique": false
+        },
+        "unit_aliases_submitter_idx": {
+          "name": "unit_aliases_submitter_idx",
+          "columns": [
+            "submitted_by_user_id"
+          ],
+          "isUnique": false
         }
       },
       "foreignKeys": {
+        "unit_aliases_submitted_by_user_id_users_workos_user_id_fk": {
+          "name": "unit_aliases_submitted_by_user_id_users_workos_user_id_fk",
+          "tableFrom": "unit_aliases",
+          "columnsFrom": [
+            "submitted_by_user_id"
+          ],
+          "tableTo": "users",
+          "columnsTo": [
+            "workos_user_id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "set null"
+        },
+        "unit_aliases_corrects_id_unit_aliases_id_fk": {
+          "name": "unit_aliases_corrects_id_unit_aliases_id_fk",
+          "tableFrom": "unit_aliases",
+          "columnsFrom": [
+            "corrects_id"
+          ],
+          "tableTo": "unit_aliases",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
         "unit_aliases_unit_base_fk": {
           "name": "unit_aliases_unit_base_fk",
           "tableFrom": "unit_aliases",
@@ -6365,638 +6254,18 @@
         "unit_aliases_domain_not_default_check": {
           "name": "unit_aliases_domain_not_default_check",
           "value": "\"unit_aliases\".\"source_domain\" IS NULL OR \"unit_aliases\".\"default_for_locale\" = 0"
-        }
-      }
-    },
-    "unit_household_aliases": {
-      "name": "unit_household_aliases",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
         },
-        "household_id": {
-          "name": "household_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
+        "unit_aliases_status_check": {
+          "name": "unit_aliases_status_check",
+          "value": "\"unit_aliases\".\"status\" IN ('in_review', 'in_production')"
         },
-        "unit_id": {
-          "name": "unit_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
+        "unit_aliases_source_check": {
+          "name": "unit_aliases_source_check",
+          "value": "\"unit_aliases\".\"source\" IN ('ai', 'reference', 'community')"
         },
-        "base_unit_id": {
-          "name": "base_unit_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "alias": {
-          "name": "alias",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "plural_alias": {
-          "name": "plural_alias",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "locale": {
-          "name": "locale",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "source_domain": {
-          "name": "source_domain",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "adoption_status": {
-          "name": "adoption_status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "'pending_review'"
-        },
-        "schema_version": {
-          "name": "schema_version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 1
-        },
-        "revision": {
-          "name": "revision",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 1
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
-        },
-        "deleted_at": {
-          "name": "deleted_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "unit_household_aliases_identity_unique": {
-          "name": "unit_household_aliases_identity_unique",
-          "columns": [
-            "household_id",
-            "base_unit_id",
-            "locale",
-            "alias"
-          ],
-          "isUnique": true
-        },
-        "unit_household_aliases_lookup_idx": {
-          "name": "unit_household_aliases_lookup_idx",
-          "columns": [
-            "household_id",
-            "locale",
-            "alias"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {
-        "unit_household_aliases_household_id_households_household_id_fk": {
-          "name": "unit_household_aliases_household_id_households_household_id_fk",
-          "tableFrom": "unit_household_aliases",
-          "columnsFrom": [
-            "household_id"
-          ],
-          "tableTo": "households",
-          "columnsTo": [
-            "household_id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
-        },
-        "unit_household_aliases_unit_base_fk": {
-          "name": "unit_household_aliases_unit_base_fk",
-          "tableFrom": "unit_household_aliases",
-          "columnsFrom": [
-            "unit_id",
-            "base_unit_id"
-          ],
-          "tableTo": "units",
-          "columnsTo": [
-            "id",
-            "base_unit_id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {
-        "unit_household_aliases_adoption_check": {
-          "name": "unit_household_aliases_adoption_check",
-          "value": "\"unit_household_aliases\".\"adoption_status\" IN ('pending_review', 'accepted', 'rejected')"
-        }
-      }
-    },
-    "unit_household_entries": {
-      "name": "unit_household_entries",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "household_id": {
-          "name": "household_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "canonical_label": {
-          "name": "canonical_label",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "base_unit_id": {
-          "name": "base_unit_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "to_base_factor": {
-          "name": "to_base_factor",
-          "type": "real",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 1
-        },
-        "to_base_offset": {
-          "name": "to_base_offset",
-          "type": "real",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 0
-        },
-        "adoption_status": {
-          "name": "adoption_status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "'pending_review'"
-        },
-        "schema_version": {
-          "name": "schema_version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 1
-        },
-        "revision": {
-          "name": "revision",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 1
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
-        },
-        "deleted_at": {
-          "name": "deleted_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "unit_household_entries_label_unique": {
-          "name": "unit_household_entries_label_unique",
-          "columns": [
-            "household_id",
-            "canonical_label"
-          ],
-          "isUnique": true
-        },
-        "unit_household_entries_base_idx": {
-          "name": "unit_household_entries_base_idx",
-          "columns": [
-            "base_unit_id"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {
-        "unit_household_entries_household_id_households_household_id_fk": {
-          "name": "unit_household_entries_household_id_households_household_id_fk",
-          "tableFrom": "unit_household_entries",
-          "columnsFrom": [
-            "household_id"
-          ],
-          "tableTo": "households",
-          "columnsTo": [
-            "household_id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
-        },
-        "unit_household_entries_base_unit_id_units_id_fk": {
-          "name": "unit_household_entries_base_unit_id_units_id_fk",
-          "tableFrom": "unit_household_entries",
-          "columnsFrom": [
-            "base_unit_id"
-          ],
-          "tableTo": "units",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {
-        "unit_household_entries_adoption_check": {
-          "name": "unit_household_entries_adoption_check",
-          "value": "\"unit_household_entries\".\"adoption_status\" IN ('pending_review', 'accepted', 'rejected')"
-        }
-      }
-    },
-    "unit_user_aliases": {
-      "name": "unit_user_aliases",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "workos_user_id": {
-          "name": "workos_user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "unit_id": {
-          "name": "unit_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "base_unit_id": {
-          "name": "base_unit_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "alias": {
-          "name": "alias",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "plural_alias": {
-          "name": "plural_alias",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "locale": {
-          "name": "locale",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "source_domain": {
-          "name": "source_domain",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "adoption_status": {
-          "name": "adoption_status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "'pending_review'"
-        },
-        "schema_version": {
-          "name": "schema_version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 1
-        },
-        "revision": {
-          "name": "revision",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 1
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
-        },
-        "deleted_at": {
-          "name": "deleted_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "unit_user_aliases_identity_unique": {
-          "name": "unit_user_aliases_identity_unique",
-          "columns": [
-            "workos_user_id",
-            "base_unit_id",
-            "locale",
-            "alias"
-          ],
-          "isUnique": true
-        },
-        "unit_user_aliases_lookup_idx": {
-          "name": "unit_user_aliases_lookup_idx",
-          "columns": [
-            "workos_user_id",
-            "locale",
-            "alias"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {
-        "unit_user_aliases_workos_user_id_users_workos_user_id_fk": {
-          "name": "unit_user_aliases_workos_user_id_users_workos_user_id_fk",
-          "tableFrom": "unit_user_aliases",
-          "columnsFrom": [
-            "workos_user_id"
-          ],
-          "tableTo": "users",
-          "columnsTo": [
-            "workos_user_id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
-        },
-        "unit_user_aliases_unit_base_fk": {
-          "name": "unit_user_aliases_unit_base_fk",
-          "tableFrom": "unit_user_aliases",
-          "columnsFrom": [
-            "unit_id",
-            "base_unit_id"
-          ],
-          "tableTo": "units",
-          "columnsTo": [
-            "id",
-            "base_unit_id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {
-        "unit_user_aliases_adoption_check": {
-          "name": "unit_user_aliases_adoption_check",
-          "value": "\"unit_user_aliases\".\"adoption_status\" IN ('pending_review', 'accepted', 'rejected')"
-        }
-      }
-    },
-    "unit_user_entries": {
-      "name": "unit_user_entries",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "workos_user_id": {
-          "name": "workos_user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "canonical_label": {
-          "name": "canonical_label",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "base_unit_id": {
-          "name": "base_unit_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "to_base_factor": {
-          "name": "to_base_factor",
-          "type": "real",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 1
-        },
-        "to_base_offset": {
-          "name": "to_base_offset",
-          "type": "real",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 0
-        },
-        "adoption_status": {
-          "name": "adoption_status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "'pending_review'"
-        },
-        "schema_version": {
-          "name": "schema_version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 1
-        },
-        "revision": {
-          "name": "revision",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 1
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
-        },
-        "deleted_at": {
-          "name": "deleted_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "unit_user_entries_label_unique": {
-          "name": "unit_user_entries_label_unique",
-          "columns": [
-            "workos_user_id",
-            "canonical_label"
-          ],
-          "isUnique": true
-        },
-        "unit_user_entries_base_idx": {
-          "name": "unit_user_entries_base_idx",
-          "columns": [
-            "base_unit_id"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {
-        "unit_user_entries_workos_user_id_users_workos_user_id_fk": {
-          "name": "unit_user_entries_workos_user_id_users_workos_user_id_fk",
-          "tableFrom": "unit_user_entries",
-          "columnsFrom": [
-            "workos_user_id"
-          ],
-          "tableTo": "users",
-          "columnsTo": [
-            "workos_user_id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
-        },
-        "unit_user_entries_base_unit_id_units_id_fk": {
-          "name": "unit_user_entries_base_unit_id_units_id_fk",
-          "tableFrom": "unit_user_entries",
-          "columnsFrom": [
-            "base_unit_id"
-          ],
-          "tableTo": "units",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {
-        "unit_user_entries_adoption_check": {
-          "name": "unit_user_entries_adoption_check",
-          "value": "\"unit_user_entries\".\"adoption_status\" IN ('pending_review', 'accepted', 'rejected')"
+        "unit_aliases_correction_in_review_check": {
+          "name": "unit_aliases_correction_in_review_check",
+          "value": "\"unit_aliases\".\"corrects_id\" IS NULL OR \"unit_aliases\".\"status\" = 'in_review'"
         }
       }
     },
@@ -7032,6 +6301,74 @@
           "notNull": true,
           "autoincrement": false,
           "default": 0
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'in_review'"
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "submitted_by_user_id": {
+          "name": "submitted_by_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "corrects_id": {
+          "name": "corrects_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "schema_version": {
+          "name": "schema_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        },
+        "deleted_at": {
+          "name": "deleted_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {
@@ -7042,9 +6379,42 @@
             "base_unit_id"
           ],
           "isUnique": true
+        },
+        "units_submitter_idx": {
+          "name": "units_submitter_idx",
+          "columns": [
+            "submitted_by_user_id"
+          ],
+          "isUnique": false
         }
       },
       "foreignKeys": {
+        "units_submitted_by_user_id_users_workos_user_id_fk": {
+          "name": "units_submitted_by_user_id_users_workos_user_id_fk",
+          "tableFrom": "units",
+          "columnsFrom": [
+            "submitted_by_user_id"
+          ],
+          "tableTo": "users",
+          "columnsTo": [
+            "workos_user_id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "set null"
+        },
+        "units_corrects_id_units_id_fk": {
+          "name": "units_corrects_id_units_id_fk",
+          "tableFrom": "units",
+          "columnsFrom": [
+            "corrects_id"
+          ],
+          "tableTo": "units",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
         "units_base_unit_fk": {
           "name": "units_base_unit_fk",
           "tableFrom": "units",
@@ -7061,7 +6431,24 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
-      "checkConstraints": {}
+      "checkConstraints": {
+        "units_factor_positive": {
+          "name": "units_factor_positive",
+          "value": "\"units\".\"to_base_factor\" > 0"
+        },
+        "units_status_check": {
+          "name": "units_status_check",
+          "value": "\"units\".\"status\" IN ('in_review', 'in_production')"
+        },
+        "units_source_check": {
+          "name": "units_source_check",
+          "value": "\"units\".\"source\" IN ('ai', 'reference', 'community')"
+        },
+        "units_correction_in_review_check": {
+          "name": "units_correction_in_review_check",
+          "value": "\"units\".\"corrects_id\" IS NULL OR \"units\".\"status\" = 'in_review'"
+        }
+      }
     },
     "user_food_display_overrides": {
       "name": "user_food_display_overrides",
@@ -7078,13 +6465,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true,
-          "autoincrement": false
-        },
-        "preferred_food_alias_scope": {
-          "name": "preferred_food_alias_scope",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
           "autoincrement": false
         },
         "food_id": {
@@ -7200,6 +6580,19 @@
           "onUpdate": "no action",
           "onDelete": "cascade"
         },
+        "user_food_display_overrides_preferred_food_alias_id_food_aliases_id_fk": {
+          "name": "user_food_display_overrides_preferred_food_alias_id_food_aliases_id_fk",
+          "tableFrom": "user_food_display_overrides",
+          "columnsFrom": [
+            "preferred_food_alias_id"
+          ],
+          "tableTo": "food_aliases",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "set null"
+        },
         "user_food_display_preferences_measure_fk": {
           "name": "user_food_display_preferences_measure_fk",
           "tableFrom": "user_food_display_overrides",
@@ -7213,23 +6606,15 @@
             "base_unit_id"
           ],
           "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {
-        "user_food_display_preferences_alias_pair_check": {
-          "name": "user_food_display_preferences_alias_pair_check",
-          "value": "((\"user_food_display_overrides\".\"preferred_food_alias_scope\" IS NULL AND \"user_food_display_overrides\".\"preferred_food_alias_id\" IS NULL) OR (\"user_food_display_overrides\".\"preferred_food_alias_scope\" IS NOT NULL AND \"user_food_display_overrides\".\"preferred_food_alias_id\" IS NOT NULL))"
-        },
         "user_food_display_preferences_measure_pair_check": {
           "name": "user_food_display_preferences_measure_pair_check",
           "value": "((\"user_food_display_overrides\".\"preferred_measure_unit_id\" IS NULL AND \"user_food_display_overrides\".\"preferred_measure_base_unit_id\" IS NULL) OR (\"user_food_display_overrides\".\"preferred_measure_unit_id\" IS NOT NULL AND \"user_food_display_overrides\".\"preferred_measure_base_unit_id\" IS NOT NULL))"
-        },
-        "user_food_display_preferences_alias_scope_check": {
-          "name": "user_food_display_preferences_alias_scope_check",
-          "value": "\"user_food_display_overrides\".\"preferred_food_alias_scope\" IS NULL OR \"user_food_display_overrides\".\"preferred_food_alias_scope\" IN ('global', 'household', 'user')"
         }
       }
     },
@@ -7319,13 +6704,6 @@
             "food_id"
           ],
           "isUnique": true
-        },
-        "user_food_preferences_user_idx": {
-          "name": "user_food_preferences_user_idx",
-          "columns": [
-            "workos_user_id"
-          ],
-          "isUnique": false
         }
       },
       "foreignKeys": {
@@ -7380,13 +6758,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true,
-          "autoincrement": false
-        },
-        "preferred_unit_alias_scope": {
-          "name": "preferred_unit_alias_scope",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
           "autoincrement": false
         },
         "base_unit_id": {
@@ -7462,8 +6833,8 @@
           "name": "user_unit_display_preferences_unique",
           "columns": [
             "workos_user_id",
-            "base_unit_id",
-            "locale"
+            "locale",
+            "preferred_unit_id"
           ],
           "isUnique": true
         }
@@ -7482,18 +6853,18 @@
           "onUpdate": "no action",
           "onDelete": "cascade"
         },
-        "user_unit_display_overrides_base_unit_id_units_id_fk": {
-          "name": "user_unit_display_overrides_base_unit_id_units_id_fk",
+        "user_unit_display_overrides_preferred_unit_alias_id_unit_aliases_id_fk": {
+          "name": "user_unit_display_overrides_preferred_unit_alias_id_unit_aliases_id_fk",
           "tableFrom": "user_unit_display_overrides",
           "columnsFrom": [
-            "base_unit_id"
+            "preferred_unit_alias_id"
           ],
-          "tableTo": "units",
+          "tableTo": "unit_aliases",
           "columnsTo": [
             "id"
           ],
           "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "set null"
         },
         "user_unit_display_preferences_preferred_unit_fk": {
           "name": "user_unit_display_preferences_preferred_unit_fk",
@@ -7508,21 +6879,12 @@
             "base_unit_id"
           ],
           "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
-      "checkConstraints": {
-        "user_unit_display_preferences_alias_pair_check": {
-          "name": "user_unit_display_preferences_alias_pair_check",
-          "value": "((\"user_unit_display_overrides\".\"preferred_unit_alias_scope\" IS NULL AND \"user_unit_display_overrides\".\"preferred_unit_alias_id\" IS NULL) OR (\"user_unit_display_overrides\".\"preferred_unit_alias_scope\" IS NOT NULL AND \"user_unit_display_overrides\".\"preferred_unit_alias_id\" IS NOT NULL))"
-        },
-        "user_unit_display_preferences_alias_scope_check": {
-          "name": "user_unit_display_preferences_alias_scope_check",
-          "value": "\"user_unit_display_overrides\".\"preferred_unit_alias_scope\" IS NULL OR \"user_unit_display_overrides\".\"preferred_unit_alias_scope\" IN ('global', 'household', 'user')"
-        }
-      }
+      "checkConstraints": {}
     }
   },
   "views": {},

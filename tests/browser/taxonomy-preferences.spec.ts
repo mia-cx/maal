@@ -16,10 +16,10 @@ afterEach(async () => {
 	databases.length = 0;
 });
 
-test('saves the approved household unit controls directly to Dexie', async () => {
+const openSettings = async () => {
 	const database = await openMaalDatabase(`taxonomy-browser-${crypto.randomUUID()}`);
 	databases.push(database);
-	const screen = await render(HouseholdTaxonomyPreferences, {
+	const props = {
 		database,
 		authSlotId: 'slot-alice',
 		originDeviceId: uuidv7(),
@@ -27,7 +27,51 @@ test('saves the approved household unit controls directly to Dexie', async () =>
 		householdId: 'household_one',
 		locale: 'en-US',
 		canManageHousehold: true
-	});
+	};
+	return { database, props, screen: await render(HouseholdTaxonomyPreferences, props) };
+};
+
+test('names a gram in the weight field, and still shows it after a reload', async () => {
+	const { database, props, screen } = await openSettings();
+
+	await screen.getByTestId('weight-unit').getByRole('button').click();
+	// Saving "lb." picks pounds, so the option must not promise to rename grams.
+	await page.getByPlaceholder('Search units').fill('lb.');
+	await expect.element(page.getByText('Use “lb”')).toBeVisible();
+	await page.getByPlaceholder('Search units').fill('house gram');
+	await page.getByText('Call grams “house gram”').click();
+	await screen.getByRole('button', { name: 'Save overrides' }).click();
+	await expect.poll(async () => database.householdUnitDisplayPreferences.count()).toBe(3);
+
+	await screen.unmount();
+	const reloaded = await render(HouseholdTaxonomyPreferences, props);
+	await expect
+		.element(reloaded.getByTestId('weight-unit').getByRole('button'))
+		.toHaveTextContent('house gram');
+	await expect(
+		database.unitAliases.filter((row) => row.alias === 'house gram').toArray()
+	).resolves.toMatchObject([{ unitId: 'grams', status: 'in_review' }]);
+});
+
+test('draws one focus ring around the whole search field, inside its own edges', async () => {
+	const { screen } = await openSettings();
+
+	await screen.getByTestId('weight-unit').getByRole('button').click();
+	const input = page.getByPlaceholder('Search units').element();
+	await expect.poll(() => document.activeElement).toBe(input);
+
+	const ringed = [input, ...document.querySelectorAll('[role="group"]')].filter(
+		(element) => getComputedStyle(element).outlineStyle === 'solid'
+	);
+	expect(ringed).toHaveLength(1);
+	expect(ringed[0]!.contains(input)).toBe(true);
+	expect(ringed[0]!.querySelector('svg')).not.toBeNull();
+	const { outlineOffset, outlineWidth } = getComputedStyle(ringed[0]!);
+	expect(parseFloat(outlineOffset) + parseFloat(outlineWidth)).toBeLessThanOrEqual(0);
+});
+
+test('saves the approved household unit controls directly to Dexie', async () => {
+	const { database, screen } = await openSettings();
 
 	await expect.element(screen.getByRole('heading', { name: 'Aliases & overrides' })).toBeVisible();
 	await screen.getByTestId('weight-unit').getByRole('button').click();
@@ -56,8 +100,7 @@ test('saves the approved household unit controls directly to Dexie', async () =>
 	await expect.poll(async () => database.outbox.count()).toBe(3);
 	await expect(
 		database.householdUnitDisplayPreferences
-			.where('[householdId+baseUnitId+locale]')
-			.equals(['household_one', 'grams', 'en-US'])
+			.filter((row) => row.householdId === 'household_one' && row.baseUnitId === 'grams')
 			.first()
 	).resolves.toMatchObject({ preferredUnitId: 'pounds', deletedAt: null });
 	await expect.element(page.getByText('lb', { exact: true })).toBeVisible();

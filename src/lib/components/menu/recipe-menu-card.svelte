@@ -77,7 +77,7 @@
 	<button
 		type="button"
 		aria-label={`Open ${recipe.title}`}
-		class="flex h-full w-full min-w-0 appearance-none flex-col items-stretch justify-start border-0 bg-transparent p-0 text-left text-inherit"
+		class="flex h-full w-full min-w-0 appearance-none flex-col items-stretch justify-start rounded-[inherit] border-0 bg-transparent p-0 text-left text-inherit -outline-offset-2!"
 		onclick={selectRecipe}
 	>
 		{#if recipe.image}

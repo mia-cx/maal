@@ -8,7 +8,6 @@ import { afterEach, describe, expect, test } from 'vitest';
 
 import {
 	DATABASE_STORES,
-	DATABASE_V1_STORES,
 	CURRENT_DATABASE_VERSION,
 	MaalDatabase,
 	acquireSyncLease,
@@ -171,41 +170,28 @@ describe('shared device database', () => {
 		await expect(database.households.count()).resolves.toBe(2);
 	});
 
-	test('runs a non-destructive forward migration and initializes missing metadata', async () => {
+	test('restores missing metadata without touching stored records', async () => {
 		const environment = environmentName();
-		const name = getMaalDatabaseName(environment);
 		const aggregateId = uuidv7();
-		const legacy = new Dexie(name);
-		legacy.version(1).stores(DATABASE_V1_STORES);
-		await legacy.open();
-		await legacy.table('recipes').put({
+		const first = await openDatabase(environment);
+		await first.recipes.put({
 			id: aggregateId,
 			title: 'Preserved recipe',
-			ownerUserId: 'user_alice'
-		});
-		await legacy.table('meta').put({
-			key: 'databaseVersion',
-			value: 1,
-			updatedAt: '2026-08-20T12:00:00.000Z'
-		});
-		legacy.close();
-		databaseNames.add(name);
+			ownerUserId: 'user_alice',
+			searchTokens: []
+		} as never);
+		await first.meta.clear();
+		first.close();
 
-		const migrated = await openDatabase(environment);
+		const reopened = await openDatabase(environment);
 
-		await expect(migrated.recipes.get(aggregateId)).resolves.toMatchObject({
-			id: aggregateId,
+		await expect(reopened.recipes.get(aggregateId)).resolves.toMatchObject({
 			title: 'Preserved recipe'
 		});
-		await expect(migrated.meta.get('migrationState')).resolves.toMatchObject({
-			value: { from: 6, to: CURRENT_DATABASE_VERSION, state: 'complete' }
-		});
-		await expect(migrated.meta.get('databaseVersion')).resolves.toMatchObject({
+		await expect(reopened.meta.get('databaseVersion')).resolves.toMatchObject({
 			value: CURRENT_DATABASE_VERSION
 		});
-		await expect(migrated.meta.get('deviceId')).resolves.toMatchObject({
-			key: 'deviceId'
-		});
+		await expect(reopened.meta.get('deviceId')).resolves.toMatchObject({ key: 'deviceId' });
 	});
 
 	test('closes an older connection when another tab opens a newer schema', async () => {

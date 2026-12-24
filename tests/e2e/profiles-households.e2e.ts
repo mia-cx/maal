@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 const resetDatabase = async () => {
-	const databaseName = 'maal-v1:production';
+	const databaseName = 'maal-v2:production';
 	await new Promise<void>((resolve, reject) => {
 		const request = indexedDB.deleteDatabase(databaseName);
 		request.onerror = () => reject(request.error);
@@ -10,7 +10,7 @@ const resetDatabase = async () => {
 };
 
 const seedCurrentDatabase = async () => {
-	const databaseName = 'maal-v1:production';
+	const databaseName = 'maal-v2:production';
 	const database = await new Promise<IDBDatabase>((resolve, reject) => {
 		const request = indexedDB.open(databaseName);
 		request.onerror = () => reject(request.error);
@@ -151,12 +151,12 @@ const seedProfilesAndHousehold = async (page: Page) => {
 		.poll(() =>
 			page.evaluate(async () => {
 				const database = await new Promise<IDBDatabase>((resolve, reject) => {
-					const request = indexedDB.open('maal-v1:production');
+					const request = indexedDB.open('maal-v2:production');
 					request.onerror = () => reject(request.error);
 					request.onsuccess = () => resolve(request.result);
 				});
 				const ready =
-					database.version === 70 &&
+					database.version === 10 &&
 					['profiles', 'authSlots', 'households', 'memberships', 'uiState'].every((store) =>
 						database.objectStoreNames.contains(store)
 					);
@@ -271,7 +271,7 @@ test('removes the only local profile from the lock screen only after confirmatio
 	await seedProfilesAndHousehold(page);
 	await page.evaluate(async () => {
 		const database = await new Promise<IDBDatabase>((resolve, reject) => {
-			const request = indexedDB.open('maal-v1:production');
+			const request = indexedDB.open('maal-v2:production');
 			request.onerror = () => reject(request.error);
 			request.onsuccess = () => resolve(request.result);
 		});
@@ -354,7 +354,7 @@ test('leaves through the auth-slot client path while preserving both local profi
 	await seedProfilesAndHousehold(page);
 	await page.evaluate(async () => {
 		const database = await new Promise<IDBDatabase>((resolve, reject) => {
-			const request = indexedDB.open('maal-v1:production');
+			const request = indexedDB.open('maal-v2:production');
 			request.onerror = () => reject(request.error);
 			request.onsuccess = () => resolve(request.result);
 		});
@@ -451,7 +451,7 @@ for (const authentication of ['signedOut', 'revokedSlot', 'profileReauth', 'slot
 		} else {
 			await page.evaluate(async (authentication) => {
 				const database = await new Promise<IDBDatabase>((resolve, reject) => {
-					const request = indexedDB.open('maal-v1:production');
+					const request = indexedDB.open('maal-v2:production');
 					request.onerror = () => reject(request.error);
 					request.onsuccess = () => resolve(request.result);
 				});

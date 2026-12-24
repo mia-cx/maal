@@ -1,4 +1,5 @@
-export const adoptionStatusValues = ['pending_review', 'accepted', 'rejected'] as const;
+export const catalogStatusValues = ['in_review', 'in_production'] as const;
+export const catalogSourceValues = ['ai', 'reference', 'community'] as const;
 export const applianceValues = [
 	'oven',
 	'stovetop',
@@ -38,8 +39,6 @@ export const mealStatusValues = ['planned', 'cooked', 'skipped'] as const;
 export const mealVerdictValues = ['repeat', 'neutral', 'avoid'] as const;
 export const foodPreferenceValues = ['favourite', 'like', 'dislike', 'disallowed'] as const;
 export const householdRoleValues = ['admin', 'member', 'child'] as const;
-export const aliasScopeValues = ['global', 'household', 'user'] as const;
-export const householdAliasScopeValues = ['global', 'household'] as const;
 export const trialClaimStateValues = ['reserved', 'started', 'rollback_pending'] as const;
 export const stripeEventStateValues = ['pending', 'processing', 'processed', 'failed'] as const;
 export const deletionRequestStateValues = [

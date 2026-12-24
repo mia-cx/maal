@@ -769,19 +769,16 @@ async function cleanupD1() {
 				.filter(Boolean)
 				.join(' OR ') || '0'
 		],
-		['food_household_aliases', householdCondition('household_id')],
-		['food_household_entries', householdCondition('household_id')],
 		['household_food_display_overrides', householdCondition('household_id')],
 		['household_unit_display_overrides', householdCondition('household_id')],
-		['unit_household_aliases', householdCondition('household_id')],
-		['unit_household_entries', householdCondition('household_id')],
-		['food_user_aliases', userCondition('workos_user_id')],
-		['food_user_entries', userCondition('workos_user_id')],
-		['unit_user_aliases', userCondition('workos_user_id')],
-		['unit_user_entries', userCondition('workos_user_id')],
 		['user_food_display_overrides', userCondition('workos_user_id')],
 		['user_food_preferences', userCondition('workos_user_id')],
 		['user_unit_display_overrides', userCondition('workos_user_id')],
+		['food_weights', userCondition('submitted_by_user_id')],
+		['food_aliases', userCondition('submitted_by_user_id')],
+		['unit_aliases', userCondition('submitted_by_user_id')],
+		['foods', userCondition('submitted_by_user_id')],
+		['units', userCondition('submitted_by_user_id')],
 		['households', householdCondition('household_id')],
 		['users', userCondition('workos_user_id')]
 	];
