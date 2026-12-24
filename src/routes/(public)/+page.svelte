@@ -1,10 +1,28 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { ArrowDown, ArrowRight, Bookmark, CalendarDays, Sparkles, WifiOff } from '@lucide/svelte';
+	import { getBrowserDatabase } from '$lib/client/local/browser.js';
+	import { readActiveProfile } from '$lib/client/local/profiles.js';
+	import PricingTable from '$lib/components/marketing/pricing-table.svelte';
 	import PublicHead from '$lib/components/public-head.svelte';
 	import * as m from '$lib/paraglide/messages';
 	import { getLocale } from '$lib/paraglide/runtime';
 	import { alternatesFor, canonicalOrigin } from '$lib/public-site';
+	import type { PageData } from './$types';
+
+	let { data }: { data: PageData } = $props();
+	let signedIn = $state(false);
+
+	onMount(() => {
+		void getBrowserDatabase()
+			.then(readActiveProfile)
+			.then((profile) => {
+				signedIn = profile !== null && profile.authState !== 'signedOut';
+			})
+			// Without local data the subscribe link goes through sign-in, which is right for a new visitor.
+			.catch(() => {});
+	});
 
 	const languages = {
 		en: 'English',
@@ -24,7 +42,9 @@
 	const title = m.landing_title();
 	const description = m.landing_description();
 	const organization = `${canonicalOrigin}/#organization`;
-	const structuredData = {
+	/** The UN/CEFACT codes schema.org expects for a billing period. */
+	const unitCodes = { week: 'WEE', month: 'MON', year: 'ANN' } as const;
+	const structuredData = $derived({
 		'@context': 'https://schema.org',
 		'@graph': [
 			{
@@ -43,10 +63,33 @@
 				applicationCategory: 'LifestyleApplication',
 				operatingSystem: 'Web',
 				publisher: { '@id': organization },
-				offers: { '@type': 'Offer', name: m.landing_local_title(), price: 0, url: canonical }
+				offers: [
+					{ '@type': 'Offer', name: m.landing_local_title(), price: 0, url: canonical },
+					...data.prices.map(({ amountMinor, currency, interval }) => {
+						const price = amountMinor / 100;
+						const priceCurrency = currency.toUpperCase();
+						return {
+							'@type': 'Offer',
+							name: m.landing_sync_title(),
+							price,
+							priceCurrency,
+							priceSpecification: {
+								'@type': 'UnitPriceSpecification',
+								price,
+								priceCurrency,
+								referenceQuantity: {
+									'@type': 'QuantitativeValue',
+									value: 1,
+									unitCode: unitCodes[interval]
+								}
+							},
+							url: canonical
+						};
+					})
+				]
 			}
 		]
-	};
+	});
 </script>
 
 <PublicHead {title} {description} {canonical} {alternates} {structuredData} />
@@ -116,6 +159,7 @@
 						<Sparkles size={26} aria-hidden="true" />
 						<h3>{m.landing_sync_title()}</h3>
 						<p>{m.landing_sync_body()}</p>
+						<PricingTable pricing={data.prices} {signedIn} />
 					</div>
 				</div>
 			</div>
