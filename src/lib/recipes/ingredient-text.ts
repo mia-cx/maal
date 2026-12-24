@@ -378,6 +378,20 @@ export const parseQuantity = (value: string): number | null => {
 	return Number.isFinite(parsed) ? parsed : null;
 };
 
+/** Reads one amount ("2") or a range ("2–3", "½ to 1"). A range that does not go up has no amount. */
+export const parseQuantityRange = (
+	value: string
+): { quantity: number | null; quantityMax: number | null } => {
+	const single = parseQuantity(value);
+	if (value.trim() === '' || single !== null) {
+		return { quantity: value.trim() === '' ? null : single, quantityMax: null };
+	}
+	const [from, to, ...rest] = value.split(/\s*(?:-|–|—|\bto\b)\s*/u).map(parseQuantity);
+	return from != null && to != null && rest.length === 0 && to > from
+		? { quantity: from, quantityMax: to }
+		: { quantity: null, quantityMax: null };
+};
+
 const commonDivisor = (left: number, right: number): number =>
 	right === 0 ? left : commonDivisor(right, left % right);
 

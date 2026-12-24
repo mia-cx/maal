@@ -82,7 +82,7 @@ Cloudflare resource names describe the environment and never include an applicat
 The tracked Wrangler configuration retains the existing staging and production D1 IDs. Future application and
 schema versions migrate these databases in place through the committed forward-only migration chain. They do
 not create a replacement D1, copy all records to a release-named database, or rename the production Worker.
-The `maal-v1:<environment>` Dexie name and versioned service-worker cache names are browser-local schema/cache
+The `maal-v2:<environment>` Dexie name and versioned service-worker cache names are browser-local schema/cache
 names. They do not identify Cloudflare resources.
 
 ## 3. Shared contract conventions
@@ -101,7 +101,7 @@ version. Network envelopes support the current and previous protocol version dur
 | `TimeZone`        | IANA timezone identifier.                                                                                     |
 | `Confidence`      | Real number in inclusive range `[0, 1]`.                                                                      |
 | `Position`        | Non-negative integer, unique within the owning ordered collection.                                            |
-| Optional pair     | Composite unit IDs and alias scope/ID values are both null or both non-null.                                  |
+| Optional pair     | Composite unit IDs are both null or both non-null.                                                            |
 | Mutable aggregate | `schemaVersion`, `revision`, `createdAt`, `updatedAt`, nullable `deletedAt`, and per-conflict-group clocks.   |
 | Conflict clock    | `{ occurredAt, originDeviceId, mutationId }`; `occurredAt` is when the domain edit happened, not upload time. |
 
@@ -177,12 +177,11 @@ case. Prototype fields are preserved unless this document explicitly changes the
 
 ### 5.1 User and household
 
-`UserProfile`: `workosUserId`, `locale`, nullable `timezone`, `cachedCookTimeCoefficient`, nullable
-`cookTimeCoefficientUpdatedAt`, `createdAt`, `updatedAt`. Prototype trial columns move to dedicated trial
-claims.
+`UserProfile`: `workosUserId`, `locale`, nullable `timezone`, `createdAt`, `updatedAt`. Prototype trial columns
+move to dedicated trial claims.
 
-`Household`: `householdId` (WorkOS organization ID), `locale`, nullable `timezone`, `weekStartsOn`,
-`defaultPlannedYield`, nullable `preferredDinnerTime`, `stalenessThresholdMinutes`, nullable `createdByUserId`,
+`Household`: `householdId` (WorkOS organization ID), `locale`, nullable `timezone`, `weekStartsOn` (0, Sunday,
+to 6), `defaultPlannedYield`, nullable `preferredDinnerTime`, `stalenessThresholdMinutes`, nullable `createdByUserId`,
 `createdAt`, `updatedAt`. `stalenessThresholdMinutes` is an integer from 1 to 10,080 and defaults to 180
 (3 hours); §8.5 defines what it governs. A household record or envelope without the field decodes to the
 default.
@@ -191,7 +190,7 @@ default.
 Appliance is one of `oven`, `stovetop`, `microwave`, `air_fryer`, `slow_cooker`, `rice_cooker`, `blender`,
 `food_processor`, or `grill`; `(householdId, appliance)` is unique.
 
-`HouseholdInvite`: `id`, `householdId`, `codeHash`, `createdByUserId`, `roleSlug`, nullable `maxUses`,
+`HouseholdInvite`: `id`, `householdId`, `codeHash`, nullable `createdByUserId`, `roleSlug`, nullable `maxUses`,
 `usesCount`, `expiresAt`, nullable `revokedAt`, `createdAt`. Raw 12-character codes are shown/shared but never
 stored. Defaults are role `member`, seven days, optional 1–100 uses; expiry choices are 1, 7, and 30 days.
 Consumption and WorkOS membership creation are a serialized, compensating operation.
@@ -214,10 +213,12 @@ Consumption and WorkOS membership creation are a serialized, compensating operat
 Recipe conflict groups are `header`, `ingredients`, `instructions`, `appliances`, `classifications`, `media`,
 `nutrition`, and `deletion`. Each complete sidecar collection is replaced atomically.
 
-`RecipeIngredient`: `id`, `lineIndex`, `originalText`, nullable `sourceAmountText`, `sourceQuantity`,
-`sourceUnitLabel`; required `sourceFoodLabel`; nullable `baseFoodId`, `baseQuantity`, `baseUnitId`,
-`baseUnitFamilyId`; `optional`, `confidence`, `createdAt`. `(recipeId, lineIndex)` is unique; unit/family is a
-paired nullable reference; deleting taxonomy normalization nulls the references but preserves source text.
+`RecipeIngredient`: `id`, `lineIndex`, `originalText`, nullable `sourceAmountText`, `sourceUnitLabel`;
+required `sourceFoodLabel`; nullable `foodId`, `quantity`, `quantityMax`, `unitId`, `baseUnitId`; `optional`,
+`confidence`, `createdAt`. The source fields keep the recipe's own words. `quantity` is the amount in
+`unitId`, never converted, and `quantityMax` ends a range ("2–3 cups"), so it needs a smaller `quantity`.
+`(recipeId, lineIndex)` is unique, and `unitId` and its family `baseUnitId` are paired. Deleting a food or
+unit nulls the references and keeps the source text.
 
 `RecipeInstruction`: `id`, `stepIndex`, nullable `sectionName`, `text`, nullable `durationMinutes`, nullable
 `confidence`, `createdAt`, `updatedAt`. `(recipeId, stepIndex)` is unique.
@@ -370,67 +371,85 @@ and nothing else pins. From then on the meal resolves to that version (§5.3), w
 date or its recipe, so history shows what was cooked. A check-in record or envelope without the field
 decodes to null.
 
-### 5.5 Taxonomy and preferences
+### 5.5 Catalog and preferences
 
-The normalized prototype taxonomy is retained rather than replaced with a lossy effective cache. Global rows
-are versioned static seed data bundled with the PWA and mirrored in D1 for server work. User and household
-rows are editable Dexie data and eligible for their respective sync scopes.
+The **catalog** is one global set of foods, units, their aliases, and food weights. No catalog row belongs to a
+person or a household: they only store preferences for which catalog rows they see.
 
-- `foods`: `id`, `defaultMeasureUnitId`, `defaultMeasureBaseUnitId`; composite unit FK.
-- `foodAliases`: `id`, `foodId`, `alias`, `locale`, nullable `sourceDomain`, `defaultForLocale`, nullable paired
-  default-measure IDs, timestamps. Only one non-domain default per food/locale; domain aliases cannot default.
-- `foodUserAliases` / `foodHouseholdAliases`: `id`, owner ID, `foodId`, `alias`, `locale`, nullable
-  `sourceDomain`, `adoptionStatus`, nullable paired default-measure IDs, timestamps. Household identity is
-  unique by owner/food/locale/alias; equivalent user uniqueness is enforced.
-- `foodUserEntries` / `foodHouseholdEntries`: `id`, owner ID, `canonicalLabel`, nullable paired default-measure
-  IDs, `adoptionStatus`, timestamps; canonical label is unique per owner.
-- `units`: `id`, `baseUnitId`, `toBaseFactor`, `toBaseOffset`; `(id, baseUnitId)` is unique and base is a self-FK.
-- `unitAliases`: `id`, `unitId`, `baseUnitId`, `alias`, nullable `pluralAlias`, `locale`, nullable
-  `sourceDomain`, `defaultForLocale`, timestamps. Only one non-domain default per family/locale; domain aliases
-  cannot default.
-- `unitUserAliases` / `unitHouseholdAliases`: the global alias fields plus owner and `adoptionStatus`; household
-  identity is unique by owner/base family/locale/alias and equivalent user uniqueness is enforced.
-- `unitUserEntries` / `unitHouseholdEntries`: `id`, owner ID, `canonicalLabel`, global `baseUnitId`,
-  `toBaseFactor`, `toBaseOffset`, `adoptionStatus`, timestamps; label is unique per owner.
-- `UserFoodPreference`: `id`, `workosUserId`, `foodId`, `preference`, nullable `reason`, timestamps; one per
-  user/food. Preference is `favourite`, `like`, `dislike`, or `disallowed`.
-- User/household food display preference: `id`, owner, `foodId`, `locale`, nullable paired preferred alias
-  scope/ID, nullable paired preferred-measure IDs, timestamps; unique owner/food/locale.
-- User/household unit display preference: `id`, owner, `baseUnitId`, `locale`, `preferredUnitId`, nullable paired
-  preferred alias scope/ID, timestamps; unique owner/base/locale.
+Every catalog row carries the common fields and:
 
-Adoption status is `pending_review`, `accepted`, or `rejected`. User alias scopes may be `global`, `household`,
-or `user`; household alias scopes may be `global` or `household`. Effective display resolution is
-`user > household > global` and is derived at query time. Affine conversion is
-`base = value * toBaseFactor + toBaseOffset`. Round-trip tests must prove Dexie -> mutation -> D1 -> Dexie
-preserves every source, alias, locale, adoption, pair, conversion, and preference field.
+- `status`: `in_review` or `in_production`;
+- `source`: `ai`, `reference`, or `community`;
+- nullable `submittedByUserId`, which account deletion nulls;
+- nullable `correctsId`: the row a correction changes. A correction is always `in_review`; approving it
+  updates the corrected row in place, so ingredients and preferences keep their references.
+
+The catalog stores are:
+
+- `foods`: nullable paired `defaultMeasureUnitId` and `defaultMeasureBaseUnitId`, and nullable `mergedIntoId`,
+  which names the food that replaces a duplicate.
+- `foodAliases`: `foodId`, `alias`, nullable `pluralAlias`, `locale`, nullable `sourceDomain`,
+  `defaultForLocale`, and nullable paired default-measure IDs. In production, a food has one default per
+  locale; a domain alias cannot be the default.
+- `foodWeights`: `foodId`, `unitId`, `grams`: what one unit of the food weighs, so volume and pieces convert
+  to weight.
+- `units`: `baseUnitId`, `toBaseFactor`, `toBaseOffset`. Conversion is
+  `base = value * toBaseFactor + toBaseOffset`.
+- `unitAliases`: `unitId`, `baseUnitId`, `alias`, nullable `pluralAlias`, `locale`, nullable `sourceDomain`, and
+  `defaultForLocale`. In production, a unit family has one default per locale; a domain alias cannot be the
+  default.
+
+**Who sees a row.** Rows in production are seed data that ships with the PWA and is mirrored in D1. A row in
+review is visible to the person who submitted it and to the members of their households, at once and
+offline. A row that corrects another is not offered as a choice of its own.
+
+**Who changes a row.** A device writes only rows its own user submitted, and only while they are
+`in_review` and `community`. The Worker rejects any other catalog write with `catalog_row_not_editable`, so
+pushing can never approve a row or change someone else's.
+
+Preferences are personal or household records:
+
+- `UserFoodPreference`: `id`, `workosUserId`, `foodId`, `preference`, nullable `reason`; one per user/food.
+  Preference is `favourite`, `like`, `dislike`, or `disallowed`.
+- User/household food display preference: `id`, owner, `foodId`, `locale`, nullable `preferredFoodAliasId`,
+  nullable paired preferred-measure IDs; unique owner/food/locale.
+- User/household unit display preference: `id`, owner, `baseUnitId`, `locale`, `preferredUnitId`, nullable
+  `preferredUnitAliasId`; unique owner/locale/unit. Several rows in one family list the units the owner
+  uses, such as grams and kilograms.
+
+Display resolution is `user > household > catalog default` and is derived at query time. Round-trip tests
+must prove Dexie -> mutation -> D1 -> Dexie preserves every catalog and preference field.
 
 ## 6. One shared Dexie database
 
-Database name: `maal-v1:<environment>`. This replaces the stale per-user-database scaffold design.
+Database name: `maal-v2:<environment>`. `maal-v1` databases belong to pre-launch staging builds; the app never
+opens or deletes them.
 
-| Store                  | Primary fields and indexes                                                                                                                                                    |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `meta`                 | `&key`; schema/contract/app versions, installation `deviceId`, seed version, migration/recovery state.                                                                        |
-| `profiles`             | `&profileId`, unique `workosUserId`, display identity, locale/timezone, PIN salt/verifier, lock policy, `lastUsedAt`, auth state. Index `workosUserId,lastUsedAt,authState`.  |
-| `authSlots`            | `&authSlotId`, unique `profileId`, `workosUserId`, `sessionState`, last refresh/verification and retry fields. No credentials.                                                |
-| `households`           | Complete household plus lifecycle projection. Index `createdByUserId,deletionState`.                                                                                          |
-| `memberships`          | `&membershipId`; compound unique `[householdId+workosUserId]`; indexes `[workosUserId+status]`, `[householdId+status]`.                                                       |
-| `householdInvites`     | Safe remote summary only; raw code exists only at creation/share time. Index `householdId,expiresAt,revokedAt`.                                                               |
-| `householdAppliances`  | `&id`; unique `[householdId+appliance]`.                                                                                                                                      |
-| `recipes`              | Complete recipe aggregate; indexes `ownerUserId,deletedAt,updatedAt,*searchTokens`.                                                                                           |
-| `recipeVersions`       | `&id`; index `recipeId`. Immutable versions of local profiles' recipes and versions shared with a household (§5.2, §8.7).                                                     |
-| `meals`                | Recipe-following meal or meal copy; indexes `householdId,[householdId+date],[householdId+status],[householdId+date+sortOrder],deletedAt,sourceRecipeId`.                      |
-| `mealCheckIns`         | Complete check-in; unique `[mealId+reporterUserId]`; indexes `mealId,reporterUserId,deletedAt`.                                                                               |
-| taxonomy stores        | One store for each table family in §5.5, preserving exact editable rows and ownership/scope indexes.                                                                          |
-| `billingCapabilities`  | `&householdId`; status, grace/deadline, subscriber, price, period end, `validUntil`, source and stale state.                                                                  |
-| `mcpKeySummaries`      | `&id`; owner, label, preset, grant mode, scopes, selected household IDs, expiry/revocation/last-use. Never raw key/hash.                                                      |
-| `outbox`               | `&mutationId`; indexes `[authSlotId+status+occurredAt]`, `[scopeKind+scopeId+status]`, `aggregateId,nextAttemptAt`. Rejected rows keep `rejectionCode` and `rejectionSeenAt`. |
-| `reinstatements`       | `&[entityKind+entityId]`; `reinstatedAt`. A deleted record that a recent edit brought back, until this device opens it (§8.5).                                                |
-| `syncScopes`           | unique `[scopeKind+scopeId]`; cursor, bootstrap generation/floor, state, lease owner/expiry, last success/error.                                                              |
-| `backfillCheckpoints`  | unique `[scopeKind+scopeId+entityKind]`; priority boundary, last aggregate ID, counts, state.                                                                                 |
-| `uiState`              | `&key`; active profile, active household per profile, routes, calendar view, scroll/drag/dialog state only.                                                                   |
-| `remoteProjectionMeta` | `&key`; last WorkOS/Stripe/settings refresh and decode version.                                                                                                               |
+Every index serves a query or a uniqueness rule. `DATABASE_STORES` in `src/lib/client/local/database.ts` is the
+exact list; an index is added together with the query that needs it.
+
+| Store                  | Primary fields and indexes                                                                                                                                                   |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `meta`                 | `&key`; schema/contract/app versions, installation `deviceId`, seed version, migration/recovery state.                                                                       |
+| `profiles`             | `&profileId`, unique `workosUserId`, display identity, locale/timezone, PIN salt/verifier, lock policy, `lastUsedAt`, auth state. Index `workosUserId,lastUsedAt,authState`. |
+| `authSlots`            | `&authSlotId`, unique `profileId`, `workosUserId`, `sessionState`, last refresh/verification and retry fields. No credentials.                                               |
+| `households`           | `&householdId`; complete household plus lifecycle projection.                                                                                                                |
+| `memberships`          | `&membershipId`; compound unique `[householdId+workosUserId]`; index `[workosUserId+status]`.                                                                                |
+| `householdInvites`     | Safe remote summary only; raw code exists only at creation/share time. Index `householdId`.                                                                                  |
+| `householdAppliances`  | `&id`; unique `[householdId+appliance]`.                                                                                                                                     |
+| `recipes`              | Complete recipe aggregate; indexes `ownerUserId,*searchTokens`.                                                                                                              |
+| `recipeVersions`       | `&id`; index `recipeId`. Immutable versions of local profiles' recipes and versions shared with a household (§5.2, §8.7).                                                    |
+| `meals`                | Recipe-following meal or meal copy; indexes `householdId,[householdId+date],sourceRecipeId,deletedAt`.                                                                       |
+| `mealCheckIns`         | Complete check-in; unique `[mealId+reporterUserId]`; index `mealId`.                                                                                                         |
+| catalog, preferences   | One store for each catalog table and preference in §5.5.                                                                                                                     |
+| `billingCapabilities`  | `&householdId`; status, grace/deadline, subscriber, price, period end, `validUntil`, source and stale state.                                                                 |
+| `mcpKeySummaries`      | `&id`; owner, label, preset, grant mode, scopes, selected household IDs, expiry/revocation/last-use. Never raw key/hash.                                                     |
+| `outbox`               | `&mutationId`; indexes `[authSlotId+status+occurredAt]`, `[scopeKind+scopeId+status]`, `aggregateId`. Rejected rows keep `rejectionCode` and `rejectionSeenAt`.              |
+| `reinstatements`       | `&[entityKind+entityId]`; `reinstatedAt`. A deleted record that a recent edit brought back, until this device opens it (§8.5).                                               |
+| `syncScopes`           | unique `[scopeKind+scopeId]`; cursor, bootstrap generation/floor, state, lease owner/expiry, last success/error.                                                             |
+| `backfillCheckpoints`  | unique `[scopeKind+scopeId+entityKind]`; priority boundary, last aggregate ID, counts, state.                                                                                |
+| `uiState`              | `&key`; active profile, active household per profile, routes, calendar view, scroll/drag/dialog state only.                                                                  |
+| `remoteProjectionMeta` | `&key`; last WorkOS/Stripe/settings refresh and decode version.                                                                                                              |
 
 Every aggregate is a versioned Effect envelope. Conflict clocks live inside the aggregate record; child rows
 are arrays with stable IDs. Commands that affect a household record and user-owned recipe in one gesture use
@@ -452,14 +471,14 @@ D1 retains the prototype's normalized domain table families and every field/cons
 - `meals` and seven `meal_*` sidecar tables; nullable `source_recipe_id` replaces the old many-row provenance
   join because implemented commands used one source. `followed_recipe_id` marks a recipe-following meal and
   names its recipe without a foreign key, so the reference survives the purge that nulls
-  `source_recipe_id`. Such a meal has an empty `title`, null content columns, and no sidecar rows. `title`
-  stays NOT NULL because relaxing it means rebuilding `meals`, and dropping that table in D1 cascades into
-  its sidecars and check-ins;
+  `source_recipe_id`. Such a meal has a null `title`, null content columns, and no sidecar rows; every other
+  meal has a title;
 - `recipe_versions`: `id` PK, `owner_user_id`, `recipe_id` without a foreign key, `effective_at`, nullable
   JSON `recipe`, and the common columns. A version is an immutable snapshot of an aggregate already
   validated as a recipe, always read whole and never queried by field, so one JSON column holds it;
 - `meal_check_ins`, with nullable `recipe_version_id`;
-- all global/user/household food, unit, alias, preference, and display-override tables from §5.5.
+- the catalog tables `foods`, `food_aliases`, `food_weights`, `units`, and `unit_aliases`, and the preference
+  and display-override tables from §5.5.
 
 All syncable parents gain `revision`, nullable `deleted_at`, and common timestamps. Normalized sidecars cascade
 with parents. Recipe purge sets meal-copy provenance null; recipe-following meals keep `followed_recipe_id`
@@ -531,7 +550,8 @@ therefore always leave the newest version matching the recipe.
   kind/ID, entity kind/ID, conflict group, operation, resulting revision, original `occurred_at`, D1
   `received_at`, Effect-versioned payload, nullable tombstone expiry. The payload marks an upsert that
   brought back a tombstoned entity as `reinstated` (§8.5). A household audience also holds pull-only
-  `recipeVersion` changes, which share a recipe's versions with the household (§8.7).
+  `recipeVersion` changes, which share a recipe's versions with the household (§8.7), and pull-only catalog
+  changes (§8.8).
 - `sync_entity_versions`: PK `(audience_kind,audience_id,entity_kind,entity_id,conflict_group)`; revision,
   last sequence, winning occurred-at/device/mutation tuple.
 - `sync_devices`: PK `(device_id,workos_user_id)`; display name, created/last-seen times, last app/protocol version.
@@ -629,7 +649,7 @@ compares the edit's age with the audience's staleness threshold:
   before it reached D1, which is exactly what makes an edit stale. Deletion time is not compared: an edit
   made just before a concurrent deletion is still that person's current intent.
 - **Threshold** is the household's `stalenessThresholdMinutes` for household audiences. User audiences
-  (recipes, personal taxonomy and preferences) have no household and use the 180-minute default.
+  (recipes, submitted catalog rows, and personal preferences) have no household and use the 180-minute default.
 - **Within the threshold** the edit wins and the entity comes back. The Worker commits the upsert, clears the
   tombstone, and marks the change `reinstated`. A recipe's revival also takes the edit's `deletion` group, so
   `deletedAt` is null again. A purged entity comes back with the edit's complete aggregate.
@@ -708,6 +728,29 @@ receiving new versions once no recipe-following meal there follows the recipe.
 - **Free use.** Without sync, every profile on a device shares one Dexie database, so recipe-following
   meals resolve locally with no Worker or D1 request.
 
+### 8.8 Catalog rows shared with a household
+
+A person's catalog rows in review (§5.5) sync in their own user audience. Each of their households also
+receives them, read-only, so a meal shows the same food to every member.
+
+- **Fan-out.** The D1 transaction that commits a submitted row also appends it to every household its
+  submitter is an active member of. The transaction that records a new membership appends everything the
+  joining person has in review.
+- **Bootstrap.** The first page of a household bootstrap carries every row its active members have in review.
+  It also carries what the household keeps after a submitter leaves: the foods and units in review that its
+  meal copies use, with their submitter's own names and weights, and the names its preferences point at.
+  Anyone else's name for the same food or unit stays private to their households.
+- **On the device.** Several people can share one device, so the picker and exports check too: someone's rows
+  show only to people who are active members of a household with them now. A detached member (§4.3) shares
+  nothing new in either direction. Both sides keep the rows their retained records use.
+- **Wire.** Household pulls and bootstrap pages carry catalog changes. They are pull-only: a household push of
+  one is malformed.
+- **Order.** User and household scopes sync independently, so a recipe or meal can reach D1 before a food or
+  unit it uses. It then gets `catalog_row_pending`, a retryable unavailable error, and the device retries
+  after its catalog sync.
+- **Device apply.** A device stores shared rows beside its own. It keeps its own copy when that is newer or
+  has not uploaded yet.
+
 ## 9. Import and export
 
 V1 portable archives are unencrypted ZIP files with:
@@ -715,7 +758,8 @@ V1 portable archives are unencrypted ZIP files with:
 - `manifest.json`: format/contract version, creation UTC time, exporter user ID, app version, content counts;
 - `users.json`: safe display attribution only;
 - `households.json`, `recipes.json`, `meals.json`, `check-ins.json` containing complete visible aggregates;
-- `taxonomy.json` and `preferences.json` containing every visible editable/source field;
+- `taxonomy.json` containing the visible catalog rows in review (rows in production ship with the app), and
+  `preferences.json`;
 - `recipe-versions.json` holding the versions of the exported recipes;
 - `deleted-recipes.json` and `detached-households.json` when visible.
 
@@ -730,7 +774,12 @@ recipe-following keeps its pin, which names a version in the archive; every othe
 because its meal holds its own content. Import requires each recipe-following meal's recipe and each pinned
 version to resolve among the imported or local records. Versions import insert-only: a version already on the
 device stays as it is. A recipe kept local brings none of its archived versions, so its meals keep showing the
-local recipe, and a check-in pinned to one of those versions pins nothing. Credentials, PIN verifiers, billing capability,
+local recipe, and a check-in pinned to one of those versions pins nothing. A catalog row already on the
+device stays as it is, and another person's row comes in as the importer's own submission, because only its
+submitter can sync it. An import never reveals more than the archive holds. A
+restored record points at a local row only when everything in review that the row brings along comes from
+the importer or from someone in every household of the importer. A local record that still equals the
+archived one stays untouched. Otherwise the archived row comes in under a new ID and the local one stays as it is. Credentials, PIN verifiers, billing capability,
 sync clocks/cursors/outbox, leases, and MCP secrets are excluded. URL media/provenance is included;
 third-party bytes are not fetched.
 

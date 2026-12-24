@@ -1,13 +1,5 @@
 import { sql } from 'drizzle-orm';
-import {
-	check,
-	index,
-	integer,
-	real,
-	sqliteTable,
-	text,
-	uniqueIndex
-} from 'drizzle-orm/sqlite-core';
+import { check, index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import { createdAt, enumCheck, mutableColumns, nonNegative, updatedAt } from './common.js';
 import { applianceValues, householdRoleValues } from './enums.js';
 
@@ -15,8 +7,6 @@ export const users = sqliteTable('users', {
 	workosUserId: text('workos_user_id').primaryKey(),
 	locale: text('locale').notNull().default('en-US'),
 	timezone: text('timezone'),
-	cachedCookTimeCoefficient: real('cached_cook_time_coefficient').notNull().default(1),
-	cookTimeCoefficientUpdatedAt: text('cook_time_coefficient_updated_at'),
 	...mutableColumns()
 });
 
@@ -37,7 +27,7 @@ export const households = sqliteTable(
 		...mutableColumns()
 	},
 	(table) => [
-		check('households_week_starts_on_range', sql`${table.weekStartsOn} IN (0, 1)`),
+		check('households_week_starts_on_range', sql`${table.weekStartsOn} BETWEEN 0 AND 6`),
 		check('households_default_planned_yield_positive', sql`${table.defaultPlannedYield} > 0`)
 	]
 );
@@ -99,7 +89,6 @@ export const householdAppliances = sqliteTable(
 			table.householdId,
 			table.appliance
 		),
-		index('household_appliances_household_idx').on(table.householdId),
 		enumCheck('household_appliances_appliance_check', table.appliance, applianceValues)
 	]
 );
@@ -112,9 +101,9 @@ export const householdInvites = sqliteTable(
 			.notNull()
 			.references(() => households.householdId, { onDelete: 'cascade' }),
 		codeHash: text('code_hash').notNull(),
-		createdByUserId: text('created_by_user_id')
-			.notNull()
-			.references(() => users.workosUserId),
+		createdByUserId: text('created_by_user_id').references(() => users.workosUserId, {
+			onDelete: 'set null'
+		}),
 		roleSlug: text('role_slug', { enum: householdRoleValues }).notNull().default('member'),
 		maxUses: integer('max_uses'),
 		usesCount: integer('uses_count').notNull().default(0),

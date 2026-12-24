@@ -108,10 +108,11 @@ class SpyDomain implements RemoteDomainPort {
 	async getUserFoodProfile(): Promise<RemoteFoodProfile> {
 		this.calls.push('getUserFoodProfile');
 		return {
-			foodUserAliases: [],
-			foodUserEntries: [],
-			unitUserAliases: [],
-			unitUserEntries: [],
+			units: [],
+			unitAliases: [],
+			foods: [],
+			foodAliases: [],
+			foodWeights: [],
 			userFoodPreferences: this.foodPreference ? [this.foodPreference] : [],
 			userFoodDisplayPreferences: [],
 			userUnitDisplayPreferences: []

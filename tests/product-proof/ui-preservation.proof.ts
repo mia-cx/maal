@@ -83,7 +83,7 @@ for (const viewport of viewports) {
 		await expect
 			.poll(() =>
 				page.evaluate(async () => {
-					const request = indexedDB.open('maal-v1:production');
+					const request = indexedDB.open('maal-v2:production');
 					const database = await new Promise<IDBDatabase>((resolve, reject) => {
 						request.onsuccess = () => resolve(request.result);
 						request.onerror = () => reject(request.error);

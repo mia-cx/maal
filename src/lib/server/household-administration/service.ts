@@ -432,7 +432,7 @@ export class HouseholdAdministrationService {
 			name: identity.name,
 			locale: stored.row.locale,
 			timezone: stored.row.timezone,
-			weekStartsOn: stored.row.week_starts_on === 0 ? 0 : 1,
+			weekStartsOn: stored.row.week_starts_on,
 			defaultPlannedYield: stored.row.default_planned_yield,
 			preferredDinnerTime: stored.row.preferred_dinner_time as Household['preferredDinnerTime'],
 			stalenessThresholdMinutes: stored.row.staleness_threshold_minutes,

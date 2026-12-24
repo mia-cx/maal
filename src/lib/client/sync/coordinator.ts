@@ -29,6 +29,7 @@ import {
 import {
 	decodeUserSyncAggregate,
 	readConflictGroupsForMutation,
+	syncsForUser,
 	USER_SYNC_ENTITY_DESCRIPTORS
 } from '$lib/sync/user-entities.js';
 
@@ -69,13 +70,15 @@ const LEASE_TTL_MS = 20_000;
 const PULL_PAGE_SIZE = 100;
 
 const BACKFILL_ENTITY_ORDER: readonly UserSyncEntityKind[] = [
+	// D1 links ingredients and aliases to these rows, so each goes before what refers to it.
+	'unit',
+	'food',
+	'unitAlias',
+	'foodAlias',
+	'foodWeight',
 	// A recipe's versions go first, so the Worker holds them when it compares the recipe (spec §8.3).
 	'recipeVersion',
 	'recipe',
-	'foodUserEntry',
-	'foodUserAlias',
-	'unitUserEntry',
-	'unitUserAlias',
 	'userFoodPreference',
 	'userFoodDisplayPreference',
 	'userUnitDisplayPreference'
@@ -264,10 +267,10 @@ const recordsForBackfill = async (
 	const priority = (row: Record<string, unknown>): string =>
 		referenced.get(String(row.id)) ?? `5:${String(row.id)}`;
 	return rows
-		.filter((row) => {
-			const owner = row.ownerUserId ?? row.workosUserId;
-			return owner === workosUserId && !ineligible.has(`${entityKind}\u0000${String(row.id)}`);
-		})
+		.filter(
+			(row) =>
+				syncsForUser(row, workosUserId) && !ineligible.has(`${entityKind}\u0000${String(row.id)}`)
+		)
 		.toSorted((left, right) => priority(left).localeCompare(priority(right)));
 };
 
