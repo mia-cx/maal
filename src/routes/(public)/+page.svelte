@@ -18,7 +18,7 @@
 		void getBrowserDatabase()
 			.then(readActiveProfile)
 			.then((profile) => {
-				signedIn = profile !== null && profile.authState !== 'signedOut';
+				signedIn = profile?.authState === 'authenticated';
 			})
 			// Without local data the subscribe link goes through sign-in, which is right for a new visitor.
 			.catch(() => {});

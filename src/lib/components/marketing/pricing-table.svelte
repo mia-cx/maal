@@ -23,7 +23,8 @@
 		}).format(amount / 100);
 
 	const subscribeHref = resolve('/subscribe');
-	const loginHref = resolve(`/auth/login?returnTo=${encodeURIComponent(subscribeHref)}`);
+	// Not `subscribeHref`: on the server that is a relative path, which sign-in does not accept.
+	const loginHref = resolve('/auth/login?returnTo=%2Fsubscribe');
 </script>
 
 {#if pricing.length}
