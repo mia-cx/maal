@@ -2,11 +2,10 @@ import type { EffectiveTaxonomyPreferences, UnitPreferences } from './preference
 import { GLOBAL_UNIT_SEED } from '$lib/domain/taxonomy/global-seed.js';
 
 export type TaxonomyIngredient = {
-	baseQuantity?: number | null;
-	baseUnitId?: string | null;
-	sourceQuantity?: number | null;
+	quantity?: number | null;
+	unitId?: string | null;
 	sourceUnitLabel?: string | null;
-	baseFoodId?: string | null;
+	foodId?: string | null;
 	sourceFoodLabel?: string | null;
 	originalText: string;
 };
@@ -184,10 +183,15 @@ export const displayIngredient = (
 	preferences: UnitPreferences | EffectiveTaxonomyPreferences = {}
 ): { amount: string; item: string; text: string } => {
 	const fallbackItem = ingredient.sourceFoodLabel ?? ingredient.originalText;
-	const item = displayFoodName(ingredient.baseFoodId, fallbackItem, preferences);
-	const quantity = ingredient.baseQuantity ?? ingredient.sourceQuantity;
-	const unit = ingredient.baseUnitId ?? ingredient.sourceUnitLabel ?? defaultUnitForFood(item);
-	const amount = displayIngredientAmount(quantity, unit, preferences, item, ingredient.baseFoodId);
+	const item = displayFoodName(ingredient.foodId, fallbackItem, preferences);
+	const unit = ingredient.unitId ?? ingredient.sourceUnitLabel ?? defaultUnitForFood(item);
+	const amount = displayIngredientAmount(
+		ingredient.quantity,
+		unit,
+		preferences,
+		item,
+		ingredient.foodId
+	);
 	const text = [amount, item].filter(Boolean).join(' ');
 	const originalAmount =
 		!amount && item && ingredient.originalText.endsWith(item)

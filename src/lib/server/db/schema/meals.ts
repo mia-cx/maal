@@ -19,6 +19,7 @@ import {
 	nonNegative,
 	nullablePair,
 	nullablePositive,
+	quantityRange,
 	updatedAt
 } from './common.js';
 import {
@@ -48,11 +49,10 @@ export const meals = sqliteTable(
 		/**
 		 * Set on a recipe-following meal, which stores no content and shows a version of this recipe
 		 * (spec §5.3). It has no foreign key, so it survives the purge that nulls `source_recipe_id`.
-		 * Such a meal's `title` is empty: SQLite cannot relax NOT NULL without rebuilding `meals`, and
-		 * dropping the table in D1 would cascade into every meal sidecar and check-in.
+		 * Only such a meal has no `title`.
 		 */
 		followedRecipeId: text('followed_recipe_id'),
-		title: text('title').notNull(),
+		title: text('title'),
 		description: text('description'),
 		imageUrl: text('image_url'),
 		date: text('date'),
@@ -95,8 +95,11 @@ export const meals = sqliteTable(
 		index('meals_source_recipe_idx').on(table.sourceRecipeId),
 		index('meals_followed_recipe_idx').on(table.followedRecipeId),
 		index('meals_planned_cook_idx').on(table.plannedCookUserId),
-		index('meals_updated_idx').on(table.updatedAt),
 		enumCheck('meals_status_check', table.status, mealStatusValues),
+		check(
+			'meals_title_unless_following',
+			sql`(${table.title} IS NULL) = (${table.followedRecipeId} IS NOT NULL)`
+		),
 		check('meals_revision_positive', sql`${table.revision} > 0`),
 		check(
 			'meals_sort_order_nonnegative',
@@ -123,13 +126,14 @@ export const mealIngredients = sqliteTable(
 		lineIndex: integer('line_index').notNull(),
 		originalText: text('original_text').notNull(),
 		sourceAmountText: text('source_amount_text'),
-		sourceQuantity: real('source_quantity'),
 		sourceUnitLabel: text('source_unit_label'),
 		sourceFoodLabel: text('source_food_label').notNull(),
-		baseFoodId: text('base_food_id').references(() => foods.id, { onDelete: 'set null' }),
-		baseQuantity: real('base_quantity'),
+		foodId: text('food_id').references(() => foods.id, { onDelete: 'set null' }),
+		/** The amount in `unit_id`, as the recipe gives it. `quantity_max` ends a range ("2–3 cups"). */
+		quantity: real('quantity'),
+		quantityMax: real('quantity_max'),
+		unitId: text('unit_id'),
 		baseUnitId: text('base_unit_id'),
-		baseUnitFamilyId: text('base_unit_family_id'),
 		optional: integer('optional', { mode: 'boolean' }).notNull().default(false),
 		confidence: real('confidence').notNull().default(0),
 		createdAt: createdAt()
@@ -137,16 +141,14 @@ export const mealIngredients = sqliteTable(
 	(table) => [
 		uniqueIndex('meal_ingredients_meal_line_unique').on(table.mealId, table.lineIndex),
 		foreignKey({
-			columns: [table.baseUnitId, table.baseUnitFamilyId],
+			columns: [table.unitId, table.baseUnitId],
 			foreignColumns: [units.id, units.baseUnitId],
-			name: 'meal_ingredients_base_unit_family_fk'
+			name: 'meal_ingredients_unit_base_fk'
 		}).onDelete('set null'),
-		index('meal_ingredients_meal_idx').on(table.mealId),
+		index('meal_ingredients_food_idx').on(table.foodId),
 		check('meal_ingredients_line_nonnegative', nonNegative(table.lineIndex)),
-		check(
-			'meal_ingredients_base_unit_pair_check',
-			nullablePair(table.baseUnitId, table.baseUnitFamilyId)
-		),
+		check('meal_ingredients_unit_pair_check', nullablePair(table.unitId, table.baseUnitId)),
+		check('meal_ingredients_range_check', quantityRange(table.quantity, table.quantityMax)),
 		check('meal_ingredients_confidence_range', confidenceRange(table.confidence))
 	]
 );
@@ -342,31 +344,5 @@ export const mealCheckIns = sqliteTable(
 		enumCheck('meal_check_ins_verdict_check', table.verdict, mealVerdictValues),
 		check('meal_check_ins_cook_time_positive', nullablePositive(table.cookTimeMinutes)),
 		check('meal_check_ins_revision_positive', sql`${table.revision} > 0`)
-	]
-);
-
-export const mealCheckInRecovery = sqliteTable(
-	'meal_check_in_recovery',
-	{
-		id: text('id').primaryKey(),
-		householdId: text('household_id'),
-		reporterUserId: text('reporter_user_id').notNull(),
-		mealId: text('meal_id'),
-		cookTimeMinutes: integer('cook_time_minutes'),
-		verdict: text('verdict', { enum: mealVerdictValues }).notNull(),
-		reason: text('reason'),
-		schemaVersion: integer('schema_version').notNull().default(1),
-		revision: integer('revision').notNull().default(1),
-		createdAt: text('created_at').notNull(),
-		updatedAt: text('updated_at').notNull(),
-		deletedAt: text('deleted_at'),
-		recoveryReason: text('recovery_reason', { enum: ['household_unresolved'] }).notNull(),
-		preservedAt: text('preserved_at')
-			.notNull()
-			.default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`)
-	},
-	(table) => [
-		enumCheck('meal_check_in_recovery_verdict_check', table.verdict, mealVerdictValues),
-		enumCheck('meal_check_in_recovery_reason_check', table.recoveryReason, ['household_unresolved'])
 	]
 );

@@ -61,22 +61,14 @@ const HOUSEHOLD_PURGE_STATEMENTS = [
 			SELECT id FROM meals WHERE household_id = ?1
 		) ORDER BY check_in.rowid LIMIT ?2
 	)`,
-	`DELETE FROM meal_check_in_recovery WHERE rowid IN (
-		SELECT rowid FROM meal_check_in_recovery
-		WHERE household_id = ?1 ORDER BY rowid LIMIT ?2
-	)`,
 	...[
 		'meals',
 		'household_appliances',
 		'household_invites',
 		'household_membership_mutation_locks',
 		'household_memberships',
-		'food_household_aliases',
-		'food_household_entries',
 		'household_food_display_overrides',
 		'household_unit_display_overrides',
-		'unit_household_aliases',
-		'unit_household_entries',
 		'mcp_key_households',
 		'billing_subscriptions'
 	].map(

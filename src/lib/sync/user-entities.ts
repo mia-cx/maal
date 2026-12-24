@@ -6,10 +6,11 @@ import { StoredRecipeSchema } from '$lib/domain/recipes/schema.js';
 import { RECIPE_CONFLICT_GROUPS } from '$lib/domain/recipes/schema.js';
 import { RecipeVersionSchema } from '$lib/domain/recipes/versions.js';
 import {
-	FoodUserAliasSchema,
-	FoodUserEntrySchema,
-	UnitUserAliasSchema,
-	UnitUserEntrySchema,
+	FoodAliasSchema,
+	FoodSchema,
+	FoodWeightSchema,
+	UnitAliasSchema,
+	UnitSchema,
 	UserFoodDisplayPreferenceSchema,
 	UserFoodPreferenceSchema,
 	UserUnitDisplayPreferenceSchema
@@ -27,10 +28,11 @@ export const USER_SYNC_ENTITY_DESCRIPTORS = {
 	recipe: { store: 'recipes', schema: StoredRecipeSchema, conflictGroups: RECIPE_CONFLICT_GROUPS },
 	/** Immutable and insert-only (spec §5.2): its one group is written once. */
 	recipeVersion: { store: 'recipeVersions', schema: RecipeVersionSchema, conflictGroups: ['row'] },
-	foodUserAlias: { store: 'foodUserAliases', schema: FoodUserAliasSchema, conflictGroups: ['row'] },
-	foodUserEntry: { store: 'foodUserEntries', schema: FoodUserEntrySchema, conflictGroups: ['row'] },
-	unitUserAlias: { store: 'unitUserAliases', schema: UnitUserAliasSchema, conflictGroups: ['row'] },
-	unitUserEntry: { store: 'unitUserEntries', schema: UnitUserEntrySchema, conflictGroups: ['row'] },
+	unit: { store: 'units', schema: UnitSchema, conflictGroups: ['row'] },
+	unitAlias: { store: 'unitAliases', schema: UnitAliasSchema, conflictGroups: ['row'] },
+	food: { store: 'foods', schema: FoodSchema, conflictGroups: ['row'] },
+	foodAlias: { store: 'foodAliases', schema: FoodAliasSchema, conflictGroups: ['row'] },
+	foodWeight: { store: 'foodWeights', schema: FoodWeightSchema, conflictGroups: ['row'] },
 	userFoodPreference: {
 		store: 'userFoodPreferences',
 		schema: UserFoodPreferenceSchema,
@@ -60,6 +62,17 @@ export interface DecodedUserSyncAggregate {
 	};
 }
 
+/** The user whose audience an aggregate syncs in: its owner, or the submitter of a catalog row. */
+export const userSyncOwner = (aggregate: Record<string, unknown>): unknown =>
+	aggregate.ownerUserId ?? aggregate.workosUserId ?? aggregate.submittedByUserId;
+
+/**
+ * True when this device syncs a stored row for the user. A catalog row leaves their audience once it
+ * is in production: from then on it ships with the app (spec §5.5).
+ */
+export const syncsForUser = (row: Record<string, unknown>, workosUserId: string): boolean =>
+	userSyncOwner(row) === workosUserId && row.status !== 'in_production';
+
 export const decodeUserSyncAggregate = (
 	entityKind: UserSyncEntityKind,
 	entityId: string,
@@ -75,7 +88,7 @@ export const decodeUserSyncAggregate = (
 			updatedAt: string;
 			deletedAt: string | null;
 		};
-		const aggregateOwner = aggregate.ownerUserId ?? aggregate.workosUserId;
+		const aggregateOwner = userSyncOwner(aggregate);
 		if (aggregate.id !== entityId || aggregateOwner !== ownerUserId)
 			throw new Error('owner mismatch');
 		return { entityKind, entityId, store: descriptor.store, aggregate };

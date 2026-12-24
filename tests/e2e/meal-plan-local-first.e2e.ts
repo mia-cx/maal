@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 
 const resetDatabase = async () => {
 	await new Promise<void>((resolve, reject) => {
-		const request = indexedDB.deleteDatabase('maal-v1:production');
+		const request = indexedDB.deleteDatabase('maal-v2:production');
 		request.onerror = () => reject(request.error);
 		request.onsuccess = () => resolve();
 	});
@@ -10,7 +10,7 @@ const resetDatabase = async () => {
 
 const seedPlan = async () => {
 	const database = await new Promise<IDBDatabase>((resolve, reject) => {
-		const request = indexedDB.open('maal-v1:production');
+		const request = indexedDB.open('maal-v2:production');
 		request.onerror = () => reject(request.error);
 		request.onsuccess = () => resolve(request.result);
 	});
@@ -118,13 +118,13 @@ const seedPlan = async () => {
 				lineIndex: 0,
 				originalText: '400 g boneless chicken thighs',
 				sourceAmountText: '400',
-				sourceQuantity: 400,
 				sourceUnitLabel: 'g',
 				sourceFoodLabel: 'boneless chicken thighs',
-				baseFoodId: null,
-				baseQuantity: null,
+				foodId: null,
+				quantity: 400,
+				quantityMax: null,
+				unitId: null,
 				baseUnitId: null,
-				baseUnitFamilyId: null,
 				optional: false,
 				confidence: 1,
 				createdAt: '2026-08-21T12:00:00.000Z'
@@ -181,7 +181,7 @@ const seed = async (page: Page) => {
 			page.evaluate(async () => {
 				const databases = await indexedDB.databases();
 				return databases.some(
-					({ name, version }) => name === 'maal-v1:production' && version === 70
+					({ name, version }) => name === 'maal-v2:production' && version === 10
 				);
 			})
 		)
@@ -212,7 +212,7 @@ type Row = Record<string, unknown>;
 const readStore = (page: Page, store: string) =>
 	page.evaluate(async (name) => {
 		const database = await new Promise<IDBDatabase>((resolve, reject) => {
-			const request = indexedDB.open('maal-v1:production');
+			const request = indexedDB.open('maal-v2:production');
 			request.onerror = () => reject(request.error);
 			request.onsuccess = () => resolve(request.result);
 		});
@@ -279,7 +279,7 @@ test('renders the first-visit plan with an error when the saved schedule state c
 			page.evaluate(async () => {
 				const databases = await indexedDB.databases();
 				return databases.some(
-					({ name, version }) => name === 'maal-v1:production' && version === 70
+					({ name, version }) => name === 'maal-v2:production' && version === 10
 				);
 			})
 		)
@@ -316,7 +316,7 @@ test('plans while offline and reloads from Dexie without content API requests', 
 		.poll(() =>
 			page.evaluate(async () => {
 				const database = await new Promise<IDBDatabase>((resolve, reject) => {
-					const request = indexedDB.open('maal-v1:production');
+					const request = indexedDB.open('maal-v2:production');
 					request.onerror = () => reject(request.error);
 					request.onsuccess = () => resolve(request.result);
 				});
@@ -383,7 +383,7 @@ test('reacts to indexed range writes and preserves keyboard modes and focused ch
 		.poll(() =>
 			page.evaluate(async () => {
 				const database = await new Promise<IDBDatabase>((resolve, reject) => {
-					const request = indexedDB.open('maal-v1:production');
+					const request = indexedDB.open('maal-v2:production');
 					request.onerror = () => reject(request.error);
 					request.onsuccess = () => resolve(request.result);
 				});
@@ -554,7 +554,7 @@ const putRow = (page: Page, store: string, row: Row) =>
 	page.evaluate(
 		async ({ name, value }) => {
 			const database = await new Promise<IDBDatabase>((resolve, reject) => {
-				const request = indexedDB.open('maal-v1:production');
+				const request = indexedDB.open('maal-v2:production');
 				request.onerror = () => reject(request.error);
 				request.onsuccess = () => resolve(request.result);
 			});
@@ -692,7 +692,6 @@ test.describe('meal sheet', () => {
 				baseUnitId: 'celsius',
 				locale,
 				preferredUnitId,
-				preferredUnitAliasScope: 'global',
 				preferredUnitAliasId: alias!.id
 			});
 		}
