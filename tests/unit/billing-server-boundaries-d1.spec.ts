@@ -927,7 +927,7 @@ describe('Stripe-managed trial and promotion settings', () => {
 	});
 
 	test('new Checkout sessions accept promotion codes configured on Stripe', async () => {
-		const { stripe, calls } = fakeStripe();
+		const { stripe, calls } = fakeStripe(new Map(), { trialPeriodDays: null });
 		await expect(
 			createMaalCheckout({
 				stripe,
@@ -943,6 +943,54 @@ describe('Stripe-managed trial and promotion settings', () => {
 			allow_promotion_codes: true
 		});
 	});
+
+	test.each([
+		{
+			household: 'can start the trial',
+			projected: null,
+			inStripe: null,
+			reason: 'trial_available'
+		},
+		{
+			household: 'paid but its webhook has not landed',
+			projected: null,
+			inStripe: 'active',
+			reason: 'already_subscribed'
+		},
+		{
+			household: 'cancelled in Stripe but still looks subscribed here',
+			projected: 'past_due',
+			inStripe: 'canceled',
+			reason: null
+		}
+	] as const)(
+		'Checkout of a price with a trial, when the household $household: $reason',
+		async ({ projected, inStripe, reason }) => {
+			const { stripe, subscriptions, calls } = fakeStripe();
+			if (inStripe) subscriptions.set('sub_a', sub('sub_a', inStripe));
+			if (projected) {
+				await insertSubscription({
+					status: projected,
+					currentPeriodEnd: iso(t0),
+					subscriptionId: 'sub_a'
+				});
+			}
+			const checkout = createMaalCheckout({
+				stripe,
+				repository: new BillingRepository(database),
+				...billingActor,
+				priceId: 'price_monthly',
+				origin: 'https://maal.test',
+				idempotencyKey: 'checkout-with-trial'
+			});
+			await (reason
+				? expect(checkout).rejects.toMatchObject({ reason })
+				: expect(checkout).resolves.toEqual({ url: 'https://checkout.test/s' }));
+			expect(calls.filter(({ method }) => method === 'checkout.create')).toHaveLength(
+				reason ? 0 : 1
+			);
+		}
+	);
 });
 
 describe('one live subscription per household', () => {

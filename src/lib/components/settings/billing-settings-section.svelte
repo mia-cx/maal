@@ -128,7 +128,8 @@
 		error = null;
 		try {
 			const { url } = await beginCheckout(database, profileId, householdId, priceId);
-			window.location.assign(url);
+			if (url) window.location.assign(url);
+			else busy = false;
 		} catch (cause) {
 			// The Worker refuses a second checkout while Stripe still holds a subscription; the
 			// billing owner fixes that in the portal, anyone else just needs to know why.
