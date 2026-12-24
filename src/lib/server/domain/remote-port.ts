@@ -29,17 +29,20 @@ import {
 } from '$lib/domain/recipes/schema.js';
 import { recipeVersion, type RecipeVersion } from '$lib/domain/recipes/versions.js';
 import {
-	FoodUserAliasSchema,
-	FoodUserEntrySchema,
-	UnitUserAliasSchema,
-	UnitUserEntrySchema,
+	CATALOG_ENTITY_KINDS,
+	FoodAliasSchema,
+	FoodSchema,
+	FoodWeightSchema,
+	UnitAliasSchema,
+	UnitSchema,
 	UserFoodDisplayPreferenceSchema,
 	UserFoodPreferenceSchema,
 	UserUnitDisplayPreferenceSchema,
-	type FoodUserAlias,
-	type FoodUserEntry,
-	type UnitUserAlias,
-	type UnitUserEntry,
+	type Food,
+	type FoodAlias,
+	type FoodWeight,
+	type Unit,
+	type UnitAlias,
 	type UserFoodDisplayPreference,
 	type UserFoodPreference,
 	type UserUnitDisplayPreference
@@ -55,11 +58,13 @@ export interface RemoteHouseholdSummary {
 	readonly timezone: string | null;
 }
 
+/** What a person prefers, and the foods, units, and names they submitted. */
 export interface RemoteFoodProfile {
-	readonly foodUserAliases: readonly FoodUserAlias[];
-	readonly foodUserEntries: readonly FoodUserEntry[];
-	readonly unitUserAliases: readonly UnitUserAlias[];
-	readonly unitUserEntries: readonly UnitUserEntry[];
+	readonly units: readonly Unit[];
+	readonly unitAliases: readonly UnitAlias[];
+	readonly foods: readonly Food[];
+	readonly foodAliases: readonly FoodAlias[];
+	readonly foodWeights: readonly FoodWeight[];
 	readonly userFoodPreferences: readonly UserFoodPreference[];
 	readonly userFoodDisplayPreferences: readonly UserFoodDisplayPreference[];
 	readonly userUnitDisplayPreferences: readonly UserUnitDisplayPreference[];
@@ -151,10 +156,7 @@ const checkInFromSnapshot = (value: unknown): MealCheckIn | null => {
 };
 
 const FOOD_PROFILE_KINDS = [
-	'foodUserAlias',
-	'foodUserEntry',
-	'unitUserAlias',
-	'unitUserEntry',
+	...CATALOG_ENTITY_KINDS,
 	'userFoodPreference',
 	'userFoodDisplayPreference',
 	'userUnitDisplayPreference'
@@ -469,81 +471,28 @@ export class D1RemoteDomainPort implements RemoteDomainPort {
 	}
 
 	async getUserFoodProfile(ownerUserId: string): Promise<RemoteFoodProfile> {
-		const profile: {
-			foodUserAliases: FoodUserAlias[];
-			foodUserEntries: FoodUserEntry[];
-			unitUserAliases: UnitUserAlias[];
-			unitUserEntries: UnitUserEntry[];
-			userFoodPreferences: UserFoodPreference[];
-			userFoodDisplayPreferences: UserFoodDisplayPreference[];
-			userUnitDisplayPreferences: UserUnitDisplayPreference[];
-		} = {
-			foodUserAliases: [],
-			foodUserEntries: [],
-			unitUserAliases: [],
-			unitUserEntries: [],
-			userFoodPreferences: [],
-			userFoodDisplayPreferences: [],
-			userUnitDisplayPreferences: []
-		};
 		const changes = await this.users.readEntitiesOfKinds(ownerUserId, FOOD_PROFILE_KINDS);
-		for (const change of changes) {
-			try {
-				switch (change.entityKind) {
-					case 'foodUserAlias':
-						profile.foodUserAliases.push(
-							Schema.decodeUnknownSync(FoodUserAliasSchema)(change.aggregate)
-						);
-						break;
-					case 'foodUserEntry':
-						profile.foodUserEntries.push(
-							Schema.decodeUnknownSync(FoodUserEntrySchema)(change.aggregate)
-						);
-						break;
-					case 'unitUserAlias':
-						profile.unitUserAliases.push(
-							Schema.decodeUnknownSync(UnitUserAliasSchema)(change.aggregate)
-						);
-						break;
-					case 'unitUserEntry':
-						profile.unitUserEntries.push(
-							Schema.decodeUnknownSync(UnitUserEntrySchema)(change.aggregate)
-						);
-						break;
-					case 'userFoodPreference':
-						profile.userFoodPreferences.push(
-							Schema.decodeUnknownSync(UserFoodPreferenceSchema)(change.aggregate)
-						);
-						break;
-					case 'userFoodDisplayPreference':
-						profile.userFoodDisplayPreferences.push(
-							Schema.decodeUnknownSync(UserFoodDisplayPreferenceSchema)(change.aggregate)
-						);
-						break;
-					case 'userUnitDisplayPreference':
-						profile.userUnitDisplayPreferences.push(
-							Schema.decodeUnknownSync(UserUnitDisplayPreferenceSchema)(change.aggregate)
-						);
-						break;
-				}
-			} catch {
-				// Corrupt unrelated rows cannot appear in the public profile.
-			}
-		}
+		// A corrupt or deleted row is left out of the profile.
+		const live = <A extends { readonly deletedAt: string | null }, I>(
+			kind: (typeof FOOD_PROFILE_KINDS)[number],
+			schema: Schema.Schema<A, I>
+		): A[] =>
+			changes.flatMap(({ entityKind, aggregate }) => {
+				const row = entityKind === kind ? fromSnapshot(schema, aggregate) : null;
+				return row?.deletedAt === null ? [row] : [];
+			});
 		return {
-			foodUserAliases: profile.foodUserAliases.filter(({ deletedAt }) => deletedAt === null),
-			foodUserEntries: profile.foodUserEntries.filter(({ deletedAt }) => deletedAt === null),
-			unitUserAliases: profile.unitUserAliases.filter(({ deletedAt }) => deletedAt === null),
-			unitUserEntries: profile.unitUserEntries.filter(({ deletedAt }) => deletedAt === null),
-			userFoodPreferences: profile.userFoodPreferences.filter(
-				({ deletedAt }) => deletedAt === null
+			units: live('unit', UnitSchema),
+			unitAliases: live('unitAlias', UnitAliasSchema),
+			foods: live('food', FoodSchema),
+			foodAliases: live('foodAlias', FoodAliasSchema),
+			foodWeights: live('foodWeight', FoodWeightSchema),
+			userFoodPreferences: live('userFoodPreference', UserFoodPreferenceSchema),
+			userFoodDisplayPreferences: live(
+				'userFoodDisplayPreference',
+				UserFoodDisplayPreferenceSchema
 			),
-			userFoodDisplayPreferences: profile.userFoodDisplayPreferences.filter(
-				({ deletedAt }) => deletedAt === null
-			),
-			userUnitDisplayPreferences: profile.userUnitDisplayPreferences.filter(
-				({ deletedAt }) => deletedAt === null
-			)
+			userUnitDisplayPreferences: live('userUnitDisplayPreference', UserUnitDisplayPreferenceSchema)
 		};
 	}
 

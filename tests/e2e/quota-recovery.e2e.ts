@@ -5,7 +5,7 @@ import { BlobReader, TextWriter, ZipReader, configure } from '@zip.js/zip.js';
 
 configure({ useWebWorkers: false });
 
-const databaseName = 'maal-v1:production';
+const databaseName = 'maal-v2:production';
 
 const seedLocalProfile = async (name: string) => {
 	const database = await new Promise<IDBDatabase>((resolve, reject) => {

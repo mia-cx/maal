@@ -7,6 +7,7 @@ import { uuidv7 } from 'uuidv7';
 import { afterEach, describe, expect, test } from 'vitest';
 
 import { openMaalDatabase, type MaalDatabase } from '$lib/client/local/database.js';
+import { removeProfileFromDevice } from '$lib/client/local/profiles.js';
 import { exportDecodableRecoveryData } from '$lib/client/local/recovery.js';
 import { exportRecoveryArchives } from '$lib/client/local/recovery-export.js';
 import {
@@ -47,6 +48,27 @@ const databases: MaalDatabase[] = [];
 const at = (hour: number): `${string}Z` => `2026-08-21T${String(hour).padStart(2, '0')}:00:00.000Z`;
 const deviceId = uuidv7();
 const tomatoFoodId = uuidv7();
+
+const inReview = (submittedByUserId = 'user_alice') =>
+	({
+		status: 'in_review',
+		source: 'community',
+		submittedByUserId,
+		correctsId: null,
+		schemaVersion: 1,
+		revision: 1,
+		createdAt: at(10),
+		updatedAt: at(10),
+		deletedAt: null,
+		conflictClocks: {}
+	}) as const;
+const submittedFood = (id: string, submittedByUserId?: string) => ({
+	...inReview(submittedByUserId),
+	id,
+	defaultMeasureUnitId: null as string | null,
+	defaultMeasureBaseUnitId: null as string | null,
+	mergedIntoId: null
+});
 
 const openDatabase = async (): Promise<MaalDatabase> => {
 	const database = await openMaalDatabase(`portability-${crypto.randomUUID()}`);
@@ -178,15 +200,15 @@ const candidate = (title = 'Sunday soup'): RecipeImportedCandidate => {
 			{
 				id: uuidv7(),
 				lineIndex: 0,
-				originalText: '1 cup water',
-				sourceAmountText: '1',
-				sourceQuantity: 1,
+				originalText: '1–2 cups water',
+				sourceAmountText: '1–2',
 				sourceUnitLabel: 'cup',
 				sourceFoodLabel: 'water',
-				baseFoodId: null,
-				baseQuantity: 236.5882365,
-				baseUnitId: 'cups',
-				baseUnitFamilyId: 'milliliters',
+				foodId: null,
+				quantity: 1,
+				quantityMax: 2,
+				unitId: 'cups',
+				baseUnitId: 'milliliters',
 				optional: false,
 				confidence: 0.9,
 				createdAt: at(9)
@@ -273,19 +295,22 @@ const seedContent = async (database: MaalDatabase, recipeId = uuidv7()) => {
 		deletedAt: null,
 		conflictClocks: {}
 	});
-	await database.foodUserEntries.put({
-		id: tomatoFoodId,
-		workosUserId: identity.workosUserId,
-		canonicalLabel: 'Tomato',
+	await database.foods.put(submittedFood(tomatoFoodId, identity.workosUserId));
+	// A name in production stays out of the archive, so an import names the food from this device.
+	await database.foodAliases.put({
+		...inReview(),
+		status: 'in_production',
+		source: 'ai',
+		submittedByUserId: null,
+		id: 'food_alias_tomato_en',
+		foodId: tomatoFoodId,
+		alias: 'Tomato',
+		pluralAlias: 'Tomatoes',
+		locale: 'en-US',
+		sourceDomain: null,
+		defaultForLocale: true,
 		defaultMeasureUnitId: null,
-		defaultMeasureBaseUnitId: null,
-		adoptionStatus: 'accepted',
-		schemaVersion: 1,
-		revision: 1,
-		createdAt: at(10),
-		updatedAt: at(10),
-		deletedAt: null,
-		conflictClocks: {}
+		defaultMeasureBaseUnitId: null
 	});
 	return { ...identity, recipe, meal };
 };
@@ -357,15 +382,22 @@ describe('portable archives', () => {
 		expect(events[0]?.mealInstructionId).toBe(instructions[0]?.id);
 	});
 
-	test('never replaces the current bundled global taxonomy with archive seed rows', async () => {
+	test('leaves shipped units out of archives, and never lets one replace them', async () => {
 		const source = await openDatabase();
 		const sourceIdentity = await seedIdentity(source, { withHousehold: false });
-		const archive = await decodePortableArchive(
+		const exported = await decodePortableArchive(
 			await exportPortableArchive(source, sourceIdentity.profileId, { createdAt: at(13) })
 		);
-		const archivedGram = archive.taxonomy.units.find(({ id }) => id === 'grams');
-		expect(archivedGram).toBeDefined();
-		(archivedGram as { toBaseFactor: number }).toBaseFactor = 999;
+		expect(exported.taxonomy.units).toEqual([]);
+		const archive: PortableArchive = {
+			...exported,
+			taxonomy: {
+				...exported.taxonomy,
+				units: [
+					{ ...inReview(), id: 'grams', baseUnitId: 'grams', toBaseFactor: 999, toBaseOffset: 0 }
+				]
+			}
+		};
 
 		const target = await openDatabase();
 		const targetIdentity = await seedIdentity(target, { withHousehold: false });
@@ -378,6 +410,794 @@ describe('portable archives', () => {
 
 		expect(plan.writes.get('units') ?? []).toEqual([]);
 		await expect(target.units.get('grams')).resolves.toMatchObject({ toBaseFactor: 1 });
+	});
+
+	test('restores a site’s own unit name and two weights for the same measure', async () => {
+		const source = await openDatabase();
+		const { profileId } = await seedIdentity(source, { withHousehold: false });
+		const food = submittedFood(uuidv7());
+		await source.foods.put(food);
+		await source.unitAliases.put({
+			...inReview(),
+			id: uuidv7(),
+			unitId: 'grams',
+			baseUnitId: 'grams',
+			alias: 'g',
+			pluralAlias: null,
+			locale: 'en-US',
+			sourceDomain: 'recipes.example',
+			defaultForLocale: false
+		});
+		for (const grams of [110, 125]) {
+			await source.foodWeights.put({
+				...inReview(),
+				id: uuidv7(),
+				foodId: food.id,
+				unitId: 'cups',
+				grams
+			});
+		}
+		const archive = await decodePortableArchive(
+			await exportPortableArchive(source, profileId, { createdAt: at(13) })
+		);
+
+		const target = await openDatabase();
+		const targetIdentity = await seedIdentity(target, { withHousehold: false });
+		await commitPortableImport(
+			target,
+			await planPortableImport(target, archive, targetIdentity.profileId)
+		);
+
+		await expect(
+			target.unitAliases.filter((row) => row.sourceDomain === 'recipes.example').count()
+		).resolves.toBe(1);
+		const weights = await target.foodWeights.toArray();
+		expect(weights.map(({ grams }) => grams).toSorted()).toEqual([110, 125]);
+	});
+
+	const scoop = (id: string, submittedByUserId: string, pluralAlias: string) => ({
+		...inReview(submittedByUserId),
+		id,
+		unitId: 'grams',
+		baseUnitId: 'grams',
+		alias: 'scoop',
+		pluralAlias,
+		locale: 'en-US',
+		sourceDomain: null,
+		defaultForLocale: false
+	});
+
+	test('someone removed from a household and its members leave each other’s new names out', async () => {
+		const database = await openDatabase();
+		const alice = await seedIdentity(database);
+		const bob = await seedIdentity(database, { withHousehold: false, workosUserId: 'user_bob' });
+		const membership = (await database.memberships.toCollection().first())!;
+		await database.memberships.put({
+			...membership,
+			membershipId: 'bob',
+			workosUserId: 'user_bob'
+		});
+		const names = [
+			scoop(uuidv7(), 'user_alice', 'Alice’s scoops'),
+			{ ...scoop(uuidv7(), 'user_bob', 'Bob’s scoops'), alias: 'dollop' }
+		];
+		await database.unitAliases.bulkPut(names);
+		const exported = async (profileId: string) =>
+			(
+				await decodePortableArchive(
+					await exportPortableArchive(database, profileId, { createdAt: at(13) })
+				)
+			).taxonomy.unitAliases
+				.map(({ alias }) => alias)
+				.toSorted();
+		expect(await exported(alice.profileId)).toEqual(['dollop', 'scoop']);
+
+		await database.memberships.update('bob', { status: 'detached' });
+
+		expect(await exported(alice.profileId)).toEqual(['scoop']);
+		expect(await exported(bob.profileId)).toEqual(['dollop']);
+	});
+
+	test('restoring after you were removed brings back the name you had, not its later edit', async () => {
+		const database = await openDatabase();
+		await seedIdentity(database);
+		const bob = await seedIdentity(database, { withHousehold: false, workosUserId: 'user_bob' });
+		const membership = (await database.memberships.toCollection().first())!;
+		await database.memberships.put({
+			...membership,
+			membershipId: 'bob',
+			workosUserId: 'user_bob'
+		});
+		const alices = scoop(uuidv7(), 'user_alice', 'scoops');
+		await database.unitAliases.put(alices);
+		await database.userUnitDisplayPreferences.put({
+			id: uuidv7(),
+			workosUserId: 'user_bob',
+			baseUnitId: 'grams',
+			locale: 'en-US',
+			preferredUnitId: 'grams',
+			preferredUnitAliasId: alices.id,
+			schemaVersion: 1,
+			revision: 1,
+			createdAt: at(10),
+			updatedAt: at(10),
+			deletedAt: null,
+			conflictClocks: {}
+		});
+		const archive = await decodePortableArchive(
+			await exportPortableArchive(database, bob.profileId, { createdAt: at(13) })
+		);
+		await database.userUnitDisplayPreferences.clear();
+		await database.memberships.update('bob', { status: 'detached' });
+		await database.unitAliases.update(alices.id, { pluralAlias: 'private plural' });
+
+		await commitPortableImport(
+			database,
+			await planPortableImport(database, archive, bob.profileId)
+		);
+
+		const { taxonomy } = await decodePortableArchive(
+			await exportPortableArchive(database, bob.profileId, { createdAt: at(14) })
+		);
+		expect(taxonomy.unitAliases).toMatchObject([
+			{ submittedByUserId: 'user_bob', alias: 'scoop', pluralAlias: 'scoops' }
+		]);
+		await expect(database.unitAliases.get(alices.id)).resolves.toMatchObject({
+			submittedByUserId: 'user_alice',
+			pluralAlias: 'private plural'
+		});
+	});
+
+	test('the import preview never shows a name from someone else on this device', async () => {
+		const database = await openDatabase();
+		// Carol shares her food with Alice, and with Bob in another household. Only Bob named it.
+		const { profileId } = await seedIdentity(database);
+		const membership = (await database.memberships.toCollection().first())!;
+		const carol = { ...membership, workosUserId: 'user_carol' };
+		await database.memberships.bulkPut([
+			{ ...carol, membershipId: 'carol' },
+			{ ...carol, membershipId: 'carol_two', householdId: 'org_two' },
+			{ ...carol, membershipId: 'bob_two', householdId: 'org_two', workosUserId: 'user_bob' }
+		]);
+		const food = submittedFood(uuidv7(), 'user_carol');
+		await database.foods.put(food);
+		await database.foodAliases.put({
+			...inReview('user_bob'),
+			id: uuidv7(),
+			foodId: food.id,
+			alias: 'Bob’s secret sauce',
+			pluralAlias: null,
+			locale: 'en-US',
+			sourceDomain: null,
+			defaultForLocale: false,
+			defaultMeasureUnitId: null,
+			defaultMeasureBaseUnitId: null
+		});
+		await database.userFoodPreferences.put({
+			id: uuidv7(),
+			workosUserId: 'user_alice',
+			foodId: food.id,
+			preference: 'like',
+			reason: null,
+			schemaVersion: 1,
+			revision: 1,
+			createdAt: at(10),
+			updatedAt: at(10),
+			deletedAt: null,
+			conflictClocks: {}
+		});
+		const archive = await decodePortableArchive(
+			await exportPortableArchive(database, profileId, { createdAt: at(13) })
+		);
+		await database.userFoodPreferences.toCollection().modify({ preference: 'dislike' });
+
+		const { collisions } = await planPortableImport(database, archive, profileId);
+
+		// Without a name, the dialog says what kind of record it is.
+		expect(collisions.map(({ store, label }) => [store, label])).toEqual([
+			['userFoodPreferences', '']
+		]);
+	});
+
+	test('restoring a backup reuses a name the household kept from someone who left', async () => {
+		const database = await openDatabase();
+		const { profileId, householdId } = await seedIdentity(database);
+		const kept = scoop(uuidv7(), 'user_left', 'scoops');
+		await database.unitAliases.put(kept);
+		await database.householdUnitDisplayPreferences.put({
+			id: uuidv7(),
+			householdId,
+			baseUnitId: 'grams',
+			locale: 'en-US',
+			preferredUnitId: 'grams',
+			preferredUnitAliasId: kept.id,
+			schemaVersion: 1,
+			revision: 1,
+			createdAt: at(10),
+			updatedAt: at(10),
+			deletedAt: null,
+			conflictClocks: {}
+		});
+		const archive = await decodePortableArchive(
+			await exportPortableArchive(database, profileId, { createdAt: at(13) })
+		);
+		expect(archive.taxonomy.unitAliases.map(({ id }) => id)).toEqual([kept.id]);
+
+		const plan = await planPortableImport(database, archive, profileId);
+
+		expect(plan.unresolvedCollisionIds).toEqual([]);
+		expect(plan.writes.get('unitAliases') ?? []).toEqual([]);
+	});
+
+	test.each([
+		{ local: 'the same name', importer: 'user_alice', submitter: 'user_stranger', sameId: false },
+		{ local: 'a newer edit', importer: 'user_bob', submitter: 'user_alice', sameId: true },
+		{ local: 'an ID', importer: 'user_alice', submitter: 'user_stranger', sameId: true }
+	])('never reuses $local another profile on this device has in review', async (scenario) => {
+		const source = await openDatabase();
+		const { profileId, workosUserId } = await seedIdentity(source, { withHousehold: false });
+		const archivedId = uuidv7();
+		await source.unitAliases.put(scoop(archivedId, workosUserId, 'scoops'));
+		await source.userUnitDisplayPreferences.put({
+			id: uuidv7(),
+			workosUserId,
+			baseUnitId: 'grams',
+			locale: 'en-US',
+			preferredUnitId: 'grams',
+			preferredUnitAliasId: archivedId,
+			schemaVersion: 1,
+			revision: 1,
+			createdAt: at(10),
+			updatedAt: at(10),
+			deletedAt: null,
+			conflictClocks: {}
+		});
+		const archive = await decodePortableArchive(
+			await exportPortableArchive(source, profileId, { createdAt: at(13) })
+		);
+
+		const target = await openDatabase();
+		const targetIdentity = await seedIdentity(target, {
+			withHousehold: false,
+			workosUserId: scenario.importer
+		});
+		const privateId = scenario.sameId ? archivedId : uuidv7();
+		await target.unitAliases.put(scoop(privateId, scenario.submitter, 'private plural'));
+		await commitPortableImport(
+			target,
+			await planPortableImport(target, archive, targetIdentity.profileId)
+		);
+
+		const preference = await target.userUnitDisplayPreferences.toCollection().first();
+		await expect(target.unitAliases.get(preference!.preferredUnitAliasId!)).resolves.toMatchObject({
+			submittedByUserId: scenario.importer,
+			pluralAlias: 'scoops'
+		});
+		await expect(target.unitAliases.get(privateId)).resolves.toMatchObject({
+			submittedByUserId: scenario.submitter,
+			pluralAlias: 'private plural'
+		});
+	});
+
+	test('restoring one household never gives it a name only another household can see', async () => {
+		// Alice shares one household with Carol, and another with Bob, who has the same name in review.
+		const database = await openDatabase();
+		const { profileId, householdId } = await seedIdentity(database);
+		const membership = (await database.memberships.toCollection().first())!;
+		await database.memberships.bulkPut([
+			{ ...membership, membershipId: 'carol', workosUserId: 'user_carol' },
+			{ ...membership, membershipId: 'alice_two', householdId: 'org_two' },
+			{
+				...membership,
+				membershipId: 'bob_two',
+				householdId: 'org_two',
+				workosUserId: 'user_bob'
+			}
+		]);
+		const own = scoop(uuidv7(), 'user_alice', 'scoops');
+		await database.unitAliases.put(own);
+		await database.householdUnitDisplayPreferences.put({
+			id: uuidv7(),
+			householdId,
+			baseUnitId: 'grams',
+			locale: 'en-US',
+			preferredUnitId: 'grams',
+			preferredUnitAliasId: own.id,
+			schemaVersion: 1,
+			revision: 1,
+			createdAt: at(10),
+			updatedAt: at(10),
+			deletedAt: null,
+			conflictClocks: {}
+		});
+		const archive = await decodePortableArchive(
+			await exportPortableArchive(database, profileId, { createdAt: at(13) })
+		);
+		await database.unitAliases.delete(own.id);
+		await database.householdUnitDisplayPreferences.clear();
+		const bobs = scoop(uuidv7(), 'user_bob', 'private plural');
+		await database.unitAliases.put(bobs);
+
+		await commitPortableImport(database, await planPortableImport(database, archive, profileId));
+
+		const preference = await database.householdUnitDisplayPreferences.toCollection().first();
+		expect(preference?.preferredUnitAliasId).toBe(own.id);
+		await expect(database.unitAliases.get(own.id)).resolves.toMatchObject({
+			pluralAlias: 'scoops'
+		});
+	});
+
+	/**
+	 * Alice, Bob and Carol share a household, and Alice shares another one with Bob. Theirs uses
+	 * Bob's name for grams and Bob's food, which he weighed in a unit of his own.
+	 */
+	const seedBobsCatalog = async () => {
+		const database = await openDatabase();
+		const carol = await seedIdentity(database, {
+			withHousehold: false,
+			workosUserId: 'user_carol'
+		});
+		const { profileId, householdId } = await seedIdentity(database);
+		const membership = (await database.memberships.toCollection().first())!;
+		const bob = { ...membership, workosUserId: 'user_bob' };
+		await database.memberships.bulkPut([
+			{ ...membership, membershipId: 'carol', workosUserId: 'user_carol' },
+			{ ...bob, membershipId: 'bob' },
+			{ ...bob, membershipId: 'bob_two', householdId: 'org_two' },
+			{ ...membership, membershipId: 'alice_two', householdId: 'org_two' }
+		]);
+		const name = scoop(uuidv7(), 'user_bob', 'scoops');
+		const food = submittedFood(uuidv7(), 'user_bob');
+		const foodName = {
+			...inReview('user_bob'),
+			id: uuidv7(),
+			foodId: food.id,
+			alias: 'Bob’s mix',
+			pluralAlias: null,
+			locale: 'en-US',
+			sourceDomain: null,
+			defaultForLocale: false,
+			defaultMeasureUnitId: null,
+			defaultMeasureBaseUnitId: null
+		};
+		const unit = {
+			...inReview('user_bob'),
+			id: uuidv7(),
+			baseUnitId: 'grams',
+			toBaseFactor: 30,
+			toBaseOffset: 0
+		};
+		const unitName = {
+			...scoop(uuidv7(), 'user_bob', 'dollops'),
+			unitId: unit.id,
+			alias: 'dollop'
+		};
+		await database.units.put(unit);
+		await database.unitAliases.bulkPut([name, unitName]);
+		await database.foods.put(food);
+		// Alice gave his food a name too.
+		await database.foodAliases.bulkPut([
+			foodName,
+			{ ...foodName, ...inReview('user_alice'), id: uuidv7(), alias: 'Alice’s name' }
+		]);
+		await database.foodWeights.put({
+			...inReview('user_bob'),
+			id: uuidv7(),
+			foodId: food.id,
+			unitId: unit.id,
+			grams: 30
+		});
+		const row = {
+			locale: 'en-US',
+			schemaVersion: 1,
+			revision: 1,
+			createdAt: at(10),
+			updatedAt: at(10),
+			deletedAt: null,
+			conflictClocks: {}
+		} as const;
+		await database.householdUnitDisplayPreferences.put({
+			...row,
+			id: uuidv7(),
+			householdId,
+			baseUnitId: 'grams',
+			preferredUnitId: 'grams',
+			preferredUnitAliasId: name.id
+		});
+		await database.householdFoodDisplayPreferences.put({
+			...row,
+			id: uuidv7(),
+			householdId,
+			foodId: food.id,
+			preferredFoodAliasId: null,
+			preferredMeasureUnitId: null,
+			preferredMeasureBaseUnitId: null
+		});
+		const archive = await decodePortableArchive(
+			await exportPortableArchive(database, profileId, { createdAt: at(13) })
+		);
+		return { database, archive, profileId, carol, name, foodName, unitName };
+	};
+
+	test.each([
+		{ since: 'left every household', left: ['bob', 'bob_two'], edits: 'all' },
+		{ since: 'stayed in another one of hers', left: ['bob'], edits: 'all' },
+		{ since: 'only renamed a unit he weighed with', left: ['bob'], edits: 'unit' }
+	])('an old backup never reveals later edits of someone who $since', async ({ left, edits }) => {
+		const { database, archive, profileId, carol, name, foodName, unitName } =
+			await seedBobsCatalog();
+		await database.memberships.bulkDelete(left);
+		await database.householdUnitDisplayPreferences.clear();
+		await database.householdFoodDisplayPreferences.clear();
+		await database.unitAliases.put({ ...unitName, revision: 2, pluralAlias: 'private dollops' });
+		if (edits === 'all') {
+			await database.unitAliases.put({ ...name, revision: 2, pluralAlias: 'private plural' });
+			await database.foodAliases.put({ ...foodName, revision: 2, alias: 'private mix' });
+		}
+
+		await commitPortableImport(database, await planPortableImport(database, archive, profileId));
+
+		const blob = await exportPortableArchive(database, carol.profileId, { createdAt: at(14) });
+		const exported = await decodePortableArchive(blob);
+		expect(JSON.stringify(exported)).not.toContain('private');
+		expect(JSON.stringify(exported)).not.toContain('user_bob');
+		expect(exported.taxonomy.unitAliases.map(({ pluralAlias }) => pluralAlias).toSorted()).toEqual([
+			'dollops',
+			'scoops'
+		]);
+		const { foodId } = exported.preferences.householdFoodDisplayPreferences[0]!;
+		expect(
+			exported.taxonomy.foodAliases.filter((row) => row.foodId === foodId).map(({ alias }) => alias)
+		).toContain('Bob’s mix');
+
+		// Everything the export refers to is in it, so it restores on a new device.
+		const fresh = await openDatabase();
+		const { profileId: freshId } = await seedIdentity(fresh, {
+			withHousehold: false,
+			workosUserId: 'user_carol'
+		});
+		await expect(planPortableImport(fresh, exported, freshId)).resolves.toMatchObject({
+			unresolvedCollisionIds: []
+		});
+	});
+
+	test('a choice for a changed food still counts when the import is planned again', async () => {
+		const { database, archive, profileId, foodName } = await seedBobsCatalog();
+		await database.memberships.bulkDelete(['bob']);
+		await database.foodAliases.put({ ...foodName, revision: 2, alias: 'private mix' });
+		await database.householdFoodDisplayPreferences
+			.toCollection()
+			.modify({ preferredMeasureUnitId: 'grams', preferredMeasureBaseUnitId: 'grams' });
+		const preview = await planPortableImport(database, archive, profileId);
+		expect(preview.collisions.map(({ store }) => store)).toEqual([
+			'householdFoodDisplayPreferences'
+		]);
+
+		const keep = await planPortableImport(
+			database,
+			archive,
+			profileId,
+			bulkResolutions(preview.collisions, 'keep-local')
+		);
+		expect(keep.unresolvedCollisionIds).toEqual([]);
+		// Nothing needs a copy of the archived food, so none is made.
+		expect(keep.writes.has('foods')).toBe(false);
+
+		const replace = await planPortableImport(
+			database,
+			archive,
+			profileId,
+			bulkResolutions(preview.collisions, 'replace')
+		);
+		expect(replace.unresolvedCollisionIds).toEqual([]);
+		await commitPortableImport(database, replace);
+		const { foodId } = (await database.householdFoodDisplayPreferences.toCollection().first())!;
+		await expect(database.foods.get(foodId)).resolves.toMatchObject({
+			submittedByUserId: 'user_alice'
+		});
+	});
+
+	test('removing a profile leaves every name another profile uses', async () => {
+		// Alice restores Bob's household as her own copy on the device they share. Her personal
+		// setting uses another name of his, from a household they were both in once.
+		const database = await openDatabase();
+		const bob = await seedIdentity(database, { withHousehold: true, workosUserId: 'user_bob' });
+		const alice = await seedIdentity(database, { withHousehold: false });
+		const restored = scoop(uuidv7(), 'user_bob', 'scoops');
+		const kept = { ...scoop(uuidv7(), 'user_bob', 'ladles'), alias: 'ladle' };
+		const unused = { ...scoop(uuidv7(), 'user_bob', 'pinches'), alias: 'pinch' };
+		await database.unitAliases.bulkPut([restored, kept, unused]);
+		const preference = {
+			baseUnitId: 'grams',
+			locale: 'en-US',
+			preferredUnitId: 'grams',
+			schemaVersion: 1,
+			revision: 1,
+			createdAt: at(10),
+			updatedAt: at(10),
+			deletedAt: null,
+			conflictClocks: {}
+		} as const;
+		await database.householdUnitDisplayPreferences.put({
+			...preference,
+			id: uuidv7(),
+			householdId: bob.householdId,
+			preferredUnitAliasId: restored.id
+		});
+		await database.userUnitDisplayPreferences.put({
+			...preference,
+			id: uuidv7(),
+			workosUserId: 'user_alice',
+			preferredUnitAliasId: kept.id
+		});
+		const archive = await decodePortableArchive(
+			await exportPortableArchive(database, bob.profileId, { createdAt: at(13) })
+		);
+		await commitPortableImport(
+			database,
+			await planPortableImport(database, archive, alice.profileId)
+		);
+
+		await removeProfileFromDevice(database, bob.profileId);
+
+		const copy = (await database.householdUnitDisplayPreferences.toCollection().first())!;
+		await expect(database.unitAliases.get(copy.preferredUnitAliasId!)).resolves.toMatchObject({
+			alias: 'scoop',
+			submittedByUserId: 'user_alice'
+		});
+		await expect(database.unitAliases.get(kept.id)).resolves.toMatchObject({ alias: 'ladle' });
+		await expect(database.unitAliases.get(unused.id)).resolves.toBeUndefined();
+		// The backup held all three names, so Alice has each as her own.
+		const alices = await database.unitAliases
+			.where('submittedByUserId')
+			.equals('user_alice')
+			.toArray();
+		expect(alices.map(({ alias }) => alias).toSorted()).toEqual(['ladle', 'pinch', 'scoop']);
+	});
+
+	test('restoring an unchanged backup adds nothing, whoever has left since', async () => {
+		const { database, profileId } = await seedBobsCatalog();
+		// Nothing uses this name of Bob's, and Alice still sees it in their other household.
+		await database.unitAliases.put({
+			...scoop(uuidv7(), 'user_bob', 'pinches'),
+			alias: 'pinch'
+		});
+		const archive = await decodePortableArchive(
+			await exportPortableArchive(database, profileId, { createdAt: at(13) })
+		);
+		await database.memberships.bulkDelete(['bob']);
+
+		const plan = await planPortableImport(database, archive, profileId);
+
+		expect(plan.unresolvedCollisionIds).toEqual([]);
+		expect([...plan.writes.keys()]).toEqual(['userAttributions']);
+	});
+
+	test('restoring the same backup twice makes one copy of a food nobody can see', async () => {
+		const { database, archive, profileId } = await seedBobsCatalog();
+		await database.memberships.bulkDelete(['bob', 'bob_two']);
+		await database.householdUnitDisplayPreferences.clear();
+		await database.householdFoodDisplayPreferences.clear();
+		const own = async () => ({
+			foods: await database.foods.where('submittedByUserId').equals('user_alice').count(),
+			names: await database.foodAliases.where('submittedByUserId').equals('user_alice').count()
+		});
+
+		await commitPortableImport(database, await planPortableImport(database, archive, profileId));
+		const once = await own();
+		await database.householdUnitDisplayPreferences.clear();
+		await database.householdFoodDisplayPreferences.clear();
+		await commitPortableImport(database, await planPortableImport(database, archive, profileId));
+
+		expect(once.foods).toBe(1);
+		await expect(own()).resolves.toEqual(once);
+	});
+
+	test('restoring a backup again never leads to a unit its submitter renamed in between', async () => {
+		const { database, archive, profileId, carol, foodName, unitName } = await seedBobsCatalog();
+		await database.memberships.bulkDelete(['bob', 'bob_two']);
+		await database.foodAliases.put({ ...foodName, revision: 2, alias: 'private mix' });
+		const restore = async () => {
+			await database.householdFoodDisplayPreferences.clear();
+			await commitPortableImport(database, await planPortableImport(database, archive, profileId));
+		};
+		await restore();
+		await database.unitAliases.put({ ...unitName, revision: 2, pluralAlias: 'private dollops' });
+		await restore();
+
+		const exported = JSON.stringify(
+			await decodePortableArchive(
+				await exportPortableArchive(database, carol.profileId, { createdAt: at(14) })
+			)
+		);
+		expect(exported).not.toContain('private');
+		expect(exported).toContain('dollops');
+	});
+
+	test.each([
+		{ setting: 'is restored again', clearsAgain: true },
+		{ setting: 'is still there', clearsAgain: false }
+	])('a newer backup adds its new names when the setting $setting', async ({ clearsAgain }) => {
+		const { database, archive, profileId, foodName } = await seedBobsCatalog();
+		await database.foodAliases.put({ ...foodName, id: uuidv7(), alias: 'Bob’s second name' });
+		const newer = await decodePortableArchive(
+			await exportPortableArchive(database, profileId, { createdAt: at(14) })
+		);
+		await database.memberships.bulkDelete(['bob', 'bob_two']);
+
+		for (const backup of [archive, newer]) {
+			if (backup === archive || clearsAgain) {
+				await database.householdUnitDisplayPreferences.clear();
+				await database.householdFoodDisplayPreferences.clear();
+			}
+			await commitPortableImport(database, await planPortableImport(database, backup, profileId));
+		}
+
+		const { foodId } = (await database.householdFoodDisplayPreferences.toCollection().first())!;
+		const names = await database.foodAliases.filter((row) => row.foodId === foodId).toArray();
+		expect(names.map(({ alias }) => alias).toSorted()).toEqual([
+			'Alice’s name',
+			'Bob’s mix',
+			'Bob’s second name'
+		]);
+	});
+
+	test('restoring your own name for a food never leads to a unit its submitter renamed', async () => {
+		const { database, profileId, carol, unitName } = await seedBobsCatalog();
+		const food = { ...submittedFood(uuidv7()), status: 'in_production', source: 'ai' } as const;
+		const name = {
+			...inReview(),
+			id: uuidv7(),
+			foodId: food.id,
+			alias: 'Alice’s flour',
+			pluralAlias: null,
+			locale: 'en-US',
+			sourceDomain: null,
+			defaultForLocale: false,
+			defaultMeasureUnitId: unitName.unitId,
+			defaultMeasureBaseUnitId: 'grams'
+		};
+		await database.foods.put({ ...food, submittedByUserId: null });
+		await database.foodAliases.put(name);
+		await database.householdFoodDisplayPreferences.toCollection().modify({
+			foodId: food.id,
+			preferredFoodAliasId: name.id
+		});
+		const archive = await decodePortableArchive(
+			await exportPortableArchive(database, profileId, { createdAt: at(13) })
+		);
+		await database.householdFoodDisplayPreferences.clear();
+		await database.memberships.bulkDelete(['bob', 'bob_two']);
+		await database.unitAliases.put({ ...unitName, revision: 2, pluralAlias: 'private dollops' });
+
+		await commitPortableImport(database, await planPortableImport(database, archive, profileId));
+
+		const exported = JSON.stringify(
+			await decodePortableArchive(
+				await exportPortableArchive(database, carol.profileId, { createdAt: at(14) })
+			)
+		);
+		expect(exported).toContain('Alice’s flour');
+		expect(exported).not.toContain('private');
+	});
+
+	test('someone else’s backup never replaces your own setting for their food', async () => {
+		// Bob shares one household with Alice, and has another one without her.
+		const database = await openDatabase();
+		const alice = await seedIdentity(database);
+		const bob = await seedIdentity(database, { withHousehold: false, workosUserId: 'user_bob' });
+		const membership = (await database.memberships.toCollection().first())!;
+		await database.memberships.bulkPut([
+			{ ...membership, membershipId: 'bob', workosUserId: 'user_bob' },
+			{ ...membership, membershipId: 'bob_own', workosUserId: 'user_bob', householdId: 'org_bob' }
+		]);
+		const food = submittedFood(uuidv7(), 'user_alice');
+		await database.foods.put(food);
+		const preference = (workosUserId: string, value: 'like' | 'disallowed') => ({
+			id: uuidv7(),
+			workosUserId,
+			foodId: food.id,
+			preference: value,
+			reason: null,
+			schemaVersion: 1 as const,
+			revision: 1,
+			createdAt: at(10),
+			updatedAt: at(10),
+			deletedAt: null,
+			conflictClocks: {}
+		});
+		const bobs = preference('user_bob', 'disallowed');
+		await database.userFoodPreferences.bulkPut([preference('user_alice', 'like'), bobs]);
+		const archive = await decodePortableArchive(
+			await exportPortableArchive(database, alice.profileId, { createdAt: at(13) })
+		);
+
+		const preview = await planPortableImport(database, archive, bob.profileId);
+		await commitPortableImport(
+			database,
+			await planPortableImport(
+				database,
+				archive,
+				bob.profileId,
+				bulkResolutions(preview.collisions, 'replace')
+			)
+		);
+
+		await expect(database.userFoodPreferences.get(bobs.id)).resolves.toMatchObject({
+			foodId: food.id,
+			preference: 'disallowed'
+		});
+	});
+
+	test('a restored name follows its unit when the original can be used again', async () => {
+		// Bob's unit has a name from Dana. Both left Alice's household, and only Bob came back.
+		const { database, profileId, unitName } = await seedBobsCatalog();
+		await database.memberships.bulkDelete(['bob_two', 'alice_two']);
+		const bob = (await database.memberships.get('bob'))!;
+		await database.memberships.put({ ...bob, membershipId: 'dana', workosUserId: 'user_dana' });
+		await database.unitAliases.put({
+			...unitName,
+			id: uuidv7(),
+			submittedByUserId: 'user_dana',
+			alias: 'splodge'
+		});
+		const archive = await decodePortableArchive(
+			await exportPortableArchive(database, profileId, { createdAt: at(13) })
+		);
+		await database.memberships.bulkDelete(['bob', 'dana']);
+		const restore = async () => {
+			await database.householdUnitDisplayPreferences.clear();
+			await database.householdFoodDisplayPreferences.clear();
+			await commitPortableImport(database, await planPortableImport(database, archive, profileId));
+		};
+		await restore();
+
+		await database.memberships.put(bob);
+		await restore();
+
+		const names = await database.unitAliases
+			.filter((row) => row.unitId === unitName.unitId && row.submittedByUserId === 'user_alice')
+			.toArray();
+		expect(names.map(({ alias }) => alias)).toEqual(['splodge']);
+	});
+
+	test('a correction does not bring the private name it corrects into a backup', async () => {
+		const { database, carol } = await seedBobsCatalog();
+		const alices = (await database.foodAliases
+			.where('submittedByUserId')
+			.equals('user_alice')
+			.first())!;
+		await database.foodAliases.put({
+			...alices,
+			id: uuidv7(),
+			submittedByUserId: 'user_bob',
+			alias: 'Bob’s correction',
+			correctsId: alices.id
+		});
+		await database.memberships.where('workosUserId').equals('user_alice').delete();
+		await database.foodAliases.put({ ...alices, revision: 2, alias: 'private name' });
+
+		const exported = await decodePortableArchive(
+			await exportPortableArchive(database, carol.profileId, { createdAt: at(14) })
+		);
+
+		const names = exported.taxonomy.foodAliases.map(({ alias }) => alias);
+		expect(names).toEqual(['Bob’s mix']);
+	});
+
+	test('removing a profile keeps what another person’s correction points at', async () => {
+		const database = await openDatabase();
+		const bob = await seedIdentity(database, { withHousehold: false, workosUserId: 'user_bob' });
+		await seedIdentity(database, { withHousehold: false });
+		const corrected = scoop(uuidv7(), 'user_bob', 'scoops');
+		await database.unitAliases.bulkPut([
+			corrected,
+			{ ...scoop(uuidv7(), 'user_alice', 'scoopfuls'), correctsId: corrected.id } as never
+		]);
+
+		await removeProfileFromDevice(database, bob.profileId);
+
+		await expect(database.unitAliases.get(corrected.id)).resolves.toBeDefined();
 	});
 
 	test('preflights primary and natural-key collisions and supports keep, replace, and copy', async () => {
@@ -480,20 +1300,7 @@ describe('portable archives', () => {
 			retryCount: 0
 		});
 		const localPreferenceId = uuidv7();
-		await target.foodUserEntries.put({
-			id: tomatoFoodId,
-			workosUserId: 'user_alice',
-			canonicalLabel: 'Tomato',
-			defaultMeasureUnitId: null,
-			defaultMeasureBaseUnitId: null,
-			adoptionStatus: 'accepted',
-			schemaVersion: 1,
-			revision: 1,
-			createdAt: at(10),
-			updatedAt: at(10),
-			deletedAt: null,
-			conflictClocks: {}
-		});
+		await target.foods.put(submittedFood(tomatoFoodId));
 		await target.userFoodPreferences.put({
 			id: localPreferenceId,
 			workosUserId: 'user_alice',
@@ -603,11 +1410,9 @@ describe('portable archives', () => {
 			createdByUserId: 'user_alice'
 		});
 		await expect(
-			target.memberships
-				.where('[householdId+status]')
-				.equals([copiedHousehold!.householdId, 'active'])
-				.first()
+			target.memberships.where('householdId').equals(copiedHousehold!.householdId).first()
 		).resolves.toMatchObject({
+			status: 'active',
 			workosUserId: 'user_alice',
 			roleSlug: 'admin',
 			source: 'localFork'
@@ -628,34 +1433,27 @@ describe('portable archives', () => {
 			deletedAt: null,
 			conflictClocks: {}
 		};
-		await source.unitUserEntries.put({
-			...metadata,
+		await source.units.put({
+			...inReview(seeded.workosUserId),
 			id: unitId,
-			workosUserId: seeded.workosUserId,
-			canonicalLabel: 'pinch',
 			baseUnitId: 'grams',
 			toBaseFactor: 0.25,
-			toBaseOffset: 0,
-			adoptionStatus: 'accepted'
+			toBaseOffset: 0
 		});
-		await source.foodUserEntries.put({
-			...metadata,
-			id: foodId,
-			workosUserId: seeded.workosUserId,
-			canonicalLabel: 'spice mix',
+		await source.foods.put({
+			...submittedFood(foodId, seeded.workosUserId),
 			defaultMeasureUnitId: unitId,
-			defaultMeasureBaseUnitId: 'grams',
-			adoptionStatus: 'accepted'
+			defaultMeasureBaseUnitId: 'grams'
 		});
-		await source.foodUserAliases.put({
-			...metadata,
+		await source.foodAliases.put({
+			...inReview(seeded.workosUserId),
 			id: foodAliasId,
-			workosUserId: seeded.workosUserId,
 			foodId,
 			alias: 'house spice',
+			pluralAlias: null,
 			locale: 'en-US',
 			sourceDomain: null,
-			adoptionStatus: 'accepted',
+			defaultForLocale: false,
 			defaultMeasureUnitId: unitId,
 			defaultMeasureBaseUnitId: 'grams'
 		});
@@ -665,7 +1463,6 @@ describe('portable archives', () => {
 			workosUserId: seeded.workosUserId,
 			foodId,
 			locale: 'en-US',
-			preferredFoodAliasScope: 'user',
 			preferredFoodAliasId: foodAliasId,
 			preferredMeasureUnitId: unitId,
 			preferredMeasureBaseUnitId: 'grams'
@@ -683,18 +1480,11 @@ describe('portable archives', () => {
 		expect(plan.unresolvedCollisionIds).toEqual([]);
 		await commitPortableImport(target, plan);
 
-		const importedUnit = await target.unitUserEntries
-			.where('workosUserId')
-			.equals('user_bob')
-			.first();
-		const importedFood = await target.foodUserEntries
-			.where('workosUserId')
-			.equals('user_bob')
-			.first();
-		const importedAlias = await target.foodUserAliases
-			.where('workosUserId')
-			.equals('user_bob')
-			.first();
+		const [importedUnit, importedFood, importedAlias] = await Promise.all([
+			target.units.where('submittedByUserId').equals('user_bob').first(),
+			target.foods.where('submittedByUserId').equals('user_bob').first(),
+			target.foodAliases.where('submittedByUserId').equals('user_bob').first()
+		]);
 		const importedPreference = await target.userFoodDisplayPreferences
 			.where('workosUserId')
 			.equals('user_bob')
@@ -771,10 +1561,7 @@ describe('portable imports and sync', () => {
 		const archived = archive.preferences.userFoodPreferences[0]!;
 		const target = await openDatabase();
 		const targetIdentity = await seedIdentity(target);
-		await target.foodUserEntries.put({
-			...archive.taxonomy.foodUserEntries[0]!,
-			conflictClocks: {}
-		});
+		await target.foods.put({ ...archive.taxonomy.foods[0]!, conflictClocks: {} });
 		const local = { ...archived, preference: 'dislike' as const, revision: 3, conflictClocks: {} };
 		await target.userFoodPreferences.put(local);
 
@@ -877,6 +1664,48 @@ describe('portable imports and sync', () => {
 		);
 		expect(titles.get(past.id)).toBe('Sunday soup');
 		expect(titles.get(upcoming.id)).toBe('Changed soup');
+	});
+
+	test('a cooked meal still shows after its recipe and check-in are restored as a copy', async () => {
+		const database = await openDatabase();
+		const seeded = await seedContent(database);
+		const mealContext: MealCommandContext = {
+			authSlotId: 'slot-alice',
+			householdId: seeded.householdId,
+			reporterUserId: seeded.workosUserId,
+			originDeviceId: deviceId,
+			occurredAt: at(12)
+		};
+		const cooked = await planRecipeAsMeal(database, mealContext, seeded.recipe.id, {
+			date: '2020-01-01'
+		});
+		await saveMealCheckIn(database, mealContext, cooked.id, {
+			status: 'cooked',
+			cookTimeMinutes: 30,
+			verdict: 'repeat',
+			reason: null
+		});
+		const archive = await ownArchive(database, seeded.profileId);
+		await database.recipes.update(seeded.recipe.id, { title: 'Edited soup' });
+		await database.mealCheckIns.where('mealId').equals(cooked.id).modify({ verdict: 'avoid' });
+
+		// The meal follows the copy, so it asks for a choice too.
+		const preview = await planPortableImport(database, archive, seeded.profileId, {
+			[`recipes:primary-id:${seeded.recipe.id}`]: 'import-as-copy'
+		});
+		expect(preview.collisions).toContainEqual(
+			expect.objectContaining({ store: 'meals', localId: cooked.id })
+		);
+		await commitPortableImport(
+			database,
+			await planPortableImport(database, archive, seeded.profileId, {
+				...bulkResolutions(preview.collisions, 'replace'),
+				[`recipes:primary-id:${seeded.recipe.id}`]: 'import-as-copy'
+			})
+		);
+
+		const shown = await listHouseholdMeals(database, seeded.householdId);
+		expect(shown.map(({ id }) => id)).toContain(cooked.id);
 	});
 
 	test('imported rows keep their archive timestamps, so importing again changes nothing', async () => {

@@ -85,33 +85,33 @@ describe('URL import', () => {
 			expect.objectContaining({
 				originalText: '1 1/2 cups flour',
 				sourceAmountText: '1 1/2',
-				sourceQuantity: 1.5,
+				quantity: 1.5,
+				quantityMax: null,
 				sourceUnitLabel: 'cup',
 				sourceFoodLabel: 'flour',
-				baseFoodId: null,
-				baseQuantity: 1.5,
-				baseUnitId: 'cups',
-				baseUnitFamilyId: 'milliliters'
+				foodId: null,
+				unitId: 'cups',
+				baseUnitId: 'milliliters'
 			}),
 			expect.objectContaining({
 				sourceAmountText: '½',
-				sourceQuantity: 0.5,
+				quantity: 0.5,
 				sourceUnitLabel: 'tsp',
 				sourceFoodLabel: 'salt',
-				baseUnitId: 'teaspoons',
-				baseUnitFamilyId: 'milliliters'
+				unitId: 'teaspoons',
+				baseUnitId: 'milliliters'
 			}),
 			expect.objectContaining({
 				originalText: '2 large eggs',
 				sourceAmountText: '2',
-				sourceQuantity: 2,
+				quantity: 2,
 				sourceUnitLabel: null,
 				sourceFoodLabel: 'large eggs',
-				baseUnitId: null,
-				baseUnitFamilyId: null
+				unitId: null,
+				baseUnitId: null
 			}),
 			// "T" (tablespoon) and "t" (teaspoon) collide case-insensitively, so neither is guessed.
-			expect.objectContaining({ sourceQuantity: 1, sourceUnitLabel: null, baseUnitId: null })
+			expect.objectContaining({ quantity: 1, sourceUnitLabel: null, unitId: null })
 		]);
 	});
 
@@ -133,42 +133,46 @@ describe('URL import', () => {
 		expect(candidate.instructionEvents[0]?.baseValue).toBeCloseTo(176.67, 2);
 	});
 
-	test.each(['½-1', '¼-1', '½–1', '½—1', '½ to 1', '1/0'])(
-		'imports the unsupported amount %s with null quantities',
-		async (amount) => {
-			const candidate = await importRecipe([`${amount} tsp salt`], ['Mix.']);
-			expect(candidate.ingredients[0]).toMatchObject({
-				originalText: `${amount} tsp salt`,
-				sourceAmountText: amount,
-				sourceQuantity: null,
-				baseQuantity: null,
-				sourceUnitLabel: 'tsp',
-				sourceFoodLabel: 'salt'
-			});
-		}
-	);
+	// "1-1/2" may mean one and a half, so an amount that does not go up is left unread.
+	const amounts = [
+		['½-1', 0.5, 1],
+		['2–3', 2, 3],
+		['½—1', 0.5, 1],
+		['1 1/2 to 2', 1.5, 2],
+		['1-1/2', null, null],
+		['1/0', null, null]
+	] as const;
 
-	test.each(['½-1', '¼-1', '½–1', '½—1', '½ to 1', '1/0'])(
-		'an editor save preserves the unsupported amount %s with null quantities',
-		async (amount) => {
-			const database = await openMaalDatabase(`recipe-normalization-${crypto.randomUUID()}`);
-			databases.push(database);
-			const created = await createRecipeFromEditor(
-				database,
-				context,
-				editorPatch(
-					[{ id: null, amount, unit: 'tsp', item: 'salt' }],
-					[{ id: null, position: 1, text: 'Mix.' }]
-				)
-			);
-			expect(created.ingredients[0]).toMatchObject({
-				sourceAmountText: amount,
-				sourceQuantity: null,
-				baseQuantity: null,
-				sourceFoodLabel: 'salt'
-			});
-		}
-	);
+	test.each(amounts)('imports the amount %s as %s to %s', async (amount, from, to) => {
+		const candidate = await importRecipe([`${amount} tsp salt`], ['Mix.']);
+		expect(candidate.ingredients[0]).toMatchObject({
+			originalText: `${amount} tsp salt`,
+			sourceAmountText: amount,
+			quantity: from,
+			quantityMax: to,
+			sourceUnitLabel: 'tsp',
+			sourceFoodLabel: 'salt'
+		});
+	});
+
+	test.each(amounts)('an editor save keeps the amount %s as %s to %s', async (amount, from, to) => {
+		const database = await openMaalDatabase(`recipe-normalization-${crypto.randomUUID()}`);
+		databases.push(database);
+		const created = await createRecipeFromEditor(
+			database,
+			context,
+			editorPatch(
+				[{ id: null, amount, unit: 'tsp', item: 'salt' }],
+				[{ id: null, position: 1, text: 'Mix.' }]
+			)
+		);
+		expect(created.ingredients[0]).toMatchObject({
+			sourceAmountText: amount,
+			quantity: from,
+			quantityMax: to,
+			sourceFoodLabel: 'salt'
+		});
+	});
 
 	test('decodes degree entities in imported instruction text', async () => {
 		const candidate = await importRecipe(
@@ -187,16 +191,16 @@ describe('URL import', () => {
 		expect(candidate.ingredients).toEqual([
 			expect.objectContaining({
 				sourceAmountText: amount,
-				sourceQuantity: 1.5,
+				quantity: 1.5,
 				sourceUnitLabel: 'cup',
 				sourceFoodLabel: 'flour',
-				baseUnitId: 'cups'
+				unitId: 'cups'
 			}),
 			expect.objectContaining({
-				sourceQuantity: 2.75,
+				quantity: 2.75,
 				sourceUnitLabel: 'tsp',
 				sourceFoodLabel: 'salt',
-				baseUnitId: 'teaspoons'
+				unitId: 'teaspoons'
 			})
 		]);
 	});
@@ -209,23 +213,23 @@ describe('URL import', () => {
 		expect(candidate.ingredients).toEqual([
 			expect.objectContaining({
 				sourceAmountText: '8',
-				sourceQuantity: 8,
+				quantity: 8,
 				sourceUnitLabel: 'fl oz',
 				sourceFoodLabel: 'milk',
-				baseUnitId: 'fluid_ounces',
-				baseUnitFamilyId: 'milliliters'
+				unitId: 'fluid_ounces',
+				baseUnitId: 'milliliters'
 			}),
 			expect.objectContaining({
-				sourceQuantity: 1,
+				quantity: 1,
 				sourceUnitLabel: 'fl oz',
 				sourceFoodLabel: 'cream',
-				baseUnitId: 'fluid_ounces'
+				unitId: 'fluid_ounces'
 			}),
 			expect.objectContaining({
-				sourceQuantity: 16,
+				quantity: 16,
 				sourceUnitLabel: 'fl oz',
 				sourceFoodLabel: 'broth',
-				baseUnitId: 'fluid_ounces'
+				unitId: 'fluid_ounces'
 			})
 		]);
 	});
@@ -236,13 +240,13 @@ describe('URL import', () => {
 			lineIndex: 0,
 			originalText: '800 g tomatoes',
 			sourceAmountText: '800',
-			sourceQuantity: 800,
 			sourceUnitLabel: 'g',
 			sourceFoodLabel: 'tomatoes',
-			baseFoodId: 'food_tomato',
-			baseQuantity: 800,
+			foodId: 'food_tomato',
+			quantity: 800,
+			quantityMax: null,
+			unitId: 'grams',
 			baseUnitId: 'grams',
-			baseUnitFamilyId: 'grams',
 			optional: false,
 			confidence: 1,
 			createdAt: now
@@ -256,9 +260,8 @@ describe('URL import', () => {
 			now as `${string}Z`
 		);
 		expect(lines.ingredients[0]).toMatchObject({
-			sourceQuantity: 400,
-			baseQuantity: 400,
-			baseFoodId: 'food_tomato'
+			quantity: 400,
+			foodId: 'food_tomato'
 		});
 	});
 
@@ -274,9 +277,8 @@ describe('URL import', () => {
 		});
 		expect(merged.ingredients[0]).toMatchObject({
 			sourceAmountText: '2 1/2',
-			sourceQuantity: 2.5,
-			baseQuantity: 2.5,
-			baseUnitId: 'cups'
+			quantity: 2.5,
+			unitId: 'cups'
 		});
 		expect(merged.instructionEvents).toEqual([
 			expect.objectContaining({
@@ -303,12 +305,11 @@ describe('editor save', () => {
 		expect(created.ingredients[0]).toMatchObject({
 			originalText: '1 1/2 cups flour',
 			sourceAmountText: '1 1/2',
-			sourceQuantity: 1.5,
+			quantity: 1.5,
 			sourceUnitLabel: 'cups',
 			sourceFoodLabel: 'flour',
-			baseQuantity: 1.5,
-			baseUnitId: 'cups',
-			baseUnitFamilyId: 'milliliters'
+			unitId: 'cups',
+			baseUnitId: 'milliliters'
 		});
 		expect(created.instructionEvents).toEqual([expect.objectContaining(fahrenheitEvent)]);
 
@@ -322,7 +323,7 @@ describe('editor save', () => {
 				[{ id: instruction.id, position: 1, text: 'Preheat to 200°C.' }]
 			)
 		);
-		expect(updated.ingredients[0]).toMatchObject({ sourceQuantity: 0.75, baseQuantity: 0.75 });
+		expect(updated.ingredients[0]).toMatchObject({ quantity: 0.75 });
 		expect(updated.instructionEvents).toEqual([
 			expect.objectContaining({
 				recipeInstructionId: instruction.id,

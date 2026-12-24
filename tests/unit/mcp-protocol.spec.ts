@@ -61,10 +61,11 @@ class ProtocolDomain implements RemoteDomainPort {
 	}
 	async getUserFoodProfile(): Promise<RemoteFoodProfile> {
 		return {
-			foodUserAliases: [],
-			foodUserEntries: [],
-			unitUserAliases: [],
-			unitUserEntries: [],
+			units: [],
+			unitAliases: [],
+			foods: [],
+			foodAliases: [],
+			foodWeights: [],
 			userFoodPreferences: [],
 			userFoodDisplayPreferences: [],
 			userUnitDisplayPreferences: []

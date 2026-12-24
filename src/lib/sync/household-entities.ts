@@ -9,12 +9,8 @@ import {
 	StoredMealSchema
 } from '$lib/domain/meals/schema.js';
 import {
-	FoodHouseholdAliasSchema,
-	FoodHouseholdEntrySchema,
 	HouseholdFoodDisplayPreferenceSchema,
-	HouseholdUnitDisplayPreferenceSchema,
-	UnitHouseholdAliasSchema,
-	UnitHouseholdEntrySchema
+	HouseholdUnitDisplayPreferenceSchema
 } from '$lib/domain/taxonomy/schema.js';
 
 import type { HouseholdSyncEntityKind } from './household-contracts.js';
@@ -32,26 +28,6 @@ export const HOUSEHOLD_SYNC_ENTITY_DESCRIPTORS = {
 	householdAppliance: {
 		store: 'householdAppliances',
 		schema: HouseholdApplianceSchema,
-		conflictGroups: ['row']
-	},
-	foodHouseholdAlias: {
-		store: 'foodHouseholdAliases',
-		schema: FoodHouseholdAliasSchema,
-		conflictGroups: ['row']
-	},
-	foodHouseholdEntry: {
-		store: 'foodHouseholdEntries',
-		schema: FoodHouseholdEntrySchema,
-		conflictGroups: ['row']
-	},
-	unitHouseholdAlias: {
-		store: 'unitHouseholdAliases',
-		schema: UnitHouseholdAliasSchema,
-		conflictGroups: ['row']
-	},
-	unitHouseholdEntry: {
-		store: 'unitHouseholdEntries',
-		schema: UnitHouseholdEntrySchema,
 		conflictGroups: ['row']
 	},
 	householdFoodDisplayPreference: {

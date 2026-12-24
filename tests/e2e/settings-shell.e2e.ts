@@ -5,14 +5,14 @@ const timestamp = '2026-08-21T12:00:00.000Z';
 
 const resetDatabase = async () => {
 	await new Promise<void>((resolve, reject) => {
-		const request = indexedDB.deleteDatabase('maal-v1:production');
+		const request = indexedDB.deleteDatabase('maal-v2:production');
 		request.onerror = () => reject(request.error);
 		request.onsuccess = () => resolve();
 	});
 };
 
 const seedSettings = async (paid: boolean) => {
-	const databaseName = 'maal-v1:production';
+	const databaseName = 'maal-v2:production';
 	const profileId = '01990c69-7f00-7000-8000-000000000074';
 	const householdId = 'org_canal_kitchen';
 	const timestamp = '2026-08-21T12:00:00.000Z';
@@ -124,7 +124,7 @@ const seed = async (page: Page, paid = false) => {
 		.poll(() =>
 			page.evaluate(async () =>
 				(await indexedDB.databases()).some(
-					(candidate) => candidate.name === 'maal-v1:production' && candidate.version === 70
+					(candidate) => candidate.name === 'maal-v2:production' && candidate.version === 10
 				)
 			)
 		)
@@ -231,7 +231,7 @@ test('manages a paid MCP key while keeping its raw secret out of IndexedDB', asy
 		.poll(() =>
 			page.evaluate(async () => {
 				const database = await new Promise<IDBDatabase>((resolve, reject) => {
-					const request = indexedDB.open('maal-v1:production');
+					const request = indexedDB.open('maal-v2:production');
 					request.onerror = () => reject(request.error);
 					request.onsuccess = () => resolve(request.result);
 				});

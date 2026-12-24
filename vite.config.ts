@@ -16,7 +16,6 @@ const d1TestFiles = [
 	'tests/unit/billing-trial-maintenance.spec.ts',
 	'tests/unit/billing-deletion-reconciliation.spec.ts',
 	'tests/unit/household-retention.spec.ts',
-	'tests/unit/meal-check-in-recovery.spec.ts',
 	'tests/unit/scheduled-retention.spec.ts',
 	'tests/unit/mcp-key-routes.spec.ts',
 	'tests/unit/mcp-authorization.spec.ts',

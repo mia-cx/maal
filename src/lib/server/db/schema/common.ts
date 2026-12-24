@@ -30,6 +30,10 @@ export const nonNegative = (column: AnySQLiteColumn): SQL => sql`${column} >= 0`
 export const nullablePositive = (column: AnySQLiteColumn): SQL =>
 	sql`${column} IS NULL OR ${column} > 0`;
 
+/** A range's upper amount needs a lower one, and must be larger. */
+export const quantityRange = (quantity: AnySQLiteColumn, quantityMax: AnySQLiteColumn): SQL =>
+	sql`${quantityMax} IS NULL OR (${quantity} IS NOT NULL AND ${quantityMax} > ${quantity})`;
+
 export const oneOf = (column: AnySQLiteColumn, values: readonly string[]): SQL => {
 	// Values are closed, source-controlled enum constants. Parameters are prohibited in SQLite CHECK DDL.
 	const literals = sql.raw(values.map((value) => `'${value.replaceAll("'", "''")}'`).join(', '));

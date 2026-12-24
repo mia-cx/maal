@@ -1,6 +1,8 @@
+import { Schema } from 'effect';
 import { Miniflare } from 'miniflare';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
+import { HouseholdDiscoveryEntrySchema } from '$lib/domain/household/administration.js';
 import { discoverActiveHouseholds } from '$lib/server/auth-slots/discovery.js';
 import { applyD1Migrations, readD1MigrationFiles } from './d1-test-migrations.js';
 
@@ -59,7 +61,12 @@ describe('authenticated household discovery', () => {
 				roleSlug: 'admin',
 				permissions: ['households:write', 'meals:read']
 			},
-			capability: { householdId: 'org_family', state: 'enabled', stripeStatus: 'active' }
+			capability: {
+				householdId: 'org_family',
+				state: 'enabled',
+				stripeStatus: 'active',
+				stripePriceId: 'price_monthly'
+			}
 		});
 		await expect(
 			database
@@ -73,6 +80,29 @@ describe('authenticated household discovery', () => {
 			role_slug: 'admin',
 			permissions: JSON.stringify(['households:write', 'meals:read'])
 		});
+	});
+
+	test('sends a household without a subscription in a shape the device accepts', async () => {
+		const entries = await discoverActiveHouseholds({
+			database,
+			workosUserId: 'user_alice',
+			liveMemberships: [
+				{
+					membershipId: 'membership_alice',
+					householdId: 'org_family',
+					householdName: 'Family kitchen',
+					roleSlug: 'admin',
+					permissions: ['households:write', 'meals:read'],
+					workosCreatedAt: now
+				}
+			],
+			now
+		});
+
+		const received = JSON.parse(JSON.stringify(entries));
+		expect(
+			Schema.decodeUnknownSync(Schema.Array(HouseholdDiscoveryEntrySchema))(received)
+		).toMatchObject([{ household: { name: 'Family kitchen' }, capability: { state: 'disabled' } }]);
 	});
 
 	test('requires a distinct post-recovery subscription before rediscovering paid capability', async () => {
