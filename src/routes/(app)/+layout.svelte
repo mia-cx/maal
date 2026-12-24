@@ -20,15 +20,15 @@
 	import SyncRejectionNotice from '$lib/components/sync-rejection-notice.svelte';
 	import * as Sidebar from '$lib/components/ui/sidebar/index.js';
 
-	const minSidebarWidth = 208;
-	const maxSidebarWidth = 384;
+	const minSidebarWidth = 216;
+	const maxSidebarWidth = 360;
 	const shellStateKey = 'appShell';
 
 	let { children }: { children: Snippet } = $props();
 	let database = $state<MaalDatabase | null>(null);
 	let error = $state<string | null>(null);
 	let sidebarOpen = $state(true);
-	let sidebarWidth = $state(256);
+	let sidebarWidth = $state(244);
 	let resizingSidebar = $state(false);
 	let SettingsDialog = $state<Component<{ database: MaalDatabase }> | null>(null);
 	let settingsDialogLoading = $state(false);

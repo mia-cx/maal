@@ -1,5 +1,6 @@
 <script lang="ts">
 	import * as m from '$lib/paraglide/messages';
+	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { cn } from '$lib/utils.js';
 	import MealDropSkeleton from './meal-drop-skeleton.svelte';
 	import MealPlanCard from './meal-plan-card.svelte';
@@ -38,37 +39,53 @@
 
 	const cardDensity = $derived(showImages && density === 'title' ? 'summary' : density);
 	const cardWidthClass = $derived(
-		showImages ? 'w-56 shrink-0' : cardDensity === 'title' ? 'w-44 shrink-0' : 'w-48 shrink-0'
+		showImages ? 'w-60 shrink-0' : cardDensity === 'title' ? 'w-48 shrink-0' : 'w-56 shrink-0'
 	);
-	const poolHeightClass = $derived(showImages ? 'h-20' : cardDensity === 'title' ? 'h-10' : 'h-14');
-	let poolHeight = $state(0);
-
-	const fallbackAddButtonSize = $derived(cardDensity === 'title' ? 32 : 48);
-	const addButtonSize = $derived(Math.max(fallbackAddButtonSize, poolHeight - 8));
+	const poolHeightClass = $derived(
+		showImages ? 'min-h-[5.5rem]' : cardDensity === 'title' ? 'min-h-[3.25rem]' : 'min-h-[4.75rem]'
+	);
+	const isDropHovered = $derived(dropTarget?.kind === 'pool');
 	const previewIndex = $derived(dropTarget?.kind === 'pool' ? dropTarget.index : -1);
 	const previewMeals = $derived(
 		previewIndex >= 0 ? meals.filter((meal) => meal.id !== draggingMealId) : meals
 	);
 </script>
 
-<section class="min-w-0 overflow-hidden">
+<section
+	class={cn(
+		'min-w-0 overflow-hidden bg-surface-subtle/75 transition-colors duration-[var(--duration-quick)]',
+		isDropHovered && 'bg-surface-subtle ring-1 ring-[var(--brand-salmon)]/60 ring-inset'
+	)}
+>
 	<div
-		bind:clientHeight={poolHeight}
 		data-drag-secondary-scroll
 		data-meal-drop-kind="pool"
-		class={cn('flex min-w-0 items-start gap-1 overflow-x-auto px-1 py-1', poolHeightClass)}
+		class={cn(
+			'flex min-w-0 items-stretch gap-2.5 [scrollbar-width:none] overflow-x-auto px-3 py-2.5 md:px-4 [&::-webkit-scrollbar]:hidden',
+			poolHeightClass
+		)}
 	>
 		<button
 			type="button"
 			aria-label={m.plan_add_meal()}
-			class="flex shrink-0 flex-col items-center justify-center rounded-md border border-dashed border-border bg-muted/20 px-1 text-[0.625rem] leading-none font-medium text-muted-foreground transition hover:border-foreground/30 hover:bg-muted/40 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:outline-none"
-			style:width={`${addButtonSize}px`}
-			style:height={`${addButtonSize}px`}
+			class={cn(
+				'group/add flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-dashed border-border bg-background/70 text-xs font-semibold text-muted-foreground transition-[border-color,background-color,color,transform] duration-[var(--duration-quick)] hover:border-[var(--brand-salmon)] hover:bg-background hover:text-foreground active:scale-[0.98]',
+				cardDensity === 'title' ? 'px-3 py-1.5' : 'flex-col px-4 py-2'
+			)}
 			onclick={() => onaddmeal?.()}
 		>
-			<span class="text-lg leading-none">+</span>
+			<PlusIcon
+				class="size-4 text-[var(--brand-salmon)] transition-transform duration-[var(--duration-fast)] ease-[var(--ease-smooth-out)] group-hover/add:scale-110"
+			/>
 			<span class={cardDensity === 'title' ? 'sr-only' : ''}>{m.plan_meal()}</span>
 		</button>
+
+		{#if previewMeals.length === 0 && previewIndex < 0}
+			<div class="flex min-w-0 items-center px-1.5 text-xs text-muted-foreground">
+				<span>Drop meals here to decide their day later.</span>
+			</div>
+		{/if}
+
 		{#each previewMeals as meal, index (meal.id)}
 			{#if previewIndex === index}
 				<MealDropSkeleton

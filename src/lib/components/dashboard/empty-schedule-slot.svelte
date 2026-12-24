@@ -12,7 +12,7 @@
 
 <button
 	type="button"
-	class="rounded-sm pl-2.5 text-left text-sm text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:outline-none"
+	class="flex min-h-16 w-full items-center justify-center rounded-xl border border-dashed border-transparent px-3 py-4 text-center text-xs text-muted-foreground/75 transition-[border-color,background-color,color] duration-[var(--duration-quick)] hover:border-border hover:bg-surface-subtle/60 hover:text-foreground focus-visible:border-border focus-visible:text-foreground"
 	ondblclick={addMeal}
 >
 	{m.app_no_meals_planned()}

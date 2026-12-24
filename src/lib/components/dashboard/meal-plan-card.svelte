@@ -1,10 +1,9 @@
 <script lang="ts">
 	import * as m from '$lib/paraglide/messages';
 	import { CookIcon, PrepIcon } from '$lib/components/icons/solar-outline';
-	import * as Button from '$lib/components/ui/button';
-	import * as Card from '$lib/components/ui/card/index.js';
 	import ReinstatedBadge from '$lib/components/reinstated-badge.svelte';
 	import { cn } from '$lib/utils.js';
+	import CheckIcon from '@lucide/svelte/icons/check';
 	import SparklesIcon from '@lucide/svelte/icons/sparkles';
 	import { familiarityLabels } from './meal-labels';
 	import type {
@@ -24,9 +23,9 @@
 	};
 
 	const loadAccentClasses: Record<MealLoad, string> = {
-		low: 'after:bg-meal-load-low',
-		medium: 'after:bg-meal-load-medium',
-		high: 'after:bg-meal-load-high'
+		low: 'before:bg-meal-load-low',
+		medium: 'before:bg-meal-load-medium',
+		high: 'before:bg-meal-load-high'
 	};
 	const dayMinutes = 24 * 60;
 	const lowCookLoadMinutes = 20;
@@ -115,7 +114,13 @@
 	const mealLoad = $derived(mentalLoadLevel(combinedMentalLoadScore(meal)));
 	const displayedTime = $derived(startCookingTime(meal));
 	const prepTimeMinutes = $derived(meal.prepTimeMinutes ?? 0);
-	const cookTimeMinutes = $derived(meal.cookTimeMinutes ?? 0);
+	const effectiveCookMinutes = $derived(meal.adjustedCookTimeMinutes ?? meal.cookTimeMinutes ?? 0);
+	const hasLearnedPace = $derived(
+		meal.adjustedCookTimeMinutes !== undefined &&
+			meal.cookTimeMinutes !== undefined &&
+			meal.adjustedCookTimeMinutes !== meal.cookTimeMinutes
+	);
+	const isTitleOnly = $derived(density === 'title');
 	const showMetadata = $derived(density !== 'title');
 	const showDescription = $derived(density === 'detail' && meal.description);
 	const showCardImage = $derived(showImage && density !== 'title' && meal.image);
@@ -130,45 +135,32 @@
 	);
 	const topImageClass = $derived(
 		cn(
-			'pointer-events-none aspect-[2/1] w-full object-cover select-none [-webkit-user-drag:none]',
+			'pointer-events-none aspect-[2.15/1] w-full object-cover select-none [-webkit-user-drag:none]',
 			showAdaptiveImage && '@max-h-[42rem]/multi-day-column:hidden'
 		)
 	);
-	const compactSideImageVisibility = 'hidden @min-[22rem]:block';
-	const adaptiveSideImageVisibility = 'hidden @min-[22rem]:block';
+	const compactSideImageVisibility = 'hidden @min-[14rem]:block';
+	const adaptiveSideImageVisibility = 'hidden @min-[20rem]:block';
 	const sideImageClass = $derived(
 		imageAspect === 'portrait'
 			? cn(
-					'pointer-events-none aspect-square w-14 shrink-0 self-start object-cover select-none [-webkit-user-drag:none] @min-[22rem]:w-20 @min-[28rem]:w-24',
+					'pointer-events-none aspect-square w-14 shrink-0 self-center rounded-lg object-cover select-none [-webkit-user-drag:none] @min-[20rem]:w-18 @min-[26rem]:w-22',
 					showCompactSideImage
 						? compactSideImageVisibility
 						: showAdaptiveImage
 							? adaptiveSideImageVisibility
-							: 'hidden @min-[22rem]:block'
+							: 'hidden @min-[20rem]:block'
 				)
 			: cn(
-					'pointer-events-none aspect-square w-20 shrink-0 self-start object-cover select-none [-webkit-user-drag:none] @min-[24rem]:w-24 @min-[32rem]:w-28',
+					'pointer-events-none aspect-square w-14 shrink-0 self-center rounded-lg object-cover select-none [-webkit-user-drag:none] @min-[20rem]:w-20 @min-[30rem]:w-24',
 					showCompactSideImage
 						? compactSideImageVisibility
 						: showAdaptiveImage
 							? adaptiveSideImageVisibility
-							: 'hidden @min-[24rem]:block'
+							: 'hidden @min-[20rem]:block'
 				)
 	);
-	const sideLayoutBreakpoint = $derived(imageAspect === 'portrait' ? '22rem' : '24rem');
-	const sideLayoutClass = $derived(
-		sideLayoutBreakpoint === '22rem'
-			? '@min-[22rem]:flex @min-[22rem]:items-stretch @min-[22rem]:gap-2 @min-[22rem]:pr-0'
-			: '@min-[24rem]:flex @min-[24rem]:items-stretch @min-[24rem]:gap-2 @min-[24rem]:pr-0'
-	);
-	const sideCardFlushClass = $derived(
-		sideLayoutBreakpoint === '22rem'
-			? '@min-[22rem]:py-0 @min-[22rem]:data-[size=sm]:py-0'
-			: '@min-[24rem]:py-0 @min-[24rem]:data-[size=sm]:py-0'
-	);
-	const sideBodyPaddingClass = $derived(
-		sideLayoutBreakpoint === '22rem' ? '@min-[22rem]:py-2' : '@min-[24rem]:py-2'
-	);
+	const sideLayoutClass = '@min-[14rem]:flex @min-[14rem]:items-center @min-[14rem]:gap-2.5';
 
 	let pendingPointerId: number | null = null;
 	let pendingPointerType: PointerEvent['pointerType'] | null = null;
@@ -370,9 +362,9 @@
 
 	const wrapperClass = $derived(
 		cn(
-			'@container min-w-0 touch-none appearance-none border-0 bg-transparent p-0 text-left text-inherit select-none',
+			'@container group/meal min-w-0 touch-none appearance-none border-0 bg-transparent p-0 text-left text-inherit select-none',
 			onselect && 'cursor-pointer',
-			onpick && !onselect && 'cursor-default',
+			onpick && !onselect && 'cursor-grab',
 			hidden && 'opacity-0',
 			className
 		)
@@ -387,32 +379,35 @@
 </script>
 
 {#snippet card()}
-	<Card.Root
-		size="sm"
+	<article
+		data-slot="card"
 		class={cn(
-			"relative h-full w-full min-w-0 gap-0 overflow-hidden bg-card/50 pt-1 pb-3 shadow-sm ring-1 ring-border/70 after:absolute after:inset-y-0 after:left-0 after:w-1 after:content-[''] data-[size=sm]:pt-1 data-[size=sm]:pb-3",
-			showTopImage && 'pt-0',
-			showSideImage && sideCardFlushClass,
-			showAdaptiveImage &&
-				'@min-h-[42rem]/multi-day-column:py-1 @min-h-[42rem]/multi-day-column:data-[size=sm]:py-1',
+			"relative flex h-full w-full min-w-0 flex-col overflow-hidden border border-border/80 bg-card text-card-foreground shadow-[var(--card-shadow)] transition-[transform,box-shadow,border-color] duration-[var(--duration-fast)] ease-[var(--ease-smooth-out)] before:pointer-events-none before:absolute before:left-1.5 before:w-[3px] before:rounded-full before:content-[''] group-hover/meal:-translate-y-px group-hover/meal:border-foreground/20 group-hover/meal:shadow-[var(--card-shadow-hover)]",
+			isTitleOnly
+				? 'rounded-lg py-1 pr-1 pl-2 before:top-1 before:bottom-1 before:left-0.5 @min-[7rem]:py-1.5 @min-[7rem]:pr-2 @min-[7rem]:pl-3.5 @min-[7rem]:before:top-1.5 @min-[7rem]:before:bottom-1.5 @min-[7rem]:before:left-1.5'
+				: 'rounded-xl before:top-2.5 before:bottom-2.5',
+			showTopImage && !isTitleOnly && 'before:top-2.5',
 			loadAccentClasses[mealLoad]
 		)}
 	>
 		{#if showTopImage}
-			<img
-				src={meal.image}
-				alt=""
-				loading="lazy"
-				draggable="false"
-				data-meal-card-thumbnail=""
-				class={topImageClass}
-			/>
+			<div class="relative overflow-hidden">
+				<img
+					src={meal.image}
+					alt=""
+					loading="lazy"
+					draggable="false"
+					data-meal-card-thumbnail=""
+					class={topImageClass}
+				/>
+			</div>
 		{/if}
 
 		<div
 			class={cn(
-				'min-w-0 py-0 pr-2.5 pl-3.5',
-				showTopImage && 'pt-1',
+				'min-w-0',
+				!isTitleOnly && 'py-2.5 pr-3 pl-4',
+				showTopImage && 'pt-2.5 pb-3',
 				showSideImage && 'flex-1',
 				showSideImage && sideLayoutClass
 			)}
@@ -420,16 +415,31 @@
 			<div
 				class={cn(
 					'@container/meal-card-body min-w-0 flex-1',
-					showSideImage && 'flex flex-col justify-start',
-					showSideImage && sideBodyPaddingClass
+					showSideImage && 'flex flex-col justify-center'
 				)}
 			>
-				<div class="flex min-w-0 items-baseline gap-2">
-					<p class="min-w-0 flex-1 truncate text-xs leading-tight font-medium">{meal.title}</p>
-					{#if meal.reinstated}<ReinstatedBadge class="-my-1 h-4 self-center" />{/if}
+				<div class="flex min-w-0 items-baseline justify-between gap-2">
+					<p
+						class={cn(
+							'min-w-0 flex-1 tracking-[-0.01em] text-foreground',
+							isTitleOnly
+								? 'truncate text-xs leading-snug font-medium'
+								: 'font-display line-clamp-2 text-[0.82rem] leading-snug font-semibold'
+						)}
+					>
+						{meal.title}
+					</p>
+					{#if meal.reinstated}
+						<ReinstatedBadge class="-my-0.5 h-4 shrink-0 self-center" />
+					{/if}
 					{#if displayedTime}
 						<time
-							class="hidden shrink-0 text-[0.6875rem] leading-tight text-muted-foreground tabular-nums @min-[12rem]:block"
+							class={cn(
+								'shrink-0 leading-none font-medium text-muted-foreground tabular-nums',
+								isTitleOnly
+									? 'hidden text-[0.65rem] @min-[11rem]:block'
+									: 'hidden text-[0.7rem] @min-[10rem]:block'
+							)}
 							datetime={displayedTime}
 						>
 							{displayedTime}
@@ -439,65 +449,65 @@
 
 				{#if showMetadata}
 					<div
-						class="mt-0.5 grid min-w-0 gap-0.5 overflow-visible text-[0.6875rem] leading-tight text-muted-foreground @min-[28ch]/meal-card-body:flex @min-[28ch]/meal-card-body:flex-wrap @min-[28ch]/meal-card-body:items-center @min-[28ch]/meal-card-body:gap-x-1.5 @min-[28ch]/meal-card-body:gap-y-0.5"
+						class="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-[0.72rem] leading-none text-muted-foreground"
 					>
-						<span
-							class="inline-flex min-w-0 items-center gap-1 tabular-nums"
-							title={m.plan_prep_time()}
-						>
-							<PrepIcon class="size-3 shrink-0" />
-							<span>{prepTimeMinutes} min</span>
-						</span>
-						<span
-							aria-hidden="true"
-							class="hidden text-muted-foreground/60 @min-[28ch]/meal-card-body:inline"
-						>
-							•
-						</span>
-						<span
-							class="inline-flex min-w-0 items-center gap-1 tabular-nums"
-							title={m.plan_cook_time_2()}
-						>
-							<CookIcon class="size-3 shrink-0" />
-							<span>{cookTimeMinutes} min</span>
-						</span>
-						{#if meal.familiarity}
+						{#if prepTimeMinutes > 0}
 							<span
-								aria-hidden="true"
-								class="hidden text-muted-foreground/60 @min-[28ch]/meal-card-body:inline"
+								class="inline-flex shrink-0 items-center gap-1 tabular-nums"
+								title={m.plan_prep_time()}
 							>
-								•
+								<PrepIcon class="size-3 shrink-0 opacity-75" />
+								<span>{prepTimeMinutes}m</span>
 							</span>
+						{/if}
+						{#if effectiveCookMinutes > 0 || prepTimeMinutes === 0}
+							<span
+								class={cn(
+									'inline-flex shrink-0 items-center gap-1 tabular-nums',
+									hasLearnedPace && 'font-medium text-foreground'
+								)}
+								title={m.plan_cook_time_2()}
+							>
+								<CookIcon class="size-3 shrink-0 opacity-75" />
+								<span>{effectiveCookMinutes}m</span>
+							</span>
+						{/if}
+						{#if meal.familiarity}
 							<span class="inline-flex min-w-0 items-center gap-1">
-								<SparklesIcon class="size-3 shrink-0" />
-								<span>{familiarityLabels[meal.familiarity]}</span>
+								<SparklesIcon class="size-3 shrink-0 opacity-70" />
+								<span class="truncate">{familiarityLabels[meal.familiarity]}</span>
 							</span>
 						{/if}
 					</div>
 				{/if}
 
 				{#if showDescription}
-					<p class="mt-1.5 line-clamp-3 text-[0.6875rem] leading-snug text-muted-foreground">
+					<p class="mt-2 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
 						{meal.description}
 					</p>
 				{/if}
 
 				{#if showCheckIn && showSideImage}
-					<Button.Root
-						type="button"
-						variant="outline"
-						size={density === 'title' ? 'xs' : 'sm'}
-						class={cn(
-							'mt-1 w-fit max-w-full px-3',
-							hasCheckIn
-								? 'bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground dark:bg-muted/40'
-								: 'border-transparent bg-foreground text-background hover:bg-foreground/90 hover:text-background dark:bg-foreground dark:hover:bg-foreground/90'
-						)}
-						onpointerdown={(event) => event.stopPropagation()}
-						onclick={checkIn}
-					>
-						{hasCheckIn ? 'Edit check-in' : 'Check in'}
-					</Button.Root>
+					<div class="mt-2.5">
+						<button
+							type="button"
+							class={cn(
+								'inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-[0.72rem] font-semibold transition-[background-color,color,transform] duration-[var(--duration-quick)] active:scale-[0.98]',
+								hasCheckIn
+									? 'border border-border/80 bg-surface-subtle text-muted-foreground hover:text-foreground'
+									: 'bg-foreground text-background hover:opacity-90'
+							)}
+							onpointerdown={(event) => event.stopPropagation()}
+							onclick={checkIn}
+						>
+							{#if hasCheckIn}
+								<CheckIcon class="size-3 shrink-0" />
+								<span>Edit check-in</span>
+							{:else}
+								<span>Check in</span>
+							{/if}
+						</button>
+					</div>
 				{/if}
 			</div>
 
@@ -514,25 +524,34 @@
 		</div>
 
 		{#if showCheckIn && !showSideImage}
-			<Button.Root
-				type="button"
-				variant="outline"
-				size={density === 'title' ? 'xs' : 'sm'}
+			<div
 				class={cn(
-					showTopImage
-						? 'ml-3.5 w-[calc(100%-1.5rem)] px-3'
-						: 'ml-3.5 w-fit max-w-[calc(100%-1.5rem)] px-3',
-					hasCheckIn
-						? 'bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground dark:bg-muted/40'
-						: 'border-transparent bg-foreground text-background hover:bg-foreground/90 hover:text-background dark:bg-foreground dark:hover:bg-foreground/90'
+					'px-3 pb-2.5 pl-4',
+					isTitleOnly && 'hidden px-2 pt-1 pb-1.5 pl-3.5 @min-[7rem]:block'
 				)}
-				onpointerdown={(event) => event.stopPropagation()}
-				onclick={checkIn}
 			>
-				{hasCheckIn ? 'Edit check-in' : 'Check in'}
-			</Button.Root>
+				<button
+					type="button"
+					class={cn(
+						'inline-flex items-center gap-1.5 rounded-full font-semibold transition-[background-color,color,transform] duration-[var(--duration-quick)] active:scale-[0.98]',
+						isTitleOnly ? 'h-5 px-2 text-[0.65rem]' : 'h-7 px-3 text-[0.72rem]',
+						hasCheckIn
+							? 'border border-border/80 bg-surface-subtle text-muted-foreground hover:text-foreground'
+							: 'bg-foreground text-background hover:opacity-90'
+					)}
+					onpointerdown={(event) => event.stopPropagation()}
+					onclick={checkIn}
+				>
+					{#if hasCheckIn}
+						<CheckIcon class="size-3 shrink-0" />
+						<span>Edit check-in</span>
+					{:else}
+						<span>Check in</span>
+					{/if}
+				</button>
+			</div>
 		{/if}
-	</Card.Root>
+	</article>
 {/snippet}
 
 {#if onselect}

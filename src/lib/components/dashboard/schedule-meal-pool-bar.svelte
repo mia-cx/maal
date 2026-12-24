@@ -31,7 +31,7 @@
 	} = $props();
 </script>
 
-<div class="border-b border-border">
+<div class="border-b border-border/80">
 	<ScheduleMealPool
 		{draggingMealId}
 		{draggedMeal}

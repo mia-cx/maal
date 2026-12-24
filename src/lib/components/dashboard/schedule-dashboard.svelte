@@ -13,7 +13,18 @@
 	import MonthSchedule from './month-schedule.svelte';
 	import MultiDaySchedule from './multi-day-schedule.svelte';
 	import ScheduleHeader from './schedule-header.svelte';
-	import { addDays, addMonths, dateFromKey, dateKey, startOfDay } from './schedule-date.js';
+	import {
+		addDays,
+		addMonths,
+		dateFromKey,
+		dateKey,
+		formatMonthHeading,
+		formatWeekHeading,
+		isSameMonth,
+		isToday,
+		startOfDay,
+		startOfWeek
+	} from './schedule-date.js';
 	import { dropTargetFromPointer, moveMealToDropTarget } from './schedule-dnd.js';
 	import { cardDirectionByKey, focusMealCard } from './schedule-keyboard.js';
 	import { isMealInPool, sortMealPool } from './schedule-ordering.js';
@@ -117,6 +128,22 @@
 	const showStepControls = $derived(mode === 'multi-day' || mode === 'monthly');
 	const showMealPoolImages = $derived(dashboardHeight >= mealPoolImageMinHeight);
 	const notice = $derived(mealWriteError ?? loadError);
+	const periodLabel = $derived.by(() => {
+		const now = new Date();
+		if (mode === 'monthly') return formatMonthHeading(anchorDate, now);
+		if (mode === 'multi-day') return formatWeekHeading(anchorDate, now, weekStartsOn);
+		return new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric' }).format(anchorDate);
+	});
+	const isCurrentPeriod = $derived.by(() => {
+		const now = new Date();
+		if (mode === 'monthly') return isSameMonth(anchorDate, now);
+		if (mode === 'multi-day') {
+			return (
+				startOfWeek(anchorDate, weekStartsOn).getTime() === startOfWeek(now, weekStartsOn).getTime()
+			);
+		}
+		return isToday(anchorDate);
+	});
 	const scheduleModeByKey: Record<string, ScheduleMode> = {
 		d: 'daily',
 		w: 'multi-day',
@@ -460,6 +487,8 @@
 >
 	<ScheduleHeader
 		{mode}
+		{periodLabel}
+		{isCurrentPeriod}
 		{showDateControls}
 		{showStepControls}
 		onmodechange={(nextMode) => (mode = nextMode)}

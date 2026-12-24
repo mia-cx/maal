@@ -240,7 +240,7 @@
 >
 	<div
 		bind:this={mealPoolElement}
-		class="sticky top-0 z-30 border-b border-border bg-background/95 backdrop-blur"
+		class="sticky top-0 z-30 border-b border-border/80 bg-background/95 backdrop-blur-md"
 	>
 		<ScheduleMealPool
 			{draggingMealId}

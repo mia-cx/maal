@@ -20,10 +20,10 @@
 	} = $props();
 
 	const heightClass = $derived(
-		density === 'detail' ? 'min-h-20' : density === 'summary' ? 'min-h-10' : 'min-h-6'
+		density === 'detail' ? 'min-h-24' : density === 'summary' ? 'min-h-14' : 'min-h-7'
 	);
 	const skeletonClass =
-		'pointer-events-none rounded-md border border-dashed border-primary/70 bg-primary/10 shadow-sm ring-1 ring-primary/10';
+		'pointer-events-none rounded-xl border-[1.5px] border-dashed border-[var(--brand-salmon)] bg-[var(--brand-salmon)]/[0.06]';
 </script>
 
 {#if meal}

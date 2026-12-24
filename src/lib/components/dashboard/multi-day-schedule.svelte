@@ -25,7 +25,7 @@
 	import type { Meal, MealCheckInHandler, MealDropTarget } from './schedule-types';
 
 	const pageSize = 21;
-	const minDayColumnWidth = 144;
+	const minDayColumnWidth = 156;
 	const trackpadInputActiveMs = 360;
 	const trackpadTailSnapIdleMs = 96;
 	const touchPanThresholdPx = 6;
@@ -753,7 +753,9 @@
 		meals={mealPool}
 		showImages={showMealPoolImages}
 	/>
-	<div class="border-b border-border px-4 py-1 text-xs font-medium">
+	<div
+		class="border-b border-border/80 bg-background px-4 py-1.5 text-xs font-medium text-muted-foreground sm:hidden"
+	>
 		{formatWeekHeading(anchorDate, new Date(), weekStartsOn)}
 	</div>
 

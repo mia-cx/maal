@@ -247,7 +247,7 @@
 		return key ? dateFromKey(key) : undefined;
 	};
 
-	const weekRowHeight = $derived(Math.max(96, contentHeight / visibleWeekCount || 96));
+	const weekRowHeight = $derived(Math.max(116, contentHeight / visibleWeekCount || 116));
 	const rowHeight = (): number => weekRowHeight;
 
 	const loadMoreWeeks = () => {
@@ -683,16 +683,18 @@
 		density="title"
 		showImages={showMealPoolImages}
 	/>
-	<div class="border-b border-border px-4 py-1 text-xs font-medium">
+	<div
+		class="border-b border-border/80 px-4 py-1.5 text-xs font-medium text-muted-foreground sm:hidden"
+	>
 		{formatMonthHeading(anchorDate)}
 	</div>
-	<div class="grid grid-cols-[repeat(7,minmax(0,1fr))] border-b border-border">
+	<div class="grid grid-cols-[repeat(7,minmax(0,1fr))] border-b border-border/80 bg-background">
 		{#each scheduleDaysFor(weekStartsOn) as day, index (day)}
 			<div
-				class="min-w-0 border-border px-4 py-1 text-xs font-medium text-muted-foreground"
+				class="min-w-0 border-border/70 px-3 py-2 text-[0.6875rem] font-semibold tracking-[0.06em] text-muted-foreground uppercase"
 				class:border-l={index > 0}
 			>
-				<span class="inline-flex h-5 items-center">{day}</span>
+				<span class="inline-flex h-4 items-center">{day}</span>
 			</div>
 		{/each}
 	</div>

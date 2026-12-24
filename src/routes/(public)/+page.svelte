@@ -1,10 +1,38 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { ArrowDown, ArrowRight, Bookmark, CalendarDays, Sparkles, WifiOff } from '@lucide/svelte';
+	import { onMount } from 'svelte';
+	import { toggleMode } from 'mode-watcher';
+	import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
+	import GithubIcon from '@lucide/svelte/icons/github';
+	import MoonIcon from '@lucide/svelte/icons/moon';
+	import SunIcon from '@lucide/svelte/icons/sun';
+	import CookPaceScene from '$lib/components/marketing/cook-pace-scene.svelte';
+	import HeroBoardDemo from '$lib/components/marketing/hero-board-demo.svelte';
+	import HouseholdMcpScene from '$lib/components/marketing/household-mcp-scene.svelte';
+	import PoolToWeekScene from '$lib/components/marketing/pool-to-week-scene.svelte';
+	import PricingTable from '$lib/components/marketing/pricing-table.svelte';
+	import ServingsScaleDemo from '$lib/components/marketing/servings-scale-demo.svelte';
 	import PublicHead from '$lib/components/public-head.svelte';
+	import WordmarkLogo from '$lib/components/wordmark-logo.svelte';
 	import * as m from '$lib/paraglide/messages';
 	import { getLocale } from '$lib/paraglide/runtime';
 	import { alternatesFor, canonicalOrigin } from '$lib/public-site';
+	import type { PageData } from './$types';
+
+	const brand = '#fe7156';
+	const phrases = [
+		'executive dysfunction',
+		"people who can't meal plan",
+		'tab-hoarders',
+		'real life',
+		'low spoons',
+		'households with moving parts',
+		'the 5PM food panic',
+		'fridge-staring season',
+		'people who live on backup meals',
+		'imperfect weeks',
+		'decision fatigue'
+	] as const;
 
 	const languages = {
 		en: 'English',
@@ -18,11 +46,15 @@
 		it: 'Italiano',
 		pt: 'Português'
 	};
+
+	let { data }: { data: PageData } = $props();
+
 	const locale = getLocale();
 	const alternates = alternatesFor('/');
 	const canonical = alternates.find((alternate) => alternate.locale === locale)!.url;
-	const title = m.landing_title();
-	const description = m.landing_description();
+	const title = 'Maal · Meal planning built for real life';
+	const description =
+		'A local-first meal planner and recipe library for real weeks. Float meals in a pool, learn your real cook times, and sync your household when you want.';
 	const organization = `${canonicalOrigin}/#organization`;
 	const structuredData = {
 		'@context': 'https://schema.org',
@@ -43,386 +75,390 @@
 				applicationCategory: 'LifestyleApplication',
 				operatingSystem: 'Web',
 				publisher: { '@id': organization },
-				offers: { '@type': 'Offer', name: m.landing_local_title(), price: 0, url: canonical }
+				offers: { '@type': 'Offer', name: 'Free on one device', price: 0, url: canonical }
 			}
 		]
 	};
+
+	let phraseIndex = $state(0);
+	let rootElement: HTMLDivElement;
+
+	const year = new Date().getFullYear();
+
+	onMount(() => {
+		const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+		let phraseInterval: ReturnType<typeof setInterval> | undefined;
+
+		const startPhraseCycle = () => {
+			if (phraseInterval) clearInterval(phraseInterval);
+			if (reducedMotionQuery.matches) return;
+			phraseInterval = setInterval(() => {
+				phraseIndex = (phraseIndex + 1) % phrases.length;
+			}, 3400);
+		};
+		startPhraseCycle();
+
+		const scenes = Array.from(rootElement.querySelectorAll<HTMLElement>('[data-scroll-scene]'));
+		let frameId = 0;
+
+		const updateScrollVars = () => {
+			frameId = 0;
+			const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+			const pageProgress = Math.min(1, Math.max(0, window.scrollY / maxScroll));
+			rootElement.style.setProperty('--page-p', pageProgress.toFixed(4));
+
+			if (reducedMotionQuery.matches) {
+				for (const scene of scenes) scene.style.setProperty('--p', '1');
+				return;
+			}
+
+			const viewportHeight = window.innerHeight || 1;
+			for (const scene of scenes) {
+				const rect = scene.getBoundingClientRect();
+				const totalTravel = Math.max(1, rect.height - viewportHeight * 0.45);
+				const progress = Math.min(1, Math.max(0, (viewportHeight * 0.72 - rect.top) / totalTravel));
+				scene.style.setProperty('--p', progress.toFixed(4));
+			}
+		};
+
+		const scheduleUpdate = () => {
+			if (frameId) return;
+			frameId = requestAnimationFrame(updateScrollVars);
+		};
+
+		updateScrollVars();
+		window.addEventListener('scroll', scheduleUpdate, { passive: true });
+		window.addEventListener('resize', scheduleUpdate, { passive: true });
+		reducedMotionQuery.addEventListener('change', () => {
+			startPhraseCycle();
+			scheduleUpdate();
+		});
+
+		return () => {
+			if (phraseInterval) clearInterval(phraseInterval);
+			if (frameId) cancelAnimationFrame(frameId);
+			window.removeEventListener('scroll', scheduleUpdate);
+			window.removeEventListener('resize', scheduleUpdate);
+		};
+	});
 </script>
 
 <PublicHead {title} {description} {canonical} {alternates} {structuredData} />
 
-<div class="landing">
-	<header class="frame masthead">
-		<div class="brand">
-			<img src="/favicon.svg" alt="" width="32" height="32" />
-			Maal
+<div bind:this={rootElement} class="maal-public min-h-svh bg-background text-foreground">
+	<header class="sticky top-0 z-50 border-b border-border/80 bg-background/90 backdrop-blur-md">
+		<div class="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-5 md:px-8">
+			<a
+				href={resolve('/')}
+				aria-label="Maal home"
+				class="inline-flex items-center text-[var(--brand-salmon)]"
+			>
+				<WordmarkLogo class="h-6 w-[4.75rem]" />
+			</a>
+
+			<nav
+				aria-label="Sections"
+				class="hidden items-center gap-7 text-sm font-medium text-muted-foreground md:flex"
+			>
+				<a href="#the-board" class="transition-colors hover:text-foreground">The board</a>
+				<a href="#cook-pace" class="transition-colors hover:text-foreground">Cook pace</a>
+				<a href="#household" class="transition-colors hover:text-foreground">Household</a>
+				<a href="#pricing" class="transition-colors hover:text-foreground">Pricing</a>
+			</nav>
+
+			<div class="flex items-center gap-2.5">
+				<button
+					type="button"
+					onclick={toggleMode}
+					aria-label="Toggle color theme"
+					class="inline-flex size-9 items-center justify-center rounded-full border border-border bg-background text-muted-foreground transition-colors duration-[var(--duration-quick)] hover:bg-surface-subtle hover:text-foreground"
+				>
+					<SunIcon class="hidden size-4 dark:block" />
+					<MoonIcon class="block size-4 dark:hidden" />
+				</button>
+				<a
+					href={resolve('/plan')}
+					data-sveltekit-reload
+					class="inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--brand-salmon)] px-4 text-sm font-bold text-white transition-[transform,box-shadow] duration-[var(--duration-fast)] ease-[var(--ease-smooth-out)] hover:-translate-y-0.5 hover:shadow-[0_10px_24px_-8px_rgb(254_113_86_/_0.55)]"
+				>
+					Start planning
+					<ArrowRightIcon class="size-3.5" aria-hidden="true" />
+				</a>
+			</div>
 		</div>
-		<a class="button outline" href={resolve('/plan')} data-sveltekit-reload>
-			{m.landing_open()}
-			<ArrowRight size={16} aria-hidden="true" />
-		</a>
+		<div
+			aria-hidden="true"
+			class="scroll-progress-bar h-[2px] w-full origin-left bg-[var(--brand-salmon)]"
+		></div>
 	</header>
 
 	<main>
-		<section class="frame hero">
-			<div class="intro">
-				<p class="eyebrow">{m.landing_label()}</p>
-				<h1>{m.landing_headline()}</h1>
-				<p class="lead">{m.landing_intro()}</p>
-				<div class="actions">
-					<a class="button solid" href={resolve('/plan')} data-sveltekit-reload>
-						{m.landing_open()}
-						<ArrowRight size={18} aria-hidden="true" />
+		<section class="mx-auto max-w-7xl px-5 pt-12 pb-12 md:px-8 md:pt-16 md:pb-16">
+			<div class="max-w-5xl">
+				<h1
+					class="text-[2.35rem] leading-[1.08] tracking-[-0.035em] text-foreground sm:text-5xl lg:text-[3.25rem]"
+				>
+					<span class="block">Meal planning built for</span>
+					<span class="phrase-reserve mt-1 text-[var(--brand-salmon)]">
+						{#each phrases as phrase, index (phrase)}
+							<span
+								aria-hidden={index !== phraseIndex}
+								class="phrase-slot"
+								class:is-active={index === phraseIndex}
+							>
+								{phrase}
+							</span>
+						{/each}
+					</span>
+				</h1>
+
+				<p class="mt-5 max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg">
+					Float meal ideas in a pool until you know which night works. Maal runs offline on your
+					device for free, learns how long cooking actually takes you, and syncs your household when
+					you add a plan.
+				</p>
+
+				<div class="mt-7 flex flex-wrap items-center gap-3">
+					<a
+						href={resolve('/plan')}
+						data-sveltekit-reload
+						class="inline-flex h-12 items-center gap-2 rounded-full bg-[var(--brand-salmon)] px-6 text-sm font-bold text-white transition-[transform,box-shadow] duration-[var(--duration-fast)] ease-[var(--ease-smooth-out)] hover:-translate-y-0.5 hover:shadow-[0_12px_28px_-8px_rgb(254_113_86_/_0.55)]"
+					>
+						Start planning
+						<ArrowRightIcon class="size-4" aria-hidden="true" />
 					</a>
-					<a class="text-link" href="#pricing">
-						{m.landing_pricing()}
-						<ArrowDown size={15} aria-hidden="true" />
+					<a
+						href="#pricing"
+						class="inline-flex h-12 items-center rounded-full border border-border bg-background px-6 text-sm font-semibold text-foreground transition-colors duration-[var(--duration-quick)] hover:bg-surface-subtle"
+					>
+						See pricing
 					</a>
 				</div>
 			</div>
 
-			<figure class="illustration">
-				<div class="pool">
-					<p class="card-label"><Bookmark size={19} aria-hidden="true" /> {m.landing_pool()}</p>
-					<div class="meal yellow">{m.landing_meal_two()}</div>
-					<div class="meal green">{m.landing_meal_three()}</div>
+			<div
+				id="the-board"
+				data-scroll-scene="hero-board"
+				class="hero-board-stage mt-12 scroll-mt-24 md:mt-16"
+			>
+				<div class="hero-board-plane">
+					<HeroBoardDemo />
 				</div>
-				<div class="week">
-					<p class="card-label"><CalendarDays size={19} aria-hidden="true" /> {m.landing_week()}</p>
-					<div class="day">
-						<span>{m.landing_monday()}</span><span class="empty" aria-hidden="true"></span>
-					</div>
-					<div class="day">
-						<span>{m.landing_tuesday()}</span><span class="meal pink">{m.landing_meal_one()}</span>
-					</div>
-					<div class="day">
-						<span>{m.landing_wednesday()}</span><span class="empty" aria-hidden="true"></span>
-					</div>
-				</div>
-				<figcaption>{m.landing_example()}</figcaption>
-			</figure>
+			</div>
 		</section>
 
-		<section class="details" id="pricing">
-			<div class="frame">
-				<h2>{m.landing_pricing_headline()}</h2>
-				<div class="plans">
-					<div>
-						<WifiOff size={26} aria-hidden="true" />
-						<h3>{m.landing_local_title()}</h3>
-						<p>{m.landing_local_body()}</p>
+		<PoolToWeekScene />
+
+		<div id="cook-pace" class="scroll-mt-16">
+			<CookPaceScene />
+		</div>
+
+		<ServingsScaleDemo />
+
+		<div id="household" class="scroll-mt-16">
+			<HouseholdMcpScene />
+		</div>
+
+		<section id="pricing" class="scroll-mt-16 border-t border-border/70 bg-background">
+			<div class="mx-auto max-w-7xl px-5 py-20 md:px-8 lg:py-28">
+				<div class="max-w-2xl space-y-4">
+					<h2 class="text-3xl leading-[1.08] tracking-[-0.03em] text-foreground sm:text-4xl">
+						Free on one device. Subscribe per household.
+					</h2>
+					<p class="text-base leading-relaxed text-muted-foreground">
+						One device gets the full calendar, recipe library, check-ins, offline use, and portable
+						exports with no account required. One Maal plan covers every member of your household
+						for sync, shared planning, recipe URL import, and authenticated MCP access.
+					</p>
+				</div>
+
+				<div class="mt-10 grid gap-8 border-y border-border/70 py-6 text-sm md:grid-cols-2">
+					<div class="space-y-2">
+						<h3 class="text-base text-foreground">Free on one device</h3>
+						<p class="leading-relaxed text-muted-foreground">
+							Day, multi-day, and month views, undated meal pool, mental-load cues, learned cook
+							times, recipe scaling, and full offline storage in your browser.
+						</p>
 					</div>
-					<div>
-						<Sparkles size={26} aria-hidden="true" />
-						<h3>{m.landing_sync_title()}</h3>
-						<p>{m.landing_sync_body()}</p>
+					<div class="space-y-2">
+						<h3 class="text-base text-foreground">Maal plan for your household</h3>
+						<p class="leading-relaxed text-muted-foreground">
+							Multi-device sync, shared household meal plans and check-ins, recipe URL imports, and
+							scoped MCP keys for your AI assistants.
+						</p>
 					</div>
 				</div>
+
+				<div class="mt-10">
+					<PricingTable pricing={data.pricing} signedIn={false} {brand} />
+				</div>
+			</div>
+		</section>
+
+		<section class="border-t border-border/70 bg-surface-subtle/60">
+			<div
+				class="mx-auto flex max-w-7xl flex-col items-start justify-between gap-6 px-5 py-16 md:flex-row md:items-center md:px-8 lg:py-20"
+			>
+				<div class="max-w-xl space-y-2">
+					<h2 class="text-2xl leading-tight tracking-[-0.025em] text-foreground sm:text-3xl">
+						Plan tonight without committing to the whole month.
+					</h2>
+					<p class="text-sm leading-relaxed text-muted-foreground">
+						Open Maal directly in your browser. Your data stays on your device unless you turn on
+						household sync.
+					</p>
+				</div>
+				<a
+					href={resolve('/plan')}
+					data-sveltekit-reload
+					class="inline-flex h-12 shrink-0 items-center gap-2 rounded-full bg-[var(--brand-salmon)] px-6 text-sm font-bold text-white transition-[transform,box-shadow] duration-[var(--duration-fast)] ease-[var(--ease-smooth-out)] hover:-translate-y-0.5 hover:shadow-[0_12px_28px_-8px_rgb(254_113_86_/_0.55)]"
+				>
+					Open Maal
+					<ArrowRightIcon class="size-4" aria-hidden="true" />
+				</a>
 			</div>
 		</section>
 	</main>
 
-	<footer class="frame footer">
-		<p>Maal</p>
-		<nav aria-label="Legal">
-			<a href={resolve('/legal/privacy')}>Privacy Policy</a>
-			<a href={resolve('/legal/terms')}>Terms of Use</a>
-			<a href={resolve('/legal/cookies')}>Cookie Policy</a>
-		</nav>
-		<nav aria-label={m.landing_languages()}>
-			{#each alternates as { locale: language, href } (language)}
-				{#if language !== 'x-default'}
+	<footer class="border-t border-border/80 bg-background">
+		<div class="mx-auto max-w-7xl space-y-8 px-5 py-12 md:px-8">
+			<div class="flex flex-wrap items-center justify-between gap-6">
+				<div class="flex items-center gap-5">
+					<span class="text-[var(--brand-salmon)]">
+						<WordmarkLogo class="h-6 w-[4.75rem]" />
+					</span>
 					<a
-						href={resolve(href as '/')}
-						lang={language}
-						hreflang={language}
-						aria-current={language === locale ? 'page' : undefined}
-						data-sveltekit-reload
+						href="https://github.com/mia-cx/maal"
+						class="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
 					>
-						{languages[language]}
+						<GithubIcon class="size-4" aria-hidden="true" />
+						GitHub
 					</a>
-				{/if}
-			{/each}
-		</nav>
+					<a
+						href="mailto:maal@mia.cx"
+						class="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+					>
+						maal@mia.cx
+					</a>
+				</div>
+
+				<nav
+					aria-label="Legal"
+					class="flex flex-wrap items-center gap-5 text-sm text-muted-foreground"
+				>
+					<span>© {year} Maal</span>
+					<a href={resolve('/legal/privacy')} class="hover:text-foreground">Privacy Policy</a>
+					<a href={resolve('/legal/terms')} class="hover:text-foreground">Terms of Use</a>
+					<a href={resolve('/legal/cookies')} class="hover:text-foreground">Cookie Policy</a>
+				</nav>
+			</div>
+
+			<nav
+				aria-label={m.landing_languages()}
+				class="flex flex-wrap gap-x-4 gap-y-2 border-t border-border/60 pt-6 text-xs text-muted-foreground"
+			>
+				{#each alternates as { locale: language, href } (language)}
+					{#if language !== 'x-default'}
+						<a
+							href={resolve(href as '/')}
+							lang={language}
+							hreflang={language}
+							aria-current={language === locale ? 'page' : undefined}
+							data-sveltekit-reload
+							class="transition-colors hover:text-foreground aria-[current=page]:font-semibold aria-[current=page]:text-foreground"
+						>
+							{languages[language]}
+						</a>
+					{/if}
+				{/each}
+			</nav>
+		</div>
 	</footer>
 </div>
 
 <style>
-	:global(html):has(.landing),
-	:global(body):has(.landing) {
-		height: auto;
-		overflow: visible;
+	.maal-public {
+		--page-p: 0;
 	}
 
-	.landing {
-		--ink: #2b1b17;
-		--muted: #624c44;
-		--paper: #fff8ef;
-		--line: #e4cec2;
-		background: var(--paper);
-		color: var(--ink);
-		min-height: 100vh;
-		font-family: 'Inter Variable', sans-serif;
+	.scroll-progress-bar {
+		transform: scaleX(var(--page-p));
+		will-change: transform;
 	}
 
-	.frame {
-		width: min(100% - 3rem, 74rem);
-		margin-inline: auto;
-	}
-	.masthead,
-	.footer {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 1rem;
-	}
-	.masthead {
-		padding-block: 1.5rem;
-		border-bottom: 1px solid var(--line);
-	}
-	.brand,
-	.footer p {
-		font:
-			700 1.7rem / 1 'Lexend',
-			sans-serif;
-	}
-	.brand,
-	.button,
-	.text-link {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.6rem;
-	}
-	.button {
-		text-decoration: none;
-	}
-	.button {
-		justify-content: center;
-		min-height: 2.75rem;
-		padding: 0.75rem 1rem;
-		border: 1px solid var(--ink);
-		border-radius: 0.65rem;
-		font-size: 0.92rem;
-		font-weight: 700;
-		line-height: 1.25;
-	}
-	.button :global(svg),
-	.text-link :global(svg) {
-		flex-shrink: 0;
-	}
-	.outline:hover,
-	.outline:focus-visible {
-		background: #fce9de;
-	}
-	.solid {
-		background: var(--ink);
-		color: #fff8ef;
-	}
-	.solid:hover,
-	.solid:focus-visible {
-		background: #543328;
-	}
-	.text-link {
-		min-height: 2.75rem;
-		text-decoration: underline;
-		text-underline-offset: 0.25em;
-		font-weight: 650;
-	}
-
-	.hero {
-		display: grid;
-		align-items: center;
-		grid-template-columns: 1fr 1fr;
-		gap: clamp(2rem, 5vw, 5rem);
-		padding-block: clamp(3rem, 6vw, 6rem);
-	}
-	.eyebrow {
-		display: inline-block;
-		border-radius: 2rem;
-		padding: 0.4rem 0.75rem;
-		background: #f9dbc9;
-		font-size: 0.78rem;
-		font-weight: 750;
-	}
-	h1,
-	h2 {
-		font-family: 'Nunito Sans Variable', sans-serif;
-		font-weight: 900;
-		letter-spacing: -0.06em;
-		text-wrap: balance;
-	}
-	h1 {
-		margin-block: 0.9rem 1.2rem;
-		font-size: clamp(2.75rem, 5vw, 5.1rem);
-		line-height: 0.99;
-	}
-	h2 {
-		font-size: clamp(2rem, 4vw, 3.6rem);
-		line-height: 1.05;
-	}
-	.lead {
-		color: var(--muted);
-		max-width: 38ch;
-		font-size: clamp(1rem, 2vw, 1.2rem);
-	}
-	.actions {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.5rem 1.3rem;
-		margin-top: 1.65rem;
-	}
-
-	.illustration {
-		position: relative;
-		display: grid;
-		grid-template-columns: 1fr 1.1fr;
-		align-items: center;
-		gap: 1rem;
-		padding: 2rem 1.3rem 1.2rem;
-		min-width: 0;
-		border: 1px solid #e4a890;
-		border-radius: 1.5rem;
-		background: radial-gradient(circle at 15% 10%, #fff1d8, transparent 65%), #f9bfa7;
-	}
-	.pool,
-	.week {
-		min-width: 0;
-		border: 1px solid #bc8d7a;
-		border-radius: 0.9rem;
-		padding: 0.75rem;
-		background: #fffaf4;
-		box-shadow: 0 6px 0 #723a2418;
-	}
-	.pool {
-		transform: rotate(-4deg);
-	}
-	.week {
-		transform: rotate(4deg);
-	}
-	.card-label {
-		display: flex;
-		align-items: center;
-		gap: 0.35rem;
-		margin-bottom: 0.65rem;
-		font-weight: 800;
-		font-size: 0.9rem;
-	}
-	.card-label :global(svg) {
-		flex-shrink: 0;
-	}
-	.meal {
-		border-radius: 0.45rem;
-		padding: 0.44rem 0.55rem;
-		font-size: 0.78rem;
-		font-weight: 675;
-		line-height: 1.23;
-		overflow-wrap: anywhere;
-	}
-	.pool .meal + .meal {
-		margin-top: 0.42rem;
-	}
-	.pink {
-		background: #f9d9d1;
-	}
-	.yellow {
-		background: #f6e5b8;
-	}
-	.green {
-		background: #deebd4;
-	}
-	.day {
-		display: grid;
-		gap: 0.24rem;
-		padding: 0.36rem 0;
-		border-top: 1px solid #ebded2;
-		font-size: 0.75rem;
-		font-weight: 650;
-	}
-	.empty {
-		height: 0.6rem;
-		border: 1px dashed #d9bcaf;
-		border-radius: 0.25rem;
-	}
-	figcaption {
-		grid-column: 1 / -1;
-		color: #56382f;
-		font-size: 0.8rem;
-		text-align: center;
-	}
-
-	.details {
-		padding-block: clamp(2.5rem, 5vw, 4.5rem);
-		border-block: 1px solid var(--line);
-		background: #faeadd;
-	}
-	.plans {
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-		gap: 0.9rem;
-		margin-top: 1.6rem;
-	}
-	.plans > div {
-		padding: clamp(1.1rem, 3vw, 1.8rem);
-		border: 1px solid var(--line);
-		border-radius: 1rem;
-		background: var(--paper);
-	}
-	.plans h3 {
-		margin-block: 0.55rem 0.3rem;
-		font-size: 1.15rem;
-		font-weight: 780;
-	}
-	.plans p {
-		color: var(--muted);
-		max-width: 47ch;
-	}
-	.footer {
-		flex-wrap: wrap;
-		padding-block: 1.5rem;
-	}
-	.footer p {
-		font-size: 1.1rem;
-	}
-	.footer nav {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.3rem 0.8rem;
-		font-size: 0.83rem;
-		color: var(--muted);
-	}
-	.footer a {
-		display: inline-flex;
-		align-items: center;
-		min-height: 1.6rem;
-	}
-	.footer a[aria-current],
-	.footer a:hover {
-		text-decoration: underline;
-		text-underline-offset: 0.2em;
-	}
-
-	@media (max-width: 47rem) {
-		.frame {
-			width: calc(100% - 2rem);
+	@supports (animation-timeline: scroll(root block)) {
+		@keyframes maal-page-progress {
+			from {
+				transform: scaleX(0);
+			}
+			to {
+				transform: scaleX(1);
+			}
 		}
-		.masthead {
-			padding-block: 0.9rem;
+
+		.scroll-progress-bar {
+			animation: maal-page-progress linear both;
+			animation-timeline: scroll(root block);
 		}
-		.hero,
-		.plans {
-			grid-template-columns: 1fr;
+	}
+
+	/* Zero-shift reserved-space phrase stack: every phrase shares cell 1/1. */
+	.phrase-reserve {
+		display: inline-grid;
+		vertical-align: top;
+	}
+
+	.phrase-slot {
+		grid-area: 1 / 1;
+		opacity: 0;
+		visibility: hidden;
+		transform: translate3d(0, var(--distance-base), 0);
+		filter: blur(var(--blur-small));
+		transition:
+			opacity var(--duration-fast) var(--ease-smooth-out),
+			transform var(--duration-fast) var(--ease-smooth-out),
+			filter var(--duration-fast) var(--ease-smooth-out),
+			visibility 0s linear var(--duration-fast);
+	}
+
+	.phrase-slot.is-active {
+		opacity: 1;
+		visibility: visible;
+		transform: translate3d(0, 0, 0);
+		filter: blur(0);
+		transition:
+			opacity var(--duration-fast) var(--ease-smooth-out),
+			transform var(--duration-fast) var(--ease-smooth-out),
+			filter var(--duration-fast) var(--ease-smooth-out),
+			visibility 0s linear 0s;
+	}
+
+	/* Hero live board scroll-unfold */
+	.hero-board-stage {
+		--p: 1;
+		perspective: 1400px;
+	}
+
+	.hero-board-plane {
+		--unfold: clamp(0, calc(var(--p) * 1.45), 1);
+		transform: rotateX(calc((1 - var(--unfold)) * 5.5deg))
+			scale(calc(0.975 + var(--unfold) * 0.025));
+		transform-origin: top center;
+		will-change: transform;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.phrase-slot,
+		.phrase-slot.is-active {
+			transform: none;
+			filter: none;
+			transition: none;
 		}
-		.hero {
-			padding-block: 2.6rem 2.25rem;
+		.hero-board-plane {
+			transform: none;
 		}
-		.illustration {
-			padding: 1.25rem 0.8rem 0.8rem;
-			gap: 0.7rem;
-		}
-		.pool,
-		.week {
-			padding: 0.55rem;
+		.scroll-progress-bar {
+			animation: none;
 		}
 	}
 </style>
