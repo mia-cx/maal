@@ -8,13 +8,7 @@ const emptyPersistenceDirectory = mkdtempSync(join(tmpdir(), 'maal-d1-schema-emp
 const prototypePersistenceDirectory = mkdtempSync(join(tmpdir(), 'maal-d1-schema-prototype-'));
 const wrangler = ['exec', 'wrangler', 'd1'];
 const databaseName = 'maal-local';
-const expectedMigrations = [
-	'0000_rewrite_baseline.sql',
-	'0001_global_taxonomy_seed.sql',
-	'0002_dry_bug.sql',
-	'0003_household_staleness_threshold.sql',
-	'0004_recipe_versions.sql'
-];
+const expectedMigrations = ['0000_rewrite_baseline.sql', '0001_global_taxonomy_seed.sql'];
 
 const run = (persistenceDirectory, args, expectedSuccess = true) => {
 	const result = spawnSync('pnpm', [...wrangler, ...args, '--persist-to', persistenceDirectory], {
@@ -130,14 +124,24 @@ try {
 		"INSERT INTO meals (id, household_id, title, status) VALUES ('meal_bad_status', 'org_1', 'Soup', 'postponed');",
 		false
 	);
-	// A meal written without the column is a meal copy, as every meal was before 0004.
+	// Only a meal that follows a recipe may go without a title.
 	execute(
 		emptyPersistenceDirectory,
-		"INSERT INTO meals (id, household_id, title) VALUES ('meal_copy', 'org_1', 'Soup');"
+		"INSERT INTO meals (id, household_id, followed_recipe_id) VALUES ('meal_following', 'org_1', 'recipe_1');"
+	);
+	execute(
+		emptyPersistenceDirectory,
+		"INSERT INTO meals (id, household_id) VALUES ('meal_untitled', 'org_1');",
+		false
+	);
+	// Someone who made an invite can be deleted, and the invite stays.
+	execute(
+		emptyPersistenceDirectory,
+		"INSERT INTO users (workos_user_id) VALUES ('user_leaving'); INSERT INTO household_invites (id, household_id, code_hash, created_by_user_id, expires_at) VALUES ('invite_1', 'org_1', 'hash_1', 'user_leaving', '2026-08-21T00:00:00Z'); DELETE FROM users WHERE workos_user_id = 'user_leaving';"
 	);
 	assert.deepEqual(
-		query(emptyPersistenceDirectory, "SELECT followed_recipe_id FROM meals WHERE id = 'meal_copy'"),
-		[{ followed_recipe_id: null }]
+		query(emptyPersistenceDirectory, 'SELECT id, created_by_user_id FROM household_invites'),
+		[{ id: 'invite_1', created_by_user_id: null }]
 	);
 	execute(
 		emptyPersistenceDirectory,

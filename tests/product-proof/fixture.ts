@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 
-export const databaseName = 'maal-v1:production';
+export const databaseName = 'maal-v2:production';
 export const profileId = '01990c69-7f00-7000-8000-000000000080';
 export const secondProfileId = '01990c69-7f00-7000-8000-000000000081';
 export const recipeId = '01990c69-7f00-7000-8000-000000000082';
@@ -335,7 +335,7 @@ export const seedProduct = async (
 		.poll(() =>
 			page.evaluate(async (name) => {
 				const candidate = (await indexedDB.databases()).find((entry) => entry.name === name);
-				if (candidate?.version !== 70) return candidate?.version ?? 0;
+				if (candidate?.version !== 10) return candidate?.version ?? 0;
 				const database = await new Promise<IDBDatabase>((resolve, reject) => {
 					const request = indexedDB.open(name);
 					request.onerror = () => reject(request.error);
@@ -343,10 +343,10 @@ export const seedProduct = async (
 				});
 				const ready = database.objectStoreNames.contains('recipes');
 				database.close();
-				return ready ? 70 : 0;
+				return ready ? 10 : 0;
 			}, databaseName)
 		)
-		.toBe(70);
+		.toBe(10);
 	await page.goto('/manifest.webmanifest');
 	await page.evaluate(seedProductDatabase, {
 		name: databaseName,

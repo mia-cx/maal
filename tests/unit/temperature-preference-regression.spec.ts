@@ -5,7 +5,11 @@ import { get } from 'svelte/store';
 import { uuidv7 } from 'uuidv7';
 import { afterEach, expect, test } from 'vitest';
 
-import { openMaalDatabase, type MaalDatabase } from '$lib/client/local/database.js';
+import {
+	getMaalDatabaseName,
+	openMaalDatabase,
+	type MaalDatabase
+} from '$lib/client/local/database.js';
 import {
 	createHouseholdTaxonomyEditorLiveQuery,
 	createTaxonomyPreferencesLiveQuery,
@@ -19,7 +23,7 @@ const databases: MaalDatabase[] = [];
 
 afterEach(async () => {
 	for (const database of databases) database.close();
-	await Dexie.delete(`maal-v1:${environment}`);
+	await Dexie.delete(getMaalDatabaseName(environment));
 });
 
 test('keeps Fahrenheit through fallback-locale live updates and a fresh database reload', async () => {
@@ -76,14 +80,12 @@ test('keeps Fahrenheit through fallback-locale live updates and a fresh database
 	});
 
 	const stored = await database.householdUnitDisplayPreferences
-		.where('[householdId+baseUnitId+locale]')
-		.equals([params.householdId, 'celsius', params.locale])
+		.filter((row) => row.baseUnitId === 'celsius')
 		.first();
 	expect(stored).toMatchObject({
-		baseUnitId: 'celsius',
+		householdId: params.householdId,
 		locale: 'nl-BE',
 		preferredUnitId: 'fahrenheit',
-		preferredUnitAliasScope: 'global',
 		deletedAt: null
 	});
 	await expect(database.unitAliases.get(stored!.preferredUnitAliasId!)).resolves.toMatchObject({

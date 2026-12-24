@@ -18,12 +18,14 @@ import {
 	type UserSyncTransport
 } from '$lib/client/sync/index.js';
 import {
+	saveHouseholdDisplayOverrides,
 	upsertTaxonomyRecord,
 	type TaxonomyDraft,
 	type TaxonomyEditableRecordMap
 } from '$lib/client/taxonomy/index.js';
 import { CURRENT_PROTOCOL_VERSION } from '$lib/domain/contracts/versions.js';
 import type { TaxonomyEditableEntityKind } from '$lib/domain/taxonomy/schema.js';
+import { HouseholdAdministrationRepository } from '$lib/server/household-administration/repository.js';
 import {
 	D1HouseholdSyncRepository,
 	D1UserSyncRepository,
@@ -36,6 +38,7 @@ import {
 	pushHouseholdSync,
 	pushUserSync
 } from '$lib/server/sync/index.js';
+import { readHouseholdCatalog } from '$lib/server/sync/catalog.js';
 import { HOUSEHOLD_SYNC_ENTITY_DESCRIPTORS } from '$lib/sync/household-entities.js';
 import { USER_SYNC_ENTITY_DESCRIPTORS } from '$lib/sync/user-entities.js';
 import { applyD1Migrations, readD1MigrationFiles } from './d1-test-migrations.js';
@@ -68,7 +71,8 @@ beforeEach(async () => {
 		.run();
 	await d1
 		.prepare(
-			"INSERT INTO foods (id, default_measure_unit_id, default_measure_base_unit_id) VALUES ('tomatoes', 'grams', 'grams')"
+			`INSERT INTO foods (id, status, source, default_measure_unit_id, default_measure_base_unit_id)
+			 VALUES ('tomatoes', 'in_production', 'ai', 'grams', 'grams')`
 		)
 		.run();
 });
@@ -88,8 +92,19 @@ const openDevice = async (): Promise<MaalDatabase> => {
 	dexies.push(dexie);
 	await dexie.foods.put({
 		id: 'tomatoes',
+		status: 'in_production',
+		source: 'ai',
+		submittedByUserId: null,
+		correctsId: null,
+		mergedIntoId: null,
 		defaultMeasureUnitId: 'grams',
-		defaultMeasureBaseUnitId: 'grams'
+		defaultMeasureBaseUnitId: 'grams',
+		schemaVersion: 1,
+		revision: 1,
+		createdAt: timestamp,
+		updatedAt: timestamp,
+		deletedAt: null,
+		conflictClocks: {}
 	});
 	return dexie;
 };
@@ -116,93 +131,59 @@ const householdTransport = (repository: D1HouseholdSyncRepository): HouseholdSyn
 	backfill: (_slot, request) => backfillHouseholdSync(repository, householdId, userId, request, now)
 });
 
-const userFoodAliasId = uuidv7();
-const householdFoodAliasId = uuidv7();
-const userUnitAliasId = uuidv7();
-const householdUnitAliasId = uuidv7();
+const foodId = uuidv7();
+const foodAliasId = uuidv7();
+const unitId = uuidv7();
+const unitAliasId = uuidv7();
+const inReview = {
+	status: 'in_review',
+	source: 'community',
+	submittedByUserId: userId,
+	correctsId: null
+} as const;
 
-// Every nullable field is filled per kind, and every adoption status and alias scope appears.
+// Every nullable field is filled per kind, and each kind comes after the rows it refers to.
 const drafts: {
 	[K in TaxonomyEditableEntityKind]: TaxonomyDraft<TaxonomyEditableRecordMap[K]>;
 } = {
-	foodUserAlias: {
-		id: userFoodAliasId,
-		workosUserId: userId,
-		foodId: 'tomatoes',
-		alias: 'pomodori',
-		locale: 'it-IT',
-		sourceDomain: 'recipes.example',
-		adoptionStatus: 'accepted',
-		defaultMeasureUnitId: 'kilograms',
-		defaultMeasureBaseUnitId: 'grams'
-	},
-	foodHouseholdAlias: {
-		id: householdFoodAliasId,
-		householdId,
-		foodId: 'tomatoes',
-		alias: 'tomaatjes',
-		locale: 'nl-NL',
-		sourceDomain: 'recipes.example',
-		adoptionStatus: 'pending_review',
-		defaultMeasureUnitId: 'kilograms',
-		defaultMeasureBaseUnitId: 'grams'
-	},
-	foodUserEntry: {
-		id: uuidv7(),
-		workosUserId: userId,
-		canonicalLabel: 'smoked salt',
-		defaultMeasureUnitId: 'grams',
-		defaultMeasureBaseUnitId: 'grams',
-		adoptionStatus: 'rejected'
-	},
-	foodHouseholdEntry: {
-		id: uuidv7(),
-		householdId,
-		canonicalLabel: 'weeknight sauce',
-		defaultMeasureUnitId: 'kilograms',
-		defaultMeasureBaseUnitId: 'grams',
-		adoptionStatus: 'rejected'
-	},
-	unitUserAlias: {
-		id: userUnitAliasId,
-		workosUserId: userId,
-		unitId: 'kilograms',
-		baseUnitId: 'grams',
-		alias: 'kilo bag',
-		pluralAlias: 'kilo bags',
-		locale: 'en-NL',
-		sourceDomain: 'recipes.example',
-		adoptionStatus: 'pending_review'
-	},
-	unitHouseholdAlias: {
-		id: householdUnitAliasId,
-		householdId,
-		unitId: 'fahrenheit',
-		baseUnitId: 'celsius',
-		alias: 'graden F',
-		pluralAlias: 'graden Fahrenheit',
-		locale: 'nl-NL',
-		sourceDomain: 'recipes.example',
-		adoptionStatus: 'accepted'
-	},
-	unitUserEntry: {
-		id: uuidv7(),
-		workosUserId: userId,
-		canonicalLabel: 'oven mark',
-		baseUnitId: 'celsius',
-		toBaseFactor: 0.555555555555556,
-		toBaseOffset: -17.7777777777778,
-		adoptionStatus: 'accepted'
-	},
-	unitHouseholdEntry: {
-		id: uuidv7(),
-		householdId,
-		canonicalLabel: 'house scoop',
+	unit: {
+		...inReview,
+		id: unitId,
 		baseUnitId: 'grams',
 		toBaseFactor: 12.5,
-		toBaseOffset: -0.5,
-		adoptionStatus: 'pending_review'
+		toBaseOffset: -0.5
 	},
+	unitAlias: {
+		...inReview,
+		id: unitAliasId,
+		unitId,
+		baseUnitId: 'grams',
+		alias: 'house scoop',
+		pluralAlias: 'house scoops',
+		locale: 'en-NL',
+		sourceDomain: 'recipes.example',
+		defaultForLocale: false
+	},
+	food: {
+		...inReview,
+		id: foodId,
+		defaultMeasureUnitId: 'kilograms',
+		defaultMeasureBaseUnitId: 'grams',
+		mergedIntoId: 'tomatoes'
+	},
+	foodAlias: {
+		...inReview,
+		id: foodAliasId,
+		foodId,
+		alias: 'pomodoro',
+		pluralAlias: 'pomodori',
+		locale: 'it-IT',
+		sourceDomain: null,
+		defaultForLocale: true,
+		defaultMeasureUnitId: 'kilograms',
+		defaultMeasureBaseUnitId: 'grams'
+	},
+	foodWeight: { ...inReview, id: uuidv7(), foodId, unitId: 'cups', grams: 180.5 },
 	userFoodPreference: {
 		id: uuidv7(),
 		workosUserId: userId,
@@ -213,20 +194,18 @@ const drafts: {
 	userFoodDisplayPreference: {
 		id: uuidv7(),
 		workosUserId: userId,
-		foodId: 'tomatoes',
+		foodId,
 		locale: 'it-IT',
-		preferredFoodAliasScope: 'user',
-		preferredFoodAliasId: userFoodAliasId,
+		preferredFoodAliasId: foodAliasId,
 		preferredMeasureUnitId: 'kilograms',
 		preferredMeasureBaseUnitId: 'grams'
 	},
 	householdFoodDisplayPreference: {
 		id: uuidv7(),
 		householdId,
-		foodId: 'tomatoes',
+		foodId,
 		locale: 'nl-NL',
-		preferredFoodAliasScope: 'household',
-		preferredFoodAliasId: householdFoodAliasId,
+		preferredFoodAliasId: foodAliasId,
 		preferredMeasureUnitId: 'kilograms',
 		preferredMeasureBaseUnitId: 'grams'
 	},
@@ -235,18 +214,16 @@ const drafts: {
 		workosUserId: userId,
 		baseUnitId: 'grams',
 		locale: 'en-NL',
-		preferredUnitId: 'kilograms',
-		preferredUnitAliasScope: 'user',
-		preferredUnitAliasId: userUnitAliasId
+		preferredUnitId: unitId,
+		preferredUnitAliasId: unitAliasId
 	},
 	householdUnitDisplayPreference: {
 		id: uuidv7(),
 		householdId,
-		baseUnitId: 'celsius',
+		baseUnitId: 'grams',
 		locale: 'nl-NL',
-		preferredUnitId: 'fahrenheit',
-		preferredUnitAliasScope: 'household',
-		preferredUnitAliasId: householdUnitAliasId
+		preferredUnitId: unitId,
+		preferredUnitAliasId: unitAliasId
 	}
 };
 
@@ -331,4 +308,327 @@ test('every editable taxonomy kind survives Dexie -> mutation -> D1 -> Dexie unc
 	for (const [kind, record] of written) {
 		await expect(replica.table(storeFor(kind)).get(record.id), kind).resolves.toEqual(record);
 	}
+});
+
+const addMember = (workosUserId: string, household: string) =>
+	d1.batch([
+		d1
+			.prepare('INSERT INTO users (workos_user_id) VALUES (?) ON CONFLICT DO NOTHING')
+			.bind(workosUserId),
+		d1
+			.prepare('INSERT INTO households (household_id) VALUES (?) ON CONFLICT DO NOTHING')
+			.bind(household),
+		d1
+			.prepare(
+				`INSERT INTO household_memberships
+				 (membership_id, household_id, workos_user_id, role_slug, permissions, status,
+				  workos_created_at, last_verified_at)
+				 VALUES (?, ?, ?, 'member', '[]', 'active', ?, ?)`
+			)
+			.bind(`${household}:${workosUserId}`, household, workosUserId, timestamp, timestamp)
+	]);
+
+const identityMembership = (workosUserId: string, household: string) => ({
+	id: `${household}:${workosUserId}`,
+	householdId: household,
+	workosUserId,
+	roleSlug: 'member' as const,
+	permissions: [],
+	directoryManaged: false,
+	createdAt: timestamp,
+	updatedAt: timestamp
+});
+
+const pushFood = async (
+	actorUserId: string,
+	aggregate: Record<string, unknown>,
+	database: D1Database = d1
+) => {
+	const deviceId = uuidv7();
+	const { receipts } = await pushUserSync(
+		new D1UserSyncRepository(database),
+		actorUserId,
+		{
+			protocolVersion: CURRENT_PROTOCOL_VERSION,
+			deviceId,
+			audience: { kind: 'user', id: actorUserId },
+			baseCursor: null,
+			mutations: [
+				{
+					schemaVersion: 1,
+					mutationId: uuidv7(),
+					originDeviceId: deviceId,
+					entityKind: 'food',
+					entityId: String(aggregate.id),
+					conflictGroups: ['row'],
+					operation: 'upsert',
+					occurredAt: timestamp,
+					aggregate
+				}
+			]
+		},
+		now
+	);
+	return receipts[0];
+};
+
+const submittedFood = (submittedByUserId: string) => ({
+	...drafts.food,
+	id: uuidv7(),
+	mergedIntoId: null,
+	submittedByUserId,
+	schemaVersion: 1,
+	revision: 0,
+	createdAt: timestamp,
+	updatedAt: timestamp,
+	deletedAt: null,
+	conflictClocks: {}
+});
+
+const receivedFoodIds = async (household: string): Promise<string[]> => {
+	const request = {
+		protocolVersion: CURRENT_PROTOCOL_VERSION,
+		deviceId: uuidv7(),
+		audience: { kind: 'household' as const, id: household }
+	};
+	const repository = new D1HouseholdSyncRepository(d1);
+	const pulled = await pullHouseholdSync(repository, household, {
+		...request,
+		after: 0,
+		limit: 100
+	});
+	const first = await bootstrapHouseholdSync(repository, household, {
+		...request,
+		manifest: [],
+		afterEntityKey: null,
+		limit: 100
+	});
+	const foods = (changes: readonly { entityKind: string; entityId: string }[]) =>
+		changes.filter(({ entityKind }) => entityKind === 'food').map(({ entityId }) => entityId);
+	// A device that keeps up and one that starts fresh must see the same foods.
+	expect(foods(pulled.changes).toSorted()).toEqual(foods(first.aggregates).toSorted());
+	return foods(first.aggregates);
+};
+
+test('a food in review reaches the households of its submitter, and nobody else', async () => {
+	await addMember(userId, householdId);
+	await addMember('user_bob', householdId);
+	await addMember('user_carol', 'org_strangers');
+	const food = submittedFood(userId);
+
+	await expect(pushFood(userId, food)).resolves.toMatchObject({ status: 'accepted' });
+
+	await expect(receivedFoodIds(householdId)).resolves.toEqual([food.id]);
+	await expect(receivedFoodIds('org_strangers')).resolves.toEqual([]);
+});
+
+test('a household its submitter leaves mid-push does not receive the food', async () => {
+	await addMember('user_bob', householdId);
+	const food = submittedFood('user_bob');
+	let left = false;
+	const leavingBeforeCommit = new Proxy(d1, {
+		get: (target, property) => {
+			if (property !== 'batch') {
+				const value = Reflect.get(target, property);
+				return typeof value === 'function' ? value.bind(target) : value;
+			}
+			return async (statements: D1PreparedStatement[]) => {
+				if (!left) {
+					left = true;
+					await new HouseholdAdministrationRepository(target).markMembershipRevoked(
+						`${householdId}:user_bob`,
+						timestamp
+					);
+				}
+				return target.batch(statements);
+			};
+		}
+	});
+
+	await expect(pushFood('user_bob', food, leavingBeforeCommit)).resolves.toMatchObject({
+		status: 'accepted'
+	});
+
+	await expect(receivedFoodIds(householdId)).resolves.toEqual([]);
+});
+
+test('someone who joins a household brings the foods they have in review', async () => {
+	await addMember('user_bob', 'org_bob');
+	const food = submittedFood('user_bob');
+	await pushFood('user_bob', food);
+	await expect(receivedFoodIds(householdId)).resolves.toEqual([]);
+
+	await new HouseholdAdministrationRepository(d1).projectMembership(
+		identityMembership('user_bob', householdId),
+		timestamp
+	);
+
+	await expect(receivedFoodIds(householdId)).resolves.toEqual([food.id]);
+});
+
+test('someone who starts a second household brings the foods they have in review', async () => {
+	await addMember(userId, householdId);
+	const food = submittedFood(userId);
+	await pushFood(userId, food);
+
+	await new HouseholdAdministrationRepository(d1).projectCreatedHousehold({
+		workosUserId: userId,
+		householdId: 'org_second',
+		membership: identityMembership(userId, 'org_second'),
+		settings: { name: 'Second', locale: 'en-US', timezone: null },
+		now: timestamp
+	});
+
+	await expect(receivedFoodIds('org_second')).resolves.toEqual([food.id]);
+});
+
+test('one roster refresh can add someone with foods in review and remove someone else', async () => {
+	await addMember(userId, householdId);
+	await addMember('user_carol', householdId);
+	await addMember('user_bob', 'org_bob');
+	const food = submittedFood('user_bob');
+	await pushFood('user_bob', food);
+
+	await new HouseholdAdministrationRepository(d1).projectMemberships(
+		householdId,
+		[identityMembership(userId, householdId), identityMembership('user_bob', householdId)],
+		timestamp
+	);
+
+	const { results } = await d1
+		.prepare(
+			`SELECT workos_user_id FROM household_memberships
+			 WHERE household_id = ? AND status = 'active' ORDER BY workos_user_id`
+		)
+		.bind(householdId)
+		.all();
+	expect(results).toEqual([{ workos_user_id: userId }, { workos_user_id: 'user_bob' }]);
+	await expect(receivedFoodIds(householdId)).resolves.toEqual([food.id]);
+});
+
+test('a household keeps the names its meals and settings use, and no one else’s', async () => {
+	await addMember(userId, householdId);
+	await addMember('user_stranger', 'org_strangers');
+	const unit = (id: string, submitter: string) =>
+		d1
+			.prepare(
+				`INSERT INTO units (id, base_unit_id, to_base_factor, to_base_offset, status, source, submitted_by_user_id)
+				 VALUES (?, 'grams', 30, 0, 'in_review', 'community', ?)`
+			)
+			.bind(id, submitter);
+	const alias = (id: string, unitRef: string, submitter: string) =>
+		d1
+			.prepare(
+				`INSERT INTO unit_aliases (id, unit_id, base_unit_id, alias, locale, default_for_locale, status, source, submitted_by_user_id)
+				 VALUES (?, ?, 'grams', ?, 'en-US', 0, 'in_review', 'community', ?)`
+			)
+			.bind(id, unitRef, id, submitter);
+	const line = (index: number, unitRef: string) =>
+		d1
+			.prepare(
+				`INSERT INTO meal_ingredients (id, meal_id, line_index, original_text, source_food_label, unit_id, base_unit_id)
+				 VALUES (?, 'meal', ?, 'flour', 'flour', ?, 'grams')`
+			)
+			.bind(`line_${index}`, index, unitRef);
+	await d1.batch([
+		// Someone who left: the household still uses their scoop, and prefers their name for grams.
+		d1.prepare("INSERT INTO users (workos_user_id) VALUES ('user_left')"),
+		unit('scoop', 'user_left'),
+		alias('scoop name', 'scoop', 'user_left'),
+		alias('preferred name', 'grams', 'user_left'),
+		alias('unused name', 'grams', 'user_left'),
+		// Someone who was never a member named the same units.
+		alias('stranger scoop', 'scoop', 'user_stranger'),
+		alias('stranger grams', 'grams', 'user_stranger'),
+		d1
+			.prepare("INSERT INTO meals (id, household_id, title, yield) VALUES ('meal', ?, 'Bread', 1)")
+			.bind(householdId),
+		line(0, 'grams'),
+		line(1, 'scoop'),
+		d1
+			.prepare(
+				`INSERT INTO household_unit_display_overrides
+				 (id, household_id, base_unit_id, locale, preferred_unit_id, preferred_unit_alias_id)
+				 VALUES ('preference', ?, 'grams', 'en-US', 'grams', 'preferred name')`
+			)
+			.bind(householdId)
+	]);
+
+	const received = await readHouseholdCatalog(d1, householdId);
+
+	expect(received.map(({ entityId }) => entityId).toSorted()).toEqual([
+		'preferred name',
+		'scoop',
+		'scoop name'
+	]);
+});
+
+test('two devices that pick the same unit while apart both keep syncing', async () => {
+	await addMember(userId, householdId);
+	const userRepository = new D1UserSyncRepository(d1);
+	const repository = new D1HouseholdSyncRepository(d1);
+	const devices = await Promise.all([openDevice(), openDevice()]);
+	const params = { workosUserId: userId, householdId, locale: 'en-US' };
+	for (const database of devices) {
+		await saveHouseholdDisplayOverrides(
+			{ database, authSlotId, originDeviceId: uuidv7(), occurredAt: timestamp },
+			params,
+			{
+				preferredMassUnit: 'kg',
+				preferredVolumeUnit: 'ml',
+				preferredTemperatureUnit: '°C',
+				unitOverrides: [],
+				ingredientOverrides: [
+					{ baseFood: 'tomatoes', preferredFoodAlias: 'tomato', preferredMeasureUnit: 'grams' }
+				]
+			}
+		);
+	}
+
+	for (const database of [...devices, devices[0]!]) {
+		const shared = { database, authSlotId, workosUserId: userId, environment, now };
+		await expect(
+			createUserSyncCoordinator({
+				...shared,
+				transport: userTransport(userRepository),
+				capabilityResolver: async () => ({ enabled: true, stale: false, householdId })
+			}).syncNow()
+		).resolves.toBe('complete');
+		await expect(
+			createHouseholdSyncCoordinator({
+				...shared,
+				householdId,
+				transport: householdTransport(repository),
+				capabilityResolver: async () => ({
+					enabled: true,
+					stale: false,
+					membershipActive: true,
+					permissions: ['meals:read', 'meals:write', 'households:write']
+				})
+			}).syncNow()
+		).resolves.toBe('complete');
+	}
+
+	const saved = await Promise.all(
+		devices.map((database) => database.householdUnitDisplayPreferences.orderBy('id').toArray())
+	);
+	expect(saved[0]).toHaveLength(3);
+	expect(saved[1]).toEqual(saved[0]);
+});
+
+test('nobody can change a shared food, or approve their own, by pushing it', async () => {
+	await addMember('user_bob', householdId);
+	const food = submittedFood(userId);
+	await pushFood(userId, food);
+	const refused = { status: 'rejected', errorCode: 'catalog_row_not_editable' };
+
+	await expect(
+		pushFood('user_bob', { ...food, submittedByUserId: 'user_bob' })
+	).resolves.toMatchObject(refused);
+	await expect(pushFood(userId, { ...food, status: 'in_production' })).resolves.toMatchObject(
+		refused
+	);
+	await expect(
+		d1.prepare('SELECT status, submitted_by_user_id FROM foods WHERE id = ?').bind(food.id).first()
+	).resolves.toEqual({ status: 'in_review', submitted_by_user_id: userId });
 });

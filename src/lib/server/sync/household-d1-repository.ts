@@ -10,6 +10,7 @@ import {
 	MEAL_CONTENT_GROUPS,
 	MEAL_COPY_GROUPS,
 	isLiveMeal,
+	isMealAggregate,
 	isRecipeFollowingMeal,
 	type RecipeFollowingMeal,
 	type StoredMeal
@@ -58,7 +59,9 @@ import {
 	sharedVersionSnapshot,
 	sharedVersionStatements
 } from './recipe-versions.js';
+import { readHouseholdCatalog, requireCatalogRows } from './catalog.js';
 import { incomingWinsHistoricalConflict, type WinningClock } from './reconciliation.js';
+import { sharedSnapshot } from './shared-changes.js';
 import {
 	householdSyncEntityKey,
 	type HouseholdServerBootstrapPage,
@@ -117,10 +120,6 @@ interface StoredChangePayload {
 const HOUSEHOLD_TABLES = {
 	household: 'households',
 	householdAppliance: 'household_appliances',
-	foodHouseholdAlias: 'food_household_aliases',
-	foodHouseholdEntry: 'food_household_entries',
-	unitHouseholdAlias: 'unit_household_aliases',
-	unitHouseholdEntry: 'unit_household_entries',
 	householdFoodDisplayPreference: 'household_food_display_overrides',
 	householdUnitDisplayPreference: 'household_unit_display_overrides'
 } as const;
@@ -154,69 +153,9 @@ const HOUSEHOLD_TABLE_COLUMNS = {
 		'updatedAt',
 		'deletedAt'
 	],
-	foodHouseholdAlias: [
-		'id',
-		'householdId',
-		'foodId',
-		'alias',
-		'locale',
-		'sourceDomain',
-		'adoptionStatus',
-		'defaultMeasureUnitId',
-		'defaultMeasureBaseUnitId',
-		'schemaVersion',
-		'revision',
-		'createdAt',
-		'updatedAt',
-		'deletedAt'
-	],
-	foodHouseholdEntry: [
-		'id',
-		'householdId',
-		'canonicalLabel',
-		'defaultMeasureUnitId',
-		'defaultMeasureBaseUnitId',
-		'adoptionStatus',
-		'schemaVersion',
-		'revision',
-		'createdAt',
-		'updatedAt',
-		'deletedAt'
-	],
-	unitHouseholdAlias: [
-		'id',
-		'householdId',
-		'unitId',
-		'baseUnitId',
-		'alias',
-		'pluralAlias',
-		'locale',
-		'sourceDomain',
-		'adoptionStatus',
-		'schemaVersion',
-		'revision',
-		'createdAt',
-		'updatedAt',
-		'deletedAt'
-	],
-	unitHouseholdEntry: [
-		'id',
-		'householdId',
-		'canonicalLabel',
-		'baseUnitId',
-		'toBaseFactor',
-		'toBaseOffset',
-		'adoptionStatus',
-		'schemaVersion',
-		'revision',
-		'createdAt',
-		'updatedAt',
-		'deletedAt'
-	],
 	householdFoodDisplayPreference: [
 		'id',
 		'householdId',
-		'preferredFoodAliasScope',
 		'foodId',
 		'locale',
 		'preferredFoodAliasId',
@@ -231,7 +170,6 @@ const HOUSEHOLD_TABLE_COLUMNS = {
 	householdUnitDisplayPreference: [
 		'id',
 		'householdId',
-		'preferredUnitAliasScope',
 		'baseUnitId',
 		'locale',
 		'preferredUnitId',
@@ -573,12 +511,12 @@ const normalizedStatements = (
 			];
 		}
 		// A recipe-following row keeps only the meal's own fields and names its recipe in
-		// `followed_recipe_id`, which has no foreign key; `title` is NOT NULL, so it is empty.
+		// `followed_recipe_id`, which has no foreign key.
 		const following = aggregate.followsRecipe === true;
 		const statements = [
 			upsert(database, 'meals', {
 				...pickSnake(aggregate, MEAL_PARENT_COLUMNS),
-				...(following ? { title: '', source_recipe_id: null } : {}),
+				...(following ? { title: null, source_recipe_id: null } : {}),
 				followed_recipe_id: following ? String(aggregate.sourceRecipeId) : null
 			})
 		];
@@ -1154,9 +1092,20 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 		const sharedVersions = (
 			await readHouseholdRecipeVersions(this.database, householdId, followedRecipeIds)
 		).map((version) => sharedVersionSnapshot(version, state.latestSequence));
+		// The first page brings the foods and units its members have in review (spec §5.5).
+		const sharedCatalog =
+			page.afterEntityKey === null
+				? (await readHouseholdCatalog(this.database, householdId)).map((entity) =>
+						sharedSnapshot(entity, {
+							sequence: state.latestSequence,
+							actorUserId: entity.aggregate.submittedByUserId ?? householdId,
+							at: entity.aggregate.updatedAt
+						})
+					)
+				: [];
 		return {
 			...state,
-			aggregates: [...sharedVersions, ...aggregates],
+			aggregates: [...sharedCatalog, ...sharedVersions, ...aggregates],
 			authoritativeIds,
 			nextEntityKey:
 				identities.length > page.limit && last
@@ -1278,6 +1227,10 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 					.first<{ present: number }>();
 				if (!currentMember) return rejected('planned_cook_not_member');
 			}
+		}
+		if (input.mutation.entityKind === 'meal') {
+			const incoming = decodedIncoming.aggregate as unknown as StoredMeal;
+			if (isMealAggregate(incoming)) await requireCatalogRows(this.database, incoming.ingredients);
 		}
 		// Read the head before the tombstone: a deletion committing in between moves the head, so the
 		// guarded batch retries and the revival decision sees it.

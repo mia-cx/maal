@@ -189,7 +189,7 @@ const reconcileIngredients = (
 				lineIndex,
 				...normalized,
 				// An amount/unit-only edit re-derives units but keeps the resolved food link.
-				baseFoodId: existing?.sourceFoodLabel === item ? existing.baseFoodId : null,
+				foodId: existing?.sourceFoodLabel === item ? existing.foodId : null,
 				optional: existing?.optional ?? false,
 				confidence: 1,
 				createdAt: existing?.createdAt ?? occurredAt

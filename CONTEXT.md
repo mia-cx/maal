@@ -72,6 +72,26 @@ _Avoid_: Grace period, late-upload window
 A deleted recipe or meal that a recent edit brought back. It returns like a record another member just created, with a Reinstated badge until opened.
 _Avoid_: Restored record (that is a recipe brought back from the bin)
 
+**Catalog**:
+The one global set of foods, units, their aliases, and food weights. No part of it belongs to a person or a household.
+_Avoid_: Taxonomy (in product text), custom foods
+
+**Alias**:
+A name for a food or unit in one locale, such as "aubergine" and "eggplant" for the same food.
+_Avoid_: Label, translation
+
+**Food weight**:
+What one unit of a food weighs in grams, such as one cup of flour or one clove of garlic.
+_Avoid_: Density
+
+**Contribution**:
+A catalog row someone submitted, new or as a correction. It is in review until approved, and its submitter and their households can use it meanwhile.
+_Avoid_: Custom food, household alias
+
+**In production**:
+The status of a catalog row that everyone sees.
+_Avoid_: Accepted, published
+
 **Portable archive**:
 A file through which a person can export and later restore their locally available Maal data without remote synchronization.
 _Avoid_: Cloud backup, database dump

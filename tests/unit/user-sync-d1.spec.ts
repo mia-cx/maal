@@ -66,12 +66,13 @@ afterEach(async () => {
 
 const aggregate = (id: string, occurredAt: string, mutationId: string, factor: number) => ({
 	id,
-	workosUserId: userId,
-	canonicalLabel: 'family spoon',
+	status: 'in_review' as const,
+	source: 'community' as const,
+	submittedByUserId: userId,
+	correctsId: null,
 	baseUnitId: 'grams',
 	toBaseFactor: factor,
 	toBaseOffset: 0,
-	adoptionStatus: 'accepted' as const,
 	schemaVersion: CURRENT_SCHEMA_VERSION,
 	revision: 1,
 	createdAt: timestamp,
@@ -92,7 +93,7 @@ const mutation = (
 	schemaVersion: CURRENT_SCHEMA_VERSION,
 	mutationId,
 	originDeviceId: deviceId,
-	entityKind: 'unitUserEntry',
+	entityKind: 'unit',
 	entityId,
 	conflictGroups: ['row'],
 	operation: 'upsert',
@@ -135,15 +136,15 @@ const recipeAggregate = (id: string, mutationId: string) => ({
 		{
 			id: uuidv7(),
 			lineIndex: 0,
-			originalText: '2 g salt',
-			sourceAmountText: '2',
-			sourceQuantity: 2,
+			originalText: '2–3 g salt',
+			sourceAmountText: '2–3',
 			sourceUnitLabel: 'g',
 			sourceFoodLabel: 'salt',
-			baseFoodId: null,
-			baseQuantity: 2,
+			foodId: null,
+			quantity: 2,
+			quantityMax: 3,
+			unitId: 'grams',
 			baseUnitId: 'grams',
-			baseUnitFamilyId: 'grams',
 			optional: false,
 			confidence: 1,
 			createdAt: timestamp
@@ -337,7 +338,7 @@ describe('D1 user sync repository', () => {
 		});
 
 		const normalized = await database
-			.prepare('SELECT to_base_factor, revision FROM unit_user_entries WHERE id = ?')
+			.prepare('SELECT to_base_factor, revision FROM units WHERE id = ?')
 			.bind(entityId)
 			.first<{ to_base_factor: number; revision: number }>();
 		expect(normalized).toEqual({ to_base_factor: 3.5, revision: 1 });
@@ -409,7 +410,7 @@ describe('D1 user sync repository', () => {
 		expect(page.changes.at(-1)?.aggregate).toMatchObject({ toBaseFactor: 4 });
 		await expect(
 			database
-				.prepare('SELECT to_base_factor FROM unit_user_entries WHERE id = ?')
+				.prepare('SELECT to_base_factor FROM units WHERE id = ?')
 				.bind(entityId)
 				.first<{ to_base_factor: number }>()
 		).resolves.toEqual({ to_base_factor: 4 });
@@ -444,7 +445,7 @@ describe('D1 user sync repository', () => {
 		const snapshot = await repository.bootstrap(userId, FIRST_PAGE);
 		expect(snapshot.aggregates).toHaveLength(1);
 		expect(snapshot.aggregates[0]).toMatchObject({
-			entityKind: 'unitUserEntry',
+			entityKind: 'unit',
 			entityId,
 			aggregate: { toBaseFactor: 8 }
 		});
@@ -506,11 +507,19 @@ describe('D1 user sync repository', () => {
 				.prepare('SELECT original_text FROM recipe_ingredients WHERE recipe_id = ?')
 				.bind(entityId)
 				.first()
-		).resolves.toEqual({ original_text: '2 g salt' });
+		).resolves.toEqual({ original_text: '2–3 g salt' });
 		const createdSnapshot = await repository.bootstrap(userId, FIRST_PAGE);
 		expect(createdSnapshot.aggregates[0]?.aggregate).toMatchObject({
 			title: 'Soup',
-			ingredients: [{ originalText: '2 g salt', optional: false }]
+			ingredients: [
+				{
+					originalText: '2–3 g salt',
+					quantity: 2,
+					quantityMax: 3,
+					unitId: 'grams',
+					optional: false
+				}
+			]
 		});
 
 		const purgeId = uuidv7();

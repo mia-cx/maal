@@ -14,12 +14,11 @@ CREATE TABLE `household_appliances` (
 );
 --> statement-breakpoint
 CREATE UNIQUE INDEX `household_appliances_household_appliance_unique` ON `household_appliances` (`household_id`,`appliance`);--> statement-breakpoint
-CREATE INDEX `household_appliances_household_idx` ON `household_appliances` (`household_id`);--> statement-breakpoint
 CREATE TABLE `household_invites` (
 	`id` text PRIMARY KEY NOT NULL,
 	`household_id` text NOT NULL,
 	`code_hash` text NOT NULL,
-	`created_by_user_id` text NOT NULL,
+	`created_by_user_id` text,
 	`role_slug` text DEFAULT 'member' NOT NULL,
 	`max_uses` integer,
 	`uses_count` integer DEFAULT 0 NOT NULL,
@@ -27,7 +26,7 @@ CREATE TABLE `household_invites` (
 	`revoked_at` text,
 	`created_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
 	FOREIGN KEY (`household_id`) REFERENCES `households`(`household_id`) ON UPDATE no action ON DELETE cascade,
-	FOREIGN KEY (`created_by_user_id`) REFERENCES `users`(`workos_user_id`) ON UPDATE no action ON DELETE no action,
+	FOREIGN KEY (`created_by_user_id`) REFERENCES `users`(`workos_user_id`) ON UPDATE no action ON DELETE set null,
 	CONSTRAINT "household_invites_role_check" CHECK("household_invites"."role_slug" IN ('admin', 'member', 'child')),
 	CONSTRAINT "household_invites_max_uses_range" CHECK("household_invites"."max_uses" IS NULL OR ("household_invites"."max_uses" >= 1 AND "household_invites"."max_uses" <= 100)),
 	CONSTRAINT "household_invites_uses_count_nonnegative" CHECK("household_invites"."uses_count" >= 0),
@@ -74,6 +73,7 @@ CREATE TABLE `households` (
 	`week_starts_on` integer DEFAULT 1 NOT NULL,
 	`default_planned_yield` integer DEFAULT 1 NOT NULL,
 	`preferred_dinner_time` text,
+	`staleness_threshold_minutes` integer DEFAULT 180 NOT NULL,
 	`created_by_user_id` text,
 	`schema_version` integer DEFAULT 1 NOT NULL,
 	`revision` integer DEFAULT 1 NOT NULL,
@@ -81,7 +81,7 @@ CREATE TABLE `households` (
 	`updated_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
 	`deleted_at` text,
 	FOREIGN KEY (`created_by_user_id`) REFERENCES `users`(`workos_user_id`) ON UPDATE no action ON DELETE set null,
-	CONSTRAINT "households_week_starts_on_range" CHECK("households"."week_starts_on" IN (0, 1)),
+	CONSTRAINT "households_week_starts_on_range" CHECK("households"."week_starts_on" BETWEEN 0 AND 6),
 	CONSTRAINT "households_default_planned_yield_positive" CHECK("households"."default_planned_yield" > 0)
 );
 --> statement-breakpoint
@@ -89,8 +89,6 @@ CREATE TABLE `users` (
 	`workos_user_id` text PRIMARY KEY NOT NULL,
 	`locale` text DEFAULT 'en-US' NOT NULL,
 	`timezone` text,
-	`cached_cook_time_coefficient` real DEFAULT 1 NOT NULL,
-	`cook_time_coefficient_updated_at` text,
 	`schema_version` integer DEFAULT 1 NOT NULL,
 	`revision` integer DEFAULT 1 NOT NULL,
 	`created_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
@@ -115,25 +113,6 @@ CREATE TABLE `meal_appliance_requirements` (
 );
 --> statement-breakpoint
 CREATE UNIQUE INDEX `meal_appliance_requirements_unique` ON `meal_appliance_requirements` (`meal_id`,`appliance`);--> statement-breakpoint
-CREATE TABLE `meal_check_in_recovery` (
-	`id` text PRIMARY KEY NOT NULL,
-	`household_id` text,
-	`reporter_user_id` text NOT NULL,
-	`meal_id` text,
-	`cook_time_minutes` integer,
-	`verdict` text NOT NULL,
-	`reason` text,
-	`schema_version` integer DEFAULT 1 NOT NULL,
-	`revision` integer DEFAULT 1 NOT NULL,
-	`created_at` text NOT NULL,
-	`updated_at` text NOT NULL,
-	`deleted_at` text,
-	`recovery_reason` text NOT NULL,
-	`preserved_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
-	CONSTRAINT "meal_check_in_recovery_verdict_check" CHECK("meal_check_in_recovery"."verdict" IN ('repeat', 'neutral', 'avoid')),
-	CONSTRAINT "meal_check_in_recovery_reason_check" CHECK("meal_check_in_recovery"."recovery_reason" IN ('household_unresolved'))
-);
---> statement-breakpoint
 CREATE TABLE `meal_check_ins` (
 	`id` text PRIMARY KEY NOT NULL,
 	`household_id` text NOT NULL,
@@ -142,6 +121,7 @@ CREATE TABLE `meal_check_ins` (
 	`cook_time_minutes` integer,
 	`verdict` text NOT NULL,
 	`reason` text,
+	`recipe_version_id` text,
 	`schema_version` integer DEFAULT 1 NOT NULL,
 	`revision` integer DEFAULT 1 NOT NULL,
 	`created_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
@@ -181,26 +161,27 @@ CREATE TABLE `meal_ingredients` (
 	`line_index` integer NOT NULL,
 	`original_text` text NOT NULL,
 	`source_amount_text` text,
-	`source_quantity` real,
 	`source_unit_label` text,
 	`source_food_label` text NOT NULL,
-	`base_food_id` text,
-	`base_quantity` real,
+	`food_id` text,
+	`quantity` real,
+	`quantity_max` real,
+	`unit_id` text,
 	`base_unit_id` text,
-	`base_unit_family_id` text,
 	`optional` integer DEFAULT false NOT NULL,
 	`confidence` real DEFAULT 0 NOT NULL,
 	`created_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
 	FOREIGN KEY (`meal_id`) REFERENCES `meals`(`id`) ON UPDATE no action ON DELETE cascade,
-	FOREIGN KEY (`base_food_id`) REFERENCES `foods`(`id`) ON UPDATE no action ON DELETE set null,
-	FOREIGN KEY (`base_unit_id`,`base_unit_family_id`) REFERENCES `units`(`id`,`base_unit_id`) ON UPDATE no action ON DELETE set null,
+	FOREIGN KEY (`food_id`) REFERENCES `foods`(`id`) ON UPDATE no action ON DELETE set null,
+	FOREIGN KEY (`unit_id`,`base_unit_id`) REFERENCES `units`(`id`,`base_unit_id`) ON UPDATE no action ON DELETE set null,
 	CONSTRAINT "meal_ingredients_line_nonnegative" CHECK("meal_ingredients"."line_index" >= 0),
-	CONSTRAINT "meal_ingredients_base_unit_pair_check" CHECK((("meal_ingredients"."base_unit_id" IS NULL AND "meal_ingredients"."base_unit_family_id" IS NULL) OR ("meal_ingredients"."base_unit_id" IS NOT NULL AND "meal_ingredients"."base_unit_family_id" IS NOT NULL))),
+	CONSTRAINT "meal_ingredients_unit_pair_check" CHECK((("meal_ingredients"."unit_id" IS NULL AND "meal_ingredients"."base_unit_id" IS NULL) OR ("meal_ingredients"."unit_id" IS NOT NULL AND "meal_ingredients"."base_unit_id" IS NOT NULL))),
+	CONSTRAINT "meal_ingredients_range_check" CHECK("meal_ingredients"."quantity_max" IS NULL OR ("meal_ingredients"."quantity" IS NOT NULL AND "meal_ingredients"."quantity_max" > "meal_ingredients"."quantity")),
 	CONSTRAINT "meal_ingredients_confidence_range" CHECK("meal_ingredients"."confidence" IS NULL OR ("meal_ingredients"."confidence" >= 0 AND "meal_ingredients"."confidence" <= 1))
 );
 --> statement-breakpoint
 CREATE UNIQUE INDEX `meal_ingredients_meal_line_unique` ON `meal_ingredients` (`meal_id`,`line_index`);--> statement-breakpoint
-CREATE INDEX `meal_ingredients_meal_idx` ON `meal_ingredients` (`meal_id`);--> statement-breakpoint
+CREATE INDEX `meal_ingredients_food_idx` ON `meal_ingredients` (`food_id`);--> statement-breakpoint
 CREATE TABLE `meal_instruction_events` (
 	`id` text PRIMARY KEY NOT NULL,
 	`meal_instruction_id` text NOT NULL,
@@ -287,7 +268,8 @@ CREATE TABLE `meals` (
 	`id` text PRIMARY KEY NOT NULL,
 	`household_id` text NOT NULL,
 	`source_recipe_id` text,
-	`title` text NOT NULL,
+	`followed_recipe_id` text,
+	`title` text,
 	`description` text,
 	`image_url` text,
 	`date` text,
@@ -329,6 +311,7 @@ CREATE TABLE `meals` (
 	FOREIGN KEY (`source_recipe_id`) REFERENCES `recipes`(`id`) ON UPDATE no action ON DELETE set null,
 	FOREIGN KEY (`planned_cook_user_id`) REFERENCES `users`(`workos_user_id`) ON UPDATE no action ON DELETE set null,
 	CONSTRAINT "meals_status_check" CHECK("meals"."status" IN ('planned', 'cooked', 'skipped')),
+	CONSTRAINT "meals_title_unless_following" CHECK(("meals"."title" IS NULL) = ("meals"."followed_recipe_id" IS NOT NULL)),
 	CONSTRAINT "meals_revision_positive" CHECK("meals"."revision" > 0),
 	CONSTRAINT "meals_sort_order_nonnegative" CHECK("meals"."sort_order" IS NULL OR "meals"."sort_order" >= 0),
 	CONSTRAINT "meals_planned_yield_positive" CHECK("meals"."planned_yield" IS NULL OR "meals"."planned_yield" > 0),
@@ -341,8 +324,8 @@ CREATE TABLE `meals` (
 CREATE INDEX `meals_household_date_sort_idx` ON `meals` (`household_id`,`date`,`sort_order`);--> statement-breakpoint
 CREATE INDEX `meals_household_status_idx` ON `meals` (`household_id`,`status`);--> statement-breakpoint
 CREATE INDEX `meals_source_recipe_idx` ON `meals` (`source_recipe_id`);--> statement-breakpoint
+CREATE INDEX `meals_followed_recipe_idx` ON `meals` (`followed_recipe_id`);--> statement-breakpoint
 CREATE INDEX `meals_planned_cook_idx` ON `meals` (`planned_cook_user_id`);--> statement-breakpoint
-CREATE INDEX `meals_updated_idx` ON `meals` (`updated_at`);--> statement-breakpoint
 CREATE TABLE `billing_audit_events` (
 	`id` text PRIMARY KEY NOT NULL,
 	`idempotency_key` text NOT NULL,
@@ -453,11 +436,15 @@ CREATE TABLE `stripe_events` (
 	`received_at` text NOT NULL,
 	`processed_at` text,
 	`safe_error_code` text,
+	`stripe_subscription_id` text,
+	`stripe_created_at` text,
+	`event_status` text,
 	CONSTRAINT "stripe_events_state_check" CHECK("stripe_events"."state" IN ('pending', 'processing', 'processed', 'failed')),
 	CONSTRAINT "stripe_events_attempts_nonnegative" CHECK("stripe_events"."attempts" >= 0)
 );
 --> statement-breakpoint
 CREATE INDEX `stripe_events_processing_idx` ON `stripe_events` (`state`,`received_at`);--> statement-breakpoint
+CREATE INDEX `stripe_events_subscription_created_idx` ON `stripe_events` (`stripe_subscription_id`,`stripe_created_at`);--> statement-breakpoint
 CREATE TABLE `sync_changes` (
 	`seq` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
 	`mutation_id` text NOT NULL,
@@ -605,27 +592,27 @@ CREATE TABLE `recipe_ingredients` (
 	`line_index` integer NOT NULL,
 	`original_text` text NOT NULL,
 	`source_amount_text` text,
-	`source_quantity` real,
 	`source_unit_label` text,
 	`source_food_label` text NOT NULL,
-	`base_food_id` text,
-	`base_quantity` real,
+	`food_id` text,
+	`quantity` real,
+	`quantity_max` real,
+	`unit_id` text,
 	`base_unit_id` text,
-	`base_unit_family_id` text,
 	`optional` integer DEFAULT false NOT NULL,
 	`confidence` real DEFAULT 0 NOT NULL,
 	`created_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
 	FOREIGN KEY (`recipe_id`) REFERENCES `recipes`(`id`) ON UPDATE no action ON DELETE cascade,
-	FOREIGN KEY (`base_food_id`) REFERENCES `foods`(`id`) ON UPDATE no action ON DELETE set null,
-	FOREIGN KEY (`base_unit_id`,`base_unit_family_id`) REFERENCES `units`(`id`,`base_unit_id`) ON UPDATE no action ON DELETE set null,
+	FOREIGN KEY (`food_id`) REFERENCES `foods`(`id`) ON UPDATE no action ON DELETE set null,
+	FOREIGN KEY (`unit_id`,`base_unit_id`) REFERENCES `units`(`id`,`base_unit_id`) ON UPDATE no action ON DELETE set null,
 	CONSTRAINT "recipe_ingredients_line_nonnegative" CHECK("recipe_ingredients"."line_index" >= 0),
-	CONSTRAINT "recipe_ingredients_base_unit_pair_check" CHECK((("recipe_ingredients"."base_unit_id" IS NULL AND "recipe_ingredients"."base_unit_family_id" IS NULL) OR ("recipe_ingredients"."base_unit_id" IS NOT NULL AND "recipe_ingredients"."base_unit_family_id" IS NOT NULL))),
+	CONSTRAINT "recipe_ingredients_unit_pair_check" CHECK((("recipe_ingredients"."unit_id" IS NULL AND "recipe_ingredients"."base_unit_id" IS NULL) OR ("recipe_ingredients"."unit_id" IS NOT NULL AND "recipe_ingredients"."base_unit_id" IS NOT NULL))),
+	CONSTRAINT "recipe_ingredients_range_check" CHECK("recipe_ingredients"."quantity_max" IS NULL OR ("recipe_ingredients"."quantity" IS NOT NULL AND "recipe_ingredients"."quantity_max" > "recipe_ingredients"."quantity")),
 	CONSTRAINT "recipe_ingredients_confidence_range" CHECK("recipe_ingredients"."confidence" IS NULL OR ("recipe_ingredients"."confidence" >= 0 AND "recipe_ingredients"."confidence" <= 1))
 );
 --> statement-breakpoint
 CREATE UNIQUE INDEX `recipe_ingredients_recipe_line_unique` ON `recipe_ingredients` (`recipe_id`,`line_index`);--> statement-breakpoint
-CREATE INDEX `recipe_ingredients_recipe_idx` ON `recipe_ingredients` (`recipe_id`);--> statement-breakpoint
-CREATE INDEX `recipe_ingredients_food_idx` ON `recipe_ingredients` (`base_food_id`);--> statement-breakpoint
+CREATE INDEX `recipe_ingredients_food_idx` ON `recipe_ingredients` (`food_id`);--> statement-breakpoint
 CREATE TABLE `recipe_instruction_events` (
 	`id` text PRIMARY KEY NOT NULL,
 	`recipe_instruction_id` text NOT NULL,
@@ -710,6 +697,22 @@ CREATE TABLE `recipe_nutrition_facts` (
 );
 --> statement-breakpoint
 CREATE UNIQUE INDEX `recipe_nutrition_facts_unique` ON `recipe_nutrition_facts` (`recipe_id`,`schema_org_property`);--> statement-breakpoint
+CREATE TABLE `recipe_versions` (
+	`id` text PRIMARY KEY NOT NULL,
+	`owner_user_id` text NOT NULL,
+	`recipe_id` text NOT NULL,
+	`effective_at` text NOT NULL,
+	`recipe` text,
+	`schema_version` integer DEFAULT 1 NOT NULL,
+	`revision` integer DEFAULT 1 NOT NULL,
+	`created_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
+	`updated_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
+	`deleted_at` text,
+	FOREIGN KEY (`owner_user_id`) REFERENCES `users`(`workos_user_id`) ON UPDATE no action ON DELETE cascade
+);
+--> statement-breakpoint
+CREATE INDEX `recipe_versions_recipe_idx` ON `recipe_versions` (`recipe_id`,`effective_at`);--> statement-breakpoint
+CREATE INDEX `recipe_versions_owner_idx` ON `recipe_versions` (`owner_user_id`);--> statement-breakpoint
 CREATE TABLE `recipes` (
 	`id` text PRIMARY KEY NOT NULL,
 	`owner_user_id` text NOT NULL,
@@ -757,125 +760,97 @@ CREATE TABLE `recipes` (
 --> statement-breakpoint
 CREATE INDEX `recipes_owner_visible_idx` ON `recipes` (`owner_user_id`,`deleted_at`);--> statement-breakpoint
 CREATE INDEX `recipes_saved_from_household_idx` ON `recipes` (`saved_from_household_id`);--> statement-breakpoint
-CREATE INDEX `recipes_source_url_idx` ON `recipes` (`source_url`);--> statement-breakpoint
-CREATE INDEX `recipes_source_html_hash_idx` ON `recipes` (`source_html_hash`);--> statement-breakpoint
-CREATE INDEX `recipes_updated_idx` ON `recipes` (`updated_at`);--> statement-breakpoint
 CREATE TABLE `food_aliases` (
 	`id` text PRIMARY KEY NOT NULL,
 	`food_id` text NOT NULL,
 	`alias` text NOT NULL,
+	`plural_alias` text,
 	`locale` text NOT NULL,
 	`source_domain` text,
 	`default_for_locale` integer DEFAULT false NOT NULL,
 	`default_measure_unit_id` text,
 	`default_measure_base_unit_id` text,
+	`status` text DEFAULT 'in_review' NOT NULL,
+	`source` text NOT NULL,
+	`submitted_by_user_id` text,
+	`corrects_id` text,
+	`schema_version` integer DEFAULT 1 NOT NULL,
+	`revision` integer DEFAULT 1 NOT NULL,
 	`created_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
 	`updated_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
+	`deleted_at` text,
 	FOREIGN KEY (`food_id`) REFERENCES `foods`(`id`) ON UPDATE no action ON DELETE cascade,
-	FOREIGN KEY (`default_measure_unit_id`,`default_measure_base_unit_id`) REFERENCES `units`(`id`,`base_unit_id`) ON UPDATE no action ON DELETE no action,
+	FOREIGN KEY (`submitted_by_user_id`) REFERENCES `users`(`workos_user_id`) ON UPDATE no action ON DELETE set null,
+	FOREIGN KEY (`corrects_id`) REFERENCES `food_aliases`(`id`) ON UPDATE no action ON DELETE cascade,
+	FOREIGN KEY (`default_measure_unit_id`,`default_measure_base_unit_id`) REFERENCES `units`(`id`,`base_unit_id`) ON UPDATE no action ON DELETE set null,
 	CONSTRAINT "food_aliases_domain_not_default_check" CHECK("food_aliases"."source_domain" IS NULL OR "food_aliases"."default_for_locale" = 0),
-	CONSTRAINT "food_aliases_default_measure_pair_check" CHECK((("food_aliases"."default_measure_unit_id" IS NULL AND "food_aliases"."default_measure_base_unit_id" IS NULL) OR ("food_aliases"."default_measure_unit_id" IS NOT NULL AND "food_aliases"."default_measure_base_unit_id" IS NOT NULL)))
+	CONSTRAINT "food_aliases_default_measure_pair_check" CHECK((("food_aliases"."default_measure_unit_id" IS NULL AND "food_aliases"."default_measure_base_unit_id" IS NULL) OR ("food_aliases"."default_measure_unit_id" IS NOT NULL AND "food_aliases"."default_measure_base_unit_id" IS NOT NULL))),
+	CONSTRAINT "food_aliases_status_check" CHECK("food_aliases"."status" IN ('in_review', 'in_production')),
+	CONSTRAINT "food_aliases_source_check" CHECK("food_aliases"."source" IN ('ai', 'reference', 'community')),
+	CONSTRAINT "food_aliases_correction_in_review_check" CHECK("food_aliases"."corrects_id" IS NULL OR "food_aliases"."status" = 'in_review')
 );
 --> statement-breakpoint
-CREATE UNIQUE INDEX `food_aliases_default_per_food_locale` ON `food_aliases` (`food_id`,`locale`) WHERE "food_aliases"."default_for_locale" = 1 AND "food_aliases"."source_domain" IS NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX `food_aliases_default_per_food_locale` ON `food_aliases` (`food_id`,`locale`) WHERE "food_aliases"."default_for_locale" = 1 AND "food_aliases"."source_domain" IS NULL AND "food_aliases"."status" = 'in_production';--> statement-breakpoint
+CREATE INDEX `food_aliases_food_idx` ON `food_aliases` (`food_id`);--> statement-breakpoint
 CREATE INDEX `food_aliases_lookup_idx` ON `food_aliases` (`source_domain`,`locale`,`alias`);--> statement-breakpoint
-CREATE TABLE `food_household_aliases` (
+CREATE INDEX `food_aliases_submitter_idx` ON `food_aliases` (`submitted_by_user_id`);--> statement-breakpoint
+CREATE TABLE `food_weights` (
 	`id` text PRIMARY KEY NOT NULL,
-	`household_id` text NOT NULL,
 	`food_id` text NOT NULL,
-	`alias` text NOT NULL,
-	`locale` text NOT NULL,
-	`source_domain` text,
-	`adoption_status` text DEFAULT 'pending_review' NOT NULL,
-	`default_measure_unit_id` text,
-	`default_measure_base_unit_id` text,
+	`unit_id` text NOT NULL,
+	`grams` real NOT NULL,
+	`status` text DEFAULT 'in_review' NOT NULL,
+	`source` text NOT NULL,
+	`submitted_by_user_id` text,
+	`corrects_id` text,
 	`schema_version` integer DEFAULT 1 NOT NULL,
 	`revision` integer DEFAULT 1 NOT NULL,
 	`created_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
 	`updated_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
 	`deleted_at` text,
-	FOREIGN KEY (`household_id`) REFERENCES `households`(`household_id`) ON UPDATE no action ON DELETE cascade,
 	FOREIGN KEY (`food_id`) REFERENCES `foods`(`id`) ON UPDATE no action ON DELETE cascade,
-	FOREIGN KEY (`default_measure_unit_id`,`default_measure_base_unit_id`) REFERENCES `units`(`id`,`base_unit_id`) ON UPDATE no action ON DELETE no action,
-	CONSTRAINT "food_household_aliases_adoption_check" CHECK("food_household_aliases"."adoption_status" IN ('pending_review', 'accepted', 'rejected')),
-	CONSTRAINT "food_household_aliases_default_measure_pair_check" CHECK((("food_household_aliases"."default_measure_unit_id" IS NULL AND "food_household_aliases"."default_measure_base_unit_id" IS NULL) OR ("food_household_aliases"."default_measure_unit_id" IS NOT NULL AND "food_household_aliases"."default_measure_base_unit_id" IS NOT NULL)))
+	FOREIGN KEY (`unit_id`) REFERENCES `units`(`id`) ON UPDATE no action ON DELETE cascade,
+	FOREIGN KEY (`submitted_by_user_id`) REFERENCES `users`(`workos_user_id`) ON UPDATE no action ON DELETE set null,
+	FOREIGN KEY (`corrects_id`) REFERENCES `food_weights`(`id`) ON UPDATE no action ON DELETE cascade,
+	CONSTRAINT "food_weights_grams_positive" CHECK("food_weights"."grams" > 0),
+	CONSTRAINT "food_weights_status_check" CHECK("food_weights"."status" IN ('in_review', 'in_production')),
+	CONSTRAINT "food_weights_source_check" CHECK("food_weights"."source" IN ('ai', 'reference', 'community')),
+	CONSTRAINT "food_weights_correction_in_review_check" CHECK("food_weights"."corrects_id" IS NULL OR "food_weights"."status" = 'in_review')
 );
 --> statement-breakpoint
-CREATE UNIQUE INDEX `food_household_aliases_identity_unique` ON `food_household_aliases` (`household_id`,`food_id`,`locale`,`alias`);--> statement-breakpoint
-CREATE INDEX `food_household_aliases_lookup_idx` ON `food_household_aliases` (`household_id`,`locale`,`alias`);--> statement-breakpoint
-CREATE TABLE `food_household_entries` (
-	`id` text PRIMARY KEY NOT NULL,
-	`household_id` text NOT NULL,
-	`canonical_label` text NOT NULL,
-	`default_measure_unit_id` text,
-	`default_measure_base_unit_id` text,
-	`adoption_status` text DEFAULT 'pending_review' NOT NULL,
-	`schema_version` integer DEFAULT 1 NOT NULL,
-	`revision` integer DEFAULT 1 NOT NULL,
-	`created_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
-	`updated_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
-	`deleted_at` text,
-	FOREIGN KEY (`household_id`) REFERENCES `households`(`household_id`) ON UPDATE no action ON DELETE cascade,
-	FOREIGN KEY (`default_measure_unit_id`,`default_measure_base_unit_id`) REFERENCES `units`(`id`,`base_unit_id`) ON UPDATE no action ON DELETE no action,
-	CONSTRAINT "food_household_entries_adoption_check" CHECK("food_household_entries"."adoption_status" IN ('pending_review', 'accepted', 'rejected')),
-	CONSTRAINT "food_household_entries_default_measure_pair_check" CHECK((("food_household_entries"."default_measure_unit_id" IS NULL AND "food_household_entries"."default_measure_base_unit_id" IS NULL) OR ("food_household_entries"."default_measure_unit_id" IS NOT NULL AND "food_household_entries"."default_measure_base_unit_id" IS NOT NULL)))
-);
---> statement-breakpoint
-CREATE UNIQUE INDEX `food_household_entries_label_unique` ON `food_household_entries` (`household_id`,`canonical_label`);--> statement-breakpoint
-CREATE TABLE `food_user_aliases` (
-	`id` text PRIMARY KEY NOT NULL,
-	`workos_user_id` text NOT NULL,
-	`food_id` text NOT NULL,
-	`alias` text NOT NULL,
-	`locale` text NOT NULL,
-	`source_domain` text,
-	`adoption_status` text DEFAULT 'pending_review' NOT NULL,
-	`default_measure_unit_id` text,
-	`default_measure_base_unit_id` text,
-	`schema_version` integer DEFAULT 1 NOT NULL,
-	`revision` integer DEFAULT 1 NOT NULL,
-	`created_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
-	`updated_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
-	`deleted_at` text,
-	FOREIGN KEY (`workos_user_id`) REFERENCES `users`(`workos_user_id`) ON UPDATE no action ON DELETE cascade,
-	FOREIGN KEY (`food_id`) REFERENCES `foods`(`id`) ON UPDATE no action ON DELETE cascade,
-	FOREIGN KEY (`default_measure_unit_id`,`default_measure_base_unit_id`) REFERENCES `units`(`id`,`base_unit_id`) ON UPDATE no action ON DELETE no action,
-	CONSTRAINT "food_user_aliases_adoption_check" CHECK("food_user_aliases"."adoption_status" IN ('pending_review', 'accepted', 'rejected')),
-	CONSTRAINT "food_user_aliases_default_measure_pair_check" CHECK((("food_user_aliases"."default_measure_unit_id" IS NULL AND "food_user_aliases"."default_measure_base_unit_id" IS NULL) OR ("food_user_aliases"."default_measure_unit_id" IS NOT NULL AND "food_user_aliases"."default_measure_base_unit_id" IS NOT NULL)))
-);
---> statement-breakpoint
-CREATE UNIQUE INDEX `food_user_aliases_identity_unique` ON `food_user_aliases` (`workos_user_id`,`food_id`,`locale`,`alias`);--> statement-breakpoint
-CREATE INDEX `food_user_aliases_lookup_idx` ON `food_user_aliases` (`workos_user_id`,`locale`,`alias`);--> statement-breakpoint
-CREATE TABLE `food_user_entries` (
-	`id` text PRIMARY KEY NOT NULL,
-	`workos_user_id` text NOT NULL,
-	`canonical_label` text NOT NULL,
-	`default_measure_unit_id` text,
-	`default_measure_base_unit_id` text,
-	`adoption_status` text DEFAULT 'pending_review' NOT NULL,
-	`schema_version` integer DEFAULT 1 NOT NULL,
-	`revision` integer DEFAULT 1 NOT NULL,
-	`created_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
-	`updated_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
-	`deleted_at` text,
-	FOREIGN KEY (`workos_user_id`) REFERENCES `users`(`workos_user_id`) ON UPDATE no action ON DELETE cascade,
-	FOREIGN KEY (`default_measure_unit_id`,`default_measure_base_unit_id`) REFERENCES `units`(`id`,`base_unit_id`) ON UPDATE no action ON DELETE no action,
-	CONSTRAINT "food_user_entries_adoption_check" CHECK("food_user_entries"."adoption_status" IN ('pending_review', 'accepted', 'rejected')),
-	CONSTRAINT "food_user_entries_default_measure_pair_check" CHECK((("food_user_entries"."default_measure_unit_id" IS NULL AND "food_user_entries"."default_measure_base_unit_id" IS NULL) OR ("food_user_entries"."default_measure_unit_id" IS NOT NULL AND "food_user_entries"."default_measure_base_unit_id" IS NOT NULL)))
-);
---> statement-breakpoint
-CREATE UNIQUE INDEX `food_user_entries_label_unique` ON `food_user_entries` (`workos_user_id`,`canonical_label`);--> statement-breakpoint
+CREATE UNIQUE INDEX `food_weights_production_unique` ON `food_weights` (`food_id`,`unit_id`) WHERE "food_weights"."status" = 'in_production';--> statement-breakpoint
+CREATE INDEX `food_weights_food_idx` ON `food_weights` (`food_id`);--> statement-breakpoint
+CREATE INDEX `food_weights_submitter_idx` ON `food_weights` (`submitted_by_user_id`);--> statement-breakpoint
 CREATE TABLE `foods` (
 	`id` text PRIMARY KEY NOT NULL,
-	`default_measure_unit_id` text NOT NULL,
-	`default_measure_base_unit_id` text NOT NULL,
-	FOREIGN KEY (`default_measure_unit_id`,`default_measure_base_unit_id`) REFERENCES `units`(`id`,`base_unit_id`) ON UPDATE no action ON DELETE no action
+	`default_measure_unit_id` text,
+	`default_measure_base_unit_id` text,
+	`merged_into_id` text,
+	`status` text DEFAULT 'in_review' NOT NULL,
+	`source` text NOT NULL,
+	`submitted_by_user_id` text,
+	`corrects_id` text,
+	`schema_version` integer DEFAULT 1 NOT NULL,
+	`revision` integer DEFAULT 1 NOT NULL,
+	`created_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
+	`updated_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
+	`deleted_at` text,
+	FOREIGN KEY (`merged_into_id`) REFERENCES `foods`(`id`) ON UPDATE no action ON DELETE set null,
+	FOREIGN KEY (`submitted_by_user_id`) REFERENCES `users`(`workos_user_id`) ON UPDATE no action ON DELETE set null,
+	FOREIGN KEY (`corrects_id`) REFERENCES `foods`(`id`) ON UPDATE no action ON DELETE cascade,
+	FOREIGN KEY (`default_measure_unit_id`,`default_measure_base_unit_id`) REFERENCES `units`(`id`,`base_unit_id`) ON UPDATE no action ON DELETE set null,
+	CONSTRAINT "foods_default_measure_pair_check" CHECK((("foods"."default_measure_unit_id" IS NULL AND "foods"."default_measure_base_unit_id" IS NULL) OR ("foods"."default_measure_unit_id" IS NOT NULL AND "foods"."default_measure_base_unit_id" IS NOT NULL))),
+	CONSTRAINT "foods_not_merged_into_itself" CHECK("foods"."merged_into_id" IS NULL OR "foods"."merged_into_id" <> "foods"."id"),
+	CONSTRAINT "foods_status_check" CHECK("foods"."status" IN ('in_review', 'in_production')),
+	CONSTRAINT "foods_source_check" CHECK("foods"."source" IN ('ai', 'reference', 'community')),
+	CONSTRAINT "foods_correction_in_review_check" CHECK("foods"."corrects_id" IS NULL OR "foods"."status" = 'in_review')
 );
 --> statement-breakpoint
+CREATE INDEX `foods_merged_into_idx` ON `foods` (`merged_into_id`);--> statement-breakpoint
+CREATE INDEX `foods_submitter_idx` ON `foods` (`submitted_by_user_id`);--> statement-breakpoint
 CREATE TABLE `household_food_display_overrides` (
 	`id` text PRIMARY KEY NOT NULL,
 	`household_id` text NOT NULL,
-	`preferred_food_alias_scope` text,
 	`food_id` text NOT NULL,
 	`locale` text NOT NULL,
 	`preferred_food_alias_id` text,
@@ -888,17 +863,15 @@ CREATE TABLE `household_food_display_overrides` (
 	`deleted_at` text,
 	FOREIGN KEY (`household_id`) REFERENCES `households`(`household_id`) ON UPDATE no action ON DELETE cascade,
 	FOREIGN KEY (`food_id`) REFERENCES `foods`(`id`) ON UPDATE no action ON DELETE cascade,
-	FOREIGN KEY (`preferred_measure_unit_id`,`preferred_measure_base_unit_id`) REFERENCES `units`(`id`,`base_unit_id`) ON UPDATE no action ON DELETE no action,
-	CONSTRAINT "household_food_display_preferences_alias_pair_check" CHECK((("household_food_display_overrides"."preferred_food_alias_scope" IS NULL AND "household_food_display_overrides"."preferred_food_alias_id" IS NULL) OR ("household_food_display_overrides"."preferred_food_alias_scope" IS NOT NULL AND "household_food_display_overrides"."preferred_food_alias_id" IS NOT NULL))),
-	CONSTRAINT "household_food_display_preferences_measure_pair_check" CHECK((("household_food_display_overrides"."preferred_measure_unit_id" IS NULL AND "household_food_display_overrides"."preferred_measure_base_unit_id" IS NULL) OR ("household_food_display_overrides"."preferred_measure_unit_id" IS NOT NULL AND "household_food_display_overrides"."preferred_measure_base_unit_id" IS NOT NULL))),
-	CONSTRAINT "household_food_display_preferences_alias_scope_check" CHECK("household_food_display_overrides"."preferred_food_alias_scope" IS NULL OR "household_food_display_overrides"."preferred_food_alias_scope" IN ('global', 'household'))
+	FOREIGN KEY (`preferred_food_alias_id`) REFERENCES `food_aliases`(`id`) ON UPDATE no action ON DELETE set null,
+	FOREIGN KEY (`preferred_measure_unit_id`,`preferred_measure_base_unit_id`) REFERENCES `units`(`id`,`base_unit_id`) ON UPDATE no action ON DELETE set null,
+	CONSTRAINT "household_food_display_preferences_measure_pair_check" CHECK((("household_food_display_overrides"."preferred_measure_unit_id" IS NULL AND "household_food_display_overrides"."preferred_measure_base_unit_id" IS NULL) OR ("household_food_display_overrides"."preferred_measure_unit_id" IS NOT NULL AND "household_food_display_overrides"."preferred_measure_base_unit_id" IS NOT NULL)))
 );
 --> statement-breakpoint
 CREATE UNIQUE INDEX `household_food_display_preferences_unique` ON `household_food_display_overrides` (`household_id`,`food_id`,`locale`);--> statement-breakpoint
 CREATE TABLE `household_unit_display_overrides` (
 	`id` text PRIMARY KEY NOT NULL,
 	`household_id` text NOT NULL,
-	`preferred_unit_alias_scope` text,
 	`base_unit_id` text NOT NULL,
 	`locale` text NOT NULL,
 	`preferred_unit_id` text NOT NULL,
@@ -909,13 +882,11 @@ CREATE TABLE `household_unit_display_overrides` (
 	`updated_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
 	`deleted_at` text,
 	FOREIGN KEY (`household_id`) REFERENCES `households`(`household_id`) ON UPDATE no action ON DELETE cascade,
-	FOREIGN KEY (`base_unit_id`) REFERENCES `units`(`id`) ON UPDATE no action ON DELETE no action,
-	FOREIGN KEY (`preferred_unit_id`,`base_unit_id`) REFERENCES `units`(`id`,`base_unit_id`) ON UPDATE no action ON DELETE no action,
-	CONSTRAINT "household_unit_display_preferences_alias_pair_check" CHECK((("household_unit_display_overrides"."preferred_unit_alias_scope" IS NULL AND "household_unit_display_overrides"."preferred_unit_alias_id" IS NULL) OR ("household_unit_display_overrides"."preferred_unit_alias_scope" IS NOT NULL AND "household_unit_display_overrides"."preferred_unit_alias_id" IS NOT NULL))),
-	CONSTRAINT "household_unit_display_preferences_alias_scope_check" CHECK("household_unit_display_overrides"."preferred_unit_alias_scope" IS NULL OR "household_unit_display_overrides"."preferred_unit_alias_scope" IN ('global', 'household'))
+	FOREIGN KEY (`preferred_unit_alias_id`) REFERENCES `unit_aliases`(`id`) ON UPDATE no action ON DELETE set null,
+	FOREIGN KEY (`preferred_unit_id`,`base_unit_id`) REFERENCES `units`(`id`,`base_unit_id`) ON UPDATE no action ON DELETE cascade
 );
 --> statement-breakpoint
-CREATE UNIQUE INDEX `household_unit_display_preferences_unique` ON `household_unit_display_overrides` (`household_id`,`base_unit_id`,`locale`);--> statement-breakpoint
+CREATE UNIQUE INDEX `household_unit_display_preferences_unique` ON `household_unit_display_overrides` (`household_id`,`locale`,`preferred_unit_id`);--> statement-breakpoint
 CREATE TABLE `unit_aliases` (
 	`id` text PRIMARY KEY NOT NULL,
 	`unit_id` text NOT NULL,
@@ -925,112 +896,56 @@ CREATE TABLE `unit_aliases` (
 	`locale` text NOT NULL,
 	`source_domain` text,
 	`default_for_locale` integer DEFAULT false NOT NULL,
+	`status` text DEFAULT 'in_review' NOT NULL,
+	`source` text NOT NULL,
+	`submitted_by_user_id` text,
+	`corrects_id` text,
+	`schema_version` integer DEFAULT 1 NOT NULL,
+	`revision` integer DEFAULT 1 NOT NULL,
 	`created_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
 	`updated_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
+	`deleted_at` text,
+	FOREIGN KEY (`submitted_by_user_id`) REFERENCES `users`(`workos_user_id`) ON UPDATE no action ON DELETE set null,
+	FOREIGN KEY (`corrects_id`) REFERENCES `unit_aliases`(`id`) ON UPDATE no action ON DELETE cascade,
 	FOREIGN KEY (`unit_id`,`base_unit_id`) REFERENCES `units`(`id`,`base_unit_id`) ON UPDATE no action ON DELETE cascade,
-	CONSTRAINT "unit_aliases_domain_not_default_check" CHECK("unit_aliases"."source_domain" IS NULL OR "unit_aliases"."default_for_locale" = 0)
+	CONSTRAINT "unit_aliases_domain_not_default_check" CHECK("unit_aliases"."source_domain" IS NULL OR "unit_aliases"."default_for_locale" = 0),
+	CONSTRAINT "unit_aliases_status_check" CHECK("unit_aliases"."status" IN ('in_review', 'in_production')),
+	CONSTRAINT "unit_aliases_source_check" CHECK("unit_aliases"."source" IN ('ai', 'reference', 'community')),
+	CONSTRAINT "unit_aliases_correction_in_review_check" CHECK("unit_aliases"."corrects_id" IS NULL OR "unit_aliases"."status" = 'in_review')
 );
 --> statement-breakpoint
-CREATE UNIQUE INDEX `unit_aliases_default_per_base_locale` ON `unit_aliases` (`base_unit_id`,`locale`) WHERE "unit_aliases"."default_for_locale" = 1 AND "unit_aliases"."source_domain" IS NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX `unit_aliases_default_per_base_locale` ON `unit_aliases` (`base_unit_id`,`locale`) WHERE "unit_aliases"."default_for_locale" = 1 AND "unit_aliases"."source_domain" IS NULL AND "unit_aliases"."status" = 'in_production';--> statement-breakpoint
 CREATE INDEX `unit_aliases_unit_idx` ON `unit_aliases` (`unit_id`);--> statement-breakpoint
 CREATE INDEX `unit_aliases_lookup_idx` ON `unit_aliases` (`source_domain`,`locale`,`alias`);--> statement-breakpoint
-CREATE TABLE `unit_household_aliases` (
-	`id` text PRIMARY KEY NOT NULL,
-	`household_id` text NOT NULL,
-	`unit_id` text NOT NULL,
-	`base_unit_id` text NOT NULL,
-	`alias` text NOT NULL,
-	`plural_alias` text,
-	`locale` text NOT NULL,
-	`source_domain` text,
-	`adoption_status` text DEFAULT 'pending_review' NOT NULL,
-	`schema_version` integer DEFAULT 1 NOT NULL,
-	`revision` integer DEFAULT 1 NOT NULL,
-	`created_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
-	`updated_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
-	`deleted_at` text,
-	FOREIGN KEY (`household_id`) REFERENCES `households`(`household_id`) ON UPDATE no action ON DELETE cascade,
-	FOREIGN KEY (`unit_id`,`base_unit_id`) REFERENCES `units`(`id`,`base_unit_id`) ON UPDATE no action ON DELETE cascade,
-	CONSTRAINT "unit_household_aliases_adoption_check" CHECK("unit_household_aliases"."adoption_status" IN ('pending_review', 'accepted', 'rejected'))
-);
---> statement-breakpoint
-CREATE UNIQUE INDEX `unit_household_aliases_identity_unique` ON `unit_household_aliases` (`household_id`,`base_unit_id`,`locale`,`alias`);--> statement-breakpoint
-CREATE INDEX `unit_household_aliases_lookup_idx` ON `unit_household_aliases` (`household_id`,`locale`,`alias`);--> statement-breakpoint
-CREATE TABLE `unit_household_entries` (
-	`id` text PRIMARY KEY NOT NULL,
-	`household_id` text NOT NULL,
-	`canonical_label` text NOT NULL,
-	`base_unit_id` text NOT NULL,
-	`to_base_factor` real DEFAULT 1 NOT NULL,
-	`to_base_offset` real DEFAULT 0 NOT NULL,
-	`adoption_status` text DEFAULT 'pending_review' NOT NULL,
-	`schema_version` integer DEFAULT 1 NOT NULL,
-	`revision` integer DEFAULT 1 NOT NULL,
-	`created_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
-	`updated_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
-	`deleted_at` text,
-	FOREIGN KEY (`household_id`) REFERENCES `households`(`household_id`) ON UPDATE no action ON DELETE cascade,
-	FOREIGN KEY (`base_unit_id`) REFERENCES `units`(`id`) ON UPDATE no action ON DELETE no action,
-	CONSTRAINT "unit_household_entries_adoption_check" CHECK("unit_household_entries"."adoption_status" IN ('pending_review', 'accepted', 'rejected'))
-);
---> statement-breakpoint
-CREATE UNIQUE INDEX `unit_household_entries_label_unique` ON `unit_household_entries` (`household_id`,`canonical_label`);--> statement-breakpoint
-CREATE INDEX `unit_household_entries_base_idx` ON `unit_household_entries` (`base_unit_id`);--> statement-breakpoint
-CREATE TABLE `unit_user_aliases` (
-	`id` text PRIMARY KEY NOT NULL,
-	`workos_user_id` text NOT NULL,
-	`unit_id` text NOT NULL,
-	`base_unit_id` text NOT NULL,
-	`alias` text NOT NULL,
-	`plural_alias` text,
-	`locale` text NOT NULL,
-	`source_domain` text,
-	`adoption_status` text DEFAULT 'pending_review' NOT NULL,
-	`schema_version` integer DEFAULT 1 NOT NULL,
-	`revision` integer DEFAULT 1 NOT NULL,
-	`created_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
-	`updated_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
-	`deleted_at` text,
-	FOREIGN KEY (`workos_user_id`) REFERENCES `users`(`workos_user_id`) ON UPDATE no action ON DELETE cascade,
-	FOREIGN KEY (`unit_id`,`base_unit_id`) REFERENCES `units`(`id`,`base_unit_id`) ON UPDATE no action ON DELETE cascade,
-	CONSTRAINT "unit_user_aliases_adoption_check" CHECK("unit_user_aliases"."adoption_status" IN ('pending_review', 'accepted', 'rejected'))
-);
---> statement-breakpoint
-CREATE UNIQUE INDEX `unit_user_aliases_identity_unique` ON `unit_user_aliases` (`workos_user_id`,`base_unit_id`,`locale`,`alias`);--> statement-breakpoint
-CREATE INDEX `unit_user_aliases_lookup_idx` ON `unit_user_aliases` (`workos_user_id`,`locale`,`alias`);--> statement-breakpoint
-CREATE TABLE `unit_user_entries` (
-	`id` text PRIMARY KEY NOT NULL,
-	`workos_user_id` text NOT NULL,
-	`canonical_label` text NOT NULL,
-	`base_unit_id` text NOT NULL,
-	`to_base_factor` real DEFAULT 1 NOT NULL,
-	`to_base_offset` real DEFAULT 0 NOT NULL,
-	`adoption_status` text DEFAULT 'pending_review' NOT NULL,
-	`schema_version` integer DEFAULT 1 NOT NULL,
-	`revision` integer DEFAULT 1 NOT NULL,
-	`created_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
-	`updated_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
-	`deleted_at` text,
-	FOREIGN KEY (`workos_user_id`) REFERENCES `users`(`workos_user_id`) ON UPDATE no action ON DELETE cascade,
-	FOREIGN KEY (`base_unit_id`) REFERENCES `units`(`id`) ON UPDATE no action ON DELETE no action,
-	CONSTRAINT "unit_user_entries_adoption_check" CHECK("unit_user_entries"."adoption_status" IN ('pending_review', 'accepted', 'rejected'))
-);
---> statement-breakpoint
-CREATE UNIQUE INDEX `unit_user_entries_label_unique` ON `unit_user_entries` (`workos_user_id`,`canonical_label`);--> statement-breakpoint
-CREATE INDEX `unit_user_entries_base_idx` ON `unit_user_entries` (`base_unit_id`);--> statement-breakpoint
+CREATE INDEX `unit_aliases_submitter_idx` ON `unit_aliases` (`submitted_by_user_id`);--> statement-breakpoint
 CREATE TABLE `units` (
 	`id` text PRIMARY KEY NOT NULL,
 	`base_unit_id` text NOT NULL,
 	`to_base_factor` real DEFAULT 1 NOT NULL,
 	`to_base_offset` real DEFAULT 0 NOT NULL,
-	FOREIGN KEY (`base_unit_id`) REFERENCES `units`(`id`) ON UPDATE no action ON DELETE no action
+	`status` text DEFAULT 'in_review' NOT NULL,
+	`source` text NOT NULL,
+	`submitted_by_user_id` text,
+	`corrects_id` text,
+	`schema_version` integer DEFAULT 1 NOT NULL,
+	`revision` integer DEFAULT 1 NOT NULL,
+	`created_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
+	`updated_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
+	`deleted_at` text,
+	FOREIGN KEY (`submitted_by_user_id`) REFERENCES `users`(`workos_user_id`) ON UPDATE no action ON DELETE set null,
+	FOREIGN KEY (`corrects_id`) REFERENCES `units`(`id`) ON UPDATE no action ON DELETE cascade,
+	FOREIGN KEY (`base_unit_id`) REFERENCES `units`(`id`) ON UPDATE no action ON DELETE no action,
+	CONSTRAINT "units_factor_positive" CHECK("units"."to_base_factor" > 0),
+	CONSTRAINT "units_status_check" CHECK("units"."status" IN ('in_review', 'in_production')),
+	CONSTRAINT "units_source_check" CHECK("units"."source" IN ('ai', 'reference', 'community')),
+	CONSTRAINT "units_correction_in_review_check" CHECK("units"."corrects_id" IS NULL OR "units"."status" = 'in_review')
 );
 --> statement-breakpoint
 CREATE UNIQUE INDEX `units_id_base_unit_unique` ON `units` (`id`,`base_unit_id`);--> statement-breakpoint
+CREATE INDEX `units_submitter_idx` ON `units` (`submitted_by_user_id`);--> statement-breakpoint
 CREATE TABLE `user_food_display_overrides` (
 	`id` text PRIMARY KEY NOT NULL,
 	`workos_user_id` text NOT NULL,
-	`preferred_food_alias_scope` text,
 	`food_id` text NOT NULL,
 	`locale` text NOT NULL,
 	`preferred_food_alias_id` text,
@@ -1043,10 +958,9 @@ CREATE TABLE `user_food_display_overrides` (
 	`deleted_at` text,
 	FOREIGN KEY (`workos_user_id`) REFERENCES `users`(`workos_user_id`) ON UPDATE no action ON DELETE cascade,
 	FOREIGN KEY (`food_id`) REFERENCES `foods`(`id`) ON UPDATE no action ON DELETE cascade,
-	FOREIGN KEY (`preferred_measure_unit_id`,`preferred_measure_base_unit_id`) REFERENCES `units`(`id`,`base_unit_id`) ON UPDATE no action ON DELETE no action,
-	CONSTRAINT "user_food_display_preferences_alias_pair_check" CHECK((("user_food_display_overrides"."preferred_food_alias_scope" IS NULL AND "user_food_display_overrides"."preferred_food_alias_id" IS NULL) OR ("user_food_display_overrides"."preferred_food_alias_scope" IS NOT NULL AND "user_food_display_overrides"."preferred_food_alias_id" IS NOT NULL))),
-	CONSTRAINT "user_food_display_preferences_measure_pair_check" CHECK((("user_food_display_overrides"."preferred_measure_unit_id" IS NULL AND "user_food_display_overrides"."preferred_measure_base_unit_id" IS NULL) OR ("user_food_display_overrides"."preferred_measure_unit_id" IS NOT NULL AND "user_food_display_overrides"."preferred_measure_base_unit_id" IS NOT NULL))),
-	CONSTRAINT "user_food_display_preferences_alias_scope_check" CHECK("user_food_display_overrides"."preferred_food_alias_scope" IS NULL OR "user_food_display_overrides"."preferred_food_alias_scope" IN ('global', 'household', 'user'))
+	FOREIGN KEY (`preferred_food_alias_id`) REFERENCES `food_aliases`(`id`) ON UPDATE no action ON DELETE set null,
+	FOREIGN KEY (`preferred_measure_unit_id`,`preferred_measure_base_unit_id`) REFERENCES `units`(`id`,`base_unit_id`) ON UPDATE no action ON DELETE set null,
+	CONSTRAINT "user_food_display_preferences_measure_pair_check" CHECK((("user_food_display_overrides"."preferred_measure_unit_id" IS NULL AND "user_food_display_overrides"."preferred_measure_base_unit_id" IS NULL) OR ("user_food_display_overrides"."preferred_measure_unit_id" IS NOT NULL AND "user_food_display_overrides"."preferred_measure_base_unit_id" IS NOT NULL)))
 );
 --> statement-breakpoint
 CREATE UNIQUE INDEX `user_food_display_preferences_unique` ON `user_food_display_overrides` (`workos_user_id`,`food_id`,`locale`);--> statement-breakpoint
@@ -1067,11 +981,9 @@ CREATE TABLE `user_food_preferences` (
 );
 --> statement-breakpoint
 CREATE UNIQUE INDEX `user_food_preferences_user_food_unique` ON `user_food_preferences` (`workos_user_id`,`food_id`);--> statement-breakpoint
-CREATE INDEX `user_food_preferences_user_idx` ON `user_food_preferences` (`workos_user_id`);--> statement-breakpoint
 CREATE TABLE `user_unit_display_overrides` (
 	`id` text PRIMARY KEY NOT NULL,
 	`workos_user_id` text NOT NULL,
-	`preferred_unit_alias_scope` text,
 	`base_unit_id` text NOT NULL,
 	`locale` text NOT NULL,
 	`preferred_unit_id` text NOT NULL,
@@ -1082,10 +994,8 @@ CREATE TABLE `user_unit_display_overrides` (
 	`updated_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
 	`deleted_at` text,
 	FOREIGN KEY (`workos_user_id`) REFERENCES `users`(`workos_user_id`) ON UPDATE no action ON DELETE cascade,
-	FOREIGN KEY (`base_unit_id`) REFERENCES `units`(`id`) ON UPDATE no action ON DELETE no action,
-	FOREIGN KEY (`preferred_unit_id`,`base_unit_id`) REFERENCES `units`(`id`,`base_unit_id`) ON UPDATE no action ON DELETE no action,
-	CONSTRAINT "user_unit_display_preferences_alias_pair_check" CHECK((("user_unit_display_overrides"."preferred_unit_alias_scope" IS NULL AND "user_unit_display_overrides"."preferred_unit_alias_id" IS NULL) OR ("user_unit_display_overrides"."preferred_unit_alias_scope" IS NOT NULL AND "user_unit_display_overrides"."preferred_unit_alias_id" IS NOT NULL))),
-	CONSTRAINT "user_unit_display_preferences_alias_scope_check" CHECK("user_unit_display_overrides"."preferred_unit_alias_scope" IS NULL OR "user_unit_display_overrides"."preferred_unit_alias_scope" IN ('global', 'household', 'user'))
+	FOREIGN KEY (`preferred_unit_alias_id`) REFERENCES `unit_aliases`(`id`) ON UPDATE no action ON DELETE set null,
+	FOREIGN KEY (`preferred_unit_id`,`base_unit_id`) REFERENCES `units`(`id`,`base_unit_id`) ON UPDATE no action ON DELETE cascade
 );
 --> statement-breakpoint
-CREATE UNIQUE INDEX `user_unit_display_preferences_unique` ON `user_unit_display_overrides` (`workos_user_id`,`base_unit_id`,`locale`);
+CREATE UNIQUE INDEX `user_unit_display_preferences_unique` ON `user_unit_display_overrides` (`workos_user_id`,`locale`,`preferred_unit_id`);
