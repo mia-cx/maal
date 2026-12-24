@@ -151,7 +151,8 @@ export const discoverActiveHouseholds = async (input: {
 			const row = await input.database
 				.prepare(
 					`SELECT h.*,
-						 bs.status AS billing_status, bs.stripe_subscription_id, bs.subscriber_user_id,
+						 bs.status AS billing_status, bs.stripe_subscription_id, bs.stripe_price_id,
+						 bs.subscriber_user_id,
 					 bs.current_period_end, bs.cancel_at_period_end, bs.interruption_started_at,
 						 bs.grace_until, hdr.state AS deletion_state, hdr.stripe_cancellation_id
 					 FROM households h
