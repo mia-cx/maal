@@ -4,7 +4,6 @@ import { Data, Schema } from 'effect';
 import { createAuthSlotId, MAX_AUTHENTICATED_SLOTS } from '$lib/auth-slots/contracts.js';
 import { DomainIdSchema, UtcInstantSchema } from '$lib/domain/contracts/primitives.js';
 import { ProfileSchema, type Profile } from '$lib/domain/household/contracts.js';
-import { StoredMealSchema, isRecipeFollowingMeal } from '$lib/domain/meals/schema.js';
 import type { CatalogRow } from '$lib/domain/taxonomy/schema.js';
 
 import { catalogIdsInUse } from './catalog-usage.js';
@@ -349,22 +348,23 @@ export const removeProfileFromDevice = async (
 		}
 
 		// The versions of removed recipes that retained meals follow stay, so those meals keep
-		// showing on this device, even offline or without sync (spec §4.3).
+		// showing on this device, even offline or without sync (spec §4.3). The rows are read without
+		// decoding them, so a damaged meal keeps its versions too.
 		const removedHouseholds = new Set(removedHouseholdIds);
 		const ownRecipes = database.recipes.where('ownerUserId').equals(profile.workosUserId);
 		const ownRecipeIds = await ownRecipes.primaryKeys();
-		const retainedFollowing = (
-			await database.meals
-				.where('sourceRecipeId')
-				.anyOf(ownRecipeIds)
-				.filter((meal) => !removedHouseholds.has(meal.householdId ?? ''))
-				.toArray()
-		)
-			.map((row) => Schema.decodeUnknownSync(StoredMealSchema)(row))
-			.filter(isRecipeFollowingMeal)
-			.filter(({ deletedAt }) => deletedAt === null);
+		const retainedFollowing = await database.meals
+			.where('sourceRecipeId')
+			.anyOf(ownRecipeIds)
+			.filter(
+				({ householdId, followsRecipe, deletedAt }) =>
+					!removedHouseholds.has(householdId ?? '') &&
+					followsRecipe === true &&
+					typeof deletedAt !== 'string'
+			)
+			.toArray();
 		const followedRecipeIds = new Set(
-			retainedFollowing.map(({ sourceRecipeId }) => sourceRecipeId)
+			retainedFollowing.map(({ sourceRecipeId }) => String(sourceRecipeId))
 		);
 		await ownRecipes.delete();
 		await database.recipeVersions

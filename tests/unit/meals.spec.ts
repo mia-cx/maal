@@ -646,8 +646,73 @@ describe('indexed calendar ranges', () => {
 			start: '2026-08-20',
 			end: '2026-08-21'
 		});
-		expect(result).toEqual({ meals: [], checkIns: [] });
+		expect(result).toMatchObject({ meals: [], checkIns: [] });
 		expect(checkInWhere).not.toHaveBeenCalled();
+	});
+});
+
+describe('damaged records on the plan', () => {
+	test('shows every readable meal and names what it could not read', async () => {
+		const database = await openDatabase();
+		const recipe = await commitImportedRecipeCandidate(database, recipeContext(), completeRecipe());
+		const plan = (date: string | null) =>
+			planRecipeAsMeal(database, mealContext(), recipe.id, { date });
+		const [shown, damaged, pooled, misdated] = [
+			await plan('2026-08-23'),
+			await plan('2026-08-23'),
+			await plan(null),
+			await plan('2026-08-24')
+		];
+		const { checkIn } = await saveMealCheckIn(database, mealContext(at(23)), shown.id, {
+			status: 'cooked',
+			verdict: 'repeat'
+		});
+		await database.meals.update(damaged.id, { status: 'burnt' });
+		await database.meals.update(misdated.id, { date: 20260824 });
+		await database.mealCheckIns.update(checkIn.id, { verdict: 'delicious' });
+		const before = [await database.meals.toArray(), await database.mealCheckIns.toArray()];
+
+		const range = await readMealCalendarRange(database, 'org_family', {
+			start: '2026-08-20',
+			end: '2026-08-30'
+		});
+		expect(range.meals.map(({ id }) => id)).toEqual([shown.id]);
+		expect(range.checkIns).toEqual([]);
+		expect(range.unreadable.meals).toEqual([damaged.id]);
+		expect(new Set(range.unreadable.checkIns)).toEqual(new Set([checkIn.id]));
+
+		// A meal whose date is damaged is on no day, so the pool reports it.
+		const pool = await readMealPool(database, 'org_family');
+		expect(pool.meals.map(({ id }) => id)).toEqual([pooled.id]);
+		expect(pool.unreadable.meals).toEqual([misdated.id]);
+		expect([await database.meals.toArray(), await database.mealCheckIns.toArray()]).toEqual(before);
+	});
+
+	test('a damaged recipe version keeps its meals planned but never decides a check-in', async () => {
+		const database = await openDatabase();
+		const recipe = await commitImportedRecipeCandidate(database, recipeContext(), completeRecipe());
+		const meal = await planRecipeAsMeal(database, mealContext(), recipe.id, { date: '2026-08-23' });
+		await editRecipe(database, recipe.id, at(22));
+		const newest = (await database.recipeVersions.toArray()).find(
+			({ effectiveAt }) => effectiveAt === at(22)
+		)!;
+		await database.recipeVersions.update(newest.id, { effectiveAt: 'yesterday' });
+
+		const range = await readMealCalendarRange(database, 'org_family', {
+			start: '2026-08-20',
+			end: '2026-08-30'
+		});
+		expect(range.meals.map(({ title }) => title)).toEqual(['Sunday soup']);
+		expect(range.unreadable.recipes).toEqual([recipe.id]);
+
+		// Pinning the older version would record that they cooked something they did not.
+		await expect(
+			saveMealCheckIn(database, mealContext(at(23)), meal.id, {
+				status: 'cooked',
+				verdict: 'repeat'
+			})
+		).rejects.toThrow('could not be read');
+		expect(await database.mealCheckIns.count()).toBe(0);
 	});
 });
 

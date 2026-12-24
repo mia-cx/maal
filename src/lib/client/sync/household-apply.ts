@@ -1,6 +1,7 @@
 import { Schema } from 'effect';
 
 import type { MaalDatabase } from '$lib/client/local/database.js';
+import { decodedOrNull } from '$lib/client/local/decode-rows.js';
 import type { OutboxRecord, SyncScopeRecord } from '$lib/client/local/records.js';
 import { LocalDecodeError } from '$lib/domain/contracts/errors.js';
 import { RecipeVersionSchema, type RecipeVersion } from '$lib/domain/recipes/versions.js';
@@ -483,6 +484,10 @@ const belongsToHousehold = async (
 	return row !== undefined;
 };
 
+/**
+ * What this device holds for the household, for a bootstrap. A damaged record is left out, so the
+ * server never answers with an instruction to delete it.
+ */
 export const buildHouseholdSnapshotManifest = async (
 	database: MaalDatabase,
 	householdId: string
@@ -501,12 +506,10 @@ export const buildHouseholdSnapshotManifest = async (
 		for (const record of records) {
 			if (!(await belongsToHousehold(database, householdId, entityKind, record))) continue;
 			const entityId = entityKind === 'household' ? record.householdId : record.id;
-			const decoded = decodeHouseholdSyncAggregate(
-				entityKind,
-				String(entityId),
-				householdId,
-				record
+			const decoded = decodedOrNull(() =>
+				decodeHouseholdSyncAggregate(entityKind, String(entityId), householdId, record)
 			);
+			if (decoded === null) continue;
 			manifest.push({
 				entityKind,
 				entityId: decoded.entityId,

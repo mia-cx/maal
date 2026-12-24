@@ -1,6 +1,7 @@
 import { Schema } from 'effect';
 
 import type { MaalDatabase } from '$lib/client/local/database.js';
+import { decodeRows } from '$lib/client/local/decode-rows.js';
 import { LocalDecodeError } from '$lib/domain/contracts/errors.js';
 import {
 	RecipeAggregateSchema,
@@ -11,17 +12,6 @@ import {
 
 export const RECIPE_RECOVERY_DAYS = 30;
 
-const decodeStored = (record: unknown) => {
-	try {
-		return Schema.decodeUnknownSync(StoredRecipeSchema)(record);
-	} catch {
-		throw new LocalDecodeError({
-			operation: 'decode local recipe',
-			message: 'A local recipe did not match its contract.'
-		});
-	}
-};
-
 const normalizeSearch = (value: string): string[] =>
 	value
 		.normalize('NFKD')
@@ -30,18 +20,49 @@ const normalizeSearch = (value: string): string[] =>
 		.split(/[^\p{L}\p{N}]+/u)
 		.filter(Boolean);
 
+const newestFirst = (left: RecipeAggregate, right: RecipeAggregate): number =>
+	right.updatedAt.localeCompare(left.updatedAt);
+
+export interface RecipeLibrary {
+	/** Most recently updated first. */
+	readonly active: RecipeAggregate[];
+	/** Deleted recipes that can still be restored, most recently deleted first. */
+	readonly recoverable: RecipeAggregate[];
+	/** Damaged recipes, which stay on the device but are in neither list. */
+	readonly unreadableIds: string[];
+}
+
+/** One person's whole recipe library, from a single read. */
+export const readRecipeLibrary = async (
+	database: MaalDatabase,
+	ownerUserId: string,
+	now = new Date()
+): Promise<RecipeLibrary> => {
+	const recoveryCutoff = now.getTime() - RECIPE_RECOVERY_DAYS * 86_400_000;
+	const { decoded, damaged } = decodeRows(
+		StoredRecipeSchema,
+		await database.recipes.where('ownerUserId').equals(ownerUserId).toArray()
+	);
+	const recipes = decoded.filter(isRecipeAggregate);
+	return {
+		active: recipes.filter(({ deletedAt }) => deletedAt === null).toSorted(newestFirst),
+		recoverable: recipes
+			.filter(({ deletedAt }) => deletedAt !== null && Date.parse(deletedAt) > recoveryCutoff)
+			.toSorted((left, right) => (right.deletedAt ?? '').localeCompare(left.deletedAt ?? '')),
+		unreadableIds: damaged.map(({ id }) => id)
+	};
+};
+
 export const listRecipes = async (
 	database: MaalDatabase,
 	ownerUserId: string
-): Promise<RecipeAggregate[]> => {
-	const records = await database.recipes.where('ownerUserId').equals(ownerUserId).toArray();
-	return records
-		.map(decodeStored)
-		.filter(
-			(record): record is RecipeAggregate => isRecipeAggregate(record) && record.deletedAt === null
-		)
-		.toSorted((left, right) => right.updatedAt.localeCompare(left.updatedAt));
-};
+): Promise<RecipeAggregate[]> => (await readRecipeLibrary(database, ownerUserId)).active;
+
+export const listRecoverableRecipes = async (
+	database: MaalDatabase,
+	ownerUserId: string,
+	now = new Date()
+): Promise<RecipeAggregate[]> => (await readRecipeLibrary(database, ownerUserId, now)).recoverable;
 
 export const searchRecipes = async (
 	database: MaalDatabase,
@@ -56,36 +77,17 @@ export const searchRecipes = async (
 		.startsWith(first)
 		.distinct()
 		.toArray();
-	return indexed
-		.map(decodeStored)
+	return decodeRows(StoredRecipeSchema, indexed)
+		.decoded.filter(isRecipeAggregate)
 		.filter(
-			(record): record is RecipeAggregate =>
-				isRecipeAggregate(record) &&
-				record.ownerUserId === ownerUserId &&
-				record.deletedAt === null &&
+			(recipe) =>
+				recipe.ownerUserId === ownerUserId &&
+				recipe.deletedAt === null &&
 				tokens.every((token) =>
-					record.searchTokens.some((candidate) => candidate.startsWith(token))
+					recipe.searchTokens.some((candidate) => candidate.startsWith(token))
 				)
 		)
-		.toSorted((left, right) => right.updatedAt.localeCompare(left.updatedAt));
-};
-
-export const listRecoverableRecipes = async (
-	database: MaalDatabase,
-	ownerUserId: string,
-	now = new Date()
-): Promise<RecipeAggregate[]> => {
-	const recoveryCutoff = now.getTime() - RECIPE_RECOVERY_DAYS * 86_400_000;
-	const records = await database.recipes.where('ownerUserId').equals(ownerUserId).toArray();
-	return records
-		.map(decodeStored)
-		.filter(
-			(record): record is RecipeAggregate =>
-				isRecipeAggregate(record) &&
-				record.deletedAt !== null &&
-				Date.parse(record.deletedAt) > recoveryCutoff
-		)
-		.toSorted((left, right) => (right.deletedAt ?? '').localeCompare(left.deletedAt ?? ''));
+		.toSorted(newestFirst);
 };
 
 export const getRecipe = async (
@@ -95,7 +97,13 @@ export const getRecipe = async (
 ): Promise<RecipeAggregate | undefined> => {
 	const record = await database.recipes.get(recipeId);
 	if (record === undefined) return;
-	const stored = decodeStored(record);
+	const [stored] = decodeRows(StoredRecipeSchema, [record]).decoded;
+	if (stored === undefined) {
+		throw new LocalDecodeError({
+			operation: 'decode local recipe',
+			message: 'A local recipe did not match its contract.'
+		});
+	}
 	if (!isRecipeAggregate(stored) || stored.ownerUserId !== ownerUserId) return;
 	return Schema.decodeUnknownSync(RecipeAggregateSchema)(stored);
 };

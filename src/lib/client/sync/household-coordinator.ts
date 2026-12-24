@@ -8,9 +8,10 @@ import {
 	type SyncLease
 } from '$lib/client/local/leases.js';
 import type { MaalDatabase } from '$lib/client/local/database.js';
+import { decodedOrNull } from '$lib/client/local/decode-rows.js';
 import { copyMealsOnDeparture, departureStores } from '$lib/client/local/households.js';
 import { markProfileReauthRequired } from '$lib/client/local/profiles.js';
-import type { BackfillCheckpointRecord, OutboxRecord } from '$lib/client/local/records.js';
+import type { OutboxRecord } from '$lib/client/local/records.js';
 import {
 	CURRENT_PROTOCOL_VERSION,
 	CURRENT_SCHEMA_VERSION
@@ -163,18 +164,19 @@ const loadAggregate = async (
 	householdId: string,
 	workosUserId: string,
 	row: OutboxRecord
-): Promise<OutboxAggregate> => {
+): Promise<OutboxAggregate | null> => {
 	const entityKind = Schema.decodeUnknownSync(HouseholdSyncEntityKindSchema)(row.entityKind);
 	const descriptor = HOUSEHOLD_SYNC_ENTITY_DESCRIPTORS[entityKind];
 	const source = row.snapshot ?? (await database.table(descriptor.store).get(row.aggregateId));
-	const { aggregate } = decodeHouseholdSyncAggregate(
-		entityKind,
-		row.aggregateId,
-		householdId,
-		source
+	const decoded = decodedOrNull(() =>
+		decodeHouseholdSyncAggregate(entityKind, row.aggregateId, householdId, source)
 	);
-	assertHouseholdMutationActor(entityKind, workosUserId, aggregate);
-	return { aggregate, deletionGroup: deletionGroupFor(descriptor.conflictGroups) };
+	if (decoded === null) return null;
+	assertHouseholdMutationActor(entityKind, workosUserId, decoded.aggregate);
+	return {
+		aggregate: decoded.aggregate,
+		deletionGroup: deletionGroupFor(descriptor.conflictGroups)
+	};
 };
 
 const toMutation = ({
@@ -265,12 +267,15 @@ const belongsToHousehold = async (
 	return meal?.householdId === householdId;
 };
 
+/**
+ * The household's records still to backfill, most urgent first. Records with any upload outcome are
+ * skipped, so a pass always moves forward. A damaged record has none, so it stays in the list.
+ */
 const recordsForBackfill = async (
 	database: MaalDatabase,
 	householdId: string,
 	workosUserId: string,
 	entityKind: HouseholdSyncEntityKind,
-	checkpoint: BackfillCheckpointRecord | undefined,
 	now: Date
 ): Promise<{ record: Record<string, unknown>; priorityKey: string }[]> => {
 	const descriptor = HOUSEHOLD_SYNC_ENTITY_DESCRIPTORS[entityKind];
@@ -282,9 +287,7 @@ const recordsForBackfill = async (
 		if (ineligible.has(`${entityKind}\u0000${String(entityId)}`)) continue;
 		if (!(await belongsToHousehold(database, householdId, workosUserId, entityKind, record)))
 			continue;
-		const priorityKey = priorityKeyFor(entityKind, record, now);
-		if (priorityKey <= (checkpoint?.priorityBoundary ?? '')) continue;
-		selected.push({ record, priorityKey });
+		selected.push({ record, priorityKey: priorityKeyFor(entityKind, record, now) });
 	}
 	return selected.toSorted((left, right) => left.priorityKey.localeCompare(right.priorityKey));
 };
@@ -329,14 +332,7 @@ const prepareBackfill = async (
 		) {
 			return null;
 		}
-		const records = await recordsForBackfill(
-			database,
-			householdId,
-			workosUserId,
-			entityKind,
-			checkpoint,
-			now
-		);
+		const records = await recordsForBackfill(database, householdId, workosUserId, entityKind, now);
 		if (records.length === 0) {
 			await database.backfillCheckpoints.put({
 				scopeKind: 'household',
@@ -362,12 +358,10 @@ const prepareBackfill = async (
 		};
 		for (const { record, priorityKey } of records) {
 			const entityId = entityKind === 'household' ? record.householdId : record.id;
-			const decoded = decodeHouseholdSyncAggregate(
-				entityKind,
-				String(entityId),
-				householdId,
-				record
+			const decoded = decodedOrNull(() =>
+				decodeHouseholdSyncAggregate(entityKind, String(entityId), householdId, record)
 			);
+			if (decoded === null) continue;
 			assertHouseholdMutationActor(entityKind, workosUserId, decoded.aggregate);
 			const mutationId = uuidv7();
 			const clocks = decoded.aggregate.conflictClocks;
@@ -465,7 +459,8 @@ const prepareBackfill = async (
 				backfillProcessedCount: requestCheckpoint.processedCount
 			});
 		}
-		if (rows.length === 0 && terminalRows.length === 0) return null;
+		// Only damaged records are left. The checkpoint stays open, so they upload once they decode.
+		if (rows.length === 0 && terminalRows.length === 0) continue;
 		if (rows.length === 0) {
 			await database.transaction('rw', database.outbox, database.backfillCheckpoints, async () => {
 				await database.outbox.bulkAdd(terminalRows);
@@ -584,7 +579,7 @@ export const createHouseholdSyncCoordinator = (
 		}
 	};
 
-	/** Sends one batch of coalesced rows. Null means nothing was due. */
+	/** Sends one batch of coalesced rows. Null means nothing due can be sent. */
 	const pushInteractive = async (
 		id: string,
 		aggregates: Map<string, OutboxAggregate>
@@ -601,6 +596,7 @@ export const createHouseholdSyncCoordinator = (
 			(row) => loadAggregate(options.database, options.householdId, options.workosUserId, row),
 			aggregates
 		);
+		if (planned.length === 0) return null;
 		const sent = coveredRows(planned);
 		await markSending(options.database, sent);
 		try {

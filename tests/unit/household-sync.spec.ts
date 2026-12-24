@@ -1127,6 +1127,64 @@ describe('foreground household coordinator', () => {
 		).resolves.toMatchObject({ lastAggregateId: laterId, processedCount: 2 });
 	});
 
+	test('skips a damaged meal, and uploads it once it can be read again', async () => {
+		const database = await openDatabase('damaged-meal');
+		await seedProfile(database, {
+			userId: 'user_alice',
+			profileId: 'profile_alice',
+			authSlotId: 'slot_alice',
+			paid: true
+		});
+		const originDeviceId = String((await database.meta.get('deviceId'))!.value);
+		const [damagedId, laterId, editedId, damagedEditId] = Array.from({ length: 4 }, () =>
+			uuidv7()
+		) as [string, string, string, string];
+		await database.meals.bulkPut([
+			meal(damagedId, uuidv7(), originDeviceId, { date: '2026-08-22' }),
+			meal(laterId, uuidv7(), originDeviceId, { date: '2026-08-23' })
+		]);
+		for (const mealId of [damagedEditId, editedId]) {
+			await addLocalMealIntent(database, {
+				mealId,
+				mutationId: uuidv7(),
+				authSlotId: 'slot_alice',
+				originDeviceId,
+				date: '2026-08-25'
+			});
+		}
+		for (const id of [damagedId, damagedEditId]) await database.meals.update(id, { title: 42 });
+		const transport = new MemoryHouseholdServer().transport('user_alice');
+		const push = vi.spyOn(transport, 'push');
+		const backfill = vi.spyOn(transport, 'backfill');
+		let now = Date.parse(timestamp);
+		const coordinator = createHouseholdSyncCoordinator({
+			database,
+			authSlotId: 'slot_alice',
+			workosUserId: 'user_alice',
+			householdId,
+			transport,
+			environment: environment({ saveData: false }),
+			now: () => new Date(now)
+		});
+		const sentIds = (spy: typeof push | typeof backfill) =>
+			spy.mock.calls.flatMap(([, { mutations }]) => mutations.map(({ entityId }) => entityId));
+
+		await expect(coordinator.syncNow()).resolves.toBe('complete');
+		expect(sentIds(push)).toEqual([editedId]);
+		expect(sentIds(backfill)).toEqual([laterId]);
+		expect((await database.meals.get(damagedId))?.title).toBe(42);
+		expect(
+			(await buildHouseholdSnapshotManifest(database, householdId)).map(({ entityId }) => entityId)
+		).not.toContain(damagedId);
+
+		now += 2 * HOUSEHOLD_BACKFILL_INTERVAL_MS;
+		await coordinator.syncNow();
+		await database.meals.update(damagedId, { title: 'Family soup' });
+		now += 2 * HOUSEHOLD_BACKFILL_INTERVAL_MS;
+		await coordinator.syncNow();
+		expect(sentIds(backfill)).toEqual([laterId, damagedId]);
+	});
+
 	test('continues a started backfill after the 30-second interval', async () => {
 		const database = await openDatabase('scheduled-backfill');
 		await seedProfile(database, {

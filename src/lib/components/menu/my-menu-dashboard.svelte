@@ -4,6 +4,7 @@
 	import * as Card from '$lib/components/ui/card';
 	import * as Sidebar from '$lib/components/ui/sidebar';
 	import DeleteConfirmDialog from '$lib/components/delete-confirm-dialog.svelte';
+	import UnreadableRecordsNotice from '$lib/components/unreadable-records-notice.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Checkbox } from '$lib/components/ui/checkbox';
 	import { Input } from '$lib/components/ui/input';
@@ -19,6 +20,7 @@
 	let {
 		recipes = [],
 		archivedRecipes = [],
+		unreadableRecipeCount = 0,
 		onsave,
 		ondelete,
 		onrestore,
@@ -30,6 +32,8 @@
 	}: {
 		recipes?: RecipeMenuItem[];
 		archivedRecipes?: RecipeMenuItem[];
+		/** Damaged recipes, which are in neither list. */
+		unreadableRecipeCount?: number;
 		onopen?: (recipe: RecipeMenuItem) => void;
 		onsave?: (recipe: RecipeMenuItem) => void | Promise<void>;
 		ondelete?: (recipe: RecipeMenuItem) => void | Promise<void>;
@@ -284,6 +288,7 @@
 			</div>
 		</div>
 	</header>
+	<UnreadableRecordsNotice recipes={unreadableRecipeCount} />
 
 	<div
 		bind:this={recipeScrollElement}

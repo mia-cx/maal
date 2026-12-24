@@ -455,9 +455,15 @@ Every aggregate is a versioned Effect envelope. Conflict clocks live inside the 
 are arrays with stable IDs. Commands that affect a household record and user-owned recipe in one gesture use
 one Dexie transaction across every involved store and outbox row.
 
-Quota failure aborts the transaction and never evicts domain data. Decode/migration failure opens recovery,
-exports every decodable record, and never resets without confirmation. Migrations are forward-only and
+Quota failure aborts the transaction and never evicts domain data. Migration failure opens recovery, exports
+every decodable record, and never resets without confirmation. Migrations are forward-only and
 non-destructive; `versionchange` closes old tabs. Rollback ships forward-compatible code.
+
+A stored recipe, recipe version, meal, or check-in that fails to decode never stops the rest. Lists leave it
+out and say how many they left out, with a link to recovery; an export says how many records it is missing.
+Retention, uploads, backfill, and bootstrap manifests skip the record and leave it unchanged, so a later app
+version can still read and upload it. A write that would store a meal's resolved version refuses while a
+damaged version or check-in could change which one that is.
 
 ## 7. Normalized D1 schema
 

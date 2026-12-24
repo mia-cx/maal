@@ -17,6 +17,7 @@ import {
 	visibleSubmitters
 } from '$lib/client/local/catalog-usage.js';
 import type { LocalStoreName, MaalDatabase } from '$lib/client/local/database.js';
+import { decodeRows } from '$lib/client/local/decode-rows.js';
 import { PortableArchiveError } from '$lib/domain/contracts/errors.js';
 import { GLOBAL_TAXONOMY_SEED_VERSION } from '$lib/domain/taxonomy/global-seed.js';
 import {
@@ -139,6 +140,8 @@ const portableHouseholdRows = <A extends { householdId: string; conflictClocks: 
 export interface PortableExportOptions {
 	readonly appVersion?: string;
 	readonly createdAt?: `${string}Z`;
+	/** Called with how many of the exporter's records are not in the archive because of damage. */
+	readonly onLeftOut?: (count: number) => void;
 }
 
 /** Local stores an archive is built from. Profiles contribute only their display attribution. */
@@ -516,6 +519,69 @@ const profileAttribution = ({
 	profilePictureUrl
 });
 
+/**
+ * Splits damaged recipes, versions, meals, and check-ins off `source`, so they cannot stop an
+ * export. `leftOut` counts the ones `exporterId` could have exported, plus the readable check-ins
+ * that go with a damaged meal. A record too damaged to say whose it is counts as theirs.
+ */
+const withoutDamagedContent = (
+	source: PortableSource,
+	exporterId: string
+): { source: PortableSource; leftOut: number } => {
+	const recipes = decodeRows(StoredRecipeSchema, source.recipes);
+	const recipeVersions = decodeRows(RecipeVersionSchema, source.recipeVersions);
+	const meals = decodeRows(StoredMealSchema, source.meals);
+	const mealCheckIns = decodeRows(MealCheckInSchema, source.mealCheckIns);
+
+	const householdIds = new Set(
+		exporterMemberships(source, exporterId).map(({ householdId }) => householdId)
+	);
+	const isExporters = (userId: unknown) => typeof userId !== 'string' || userId === exporterId;
+	const isVisibleMeal = ({ householdId, deletedAt }: StoreRow<'meals'>) =>
+		typeof deletedAt !== 'string' &&
+		(typeof householdId !== 'string' || householdIds.has(householdId));
+	const visibleMeals = source.meals.filter(isVisibleMeal);
+	const visibleMealIds = new Set(visibleMeals.map(({ id }) => id));
+	const followedRecipeIds = new Set(
+		visibleMeals
+			.filter(({ followsRecipe }) => followsRecipe === true)
+			.map(({ sourceRecipeId }) => sourceRecipeId)
+	);
+	const damagedMeals = meals.damaged.filter(isVisibleMeal);
+	const damagedMealIds = new Set(damagedMeals.map(({ id }) => id));
+
+	const leftOut =
+		recipes.damaged.filter(({ ownerUserId }) => isExporters(ownerUserId)).length +
+		recipeVersions.damaged.filter(
+			({ ownerUserId, recipeId }) => isExporters(ownerUserId) || followedRecipeIds.has(recipeId)
+		).length +
+		damagedMeals.length +
+		mealCheckIns.damaged.filter(
+			({ reporterUserId, mealId }) =>
+				isExporters(reporterUserId) || visibleMealIds.has(mealId ?? '')
+		).length +
+		mealCheckIns.decoded.filter(({ mealId }) => mealId !== null && damagedMealIds.has(mealId))
+			.length;
+
+	const readable = <Row extends { readonly id: string }>(
+		rows: readonly Row[],
+		damaged: readonly Row[]
+	): readonly Row[] => {
+		const skipped = new Set(damaged);
+		return rows.filter((row) => !skipped.has(row));
+	};
+	return {
+		source: {
+			...source,
+			recipes: readable(source.recipes, recipes.damaged),
+			recipeVersions: readable(source.recipeVersions, recipeVersions.damaged),
+			meals: readable(source.meals, meals.damaged),
+			mealCheckIns: readable(source.mealCheckIns, mealCheckIns.damaged)
+		},
+		leftOut
+	};
+};
+
 export const collectPortableArchive = async (
 	database: MaalDatabase,
 	profileId: string,
@@ -536,7 +602,11 @@ export const collectPortableArchive = async (
 		);
 	}
 	// Each entry holds its own table's rows, which is exactly the PortableSource shape.
-	const source = Object.fromEntries(rows) as PortableSource;
+	const { source, leftOut } = withoutDamagedContent(
+		Object.fromEntries(rows) as PortableSource,
+		profile.workosUserId
+	);
+	if (leftOut > 0) options.onLeftOut?.(leftOut);
 	return buildPortableArchive(
 		source,
 		profileAttribution(profile),

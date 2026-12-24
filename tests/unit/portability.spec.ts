@@ -4,7 +4,7 @@ import { BlobWriter, TextReader, ZipWriter, configure } from '@zip.js/zip.js';
 import Dexie from 'dexie';
 import { Schema } from 'effect';
 import { uuidv7 } from 'uuidv7';
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import { openMaalDatabase, type MaalDatabase } from '$lib/client/local/database.js';
 import { removeProfileFromDevice } from '$lib/client/local/profiles.js';
@@ -380,6 +380,30 @@ describe('portable archives', () => {
 		const instructions = restoredMeal?.instructions as { id: string }[];
 		const events = restoredMeal?.instructionEvents as { mealInstructionId: string }[];
 		expect(events[0]?.mealInstructionId).toBe(instructions[0]?.id);
+	});
+
+	test('exports everything readable and counts what it left out for this person', async () => {
+		const database = await openDatabase();
+		const { profileId, recipe, meal } = await seedContent(database);
+		const damagedId = uuidv7();
+		const stored = (await database.recipes.get(recipe.id))!;
+		await database.recipes.bulkPut([
+			{ ...stored, id: damagedId, title: 42 },
+			{ ...stored, id: uuidv7(), ownerUserId: 'user_bob', title: 42 }
+		]);
+		await database.mealCheckIns.where('mealId').equals(meal.id).modify({ verdict: 'delicious' });
+		const onLeftOut = vi.fn();
+
+		const archive = await decodePortableArchive(
+			await exportPortableArchive(database, profileId, { onLeftOut })
+		);
+
+		expect(archive.recipes.recipes.map(({ id }) => id)).toEqual([recipe.id]);
+		expect(archive.meals.meals.map(({ id }) => id)).toEqual([meal.id]);
+		expect(archive.checkIns.checkIns).toEqual([]);
+		// The damaged recipe and check-in; the other person's recipe was never theirs to export.
+		expect(onLeftOut).toHaveBeenCalledExactlyOnceWith(2);
+		expect((await database.recipes.get(damagedId))?.title).toBe(42);
 	});
 
 	test('leaves shipped units out of archives, and never lets one replace them', async () => {

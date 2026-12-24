@@ -6,9 +6,8 @@
 	import {
 		createRecipeFromEditor,
 		deleteRecipe,
-		listRecoverableRecipes,
-		listRecipes,
 		permanentlyDeleteRecipe,
+		readRecipeLibrary,
 		restoreRecipe,
 		updateRecipeFromEditor,
 		type RecipeCommandContext
@@ -32,10 +31,12 @@
 	let library = $state.raw<{
 		recipes: RecipeAggregate[];
 		archivedRecipes: RecipeAggregate[];
+		unreadableCount: number;
 		reinstatedIds: ReadonlySet<string>;
 	}>({
 		recipes: [],
 		archivedRecipes: [],
+		unreadableCount: 0,
 		reinstatedIds: new Set()
 	});
 	let statistics = $state.raw<ReadonlyMap<string, RecipeMenuStats>>(new Map());
@@ -119,21 +120,22 @@
 						ownerUserId: null,
 						recipes: [],
 						archivedRecipes: [],
+						unreadableCount: 0,
 						reinstatedIds: new Set<string>() as ReadonlySet<string>
 					};
 					const activeProfileId = (await opened.uiState.get('activeProfileId'))?.value;
 					if (typeof activeProfileId !== 'string') return empty;
 					const profile = await opened.profiles.get(activeProfileId);
 					if (!profile) return empty;
-					const [active, deleted, reinstatedIds] = await Promise.all([
-						listRecipes(opened, profile.workosUserId),
-						listRecoverableRecipes(opened, profile.workosUserId),
+					const [{ active, recoverable, unreadableIds }, reinstatedIds] = await Promise.all([
+						readRecipeLibrary(opened, profile.workosUserId),
 						readReinstatedIds(opened, 'recipe')
 					]);
 					return {
 						ownerUserId: profile.workosUserId,
 						recipes: active,
-						archivedRecipes: deleted,
+						archivedRecipes: recoverable,
+						unreadableCount: unreadableIds.length,
 						reinstatedIds
 					};
 				}).subscribe({
@@ -180,6 +182,7 @@
 <MyMenuDashboard
 	{recipes}
 	{archivedRecipes}
+	unreadableRecipeCount={library.unreadableCount}
 	onsave={saveRecipe}
 	onimporturl={importRecipeFromUrl}
 	ondelete={deleteLocalRecipe}
