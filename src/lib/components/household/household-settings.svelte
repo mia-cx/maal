@@ -76,12 +76,15 @@
 		database,
 		profileId,
 		householdId,
-		onexport
+		onexport,
+		oncopy
 	}: {
 		database: MaalDatabase;
 		profileId: string;
 		householdId: string;
 		onexport?: (householdId: string) => void | Promise<void>;
+		/** Called after a copy, with how many damaged meals are not in it. The copy is active by then. */
+		oncopy?: (leftOutMealCount: number) => void;
 	} = $props();
 
 	let household = $state<Household | null>(null);
@@ -440,18 +443,15 @@
 
 	const forkSnapshot = async () => {
 		pending = true;
+		// The copy becomes the active household, which replaces these settings before the call returns.
+		const reportCopy = oncopy;
 		try {
 			const { leftOutMealCount } = await forkDetachedHouseholdSnapshot(database, {
 				profileId,
 				householdId,
 				name: forkName
 			});
-			if (leftOutMealCount > 0) {
-				message =
-					leftOutMealCount === 1
-						? '1 meal is left out of the copy because of damage.'
-						: `${leftOutMealCount} meals are left out of the copy because of damage.`;
-			}
+			reportCopy?.(leftOutMealCount);
 			forkOpen = false;
 		} catch {
 			message = 'The detached snapshot could not be copied.';
