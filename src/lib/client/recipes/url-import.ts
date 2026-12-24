@@ -108,8 +108,8 @@ export const fetchRecipeUrlCandidate = async (
 };
 
 /**
- * Reads the lines the Worker found no food or unit in again. This device also knows the names the
- * person's households have in review.
+ * Reads the lines the Worker found no food or unit in again, because this device also knows the names
+ * the person's households have in review. A line changes only when that finds more.
  */
 const readWithDeviceCatalog = async (
 	database: MaalDatabase,
@@ -117,20 +117,19 @@ const readWithDeviceCatalog = async (
 	workosUserId: string
 ): Promise<RecipeImportedCandidate> => {
 	const { ingredients, sourceLanguage: language } = candidate;
-	if (ingredients.every(({ foodId, unitId }) => foodId !== null && unitId !== null)) {
-		return candidate;
-	}
+	const found = ({ foodId, unitId }: { foodId: string | null; unitId: string | null }) =>
+		Number(foodId !== null) + Number(unitId !== null);
+	if (ingredients.every((ingredient) => found(ingredient) === 2)) return candidate;
 	const reader = createRecipeReader(await loadRecipeCatalog(database, workosUserId), {
 		language,
 		lines: ingredients.map(({ originalText }) => originalText)
 	});
 	return {
 		...candidate,
-		ingredients: ingredients.map((ingredient) =>
-			ingredient.foodId !== null && ingredient.unitId !== null
-				? ingredient
-				: { ...ingredient, ...reader.readLine(ingredient.originalText) }
-		)
+		ingredients: ingredients.map((ingredient) => {
+			const read = reader.readLine(ingredient.originalText);
+			return found(read) > found(ingredient) ? { ...ingredient, ...read } : ingredient;
+		})
 	};
 };
 

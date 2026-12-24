@@ -195,6 +195,8 @@ describe('amounts in the reader’s units', () => {
 		['1 to 2 lb beef', 'nl-NL', '450–900 g beef'],
 		// The recipe's own second amount beats a conversion, and a size is not an amount.
 		['1 cup (130 g) flour', 'nl-NL', '130 g flour'],
+		['1 cup (130 g) flour', 'en-US', '1 cup (4½ oz) flour'],
+		['1 (15-ounce) can beans', 'en-US', '1 (15 oz) can beans'],
 		['250g/9oz flour', 'en-US', '9 oz flour'],
 		['8 oz (225 g) butter', 'en-US', '8 oz butter'],
 		['2 (14 oz) cans tomatoes', 'nl-NL', '2 (400 g) cans tomatoes'],
