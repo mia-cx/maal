@@ -159,6 +159,32 @@ const selectInteractiveOutbox = async (
 		)
 		.toSorted(byOccurrence);
 
+/**
+ * True for a check-in whose meal is damaged here and was never on the server. The server rejects a
+ * check-in on a meal it does not have, and a rejected change is never sent again, so the check-in
+ * waits until its meal can upload.
+ */
+const waitsForDamagedMeal = async (
+	database: MaalDatabase,
+	householdId: string,
+	entityKind: HouseholdSyncEntityKind,
+	{ mealId }: Record<string, unknown>
+): Promise<boolean> => {
+	if (entityKind !== 'meal_check_in' || typeof mealId !== 'string') return false;
+	const meal = await database.meals.get(mealId);
+	if (meal === undefined) return false;
+	const readable = decodedOrNull(() =>
+		decodeHouseholdSyncAggregate('meal', mealId, householdId, meal)
+	);
+	if (readable !== null) return false;
+	const acknowledged = await database.outbox
+		.where('aggregateId')
+		.equals(mealId)
+		.filter(({ entityKind, status }) => entityKind === 'meal' && status === 'acknowledged')
+		.first();
+	return acknowledged === undefined;
+};
+
 const loadAggregate = async (
 	database: MaalDatabase,
 	householdId: string,
@@ -173,6 +199,7 @@ const loadAggregate = async (
 	);
 	if (decoded === null) return null;
 	assertHouseholdMutationActor(entityKind, workosUserId, decoded.aggregate);
+	if (await waitsForDamagedMeal(database, householdId, entityKind, decoded.aggregate)) return null;
 	return {
 		aggregate: decoded.aggregate,
 		deletionGroup: deletionGroupFor(descriptor.conflictGroups)
@@ -363,6 +390,7 @@ const prepareBackfill = async (
 			);
 			if (decoded === null) continue;
 			assertHouseholdMutationActor(entityKind, workosUserId, decoded.aggregate);
+			if (await waitsForDamagedMeal(database, householdId, entityKind, decoded.aggregate)) continue;
 			const mutationId = uuidv7();
 			const clocks = decoded.aggregate.conflictClocks;
 			const conflictGroups =
@@ -459,7 +487,8 @@ const prepareBackfill = async (
 				backfillProcessedCount: requestCheckpoint.processedCount
 			});
 		}
-		// Only damaged records are left. The checkpoint stays open, so they upload once they decode.
+		// Only damaged records, or check-ins waiting for one, are left. The checkpoint stays open, so
+		// they upload once they decode.
 		if (rows.length === 0 && terminalRows.length === 0) continue;
 		if (rows.length === 0) {
 			await database.transaction('rw', database.outbox, database.backfillCheckpoints, async () => {

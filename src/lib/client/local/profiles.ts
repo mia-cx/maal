@@ -4,10 +4,12 @@ import { Data, Schema } from 'effect';
 import { createAuthSlotId, MAX_AUTHENTICATED_SLOTS } from '$lib/auth-slots/contracts.js';
 import { DomainIdSchema, UtcInstantSchema } from '$lib/domain/contracts/primitives.js';
 import { ProfileSchema, type Profile } from '$lib/domain/household/contracts.js';
+import { StoredMealSchema, isRecipeFollowingMeal } from '$lib/domain/meals/schema.js';
 import type { CatalogRow } from '$lib/domain/taxonomy/schema.js';
 
 import { catalogIdsInUse } from './catalog-usage.js';
 import type { MaalDatabase } from './database.js';
+import { decodeRows, isDeletedRow } from './decode-rows.js';
 
 const ACTIVE_PROFILE_KEY = 'activeProfileId';
 export const profileLockKey = (profileId: string) => `profileLock:${profileId}`;
@@ -348,23 +350,21 @@ export const removeProfileFromDevice = async (
 		}
 
 		// The versions of removed recipes that retained meals follow stay, so those meals keep
-		// showing on this device, even offline or without sync (spec §4.3). The rows are read without
-		// decoding them, so a damaged meal keeps its versions too.
+		// showing on this device, even offline or without sync (spec §4.3). A damaged meal
+		// keeps its versions too, unless it is known to be deleted.
 		const removedHouseholds = new Set(removedHouseholdIds);
 		const ownRecipes = database.recipes.where('ownerUserId').equals(profile.workosUserId);
 		const ownRecipeIds = await ownRecipes.primaryKeys();
-		const retainedFollowing = await database.meals
+		const retained = await database.meals
 			.where('sourceRecipeId')
 			.anyOf(ownRecipeIds)
-			.filter(
-				({ householdId, followsRecipe, deletedAt }) =>
-					!removedHouseholds.has(householdId ?? '') &&
-					followsRecipe === true &&
-					typeof deletedAt !== 'string'
-			)
+			.filter((meal) => !removedHouseholds.has(meal.householdId ?? '') && !isDeletedRow(meal))
 			.toArray();
+		const { decoded, damaged } = decodeRows(StoredMealSchema, retained);
 		const followedRecipeIds = new Set(
-			retainedFollowing.map(({ sourceRecipeId }) => String(sourceRecipeId))
+			[...decoded.filter(isRecipeFollowingMeal), ...damaged].map(({ sourceRecipeId }) =>
+				String(sourceRecipeId)
+			)
 		);
 		await ownRecipes.delete();
 		await database.recipeVersions

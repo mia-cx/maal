@@ -23,7 +23,7 @@ import { StoredMealSchema, isLiveMeal, isRecipeFollowingMeal } from '$lib/domain
 
 import { executeLocalCommand } from './commands.js';
 import type { MaalDatabase } from './database.js';
-import { decodeRows } from './decode-rows.js';
+import { decodeRows, isDeletedRow } from './decode-rows.js';
 import { activeHouseholdKey, LocalProfileMissing } from './profiles.js';
 
 export class LocalHouseholdMissing extends Data.TaggedError('LocalHouseholdMissing')<{
@@ -412,6 +412,8 @@ const remapValue = (value: unknown, idMap: ReadonlyMap<string, string>): unknown
 export interface ForkDetachedSnapshotResult {
 	readonly householdId: string;
 	readonly mealCount: number;
+	/** Meals that are not in the fork because of damage. */
+	readonly leftOutMealCount: number;
 	readonly checkInCount: number;
 }
 
@@ -442,17 +444,18 @@ export const forkDetachedHouseholdSnapshot = async (
 	const newHouseholdId = uuidv7();
 	// The fork holds no recipes, so every meal in it is a meal copy (spec §4.3). Detaching copied the
 	// snapshot's recipe-following meals; one whose version was not here then forks as the copy it
-	// shows now, or is left out while it is damaged or its version is missing, as every view leaves
-	// it out. The snapshot keeps the original.
+	// shows now, or is left out while its version is missing, as every view leaves it out. A damaged
+	// meal is left out too, and so is one whose version a damaged record may decide: a copy would
+	// keep the wrong recipe for good. The snapshot keeps the original.
 	const rows = await database.meals.where('householdId').equals(input.householdId).toArray();
-	const following = decodeRows(
+	const { decoded, damaged } = decodeRows(
 		StoredMealSchema,
-		rows.filter(({ followsRecipe }) => followsRecipe === true)
-	)
-		.decoded.filter(isLiveMeal)
-		.filter(isRecipeFollowingMeal);
+		rows.filter((row) => row.followsRecipe === true && !isDeletedRow(row))
+	);
+	const following = decoded.filter(isLiveMeal).filter(isRecipeFollowingMeal);
 	const { contextOf } = await loadMealResolution(database, following);
-	const copies = new Map(following.map((meal) => [meal.id, resolveMeal(meal, contextOf(meal))]));
+	const certain = following.filter((meal) => contextOf(meal).complete);
+	const copies = new Map(certain.map((meal) => [meal.id, resolveMeal(meal, contextOf(meal))]));
 	const meals = rows.flatMap((row): (typeof rows)[number][] => {
 		if (row.followsRecipe !== true) return [row];
 		const copy = copies.get(row.id);
@@ -546,6 +549,7 @@ export const forkDetachedHouseholdSnapshot = async (
 	return {
 		householdId: newHouseholdId,
 		mealCount: forkedMeals.length,
+		leftOutMealCount: damaged.length + following.length - certain.length,
 		checkInCount: forkedCheckIns.length
 	};
 };

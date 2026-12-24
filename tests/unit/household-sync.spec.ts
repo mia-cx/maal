@@ -23,7 +23,12 @@ import {
 } from '$lib/client/sync/index.js';
 import { CURRENT_SCHEMA_VERSION } from '$lib/domain/contracts/versions.js';
 import { MealAggregateSchema, type MealAggregate } from '$lib/domain/meals/schema.js';
-import { deleteMeal, setMealStatus, updateMealSchedule } from '$lib/client/meals/commands.js';
+import {
+	deleteMeal,
+	saveMealCheckIn,
+	setMealStatus,
+	updateMealSchedule
+} from '$lib/client/meals/commands.js';
 import { commitImportedRecipeCandidate } from '$lib/client/recipes/commands.js';
 import { readReinstatedIds } from '$lib/client/sync/reinstatements.js';
 import { candidateFromToolRecipe } from '$lib/server/mcp/builders.js';
@@ -1152,6 +1157,19 @@ describe('foreground household coordinator', () => {
 				date: '2026-08-25'
 			});
 		}
+		// A check-in on the damaged unsent meal: the server would reject it for good without its meal.
+		const { checkIn } = await saveMealCheckIn(
+			database,
+			{
+				authSlotId: 'slot_alice',
+				householdId,
+				reporterUserId: 'user_alice',
+				originDeviceId,
+				occurredAt: timestamp
+			},
+			damagedEditId,
+			{ status: 'cooked', verdict: 'repeat' }
+		);
 		for (const id of [damagedId, damagedEditId]) await database.meals.update(id, { title: 42 });
 		const transport = new MemoryHouseholdServer().transport('user_alice');
 		const push = vi.spyOn(transport, 'push');
@@ -1179,10 +1197,14 @@ describe('foreground household coordinator', () => {
 
 		now += 2 * HOUSEHOLD_BACKFILL_INTERVAL_MS;
 		await coordinator.syncNow();
-		await database.meals.update(damagedId, { title: 'Family soup' });
+		expect(sentIds(push)).toEqual([editedId]);
+		for (const id of [damagedId, damagedEditId]) {
+			await database.meals.update(id, { title: 'Family soup' });
+		}
 		now += 2 * HOUSEHOLD_BACKFILL_INTERVAL_MS;
 		await coordinator.syncNow();
 		expect(sentIds(backfill)).toEqual([laterId, damagedId]);
+		expect(new Set(sentIds(push))).toEqual(new Set([editedId, damagedEditId, checkIn.id]));
 	});
 
 	test('continues a started backfill after the 30-second interval', async () => {

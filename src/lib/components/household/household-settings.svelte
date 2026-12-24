@@ -441,11 +441,17 @@
 	const forkSnapshot = async () => {
 		pending = true;
 		try {
-			await forkDetachedHouseholdSnapshot(database, {
+			const { leftOutMealCount } = await forkDetachedHouseholdSnapshot(database, {
 				profileId,
 				householdId,
 				name: forkName
 			});
+			if (leftOutMealCount > 0) {
+				message =
+					leftOutMealCount === 1
+						? '1 meal is left out of the copy because of damage.'
+						: `${leftOutMealCount} meals are left out of the copy because of damage.`;
+			}
 			forkOpen = false;
 		} catch {
 			message = 'The detached snapshot could not be copied.';

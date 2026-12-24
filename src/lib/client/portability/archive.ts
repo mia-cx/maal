@@ -17,7 +17,7 @@ import {
 	visibleSubmitters
 } from '$lib/client/local/catalog-usage.js';
 import type { LocalStoreName, MaalDatabase } from '$lib/client/local/database.js';
-import { decodeRows } from '$lib/client/local/decode-rows.js';
+import { decodeRows, isDeletedRow } from '$lib/client/local/decode-rows.js';
 import { PortableArchiveError } from '$lib/domain/contracts/errors.js';
 import { GLOBAL_TAXONOMY_SEED_VERSION } from '$lib/domain/taxonomy/global-seed.js';
 import {
@@ -334,9 +334,14 @@ export const buildPortableArchive = (
 	);
 	const meals = exportedMeals(source, exporterId);
 	const mealIds = new Set(meals.map(({ id }) => id));
-	// Only a meal exported as recipe-following resolves through a pin, and its versions are in the
-	// archive. Every other meal holds its content, so its check-ins pin nothing.
+	// Only a meal exported as recipe-following resolves through a pin. Every other meal holds its
+	// content, so its check-ins pin nothing. A pin whose version is not in the archive is dropped,
+	// or the import would refuse it. That never moves the meal to another version: the pin that
+	// decides has its version here, or the meal would not resolve and stay out.
 	const followingMealIds = new Set(meals.filter(isRecipeFollowingMeal).map(({ id }) => id));
+	const exportedVersionIds = new Set(
+		versions.filter(({ recipeId }) => exportedRecipeIds.has(recipeId)).map(({ id }) => id)
+	);
 	const checkIns = allCheckIns
 		.filter(
 			(row) =>
@@ -344,7 +349,10 @@ export const buildPortableArchive = (
 				(row.mealId === null && row.reporterUserId === exporterId)
 		)
 		.map((row) =>
-			row.mealId !== null && followingMealIds.has(row.mealId)
+			row.mealId !== null &&
+			followingMealIds.has(row.mealId) &&
+			row.recipeVersionId !== null &&
+			exportedVersionIds.has(row.recipeVersionId)
 				? row
 				: { ...row, recipeVersionId: null }
 		);
@@ -521,8 +529,10 @@ const profileAttribution = ({
 
 /**
  * Splits damaged recipes, versions, meals, and check-ins off `source`, so they cannot stop an
- * export. `leftOut` counts the ones `exporterId` could have exported, plus the readable check-ins
- * that go with a damaged meal. A record too damaged to say whose it is counts as theirs.
+ * export. A recipe-following meal that would go out as a copy goes too when a damaged version or
+ * check-in may decide its version: the copy would keep the wrong recipe for good. `leftOut` counts
+ * the records `exporterId` could have exported, including the check-ins of the meals left out. A
+ * record too damaged to say whose it is counts as theirs.
  */
 const withoutDamagedContent = (
 	source: PortableSource,
@@ -533,13 +543,15 @@ const withoutDamagedContent = (
 	const meals = decodeRows(StoredMealSchema, source.meals);
 	const mealCheckIns = decodeRows(MealCheckInSchema, source.mealCheckIns);
 
-	const householdIds = new Set(
-		exporterMemberships(source, exporterId).map(({ householdId }) => householdId)
+	const memberships = exporterMemberships(source, exporterId);
+	const householdIds = new Set(memberships.map(({ householdId }) => householdId));
+	const activeIn = new Set(
+		memberships.filter(({ status }) => status === 'active').map(({ householdId }) => householdId)
 	);
 	const isExporters = (userId: unknown) => typeof userId !== 'string' || userId === exporterId;
-	const isVisibleMeal = ({ householdId, deletedAt }: StoreRow<'meals'>) =>
-		typeof deletedAt !== 'string' &&
-		(typeof householdId !== 'string' || householdIds.has(householdId));
+	const isVisibleMeal = (meal: StoreRow<'meals'>) =>
+		!isDeletedRow(meal) &&
+		(typeof meal.householdId !== 'string' || householdIds.has(meal.householdId));
 	const visibleMeals = source.meals.filter(isVisibleMeal);
 	const visibleMealIds = new Set(visibleMeals.map(({ id }) => id));
 	const followedRecipeIds = new Set(
@@ -547,36 +559,55 @@ const withoutDamagedContent = (
 			.filter(({ followsRecipe }) => followsRecipe === true)
 			.map(({ sourceRecipeId }) => sourceRecipeId)
 	);
-	const damagedMeals = meals.damaged.filter(isVisibleMeal);
-	const damagedMealIds = new Set(damagedMeals.map(({ id }) => id));
+	const ownRecipeIds = new Set(
+		recipes.decoded
+			.filter((recipe) => isRecipeAggregate(recipe) && recipe.ownerUserId === exporterId)
+			.map(({ id }) => id)
+	);
+	const damagedVersionRecipes = new Set(recipeVersions.damaged.map(({ recipeId }) => recipeId));
+	const damagedCheckInMeals = new Set(mealCheckIns.damaged.map(({ mealId }) => mealId));
+	const uncertainCopyIds = new Set(
+		meals.decoded
+			.filter(isLiveMeal)
+			.filter(isRecipeFollowingMeal)
+			.filter(
+				({ id, householdId, sourceRecipeId }) =>
+					!(ownRecipeIds.has(sourceRecipeId) && activeIn.has(householdId)) &&
+					(damagedVersionRecipes.has(sourceRecipeId) || damagedCheckInMeals.has(id))
+			)
+			.map(({ id }) => id)
+	);
+	const omittedMeals = [
+		...meals.damaged,
+		...source.meals.filter(({ id }) => uncertainCopyIds.has(id))
+	];
+	const leftOutMeals = omittedMeals.filter(isVisibleMeal);
+	const leftOutMealIds = new Set(leftOutMeals.map(({ id }) => id));
 
 	const leftOut =
 		recipes.damaged.filter(({ ownerUserId }) => isExporters(ownerUserId)).length +
 		recipeVersions.damaged.filter(
 			({ ownerUserId, recipeId }) => isExporters(ownerUserId) || followedRecipeIds.has(recipeId)
 		).length +
-		damagedMeals.length +
+		leftOutMeals.length +
 		mealCheckIns.damaged.filter(
 			({ reporterUserId, mealId }) =>
 				isExporters(reporterUserId) || visibleMealIds.has(mealId ?? '')
 		).length +
-		mealCheckIns.decoded.filter(({ mealId }) => mealId !== null && damagedMealIds.has(mealId))
+		mealCheckIns.decoded.filter(({ mealId }) => mealId !== null && leftOutMealIds.has(mealId))
 			.length;
 
-	const readable = <Row extends { readonly id: string }>(
-		rows: readonly Row[],
-		damaged: readonly Row[]
-	): readonly Row[] => {
-		const skipped = new Set(damaged);
+	const without = <Row>(rows: readonly Row[], omitted: readonly Row[]): readonly Row[] => {
+		const skipped = new Set(omitted);
 		return rows.filter((row) => !skipped.has(row));
 	};
 	return {
 		source: {
 			...source,
-			recipes: readable(source.recipes, recipes.damaged),
-			recipeVersions: readable(source.recipeVersions, recipeVersions.damaged),
-			meals: readable(source.meals, meals.damaged),
-			mealCheckIns: readable(source.mealCheckIns, mealCheckIns.damaged)
+			recipes: without(source.recipes, recipes.damaged),
+			recipeVersions: without(source.recipeVersions, recipeVersions.damaged),
+			meals: without(source.meals, omittedMeals),
+			mealCheckIns: without(source.mealCheckIns, mealCheckIns.damaged)
 		},
 		leftOut
 	};

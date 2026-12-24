@@ -406,6 +406,53 @@ describe('portable archives', () => {
 		expect((await database.recipes.get(damagedId))?.title).toBe(42);
 	});
 
+	test('a partial archive restores, and never holds a guessed version of a meal', async () => {
+		const database = await openDatabase();
+		const { profileId, workosUserId, householdId, recipe } = await seedContent(database);
+		const context: MealCommandContext = {
+			authSlotId: 'slot-alice',
+			householdId,
+			reporterUserId: workosUserId,
+			originDeviceId: deviceId,
+			occurredAt: at(12)
+		};
+		const plan = () => planRecipeAsMeal(database, context, recipe.id, { date: '2026-08-23' });
+		const own = await plan();
+		const { checkIn } = await saveMealCheckIn(database, context, own.id, {
+			status: 'cooked',
+			verdict: 'repeat'
+		});
+		// Bob pinned a version that is damaged here; Alice's earlier pin still decides the meal.
+		const version = (await database.recipeVersions.get(checkIn.recipeVersionId!))!;
+		const damagedVersionId = uuidv7();
+		await database.recipeVersions.put({ ...version, id: damagedVersionId, effectiveAt: 'soon' });
+		await database.mealCheckIns.put({
+			...checkIn,
+			id: uuidv7(),
+			reporterUserId: 'user_bob',
+			createdAt: at(13),
+			recipeVersionId: damagedVersionId
+		});
+		// A meal of Bob's recipe goes out as a copy, but a damaged version may be the one it shows.
+		const bobsRecipeId = uuidv7();
+		await database.recipeVersions.bulkPut([
+			{ ...version, id: uuidv7(), recipeId: bobsRecipeId, ownerUserId: 'user_bob' },
+			{ ...version, id: uuidv7(), recipeId: bobsRecipeId, ownerUserId: 'user_bob', recipe: 42 }
+		]);
+		const bobs = await plan();
+		await database.meals.update(bobs.id, { sourceRecipeId: bobsRecipeId });
+
+		const archive = await decodePortableArchive(await exportPortableArchive(database, profileId));
+		const mealIds = archive.meals.meals.map(({ id }) => id);
+		expect(mealIds).toContain(own.id);
+		expect(mealIds).not.toContain(bobs.id);
+
+		const target = await openDatabase();
+		const { profileId: targetId } = await seedIdentity(target, { withHousehold: false });
+		await commitPortableImport(target, await planPortableImport(target, archive, targetId));
+		expect(await target.mealCheckIns.count()).toBe(archive.checkIns.checkIns.length);
+	});
+
 	test('leaves shipped units out of archives, and never lets one replace them', async () => {
 		const source = await openDatabase();
 		const sourceIdentity = await seedIdentity(source, { withHousehold: false });

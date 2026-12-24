@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { ComponentProps } from 'svelte';
 	import * as m from '$lib/paraglide/messages';
 	import * as Accordion from '$lib/components/ui/accordion';
 	import * as Card from '$lib/components/ui/card';
@@ -20,7 +21,7 @@
 	let {
 		recipes = [],
 		archivedRecipes = [],
-		unreadableRecipeCount = 0,
+		unreadable = {},
 		onsave,
 		ondelete,
 		onrestore,
@@ -32,8 +33,8 @@
 	}: {
 		recipes?: RecipeMenuItem[];
 		archivedRecipes?: RecipeMenuItem[];
-		/** Damaged recipes, which are in neither list. */
-		unreadableRecipeCount?: number;
+		/** How many damaged records the route left out of the lists and their counters. */
+		unreadable?: ComponentProps<typeof UnreadableRecordsNotice>;
 		onopen?: (recipe: RecipeMenuItem) => void;
 		onsave?: (recipe: RecipeMenuItem) => void | Promise<void>;
 		ondelete?: (recipe: RecipeMenuItem) => void | Promise<void>;
@@ -288,7 +289,7 @@
 			</div>
 		</div>
 	</header>
-	<UnreadableRecordsNotice recipes={unreadableRecipeCount} />
+	<UnreadableRecordsNotice {...unreadable} />
 
 	<div
 		bind:this={recipeScrollElement}

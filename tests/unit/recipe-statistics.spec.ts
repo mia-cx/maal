@@ -165,7 +165,7 @@ describe('recipe statistics', () => {
 		});
 		await plan('2026-08-30');
 
-		expect((await readRecipeStatistics(database)).get(recipe.id)).toEqual({
+		expect((await readRecipeStatistics(database)).byRecipeId.get(recipe.id)).toEqual({
 			plannedCount: 4,
 			timesCooked: 2,
 			lastCookedAt: '2026-08-12',
@@ -190,7 +190,7 @@ describe('recipe statistics', () => {
 			sortOrder: null
 		});
 
-		expect((await readRecipeStatistics(database)).get(recipe.id)).toEqual({
+		expect((await readRecipeStatistics(database)).byRecipeId.get(recipe.id)).toEqual({
 			...emptyRecipeStats(),
 			plannedCount: 1,
 			timesCooked: 1,
@@ -213,7 +213,7 @@ describe('recipe statistics', () => {
 		});
 		await database.mealCheckIns.update(checkIn.id, { deletedAt: at(8) });
 
-		expect((await readRecipeStatistics(database)).get(recipe.id)).toEqual({
+		expect((await readRecipeStatistics(database)).byRecipeId.get(recipe.id)).toEqual({
 			...emptyRecipeStats(),
 			plannedCount: 1,
 			timesCooked: 1,
@@ -228,7 +228,7 @@ describe('recipe statistics', () => {
 		await setMealStatus(database, cook('org_other', 4), other.id, 'cooked');
 		await planRecipeAsMeal(database, cook('org_other', 5), recipe.id);
 
-		const statsFor = async () => (await readRecipeStatistics(database)).get(recipe.id);
+		const statsFor = async () => (await readRecipeStatistics(database)).byRecipeId.get(recipe.id);
 		expect(await statsFor()).toMatchObject({ plannedCount: 1, timesCooked: 0 });
 
 		await database.uiState.put({ key: activeHouseholdKey(aliceProfileId), value: 'org_other' });

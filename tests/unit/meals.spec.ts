@@ -27,6 +27,11 @@ import {
 	type MealCommandContext
 } from '$lib/client/meals/index.js';
 import { MaalDatabase, openMaalDatabase } from '$lib/client/local/database.js';
+import {
+	detachHouseholdSnapshot,
+	forkDetachedHouseholdSnapshot
+} from '$lib/client/local/households.js';
+import { removeProfileFromDevice } from '$lib/client/local/profiles.js';
 import type { MembershipRecord } from '$lib/client/local/records.js';
 import { executeLocalCommands } from '$lib/client/local/commands.js';
 import {
@@ -713,6 +718,66 @@ describe('damaged records on the plan', () => {
 			})
 		).rejects.toThrow('could not be read');
 		expect(await database.mealCheckIns.count()).toBe(0);
+	});
+
+	test('a damaged version or meal survives leaving, forking, and removing the recipe owner', async () => {
+		const database = await openDatabase();
+		await joinHousehold(database);
+		const profile = {
+			email: null,
+			profilePictureUrl: null,
+			locale: 'en-NL',
+			timezone: null,
+			pinSalt: null,
+			pinVerifier: null,
+			lockPolicy: 'none' as const,
+			lastUsedAt: at(20),
+			authState: 'authenticated' as const
+		};
+		const [alice, bob] = [uuidv7(), uuidv7()];
+		await database.profiles.bulkPut([
+			{ ...profile, profileId: alice, workosUserId: 'user_alice', displayName: 'Alice' },
+			{ ...profile, profileId: bob, workosUserId: 'user_bob', displayName: 'Bob' }
+		]);
+		await database.memberships.put({
+			...aliceMembership,
+			membershipId: 'membership_bob',
+			workosUserId: 'user_bob'
+		});
+		const soup = await commitImportedRecipeCandidate(database, recipeContext(), completeRecipe());
+		const stew = await commitImportedRecipeCandidate(database, recipeContext(), completeRecipe());
+		const uncertain = await planRecipeAsMeal(database, mealContext(), soup.id, {
+			date: '2026-08-23'
+		});
+		const damaged = await planRecipeAsMeal(database, mealContext(), stew.id, {
+			date: '2026-08-23'
+		});
+		await editRecipe(database, soup.id, at(22));
+		await database.recipeVersions
+			.filter(({ recipeId, effectiveAt }) => recipeId === soup.id && effectiveAt === at(22))
+			.modify({ effectiveAt: 'yesterday' });
+		await database.meals.update(damaged.id, { deletedAt: '' as `${string}Z` });
+		const leave = (profileId: string) =>
+			detachHouseholdSnapshot(database, {
+				profileId,
+				householdId: 'org_family',
+				denialCode: 'membership_revoked',
+				detachedAt: at(24)
+			});
+		const versions = await database.recipeVersions.toArray();
+
+		await leave(alice);
+		await leave(bob);
+		expect((await database.meals.get(uncertain.id))?.followsRecipe).toBe(true);
+		const fork = await forkDetachedHouseholdSnapshot(database, {
+			profileId: bob,
+			householdId: 'org_family',
+			occurredAt: at(25)
+		});
+		expect(fork).toMatchObject({ mealCount: 0, leftOutMealCount: 2 });
+
+		await removeProfileFromDevice(database, alice);
+		expect(await database.recipeVersions.toArray()).toEqual(versions);
 	});
 });
 

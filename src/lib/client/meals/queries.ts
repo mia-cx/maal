@@ -2,7 +2,7 @@ import { liveQuery } from 'dexie';
 import { Schema } from 'effect';
 
 import type { MaalDatabase } from '$lib/client/local/database.js';
-import { decodeRows } from '$lib/client/local/decode-rows.js';
+import { decodeRows, isDeletedRow } from '$lib/client/local/decode-rows.js';
 import type { LocalAggregateRecord } from '$lib/client/local/records.js';
 import { LocalDateSchema } from '$lib/domain/contracts/primitives.js';
 import {
@@ -68,11 +68,8 @@ const queryHouseholdMealRangeRows = async (
 		.between([householdId, range.start], [householdId, range.end], true, true)
 		.toArray();
 
-/**
- * A deleted record shows nothing, damaged or not, so readers drop it before decoding. A damaged
- * `deletedAt` keeps the record in, to be reported.
- */
-const isUndeleted = ({ deletedAt }: LocalAggregateRecord): boolean => typeof deletedAt !== 'string';
+/** A deleted record shows nothing, damaged or not, so readers drop it before decoding. */
+const isUndeleted = (row: LocalAggregateRecord): boolean => !isDeletedRow(row);
 
 /**
  * Decodes live, undeleted meals as readers show them: a recipe-following meal as the version it
@@ -154,10 +151,15 @@ export const listHouseholdMeals = async (
 	return (await readMealRows(database, rows)).meals;
 };
 
-export const listMealCheckIns = async (
+/** Every undeleted meal of the household with its check-ins, whatever its date. */
+export const readHouseholdMeals = async (
 	database: MaalDatabase,
-	householdMealIds: ReadonlySet<string>
-): Promise<MealCheckIn[]> => (await readMealCheckIns(database, householdMealIds)).checkIns;
+	householdId: string
+): Promise<MealCalendarRangeResult> => {
+	const rows = await database.meals.where('householdId').equals(householdId).toArray();
+	const { meals, checkIns, unreadable } = await readMealsWithCheckIns(database, rows);
+	return { meals, checkIns, unreadable };
+};
 
 export const readMealCalendarRange = async (
 	database: MaalDatabase,

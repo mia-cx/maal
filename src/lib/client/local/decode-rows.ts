@@ -1,6 +1,7 @@
 import { Either, Schema } from 'effect';
 
 import { LocalDecodeError } from '$lib/domain/contracts/errors.js';
+import { UtcInstantSchema } from '$lib/domain/contracts/primitives.js';
 
 export interface DecodedRows<A, Row> {
 	readonly decoded: A[];
@@ -23,6 +24,12 @@ export const decodeRows = <A, I, Row>(
 	}
 	return { decoded, damaged };
 };
+
+const isInstant = Schema.is(UtcInstantSchema);
+
+/** True when a stored row, damaged or not, is known to be deleted. A damaged `deletedAt` is not proof. */
+export const isDeletedRow = ({ deletedAt }: { readonly deletedAt?: unknown }): boolean =>
+	isInstant(deletedAt);
 
 /**
  * Runs a decoder on one stored record and returns null when the record is damaged. Sync skips such
