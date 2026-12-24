@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Plus, CookingPot } from '@lucide/svelte';
 	import * as m from '$lib/paraglide/messages';
 	import { cn } from '$lib/utils.js';
 	import MealDropSkeleton from './meal-drop-skeleton.svelte';
@@ -37,14 +38,7 @@
 	} = $props();
 
 	const cardDensity = $derived(showImages && density === 'title' ? 'summary' : density);
-	const cardWidthClass = $derived(
-		showImages ? 'w-56 shrink-0' : cardDensity === 'title' ? 'w-44 shrink-0' : 'w-48 shrink-0'
-	);
-	const poolHeightClass = $derived(showImages ? 'h-20' : cardDensity === 'title' ? 'h-10' : 'h-14');
-	let poolHeight = $state(0);
-
-	const fallbackAddButtonSize = $derived(cardDensity === 'title' ? 32 : 48);
-	const addButtonSize = $derived(Math.max(fallbackAddButtonSize, poolHeight - 8));
+	const cardWidthClass = $derived(cardDensity === 'title' ? 'w-44 shrink-0' : 'w-60 shrink-0');
 	const previewIndex = $derived(dropTarget?.kind === 'pool' ? dropTarget.index : -1);
 	const previewMeals = $derived(
 		previewIndex >= 0 ? meals.filter((meal) => meal.id !== draggingMealId) : meals
@@ -53,22 +47,25 @@
 
 <section class="min-w-0 overflow-hidden">
 	<div
-		bind:clientHeight={poolHeight}
 		data-drag-secondary-scroll
 		data-meal-drop-kind="pool"
-		class={cn('flex min-w-0 items-start gap-1 overflow-x-auto px-1 py-1', poolHeightClass)}
+		class="pool flex min-w-0 items-stretch gap-3 overflow-x-auto px-4 py-4 [scrollbar-width:thin]"
+		class:over={previewIndex >= 0}
+		class:compact={cardDensity === 'title'}
 	>
-		<button
-			type="button"
-			aria-label={m.plan_add_meal()}
-			class="flex shrink-0 flex-col items-center justify-center rounded-md border border-dashed border-border bg-muted/20 px-1 text-[0.625rem] leading-none font-medium text-muted-foreground transition hover:border-foreground/30 hover:bg-muted/40 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:outline-none"
-			style:width={`${addButtonSize}px`}
-			style:height={`${addButtonSize}px`}
-			onclick={() => onaddmeal?.()}
-		>
-			<span class="text-lg leading-none">+</span>
-			<span class={cardDensity === 'title' ? 'sr-only' : ''}>{m.plan_meal()}</span>
-		</button>
+		<div class="label">
+			<strong><CookingPot size={20} /> {m.landing_pool()}</strong>
+			{#if onaddmeal}<button
+					type="button"
+					aria-label={m.plan_add_meal()}
+					onclick={() => onaddmeal?.()}
+				>
+					<Plus size={16} />{m.plan_add_meal()}
+				</button>{/if}
+		</div>
+		{#if !meals.length && previewIndex < 0}
+			<div class="empty">Drag meals here to save them for later</div>
+		{/if}
 		{#each previewMeals as meal, index (meal.id)}
 			{#if previewIndex === index}
 				<MealDropSkeleton
@@ -77,7 +74,7 @@
 					{showImages}
 					imageLayout="side-compact"
 					imageAspect="landscape"
-					class={cn('h-full', cardWidthClass)}
+					class={cardWidthClass}
 				/>
 			{/if}
 			<MealPlanCard
@@ -89,7 +86,7 @@
 				hidden={previewIndex < 0 && meal.id === draggingMealId}
 				{onpick}
 				{onselect}
-				class={cn('h-full min-h-0', cardWidthClass, cardClass)}
+				class={cn('min-h-0', cardWidthClass, cardClass)}
 			/>
 		{/each}
 		{#if previewIndex >= previewMeals.length}
@@ -99,8 +96,80 @@
 				{showImages}
 				imageLayout="side-compact"
 				imageAspect="landscape"
-				class={cn('h-full', cardWidthClass)}
+				class={cardWidthClass}
 			/>
 		{/if}
 	</div>
 </section>
+
+<style>
+	.pool {
+		font: 700 0.875rem var(--planner-font);
+		min-height: 7.4rem;
+	}
+	.pool.over {
+		background: var(--muted);
+	}
+	.label {
+		flex: none;
+		display: flex;
+		flex-direction: column;
+		gap: 0.4rem;
+		justify-content: center;
+		align-items: start;
+		padding-inline: 0.35rem 0.75rem;
+	}
+	strong,
+	button {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+	}
+	strong {
+		font: 700 1rem var(--planner-heading);
+		letter-spacing: -0.045em;
+	}
+	button {
+		background: var(--foreground);
+		color: var(--background);
+		border-radius: 4rem;
+		padding: 0.5rem 0.85rem;
+	}
+	button:hover {
+		outline: 2px solid var(--foreground);
+		outline-offset: 2px;
+	}
+	.empty {
+		color: var(--muted-foreground);
+		text-align: center;
+		display: grid;
+		place-items: center;
+		flex: 1;
+		border: 1px dashed var(--border);
+		border-radius: 1rem;
+		padding: 0.5rem;
+	}
+	.compact {
+		min-height: 4rem;
+		padding-block: 0.5rem;
+	}
+	.compact .label {
+		flex-direction: row;
+		align-items: center;
+	}
+	@media (max-width: 40rem) {
+		.pool {
+			padding: 0.75rem;
+			gap: 0.35rem;
+		}
+		.label {
+			padding-inline: 0 0.25rem;
+		}
+		strong {
+			font-size: 0.9rem;
+		}
+		.empty {
+			font-size: 0.8rem;
+		}
+	}
+</style>

@@ -459,6 +459,7 @@
 	class:select-none={draggedMeal}
 >
 	<ScheduleHeader
+		date={mode === 'daily' && dailyScroll ? dateFromKey(dailyScroll.date) : anchorDate}
 		{mode}
 		{showDateControls}
 		{showStepControls}

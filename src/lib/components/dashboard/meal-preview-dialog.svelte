@@ -1,4 +1,5 @@
 <script lang="ts">
+	import MealIngredients from './meal-ingredients.svelte';
 	import * as m from '$lib/paraglide/messages';
 	import * as Button from '$lib/components/ui/button';
 	import * as Calendar from '$lib/components/ui/calendar';
@@ -16,7 +17,6 @@
 	import { Dialog as DialogPrimitive } from 'bits-ui';
 	import {
 		convertInstructionTemperatures,
-		scaleIngredientText,
 		type UnitPreferences
 	} from '$lib/recipes/ingredient-text';
 	import { familiarityLabels } from './meal-labels';
@@ -65,20 +65,7 @@
 	let previewViewportHeight = $state(0);
 	let heroHeight = $state(0);
 
-	const numericServings = (value: string): number => {
-		const servings = Number(value);
-		return Number.isFinite(servings) ? Math.max(1, Math.round(servings)) : 1;
-	};
-
-	const scaleIngredient = (ingredient: string): string =>
-		scaleIngredientText(
-			ingredient,
-			meal?.baseServings ?? meal?.servingsPlanned ?? 1,
-			numericServings(servingsDraft)
-		);
-
 	const customMeal = $derived(Boolean(meal && !meal.userRecipeId));
-	const ingredients = $derived((meal?.ingredients ?? []).map(scaleIngredient));
 	const instructions = $derived(
 		(meal?.instructions ?? []).map((instruction) =>
 			convertInstructionTemperatures(instruction, unitPreferences)
@@ -210,10 +197,6 @@
 		const servings = Number(servingsDraft);
 		if (!Number.isFinite(servings)) return meal?.servingsPlanned;
 		return Math.max(1, Math.round(servings));
-	};
-
-	const updateServingsDraft = (value: string) => {
-		servingsDraft = value;
 	};
 
 	const mealDraft = (): Meal | null => {
@@ -481,39 +464,7 @@
 						<div class="space-y-4 px-5 pb-5">
 							<Separator />
 
-							<section class="min-w-0">
-								<div class="flex items-center justify-between gap-3">
-									<h3 class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-										{m.menu_ingredients()}
-									</h3>
-									<label class="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-										{m.plan_serves()}
-										<Input
-											type="number"
-											min="1"
-											step="1"
-											value={servingsDraft}
-											oninput={(event) => updateServingsDraft(event.currentTarget.value)}
-											class="h-7 w-20 px-2 text-right tabular-nums"
-										/>
-									</label>
-								</div>
-								{#if ingredients.length > 0}
-									<ul class="mt-3 space-y-2 text-sm leading-snug">
-										{#each ingredients as ingredient, index (`${index}:${ingredient}`)}
-											<li class="flex gap-2">
-												<span class="mt-1.5 size-1.5 shrink-0 rounded-full bg-meal-load-medium"
-												></span>
-												<span>{ingredient}</span>
-											</li>
-										{/each}
-									</ul>
-								{:else}
-									<p class="mt-3 text-sm text-muted-foreground">
-										{m.plan_ingredients_are_not_saved_yet()}
-									</p>
-								{/if}
-							</section>
+							<MealIngredients {meal} bind:servings={servingsDraft} />
 
 							<section class="min-w-0">
 								<h3 class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">

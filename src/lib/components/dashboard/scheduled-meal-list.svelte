@@ -65,8 +65,20 @@
 {/each}
 {#if previewIndex >= meals.length}
 	<MealDropSkeleton meal={draggedMeal} {density} {showImages} {imageLayout} />
-{:else if showEmpty && meals.length === 0}
-	<div class="min-h-8">
+{:else if showEmpty && onaddmeal}
+	<div class="min-h-8" class:another={meals.length > 0}>
 		<EmptyScheduleSlot {date} {onaddmeal} />
 	</div>
 {/if}
+
+<style>
+	.another :global(button) {
+		border-color: transparent;
+		min-height: 2.5rem;
+	}
+	@media (hover: hover) {
+		.another:not(:focus-within, :hover) {
+			opacity: 0;
+		}
+	}
+</style>

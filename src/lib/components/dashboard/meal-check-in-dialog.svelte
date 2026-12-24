@@ -93,30 +93,34 @@
 </script>
 
 <Dialog.Root bind:open>
-	<Dialog.Content class="sm:max-w-[24rem]">
+	<Dialog.Content
+		class="max-h-[90dvh] gap-5 overflow-y-auto rounded-3xl p-6 font-heading text-base sm:max-w-[28rem]"
+	>
 		<Dialog.Header>
-			<Dialog.Title>{m.plan_meal_check_in()}</Dialog.Title>
+			<Dialog.Title class="text-xl">{m.plan_meal_check_in()}</Dialog.Title>
 			<Dialog.Description>
 				{meal ? `How did ${meal.title} go?` : 'Record how this meal went.'}
 			</Dialog.Description>
 		</Dialog.Header>
 
-		<div class="grid gap-3">
-			<div class="grid gap-1.5">
-				<p class="text-xs font-medium">{m.plan_was_this_meal_cooked_and_eaten()}</p>
+		<div class="grid gap-5">
+			<div class="grid gap-2">
+				<p class="text-sm font-bold">{m.plan_was_this_meal_cooked_and_eaten()}</p>
 				<div class="grid grid-cols-2 gap-1">
 					<Button.Root
 						type="button"
+						aria-pressed={cooked}
 						variant={cooked ? 'default' : 'outline'}
-						class="h-auto min-h-8 px-1.5 text-center whitespace-normal"
+						class="h-auto min-h-11 rounded-xl px-1.5 text-center whitespace-normal"
 						onclick={() => (cooked = true)}
 					>
 						{m.plan_cooked_eaten()}
 					</Button.Root>
 					<Button.Root
 						type="button"
+						aria-pressed={!cooked}
 						variant={!cooked ? 'default' : 'outline'}
-						class="h-auto min-h-8 px-1.5 text-center whitespace-normal"
+						class="h-auto min-h-11 rounded-xl px-1.5 text-center whitespace-normal"
 						onclick={() => (cooked = false)}
 					>
 						{m.plan_skipped()}
@@ -124,14 +128,15 @@
 				</div>
 			</div>
 
-			<div class="grid gap-1.5">
-				<p class="text-xs font-medium">{m.plan_verdict()}</p>
+			<div class="grid gap-2">
+				<p class="text-sm font-bold">{m.plan_verdict()}</p>
 				<div class="grid grid-cols-3 gap-1">
 					{#each verdicts as option (option)}
 						<Button.Root
 							type="button"
+							aria-pressed={verdict === option}
 							variant={verdict === option ? 'default' : 'outline'}
-							class={cn('h-auto min-h-8 px-1.5 text-center whitespace-normal')}
+							class={cn('h-auto min-h-11 rounded-xl px-1.5 text-center whitespace-normal')}
 							onclick={() => (verdict = option)}
 						>
 							{mealFeedbackVerdictLabels[option]}
@@ -141,7 +146,7 @@
 			</div>
 
 			{#if canReportCookTime}
-				<label class="grid gap-1.5 text-xs font-medium">
+				<label class="grid gap-2 text-sm font-bold">
 					{m.plan_how_long_did_it_take_to_cook_this_meal()}
 					<Input
 						bind:value={cookTime}
@@ -153,7 +158,7 @@
 				</label>
 			{/if}
 
-			<label class="grid gap-1.5 text-xs font-medium">
+			<label class="grid gap-2 text-sm font-bold">
 				{m.plan_notes()}
 				<Textarea bind:value={reason} placeholder={m.plan_what_worked_or_didn_t()} />
 			</label>

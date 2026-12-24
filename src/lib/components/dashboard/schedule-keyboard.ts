@@ -51,6 +51,6 @@ export const nextMealCard = (
 export const focusMealCard = (activeCard: HTMLElement, direction: CardDirection) => {
 	const nextCard = nextMealCard(visibleMealCards(), activeCard, direction);
 	if (!nextCard) return;
-	nextCard.focus({ preventScroll: true });
+	nextCard.querySelector('button')?.focus({ preventScroll: true });
 	nextCard.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
 };

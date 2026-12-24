@@ -1,4 +1,5 @@
 <script lang="ts">
+	import KitchenCat from './kitchen-cat.svelte';
 	import * as m from '$lib/paraglide/messages';
 	import CalendarDaysIcon from '@lucide/svelte/icons/calendar-days';
 	import HomeIcon from '@lucide/svelte/icons/house';
@@ -54,14 +55,15 @@
 	data-sveltekit-preload-code="eager"
 	data-sveltekit-preload-data="hover"
 >
-	<Sidebar.Header><TeamSwitcher {database} label={m.settings_households()} /></Sidebar.Header>
+	<Sidebar.Header class="gap-5 px-4 pt-6 group-data-[collapsible=icon]:px-2"
+		><WordmarkLogo
+			class="ml-1 h-8 w-fit text-[var(--brand-salmon)] group-data-[collapsible=icon]:hidden"
+		/><TeamSwitcher {database} label={m.settings_households()} /></Sidebar.Header
+	>
 	<Sidebar.Content>
-		<Sidebar.Group>
-			<Sidebar.GroupLabel class="h-10 px-2 text-sidebar-foreground">
-				<WordmarkLogo class="h-5 w-16" />
-			</Sidebar.GroupLabel>
+		<Sidebar.Group class="px-4 group-data-[collapsible=icon]:px-2">
 			<Sidebar.GroupContent>
-				<Sidebar.Menu>
+				<Sidebar.Menu class="gap-1.5">
 					{#each links as link (link.href)}
 						{@const unavailable = 'flag' in link && !featureFlags.includes(link.flag)}
 						<Sidebar.MenuItem>
@@ -70,7 +72,7 @@
 								aria-disabled={unavailable || undefined}
 								tooltipContent={unavailable ? link.unavailable() : link.label()}
 								class={[
-									'h-9 group-data-[collapsible=icon]:size-9! group-data-[collapsible=icon]:p-2!',
+									'h-11 gap-3 rounded-xl px-3 font-heading font-bold text-[15px] data-[active=true]:font-extrabold [&>svg]:size-[19px] group-data-[collapsible=icon]:size-9! group-data-[collapsible=icon]:p-2!',
 									unavailable && 'text-muted-foreground'
 								]}
 							>
@@ -87,7 +89,18 @@
 				</Sidebar.Menu>
 			</Sidebar.GroupContent>
 		</Sidebar.Group>
+		<KitchenCat
+			class="sidebar-cat mx-auto mt-auto mb-4 w-3/4 max-w-52 shrink-0 group-data-[collapsible=icon]:hidden"
+		/>
 	</Sidebar.Content>
-	<Sidebar.Footer><ProfileSwitcher {database} /></Sidebar.Footer>
+	<Sidebar.Footer class="border-t p-4 group-data-[collapsible=icon]:p-2"
+		><ProfileSwitcher {database} /></Sidebar.Footer
+	>
 </Sidebar.Root>
+
 <!-- eslint-enable svelte/no-navigation-without-resolve -->
+<style>
+	:global([data-slot='sidebar-wrapper']:has(.empty-week) .sidebar-cat) {
+		display: none;
+	}
+</style>

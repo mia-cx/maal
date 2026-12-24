@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Plus from '@lucide/svelte/icons/plus';
 	import * as m from '$lib/paraglide/messages';
 	import type { MealAddHandler } from './schedule-types';
 
@@ -12,8 +13,9 @@
 
 <button
 	type="button"
-	class="rounded-sm pl-2.5 text-left text-sm text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:outline-none"
-	ondblclick={addMeal}
+	class="flex min-h-14 w-full items-center justify-center gap-1 rounded-2xl border border-dashed border-foreground/20 font-heading text-sm font-bold text-muted-foreground hover:border-foreground/50 hover:bg-muted/50 hover:text-foreground"
+	onclick={addMeal}
 >
-	{m.app_no_meals_planned()}
+	<Plus size={16} />
+	{m.plan_add_meal()}
 </button>

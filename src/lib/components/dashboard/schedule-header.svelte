@@ -1,12 +1,12 @@
 <script lang="ts">
 	import * as m from '$lib/paraglide/messages';
-	import { Button } from '$lib/components/ui/button';
-	import * as ButtonGroup from '$lib/components/ui/button-group';
+	import { ChevronLeft, ChevronRight } from '@lucide/svelte';
 	import * as Sidebar from '$lib/components/ui/sidebar';
 	import type { ScheduleMode } from './schedule-types';
 
 	let {
 		mode,
+		date,
 		showDateControls = true,
 		showStepControls = true,
 		onmodechange,
@@ -14,6 +14,7 @@
 		onnext,
 		ontoday
 	}: {
+		date: Date;
 		mode: ScheduleMode;
 		showDateControls?: boolean;
 		showStepControls?: boolean;
@@ -22,72 +23,125 @@
 		onnext?: () => void;
 		ontoday?: () => void;
 	} = $props();
+	const views = [
+		['daily', m.plan_day()],
+		['multi-day', m.plan_multi_day()],
+		['monthly', m.plan_month()]
+	] as const;
+	const month = new Intl.DateTimeFormat('en', { month: 'long' });
 </script>
 
-<header
-	class="sticky top-0 z-40 flex h-[52px] shrink-0 items-center border-b border-border bg-background px-2"
->
-	<div class="flex shrink-0 items-center gap-2 text-foreground">
-		<div class="flex w-9 shrink-0 items-center justify-center">
-			<Sidebar.Trigger />
+<header>
+	<Sidebar.Trigger class="size-10 shrink-0" />
+	<h1>{month.format(date)} <span>{date.getFullYear()}</span></h1>
+	{#if showDateControls}
+		<div class="dates">
+			{#if showStepControls}<button onclick={onprevious} aria-label={m.plan_previous()}
+					><ChevronLeft size={18} /></button
+				>{/if}
+			<button class="today" onclick={ontoday}>{m.plan_today()}</button>
+			{#if showStepControls}<button onclick={onnext} aria-label={m.plan_next()}
+					><ChevronRight size={18} /></button
+				>{/if}
 		</div>
-	</div>
-	<ButtonGroup.Root
-		aria-label={m.plan_meal_plan_view()}
-		class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2"
-	>
-		<Button
-			variant={mode === 'daily' ? 'default' : 'outline'}
-			size="sm"
-			onclick={() => onmodechange?.('daily')}
-		>
-			{m.plan_day()}
-		</Button>
-		<Button
-			variant={mode === 'multi-day' ? 'default' : 'outline'}
-			size="sm"
-			onclick={() => onmodechange?.('multi-day')}
-		>
-			{m.plan_multi_day()}
-		</Button>
-		<Button
-			variant={mode === 'monthly' ? 'default' : 'outline'}
-			size="sm"
-			onclick={() => onmodechange?.('monthly')}
-		>
-			{m.plan_month()}
-		</Button>
-	</ButtonGroup.Root>
-
-	<div class="ml-auto flex min-w-0 justify-end">
-		{#if showDateControls}
-			<div class="hidden items-center gap-2 md:flex">
-				{#if showStepControls}
-					<Button
-						variant="outline"
-						size="icon-sm"
-						onclick={onprevious}
-						aria-label={m.plan_previous()}>‹</Button
-					>
-				{/if}
-				<Button variant="outline" size="sm" onclick={ontoday}>{m.plan_today()}</Button>
-				{#if showStepControls}
-					<Button variant="outline" size="icon-sm" onclick={onnext} aria-label={m.plan_next()}
-						>›</Button
-					>
-				{/if}
-			</div>
-		{/if}
+	{/if}
+	<div class="views" role="group" aria-label={m.plan_meal_plan_view()}>
+		{#each views as [value, label] (value)}
+			<button aria-pressed={mode === value} onclick={() => onmodechange?.(value)}>{label}</button>
+		{/each}
 	</div>
 </header>
 
-{#if showDateControls}
-	<Button
-		variant="outline"
-		size="sm"
-		onclick={ontoday}
-		class="fixed bottom-[calc(env(safe-area-inset-bottom)+1rem)] left-[calc(env(safe-area-inset-left)+1rem)] z-[45] bg-popover text-popover-foreground opacity-100 shadow-none hover:bg-popover md:hidden dark:bg-popover dark:hover:bg-popover"
-	>
-		{m.plan_today()}
-	</Button>
-{/if}
+<style>
+	header,
+	.views,
+	.dates {
+		display: flex;
+		align-items: center;
+	}
+	header {
+		gap: 1rem;
+		flex-wrap: wrap;
+		padding: 1.35rem 1.5rem;
+		border-bottom: 1px solid var(--border);
+		font: 800 0.94rem var(--planner-font);
+	}
+	h1 {
+		font-size: clamp(1.5rem, 2.1vw, 2rem);
+		letter-spacing: -0.055em;
+		line-height: 1.1;
+		min-width: 7.8em;
+	}
+	h1 span {
+		color: var(--muted-foreground);
+		font-weight: 500;
+	}
+	button {
+		display: grid;
+		place-items: center;
+		min-height: 2.4rem;
+		min-width: 2.4rem;
+		border-radius: 100px;
+	}
+	button:hover,
+	.views {
+		background: var(--muted);
+	}
+	.today {
+		padding: 0 1rem;
+		border: 1px solid var(--border);
+	}
+	.views {
+		margin-left: auto;
+		border-radius: 100px;
+		padding: 4px;
+	}
+	.views button {
+		padding: 0 1.25rem;
+		color: var(--muted-foreground);
+	}
+	.views button:hover {
+		color: var(--foreground);
+	}
+	.views button[aria-pressed='true'] {
+		background: var(--foreground);
+		color: var(--background);
+	}
+	@container dashboard-main (width < 56rem) {
+		header {
+			padding: 0.75rem;
+			gap: 0.45rem;
+		}
+		h1 {
+			font-size: 1.3rem;
+			min-width: 0;
+		}
+		.views button {
+			padding: 0 0.8rem;
+		}
+	}
+	@container dashboard-main (width < 43rem) {
+		.dates {
+			margin-left: auto;
+		}
+		.views {
+			width: 100%;
+		}
+		.views button {
+			flex: 1;
+			white-space: nowrap;
+			padding: 0 0.4rem;
+		}
+		.today {
+			padding: 0 0.6rem;
+		}
+		h1 {
+			font-size: clamp(1rem, 5.1vw, 1.35rem);
+		}
+	}
+	@container dashboard-main (width < 23rem) {
+		h1 span {
+			display: none;
+		}
+	}
+</style>

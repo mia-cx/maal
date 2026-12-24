@@ -23,7 +23,7 @@
 		density === 'detail' ? 'min-h-20' : density === 'summary' ? 'min-h-10' : 'min-h-6'
 	);
 	const skeletonClass =
-		'pointer-events-none rounded-md border border-dashed border-primary/70 bg-primary/10 shadow-sm ring-1 ring-primary/10';
+		'pointer-events-none rounded-2xl border-2 border-dashed border-primary/60 bg-background';
 </script>
 
 {#if meal}

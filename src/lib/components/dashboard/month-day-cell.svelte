@@ -59,7 +59,9 @@
 	const monthVisibleMeals = $derived(previewSourceMeals.slice(0, visibleMealCount));
 	const overflowCount = $derived(Math.max(0, previewSourceMeals.length - visibleMealCount));
 	const overflowLabel = $derived(
-		visibleMealCount === 0 ? `${overflowCount} meals` : `+${overflowCount} more`
+		visibleMealCount === 0
+			? `${overflowCount} ${overflowCount === 1 ? 'meal' : 'meals'}`
+			: `+${overflowCount} more`
 	);
 	const outlineDropCell = $derived(previewIndex >= 0 && overflowCount > 0);
 	const visiblePreviewIndex = $derived(outlineDropCell ? -1 : previewIndex);
@@ -110,7 +112,7 @@
 	data-meal-drop-kind="date"
 	data-meal-drop-date={dayKey}
 	class={cn(
-		'flex min-h-0 min-w-0 flex-col overflow-hidden border-border p-1',
+		'flex min-h-0 min-w-0 flex-col overflow-hidden border-border px-1 py-0.5 @min-[50rem]/dashboard-main:p-2',
 		outlineDropCell && 'bg-primary/5 ring-2 ring-primary/60 ring-inset'
 	)}
 	class:border-l={index % 7 !== 0}
@@ -120,13 +122,15 @@
 	<button
 		type="button"
 		class:text-muted-foreground={!isInMonth}
-		class="mb-0.5 ml-auto flex size-5 shrink-0 items-center justify-center rounded-sm text-xs font-medium hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:outline-none"
-		class:bg-primary={isToday(day)}
-		class:text-primary-foreground={isToday(day)}
+		class="mx-auto mb-1 flex h-7 min-w-7 ring-[var(--brand-salmon)] shrink-0 items-center justify-center rounded-full font-heading text-sm font-extrabold hover:ring-1 focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:outline-none"
+		class:ring-2={isToday(day)}
+		aria-current={isToday(day) ? 'date' : undefined}
 		onclick={() => onselectdate?.(day)}
 		aria-label={m.app_open_date_day_view({ date: dayKey })}
 	>
-		{day.getDate()}
+		{#if day.getDate() === 1}<span class="mr-1"
+				>{day.toLocaleDateString('en', { month: 'short' })}</span
+			>{/if}{day.getDate()}
 	</button>
 
 	<div
@@ -134,7 +138,7 @@
 		role="group"
 		tabindex="-1"
 		aria-label={m.app_add_meal_on_date({ date: dayKey })}
-		class="min-h-0 flex-1 space-y-1 overflow-hidden"
+		class="min-h-0 flex-1 space-y-0.5 overflow-hidden"
 	>
 		<ScheduledMealList
 			meals={monthVisibleMeals}
@@ -153,7 +157,7 @@
 		{#if overflowCount > 0}
 			<button
 				type="button"
-				class="h-5 w-full truncate pl-2.5 text-left text-xs leading-none font-medium text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:outline-none"
+				class="h-6 w-full truncate text-center text-xs leading-none font-medium text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:outline-none"
 				onclick={() => onselectdate?.(day)}
 			>
 				{overflowLabel}

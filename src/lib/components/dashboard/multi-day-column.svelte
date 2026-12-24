@@ -44,16 +44,15 @@
 	const dayKey = $derived(dateKey(day));
 	const shortDayName = (date: Date): string =>
 		new Intl.DateTimeFormat('en', { weekday: 'short' }).format(date);
-	const shortMonthName = (date: Date): string =>
-		new Intl.DateTimeFormat('en', { month: 'short' }).format(date);
-	const dayNumberLabel = $derived(`${day.getDate()} ${shortMonthName(day)}`);
 	const previewIndex = $derived(
 		dropTarget?.kind === 'date' && dropTarget.date === dayKey ? dropTarget.index : -1
 	);
 	const previewMeals = $derived(
 		previewIndex >= 0 ? meals.filter((meal) => meal.id !== draggingMealId) : meals
 	);
-	const imageLayout = $derived(columnHeight >= multiDayTopImageMinHeight ? 'top' : 'side-compact');
+	const imageLayout = $derived(
+		!onaddmeal || columnHeight >= multiDayTopImageMinHeight ? 'top' : 'side-compact'
+	);
 
 	const addMealOnBlankTarget = (event: MouseEvent) =>
 		handleBlankScheduleTarget(event, dayKey, onaddmeal);
@@ -65,29 +64,30 @@
 	data-day-key={dayKey}
 	data-meal-drop-kind="date"
 	data-meal-drop-date={dayKey}
-	class="flex min-h-full min-w-0 flex-col border-border"
+	class="day flex min-h-full min-w-0 flex-col border-border"
+	class:over={previewIndex >= 0}
 	class:border-l={index > 0}
 	ondblclick={addMealOnBlankTarget}
 >
 	<div
-		class="sticky top-0 z-20 border-b border-border bg-background/95 px-4 py-1 text-xs font-medium backdrop-blur"
-		class:cursor-grab={!draggingScroller}
+		class="weekday sticky top-0 z-20 bg-background"
+		class:cursor-grab={!!onaddmeal && !draggingScroller}
 		class:cursor-grabbing={draggingScroller}
 	>
-		<span
-			class={isToday(day)
-				? '-ml-2 inline-flex h-5 items-center rounded-sm bg-primary px-2 text-primary-foreground'
-				: 'inline-flex h-5 items-center'}
-		>
-			{shortDayName(day)}
-			<span class:text-muted-foreground={!isToday(day)} class="ml-1">{dayNumberLabel}</span>
-		</span>
+		<span>{shortDayName(day)}</span>
+		<time datetime={dayKey} aria-current={isToday(day) ? 'date' : undefined}
+			>{day.getDate()}
+			{#if isToday(day)}<svg aria-hidden="true" viewBox="0 0 56 48"
+					><path d="M43 7C15-6-10 27 14 41S64 19 43 9Q32 2 17 10" /></svg
+				>{/if}
+		</time>
 	</div>
 	<div
 		role="group"
 		tabindex="-1"
 		aria-label={m.app_add_meal_on_date({ date: dayKey })}
-		class="min-h-0 flex-1 space-y-1 p-1"
+		class="min-h-0 flex-1 space-y-3 px-2 pb-5"
+		class:vacant={!onaddmeal && !meals.length && previewIndex < 0}
 	>
 		<ScheduledMealList
 			meals={previewMeals}
@@ -104,3 +104,44 @@
 		/>
 	</div>
 </section>
+
+<style>
+	.vacant::after {
+		content: '';
+		display: block;
+		min-height: 9rem;
+		border: 2px dashed var(--border);
+		border-radius: 1rem;
+	}
+	.day.over {
+		background: var(--muted);
+	}
+	.weekday {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 6px;
+		padding: 1.25rem 0;
+		font: 800 1rem var(--planner-font);
+	}
+	.weekday span {
+		color: var(--muted-foreground);
+	}
+	time {
+		position: relative;
+		text-align: center;
+		min-width: 2.5rem;
+		font: 700 1.625rem var(--planner-heading);
+		letter-spacing: -0.06em;
+	}
+	svg {
+		position: absolute;
+		width: 3.4rem;
+		inset: 50% auto auto 50%;
+		transform: translate(-50%, -50%);
+		fill: none;
+		stroke: var(--brand-salmon);
+		stroke-linecap: round;
+		stroke-width: 3;
+	}
+</style>

@@ -59,7 +59,7 @@
 >
 	<div
 		data-daily-date
-		class="sticky z-20 border-b border-border bg-background/95 px-4 py-1 text-xs font-medium backdrop-blur"
+		class="sticky z-20 border-b border-border bg-background px-5 py-3 font-heading text-base font-extrabold"
 		style:top="{mealPoolOffset}px"
 	>
 		<span
@@ -74,7 +74,7 @@
 		role="group"
 		tabindex="-1"
 		aria-label={m.app_add_meal_on_date({ date: dayKey })}
-		class="space-y-1 px-1 py-1"
+		class="mx-auto max-w-3xl space-y-3 px-4 py-3"
 	>
 		<ScheduledMealList
 			meals={previewMeals}

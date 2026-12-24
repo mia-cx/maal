@@ -20,6 +20,7 @@
 		startOfDay
 	} from './schedule-date';
 	import ScheduleMealPoolBar from './schedule-meal-pool-bar.svelte';
+	import KitchenCat from './kitchen-cat.svelte';
 	import MultiDayColumn from './multi-day-column.svelte';
 	import { sortScheduledMeals } from './schedule-ordering';
 	import type { Meal, MealCheckInHandler, MealDropTarget } from './schedule-types';
@@ -753,7 +754,7 @@
 		meals={mealPool}
 		showImages={showMealPoolImages}
 	/>
-	<div class="border-b border-border px-4 py-1 text-xs font-medium">
+	<div class="sr-only">
 		{formatWeekHeading(anchorDate, new Date(), weekStartsOn)}
 	</div>
 
@@ -788,6 +789,11 @@
 				/>
 			{/each}
 		</div>
+		{#if plannedMeals.length === 0 && !draggingMealId}
+			<div class="empty-week">
+				<KitchenCat class="w-3/5 max-w-80" />
+			</div>
+		{/if}
 		{#if fastScrollOverlayVisible}
 			<div
 				class="pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-foreground/10 backdrop-blur-[1px] dark:bg-background/45"
@@ -801,3 +807,21 @@
 		{/if}
 	</div>
 </div>
+
+<style>
+	.empty-week {
+		position: absolute;
+		inset: auto 0 0;
+		display: grid;
+		justify-items: center;
+		align-content: center;
+		pointer-events: none;
+		height: clamp(0px, 100% - 12rem, 70%);
+		background: linear-gradient(transparent, var(--background) 27%);
+		overflow: hidden;
+	}
+	.empty-week :global(svg) {
+		margin-top: 5%;
+		max-height: 24vh;
+	}
+</style>
