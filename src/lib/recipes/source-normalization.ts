@@ -1,6 +1,6 @@
 /**
- * Turns recipe source text into structured rows against the global taxonomy seed. URL imports and
- * editor saves both run through here, on the Worker and in the browser, so it stays pure.
+ * Turns recipe source text into structured rows with the names in the catalog. URL imports and editor
+ * saves both run through here, on the Worker and in the browser, so it stays pure.
  */
 import { uuidv7 } from 'uuidv7';
 
@@ -10,17 +10,31 @@ import type {
 	RecipeInstruction
 } from '$lib/domain/recipes/schema.js';
 import { toBaseQuantity } from '$lib/domain/taxonomy/conversion.js';
-import { GLOBAL_UNIT_ALIAS_SEED, GLOBAL_UNIT_SEED } from '$lib/domain/taxonomy/global-seed.js';
-import { normalizedAlias } from '$lib/taxonomy/aliases.js';
-
 import {
-	canonicalIngredientUnit,
-	instructionUnitPatternFor,
-	parseIngredientLine,
-	parseQuantityRange,
-	type IngredientUnitAliases,
-	type ParsedIngredientLine
-} from './ingredient-text.js';
+	GLOBAL_FOOD_ALIAS_SEED,
+	GLOBAL_FOOD_SEED,
+	GLOBAL_UNIT_ALIAS_SEED,
+	GLOBAL_UNIT_SEED
+} from '$lib/domain/taxonomy/global-seed.js';
+import type { TaxonomySnapshot } from '$lib/domain/taxonomy/schema.js';
+import { indexNames, normalizedAlias } from '$lib/taxonomy/aliases.js';
+import { createMeasureReader, ingredientUnitNames, recipeLanguage } from '$lib/taxonomy/reading.js';
+
+import { createTemperatureFinder } from './instruction-temperatures.js';
+
+/** The catalog rows a recipe is read with. */
+export type RecipeCatalog = Pick<
+	TaxonomySnapshot,
+	'units' | 'unitAliases' | 'foods' | 'foodAliases'
+>;
+
+/** The catalog that ships with the app, for the Worker, which has no device tables. */
+export const SHIPPED_CATALOG: RecipeCatalog = {
+	units: GLOBAL_UNIT_SEED,
+	unitAliases: GLOBAL_UNIT_ALIAS_SEED,
+	foods: GLOBAL_FOOD_SEED,
+	foodAliases: GLOBAL_FOOD_ALIAS_SEED
+};
 
 type IngredientSourceFields = Pick<
 	RecipeIngredient,
@@ -35,120 +49,121 @@ type IngredientSourceFields = Pick<
 	| 'baseUnitId'
 >;
 
-const TEMPERATURE_BASE_UNIT_ID = 'celsius';
+export interface RecipeReader {
+	/** Splits an imported line such as "1 1/2 cups flour" into amount, unit, and food. */
+	readonly readLine: (line: string) => IngredientSourceFields;
+	/** Reads a line the editor already split. */
+	readonly readParts: (parts: {
+		amount: string;
+		unit: string;
+		item: string;
+	}) => IngredientSourceFields;
+	/** Temperature events ("350°F") found in one instruction, one per mention, in text order. */
+	readonly readTemperatures: (
+		instruction: Pick<RecipeInstruction, 'id' | 'text'>,
+		createdAt: InstructionEvent['createdAt']
+	) => InstructionEvent[];
+}
+
 const TEMPERATURE_EVENT_CONFIDENCE = 0.9;
 
-// `parseIngredientLine` speaks compact labels ("cup"); the seed speaks unit IDs ("cups").
-const seedUnitByCompact = new Map(
-	GLOBAL_UNIT_SEED.flatMap((unit) => {
-		const compact = canonicalIngredientUnit(unit.id);
-		return compact ? [[compact, unit] as const] : [];
-	})
-);
+/** The little words some languages put before a food: "200 g de farine", "1 cup of milk". */
+const linkingWord = /^(?:(?:of|de|du|des|di|del|della|do|da|dos|das|af|av|van)\s+|d['’])/iu;
 
-// Matching is case-insensitive, so aliases that differ only by case ("t" teaspoon, "T" tablespoon)
-// are ambiguous. They stay unparsed rather than risk a silent 3x quantity error.
-const seedIngredientUnitAliases: IngredientUnitAliases = {};
-const ambiguousAliases = new Set<string>();
-for (const alias of GLOBAL_UNIT_ALIAS_SEED) {
-	const compact = canonicalIngredientUnit(alias.unitId);
-	if (!compact) continue;
-	const key = normalizedAlias(alias.alias);
-	if ((seedIngredientUnitAliases[key] ?? compact) !== compact) ambiguousAliases.add(key);
-	seedIngredientUnitAliases[key] ??= compact;
-}
-for (const key of ambiguousAliases) delete seedIngredientUnitAliases[key];
-
-const seedUnitFor = (label: string | null) => {
-	if (!label) return undefined;
-	const compact =
-		canonicalIngredientUnit(label) ?? seedIngredientUnitAliases[normalizedAlias(label)];
-	return compact ? seedUnitByCompact.get(compact) : undefined;
+/** The food in "(120 g) flour, sifted", without what the recipe says about it. */
+const foodNames = (label: string): string[] => {
+	const name = label
+		.replace(/^\s*(?:\([^)]*\)|[/|]\s*[^\s]*\d\s*\S*)\s*/u, '')
+		.replace(/\s*[,;(].*$/su, '');
+	return [label, name, name.replace(linkingWord, '')];
 };
 
 /**
- * Derives the amount and seed unit of one ingredient. Source text is kept exactly as given. No food
- * seed exists, so `foodId` is null.
+ * Reads one recipe. `language` is what the recipe declares; without it, the unit names in `lines`
+ * decide. The recipe's own words are kept exactly as given.
  */
-export const normalizeIngredientSource = (source: {
-	originalText: string;
-	amount: string;
-	unit: string;
-	item: string;
-}): IngredientSourceFields => {
-	const sourceAmountText = source.amount || null;
-	const sourceUnitLabel = source.unit || null;
-	const unit = seedUnitFor(sourceUnitLabel);
+export const createRecipeReader = (
+	catalog: RecipeCatalog,
+	{ language, lines }: { language: string | null; lines: readonly string[] }
+): RecipeReader => {
+	const units = Object.fromEntries(catalog.units.map((unit) => [unit.id, unit]));
+	const unitNames = catalog.unitAliases
+		.filter(({ sourceDomain }) => sourceDomain === null)
+		.map((row) => ({ ...row, id: row.unitId }));
+	const ingredientNames = ingredientUnitNames(unitNames, units);
+	const spoken = recipeLanguage(language, lines, ingredientNames);
+	const reader = createMeasureReader(ingredientNames, spoken);
+	const findTemperatures = createTemperatureFinder(unitNames, units);
+
+	const foodIdByName = indexNames(
+		catalog.foodAliases
+			.filter(({ sourceDomain }) => sourceDomain === null)
+			.map((row) => ({ ...row, id: row.foodId })),
+		spoken
+	);
+	const foods = new Map(catalog.foods.map((food) => [food.id, food]));
+	const foodFor = (label: string): string | null => {
+		for (const name of foodNames(label)) {
+			const id = foodIdByName.get(normalizedAlias(name));
+			if (id) return foods.get(id)?.mergedIntoId ?? id;
+		}
+		return null;
+	};
+
+	const readParts: RecipeReader['readParts'] = ({ amount, unit, item }) => {
+		const unitId = reader.unitFor(unit);
+		const read = reader.amountFor(amount);
+		return {
+			originalText: [amount, unit, item].filter(Boolean).join(' '),
+			sourceAmountText: amount || null,
+			sourceUnitLabel: unit || null,
+			sourceFoodLabel: item,
+			foodId: foodFor(item),
+			quantity: read?.quantity ?? null,
+			quantityMax: read?.quantityMax ?? null,
+			unitId,
+			baseUnitId: units[unitId ?? '']?.baseUnitId ?? null
+		};
+	};
+
+	const readLine: RecipeReader['readLine'] = (line) => {
+		const start = line.length - line.trimStart().length;
+		const measure = reader.measureAt(line, start);
+		const amount = measure?.amountText ?? '';
+		const afterUnit = line.slice(measure?.end ?? 0).trim();
+		// "3 cloves" names a food that is also a unit, and "3" alone names nothing.
+		const named = afterUnit
+			? { amount, unit: measure?.unitText ?? '', item: afterUnit }
+			: { amount, unit: '', item: line.slice(start + amount.length).trim() };
+		return {
+			...readParts(named.item ? named : { amount: '', unit: '', item: line }),
+			originalText: line
+		};
+	};
+
 	return {
-		originalText: source.originalText,
-		sourceAmountText,
-		sourceUnitLabel,
-		sourceFoodLabel: source.item,
-		foodId: null,
-		...parseQuantityRange(sourceAmountText ?? ''),
-		unitId: unit?.id ?? null,
-		baseUnitId: unit?.baseUnitId ?? null
+		readLine,
+		readParts,
+		readTemperatures: (instruction, createdAt) =>
+			findTemperatures(instruction.text).flatMap(({ sourceText, value, unitId }) => {
+				const unit = units[unitId];
+				return unit
+					? [
+							{
+								id: uuidv7(),
+								recipeInstructionId: instruction.id,
+								kind: 'temperature' as const,
+								appliance: null,
+								sourceText,
+								value,
+								unitId,
+								baseValue: toBaseQuantity(value, unit),
+								baseUnitId: unit.baseUnitId,
+								confidence: TEMPERATURE_EVENT_CONFIDENCE,
+								createdAt
+							}
+						]
+					: [];
+			})
 	};
 };
-
-/** Splits an imported line such as "1 1/2 cups flour" into amount, unit, and food. */
-export const parseIngredientSource = (line: string): IngredientSourceFields => {
-	const parsed = parseIngredientLine(line, seedIngredientUnitAliases);
-	// A bare number ("3") has no food to name, so the whole line stays the food label.
-	const split: ParsedIngredientLine = parsed.item ? parsed : { amount: '', item: line };
-	return normalizeIngredientSource({
-		originalText: line,
-		amount: split.amount,
-		unit: split.unit ?? '',
-		item: split.item
-	});
-};
-
-const temperatureUnitById = new Map(
-	GLOBAL_UNIT_SEED.filter(({ baseUnitId }) => baseUnitId === TEMPERATURE_BASE_UNIT_ID).map(
-		(unit) => [unit.id, unit]
-	)
-);
-const temperatureAliases = GLOBAL_UNIT_ALIAS_SEED.filter(
-	({ baseUnitId, sourceDomain }) => baseUnitId === TEMPERATURE_BASE_UNIT_ID && sourceDomain === null
-);
-const temperatureUnitIdByAlias = new Map(
-	temperatureAliases.map(({ alias, unitId }) => [normalizedAlias(alias), unitId])
-);
-const temperaturePattern = new RegExp(
-	String.raw`(-?\d+(?:\.\d+)?)\s*(${[
-		...new Set(temperatureAliases.flatMap(({ alias }) => [alias, normalizedAlias(alias)]))
-	]
-		.toSorted((left, right) => right.length - left.length)
-		.map(instructionUnitPatternFor)
-		.join('|')})\b`,
-	'giu'
-);
-
-/** Temperature events ("350°F") found in one instruction, one per mention, in text order. */
-export const parseInstructionEvents = (
-	instruction: Pick<RecipeInstruction, 'id' | 'text'>,
-	createdAt: InstructionEvent['createdAt']
-): InstructionEvent[] =>
-	[...instruction.text.matchAll(temperaturePattern)].flatMap(([sourceText, rawValue, rawUnit]) => {
-		const unit = temperatureUnitById.get(
-			temperatureUnitIdByAlias.get(normalizedAlias(rawUnit ?? '')) ?? ''
-		);
-		const value = Number(rawValue);
-		if (!unit || !Number.isFinite(value)) return [];
-		return [
-			{
-				id: uuidv7(),
-				recipeInstructionId: instruction.id,
-				kind: 'temperature' as const,
-				appliance: null,
-				sourceText,
-				value,
-				unitId: unit.id,
-				baseValue: toBaseQuantity(value, unit),
-				baseUnitId: unit.baseUnitId,
-				confidence: TEMPERATURE_EVENT_CONFIDENCE,
-				createdAt
-			}
-		];
-	});

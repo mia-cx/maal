@@ -24,6 +24,7 @@ import {
 	RECIPE_CONFLICT_GROUPS,
 	type RecipeImportedCandidate
 } from '$lib/domain/recipes/schema.js';
+import { submitCatalogRow } from '$lib/client/taxonomy/commands.js';
 import { importedCandidateToMenuItem } from '$lib/menu/recipe-local-adapter.js';
 import { overwriteGetLocale } from '$lib/paraglide/runtime.js';
 
@@ -194,6 +195,70 @@ describe('fetchRecipeUrlCandidate', () => {
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },
 			body: JSON.stringify({ householdId: HOUSEHOLD_ID, url: 'https://example.com/soup' })
+		});
+	});
+
+	test('recognizes a food and a unit that only this household has in review', async () => {
+		const database = await seededDatabase();
+		const context = { database, authSlotId: AUTH_SLOT_ID, originDeviceId: uuidv7() };
+		const submittedByUserId = USER_ID;
+		const unit = await submitCatalogRow(context, 'unit', {
+			submittedByUserId,
+			baseUnitId: 'milliliters',
+			toBaseFactor: 45,
+			toBaseOffset: 0
+		});
+		await submitCatalogRow(context, 'unitAlias', {
+			submittedByUserId,
+			unitId: unit.id,
+			baseUnitId: 'milliliters',
+			alias: 'glug',
+			pluralAlias: 'glugs',
+			locale: 'en-US',
+			sourceDomain: null,
+			defaultForLocale: false
+		});
+		const food = await submitCatalogRow(context, 'food', {
+			submittedByUserId,
+			defaultMeasureUnitId: null,
+			defaultMeasureBaseUnitId: null,
+			mergedIntoId: null
+		});
+		await submitCatalogRow(context, 'foodAlias', {
+			submittedByUserId,
+			foodId: food.id,
+			alias: 'nettle oil',
+			pluralAlias: null,
+			locale: 'en-US',
+			sourceDomain: null,
+			defaultForLocale: false,
+			defaultMeasureUnitId: null,
+			defaultMeasureBaseUnitId: null
+		});
+		const line = {
+			...candidate().ingredients[0]!,
+			originalText: '2 glugs nettle oil',
+			sourceAmountText: '2',
+			sourceUnitLabel: null,
+			sourceFoodLabel: 'glugs nettle oil',
+			foodId: null,
+			quantity: 2,
+			unitId: null,
+			baseUnitId: null
+		};
+		const fetcher = respondWith(200, {
+			schemaVersion: 1,
+			candidate: { ...candidate(), ingredients: [line] }
+		});
+
+		const imported = await fetchRecipeUrlCandidate(database, 'https://example.com/oil', fetcher);
+		expect(imported.ingredients[0]).toMatchObject({
+			originalText: '2 glugs nettle oil',
+			sourceUnitLabel: 'glugs',
+			sourceFoodLabel: 'nettle oil',
+			quantity: 2,
+			unitId: unit.id,
+			foodId: food.id
 		});
 	});
 

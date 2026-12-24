@@ -3,7 +3,7 @@
 	import { untrack } from 'svelte';
 	import { keyboardShortcut } from '$lib/actions/keyboard-shortcut';
 	import { createDraftRecipe } from '$lib/menu/recipe-draft.js';
-	import type { UnitPreferences } from '$lib/recipes/ingredient-text.js';
+	import type { MeasurePreferences } from '$lib/taxonomy/preferences.js';
 	import AddMealDialog from './add-meal-dialog.svelte';
 	import ContinuousSchedule from './continuous-schedule.svelte';
 	import { RecipeEditSheet, type RecipeMenuItem } from '$lib/components/menu/index.js';
@@ -39,7 +39,7 @@
 		householdTimeZone,
 		currentUserId,
 		householdMembers = [],
-		unitPreferences = {},
+		unitPreferences,
 		initialUiState,
 		error: loadError = null,
 		onplanrecipe,
@@ -59,7 +59,7 @@
 		householdTimeZone?: string;
 		currentUserId?: string;
 		householdMembers?: HouseholdMember[];
-		unitPreferences?: UnitPreferences;
+		unitPreferences?: MeasurePreferences;
 		initialUiState: ScheduleUiSnapshot;
 		/** A local read or write failure owned by the route, shown in the schedule notice bar. */
 		error?: string | null;

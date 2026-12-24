@@ -4,6 +4,11 @@ import { createDecodedLiveQuery } from '$lib/client/local/live-query.js';
 import type { MaalDatabase } from '$lib/client/local/database.js';
 import { derivedId } from '$lib/domain/contracts/derived-id.js';
 import { TaxonomyInvariantError } from '$lib/domain/contracts/errors.js';
+import {
+	TEMPERATURE_FAMILY,
+	VOLUME_FAMILY,
+	WEIGHT_FAMILY
+} from '$lib/domain/taxonomy/regional-units.js';
 import type { FoodAlias, UnitAlias } from '$lib/domain/taxonomy/schema.js';
 import { localeFallbacks, localeRank, normalizedAlias } from '$lib/taxonomy/aliases.js';
 
@@ -154,9 +159,9 @@ export const loadDisplayOverrideRows = async (
 		const alias = unitAliases[index]?.alias;
 		if (!alias) continue;
 		// The form shows one unit per family: the first, which is also the one amounts display in.
-		if (row.baseUnitId === 'grams') result.preferredMassUnit ??= alias;
-		else if (row.baseUnitId === 'milliliters') result.preferredVolumeUnit ??= alias;
-		else if (row.baseUnitId === 'celsius') result.preferredTemperatureUnit ??= alias;
+		if (row.baseUnitId === WEIGHT_FAMILY) result.preferredMassUnit ??= alias;
+		else if (row.baseUnitId === VOLUME_FAMILY) result.preferredVolumeUnit ??= alias;
+		else if (row.baseUnitId === TEMPERATURE_FAMILY) result.preferredTemperatureUnit ??= alias;
 		else {
 			result.unitOverrides.push({
 				id: row.id,
@@ -362,9 +367,9 @@ export const saveHouseholdDisplayOverrides = async (
 	input: SaveHouseholdDisplayOverridesInput
 ): Promise<void> => {
 	const presetRows = [
-		{ baseUnit: 'grams', preferredUnitAlias: input.preferredMassUnit.trim() },
-		{ baseUnit: 'milliliters', preferredUnitAlias: input.preferredVolumeUnit.trim() },
-		{ baseUnit: 'celsius', preferredUnitAlias: input.preferredTemperatureUnit.trim() }
+		{ baseUnit: WEIGHT_FAMILY, preferredUnitAlias: input.preferredMassUnit.trim() },
+		{ baseUnit: VOLUME_FAMILY, preferredUnitAlias: input.preferredVolumeUnit.trim() },
+		{ baseUnit: TEMPERATURE_FAMILY, preferredUnitAlias: input.preferredTemperatureUnit.trim() }
 	];
 	if (presetRows.some((row) => !row.preferredUnitAlias)) {
 		invalid('Weight, volume, and temperature units are required.');
@@ -413,9 +418,9 @@ export const saveHouseholdDisplayOverrides = async (
 	const shown = await loadDisplayOverrideRows(context.database, params.householdId, params.locale);
 	const shownUnits = Map.groupBy(
 		[
-			{ baseUnit: 'grams', preferredUnitAlias: shown.preferredMassUnit },
-			{ baseUnit: 'milliliters', preferredUnitAlias: shown.preferredVolumeUnit },
-			{ baseUnit: 'celsius', preferredUnitAlias: shown.preferredTemperatureUnit },
+			{ baseUnit: WEIGHT_FAMILY, preferredUnitAlias: shown.preferredMassUnit },
+			{ baseUnit: VOLUME_FAMILY, preferredUnitAlias: shown.preferredVolumeUnit },
+			{ baseUnit: TEMPERATURE_FAMILY, preferredUnitAlias: shown.preferredTemperatureUnit },
 			...shown.unitOverrides
 		],
 		(row) => row.baseUnit
