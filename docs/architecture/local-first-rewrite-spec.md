@@ -462,8 +462,10 @@ non-destructive; `versionchange` closes old tabs. Rollback ships forward-compati
 A stored recipe, recipe version, meal, or check-in that fails to decode never stops the rest. Lists leave it
 out and say how many they left out, with a link to recovery; an export says how many records it is missing.
 Retention, uploads, backfill, and bootstrap manifests skip the record and leave it unchanged, so a later app
-version can still read and upload it. A write that would store a meal's resolved version refuses while a
-damaged version or check-in could change which one that is.
+version can still read and upload it. A check-in on a damaged meal the server never had waits for that meal.
+While a damaged version or check-in could change which version a meal resolves to, nothing stores that
+version: an edit or check-in refuses, leaving a household keeps the meal recipe-following, and a fork or an
+export leaves the copy out and counts it.
 
 ## 7. Normalized D1 schema
 
