@@ -740,9 +740,11 @@ export const createUserSyncCoordinator = (
 		if (terminalBlocked) return currentState;
 		if (!environment.isOnline()) return (currentState = 'offline');
 		if (!environment.isVisible()) return (currentState = 'hidden');
+		// Read before the capability: a plan that ends in between would otherwise count as a change since
+		// the denial while the capability still allows a request.
+		const request = await capabilityInputs();
 		const capability = await resolveCapability(options.database, options.workosUserId, now());
 		if (!capability.enabled) return (currentState = 'disabled');
-		const request = await capabilityInputs();
 		const verifiedAt =
 			(await options.database.authSlots.get(options.authSlotId))?.lastVerifiedAt ?? null;
 		if (deniedCapability !== null) {
