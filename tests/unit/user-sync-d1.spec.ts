@@ -44,7 +44,7 @@ const liveMembership = (overrides: Partial<LiveWorkOSMembership> = {}): LiveWork
 	householdId: 'org_paid',
 	householdName: 'Paid',
 	roleSlug: 'member',
-	permissions: ['recipes:read', 'recipes:write'],
+	permissions: ['meals:read'],
 	...overrides
 });
 
@@ -168,12 +168,7 @@ const recipeAggregate = (id: string, mutationId: string) => ({
 });
 
 describe('D1 user sync repository', () => {
-	test.each([
-		{ permissions: ['recipes:read', 'recipes:write'] },
-		{ permissions: ['households:write'] },
-		{ permissions: ['household:manage'] },
-		{ permissions: ['household:meals:manage'] }
-	])('authorizes stored $permissions', async ({ permissions }) => {
+	test('an active member syncs what is theirs while the household has a plan', async () => {
 		await database.prepare('INSERT INTO users (workos_user_id) VALUES (?)').bind(userId).run();
 		await database
 			.prepare("INSERT INTO households (household_id, created_by_user_id) VALUES ('org_paid', ?)")
@@ -184,9 +179,9 @@ describe('D1 user sync repository', () => {
 				`INSERT INTO household_memberships
 				 (membership_id, household_id, workos_user_id, role_slug, permissions, status,
 				  workos_created_at, last_verified_at)
-				 VALUES ('membership_paid', 'org_paid', ?, 'member', ?, 'active', ?, ?)`
+				 VALUES ('membership_paid', 'org_paid', ?, 'member', '["meals:read"]', 'active', ?, ?)`
 			)
-			.bind(userId, JSON.stringify(permissions), timestamp, timestamp)
+			.bind(userId, timestamp, timestamp)
 			.run();
 		await database
 			.prepare(
@@ -197,43 +192,21 @@ describe('D1 user sync repository', () => {
 			)
 			.bind('2026-07-01T00:00:00.000Z', '2026-07-01T00:00:00.000Z', '2026-08-31T00:00:00.000Z')
 			.run();
+		const authorize = (membership = liveMembership(), now: string = timestamp) =>
+			d1UserSyncCapabilityAuthorizer.authorize({
+				database,
+				workosUserId: userId,
+				activeWorkOSMemberships: [membership],
+				now
+			});
 
-		await expect(
-			d1UserSyncCapabilityAuthorizer.authorize({
-				database,
-				workosUserId: userId,
-				activeWorkOSMemberships: [liveMembership()],
-				permission: 'recipes:write',
-				now: timestamp
-			})
-		).resolves.toEqual({ householdId: 'org_paid', permission: 'recipes:write' });
-		await expect(
-			d1UserSyncCapabilityAuthorizer.authorize({
-				database,
-				workosUserId: userId,
-				activeWorkOSMemberships: [liveMembership({ householdId: 'org_removed' })],
-				permission: 'recipes:read',
-				now: timestamp
-			})
-		).rejects.toMatchObject({ _tag: 'SyncCapabilityDenied' });
-		await expect(
-			d1UserSyncCapabilityAuthorizer.authorize({
-				database,
-				workosUserId: userId,
-				activeWorkOSMemberships: [liveMembership({ permissions: ['recipes:read'] })],
-				permission: 'recipes:write',
-				now: timestamp
-			})
-		).rejects.toMatchObject({ _tag: 'SyncPermissionDenied' });
-		await expect(
-			d1UserSyncCapabilityAuthorizer.authorize({
-				database,
-				workosUserId: userId,
-				activeWorkOSMemberships: [liveMembership()],
-				permission: 'recipes:read',
-				now: '2026-09-01T00:00:00.000Z'
-			})
-		).rejects.toMatchObject({ _tag: 'SyncCapabilityDenied' });
+		await expect(authorize()).resolves.toEqual({ householdId: 'org_paid' });
+		await expect(authorize(liveMembership({ householdId: 'org_removed' }))).rejects.toMatchObject({
+			_tag: 'SyncCapabilityDenied'
+		});
+		await expect(authorize(liveMembership(), '2026-09-01T00:00:00.000Z')).rejects.toMatchObject({
+			_tag: 'SyncCapabilityDenied'
+		});
 
 		await database
 			.prepare(
@@ -243,29 +216,13 @@ describe('D1 user sync repository', () => {
 			)
 			.bind(userId, timestamp)
 			.run();
-		await expect(
-			d1UserSyncCapabilityAuthorizer.authorize({
-				database,
-				workosUserId: userId,
-				activeWorkOSMemberships: [liveMembership()],
-				permission: 'recipes:read',
-				now: timestamp
-			})
-		).rejects.toMatchObject({ _tag: 'SyncCapabilityDenied' });
+		await expect(authorize()).rejects.toMatchObject({ _tag: 'SyncCapabilityDenied' });
 		await database
 			.prepare(
 				"UPDATE billing_subscriptions SET stripe_subscription_id = 'sub_restarted' WHERE household_id = 'org_paid'"
 			)
 			.run();
-		await expect(
-			d1UserSyncCapabilityAuthorizer.authorize({
-				database,
-				workosUserId: userId,
-				activeWorkOSMemberships: [liveMembership()],
-				permission: 'recipes:read',
-				now: timestamp
-			})
-		).resolves.toMatchObject({ householdId: 'org_paid' });
+		await expect(authorize()).resolves.toMatchObject({ householdId: 'org_paid' });
 		await database
 			.prepare(
 				"UPDATE household_deletion_requests SET stripe_cancellation_id = NULL WHERE household_id = 'org_paid'"
@@ -276,30 +233,14 @@ describe('D1 user sync repository', () => {
 				"UPDATE billing_subscriptions SET stripe_subscription_id = 'sub_first' WHERE household_id = 'org_paid'"
 			)
 			.run();
-		await expect(
-			d1UserSyncCapabilityAuthorizer.authorize({
-				database,
-				workosUserId: userId,
-				activeWorkOSMemberships: [liveMembership()],
-				permission: 'recipes:read',
-				now: timestamp
-			})
-		).resolves.toMatchObject({ householdId: 'org_paid' });
+		await expect(authorize()).resolves.toMatchObject({ householdId: 'org_paid' });
 		await database
 			.prepare(
 				"UPDATE billing_subscriptions SET status = 'active', current_period_end = ? WHERE household_id = 'org_paid'"
 			)
 			.bind(renewalCutoff(timestamp))
 			.run();
-		await expect(
-			d1UserSyncCapabilityAuthorizer.authorize({
-				database,
-				workosUserId: userId,
-				activeWorkOSMemberships: [liveMembership()],
-				permission: 'recipes:read',
-				now: timestamp
-			})
-		).rejects.toMatchObject({ _tag: 'SyncCapabilityDenied' });
+		await expect(authorize()).rejects.toMatchObject({ _tag: 'SyncCapabilityDenied' });
 	});
 
 	test('commits normalized state, idempotency receipt, version, change, and scope sequence atomically', async () => {

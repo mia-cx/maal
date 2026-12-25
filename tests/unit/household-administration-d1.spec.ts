@@ -532,6 +532,27 @@ describe('household administration Worker service', () => {
 		});
 	});
 
+	test('a member who leaves while a refresh lists the members stays out', async () => {
+		const { bob } = await bootstrapHousehold();
+		const listMemberships = identity.listMemberships.bind(identity);
+		let calls = 0;
+		identity.listMemberships = async (householdId) => {
+			const members = await listMemberships(householdId);
+			calls += 1;
+			now = '2026-08-22T09:00:00.000Z';
+			await repository.markMembershipRevoked(bob.id, now);
+			now = '2026-08-22T09:00:01.000Z';
+			return members;
+		};
+
+		await service().refreshHousehold(actor(aliceId, ['org_family']), 'org_family');
+
+		expect(calls).toBe(1);
+		await expect(repository.membership('org_family', bobId)).resolves.toMatchObject({
+			status: 'revoked'
+		});
+	});
+
 	test('a repeated revocation keeps the time the member left', async () => {
 		await bootstrapHousehold();
 		const bobMembership = (await repository.membership('org_family', bobId))!.membershipId;

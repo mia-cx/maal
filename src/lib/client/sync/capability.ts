@@ -8,6 +8,7 @@ export interface LocalUserSyncCapability {
 	readonly householdId: string | null;
 }
 
+/** Whether this person's own data may sync, by the Worker's rule: any household with a plan will do. */
 export const resolveLocalUserSyncCapability = async (
 	database: MaalDatabase,
 	workosUserId: string,
@@ -20,7 +21,6 @@ export const resolveLocalUserSyncCapability = async (
 	const grants = await readPlanGrants(database, workosUserId);
 
 	for (const membership of memberships) {
-		if (!membership.permissions.includes('recipes:read')) continue;
 		const capability = await database.billingCapabilities.get(membership.householdId);
 		const paid =
 			capability !== undefined && billingCapabilityIsEnabledAt(capability, now.getTime());
