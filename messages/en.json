@@ -103,6 +103,7 @@
 	"menu_picture_unreadable": "Maal can't read this file as a photo. Try a JPEG or PNG.",
 	"menu_picture_too_large": "This photo is too large. Choose one under {size} MB.",
 	"menu_saved_without_photo": "“{title}” was saved without its photo.",
+	"menu_saved_without_photo_device_full": "“{title}” was saved without its photo, because this device is full.",
 	"data_picture_left_out": "1 picture did not fit or is not on this device yet.",
 	"data_pictures_left_out": "{count} pictures did not fit or are not on this device yet.",
 	"menu_prep_minutes": "Prep minutes",

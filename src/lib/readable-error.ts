@@ -6,7 +6,8 @@ export class ReadableError extends Error {
 	readonly _tag = 'ReadableError';
 }
 
-const isDeviceFull = (cause: unknown): boolean =>
+/** Whether a local save failed because the browser has no storage left. */
+export const isDeviceFull = (cause: unknown): boolean =>
 	typeof cause === 'object' &&
 	cause !== null &&
 	'_tag' in cause &&

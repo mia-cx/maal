@@ -103,6 +103,7 @@
 	"menu_picture_unreadable": "Maal kan inte öppna filen som foto. Prova med JPEG eller PNG.",
 	"menu_picture_too_large": "Fotot är för stort. Välj ett under {size} MB.",
 	"menu_saved_without_photo": "”{title}” sparades utan foto.",
+	"menu_saved_without_photo_device_full": "”{title}” sparades utan foto, eftersom enheten är full.",
 	"data_picture_left_out": "1 bild fick inte plats eller finns inte på enheten än.",
 	"data_pictures_left_out": "{count} bilder fick inte plats eller finns inte på enheten än.",
 	"menu_prep_minutes": "Förberedelse (min)",

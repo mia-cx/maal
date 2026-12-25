@@ -9,7 +9,7 @@ import {
 	uploadedPictureId
 } from '$lib/domain/pictures.js';
 import * as m from '$lib/paraglide/messages';
-import { errorText } from '$lib/readable-error.js';
+import { errorText, isDeviceFull } from '$lib/readable-error.js';
 
 import { shrinkPicture } from './shrink.js';
 
@@ -49,7 +49,9 @@ export const waitingPhotoKey = (recipeId: string): string => `${WAITING_PHOTO_PR
 
 /** What to tell someone when a photo failed after its recipe was saved, and the editor is closed. */
 export const lostPhotoMessage = (title: string, error: unknown): string =>
-	`${m.menu_saved_without_photo({ title })} ${errorText(error, '')}`.trimEnd();
+	isDeviceFull(error)
+		? m.menu_saved_without_photo_device_full({ title })
+		: `${m.menu_saved_without_photo({ title })} ${errorText(error, '')}`.trimEnd();
 
 /** The uploaded pictures that recipes, their versions, and meals on this device show. */
 export const picturesInUse = async (database: MaalDatabase): Promise<Set<string>> => {

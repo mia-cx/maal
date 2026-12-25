@@ -8,10 +8,8 @@ import { clearBrowserDatabasePromises, getBrowserDatabase } from '$lib/client/lo
 import type { MaalDatabase } from '$lib/client/local/database.js';
 import { removeProfileFromDevice } from '$lib/client/local/profiles.js';
 import { createRecipeFromEditor, readRecipeLibrary } from '$lib/client/recipes/index.js';
-import { attachWaitingPhotos } from '$lib/client/recipes/save-with-picture.js';
-import { lostPhotoMessage } from '$lib/client/pictures/store.js';
-import { LocalQuotaExceededError } from '$lib/domain/contracts/errors.js';
-import * as m from '$lib/paraglide/messages.js';
+import { attachWaitingPhotos, saveWithPicture } from '$lib/client/recipes/save-with-picture.js';
+import { WAITING_PHOTO_PREFIX } from '$lib/client/pictures/store.js';
 import { drawingNames } from '$lib/menu/drawing-names.js';
 import { drawingImage } from '$lib/menu/recipe-image.js';
 import MenuPage from '../../src/routes/(app)/menu/+page.svelte';
@@ -224,6 +222,41 @@ test('a photo survives a tab that closes before it is ready', async () => {
 	expect(await keptPhotos()).toBe(0);
 });
 
+test('a save that fails leaves the photo chosen before it alone', async () => {
+	await open('Soup');
+	await pickPhoto();
+	await save();
+	const recipeId = (await stored('Soup'))!.id;
+	const failed = saveWithPicture(database, {
+		recipeId,
+		picture: 'chosen',
+		save: () => Promise.reject(new Error('The device is full.')),
+		onfailed: vi.fn()
+	});
+	await expect(failed).rejects.toThrow('The device is full.');
+	finishPhoto();
+	await expect.poll(async () => (await stored('Soup'))?.imageUrl).toMatch(/^maal-image:/);
+});
+
+test('a photo that gets ready during a later save does not replace the new choice', async () => {
+	await open('Soup');
+	await pickPhoto();
+	await save();
+	const recipe = (await stored('Soup'))!;
+	await saveWithPicture(database, {
+		recipeId: recipe.id,
+		picture: 'chosen',
+		save: async () => {
+			await finishPhotoAndSettle();
+			return { recipe };
+		},
+		onfailed: vi.fn()
+	});
+	await new Promise((resolve) => setTimeout(resolve, 200));
+	expect(await stored('Soup')).toMatchObject({ imageUrl: null });
+	expect(await keptPhotos()).toBe(0);
+});
+
 test('a photo that is not ready leaves the device with its profile', async () => {
 	await open('Soup');
 	await pickPhoto();
@@ -252,15 +285,19 @@ test('a photo that turns out unusable after the save says so', async () => {
 	expect(reported).not.toHaveBeenCalled();
 });
 
-test('a device without room for the photo says so in the person’s language', () => {
-	const full = new LocalQuotaExceededError({
-		operation: 'save picture',
-		message: 'For developers.'
-	});
-	expect(lostPhotoMessage('Soup', full)).toBe(
-		`${m.menu_saved_without_photo({ title: 'Soup' })} ${m.app_device_full()}`
+test('a full device keeps the recipe and says why its photo is missing', async () => {
+	await open('Soup');
+	await title.fill('Tomato soup');
+	await pickPhoto();
+	const put = database.meta.put.bind(database.meta);
+	vi.spyOn(database.meta, 'put').mockImplementation((record) =>
+		record.key.startsWith(WAITING_PHOTO_PREFIX)
+			? Dexie.Promise.reject(new DOMException('For developers.', 'QuotaExceededError'))
+			: put(record)
 	);
-	expect(lostPhotoMessage('Soup', new Error('For developers.'))).toBe(
-		m.menu_saved_without_photo({ title: 'Soup' })
-	);
+	await save();
+	await expect
+		.element(page.getByRole('alert'))
+		.toHaveTextContent('“Tomato soup” was saved without its photo, because this device is full.');
+	expect(await stored('Tomato soup')).toMatchObject({ imageUrl: null });
 });

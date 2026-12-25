@@ -68,6 +68,10 @@ const attachPhoto = async (
 	});
 };
 
+/** A photo that gets ready during a save of its recipe waits until the save decided about it. */
+const inTurn = <Result>(recipeId: string, run: () => Promise<Result>): Promise<Result> =>
+	navigator.locks ? navigator.locks.request(waitingPhotoKey(recipeId), run) : run();
+
 /** Waits for the prepared photo. A file that is no photo is forgotten; any other failure is retried. */
 const finishPhoto = async (
 	database: MaalDatabase,
@@ -75,14 +79,17 @@ const finishPhoto = async (
 	photoId: string,
 	prepared: Promise<string>
 ): Promise<void> => {
-	try {
-		await attachPhoto(database, recipe.id, recipe.ownerUserId, photoId, await prepared);
-	} catch (error) {
-		const isCurrent = (await readWaitingPhoto(database, recipe.id))?.id === photoId;
-		if (!isCurrent) return;
-		if (error instanceof PictureError) await database.meta.delete(waitingPhotoKey(recipe.id));
-		throw error;
-	}
+	await Promise.allSettled([prepared]);
+	await inTurn(recipe.id, async () => {
+		try {
+			await attachPhoto(database, recipe.id, recipe.ownerUserId, photoId, await prepared);
+		} catch (error) {
+			const isCurrent = (await readWaitingPhoto(database, recipe.id))?.id === photoId;
+			if (!isCurrent) return;
+			if (error instanceof PictureError) await database.meta.delete(waitingPhotoKey(recipe.id));
+			throw error;
+		}
+	});
 };
 
 /** `onfailed` hears about a photo that can't be used, because the editor is closed by then. */
@@ -96,9 +103,12 @@ export const saveWithPicture = async <Saved extends { readonly recipe: RecipeAgg
 	}
 ): Promise<Saved> => {
 	const { picture, onfailed } = input;
-	// Before the save, so a photo that is ready meanwhile can't land after it.
-	if (picture !== 'unchanged') await database.meta.delete(waitingPhotoKey(input.recipeId));
-	const saved = await input.save();
+	const saved = await inTurn(input.recipeId, async () => {
+		const result = await input.save();
+		// Only now, because a save that fails leaves the photo chosen before it.
+		if (picture !== 'unchanged') await database.meta.delete(waitingPhotoKey(input.recipeId));
+		return result;
+	});
 	if (typeof picture === 'string') return saved;
 
 	const { recipe } = saved;
