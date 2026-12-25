@@ -57,6 +57,27 @@ export const readRecipeVersions = async (
 };
 
 /**
+ * The versions of these recipes that D1 already had at `instant`. The households that followed a
+ * recipe then received all of them (spec §8.7), and none that came later.
+ */
+export const readRecipeVersionsBy = async (
+	database: D1Database,
+	recipeIds: readonly string[],
+	instant: string
+): Promise<RecipeVersion[]> =>
+	decodeVersionRows(
+		await queryAll(
+			database,
+			`SELECT r.* FROM recipe_versions r WHERE r.recipe_id IN (${JSON_IDS})
+			 AND EXISTS (SELECT 1 FROM sync_entity_versions v WHERE v.audience_kind = 'user'
+			  AND v.audience_id = r.owner_user_id AND v.entity_kind = 'recipeVersion'
+			  AND v.entity_id = r.id AND v.winning_received_at <= ?)`,
+			JSON.stringify([...new Set(recipeIds)]),
+			instant
+		)
+	);
+
+/**
  * The stored versions of these recipes that `householdId` receives: those of a current member's
  * recipe that one of its live recipe-following meals follows (spec §8.7). The check and the read are
  * one statement, so a departure that copies the household's meals after a reader read them leaves

@@ -39,7 +39,7 @@ import {
 } from '$lib/client/sync/index.js';
 import { readUnseenRejections } from '$lib/client/sync/rejections.js';
 import { CURRENT_SCHEMA_VERSION } from '$lib/domain/contracts/versions.js';
-import { planRecipeFollowingMeal } from '$lib/domain/meals/recipe-following.js';
+import { copyRecipeIntoMeal, planRecipeFollowingMeal } from '$lib/domain/meals/recipe-following.js';
 import { MEAL_CONFLICT_GROUPS } from '$lib/domain/meals/schema.js';
 import type { RecipeAggregate } from '$lib/domain/recipes/schema.js';
 import { newestContentVersion, recipeVersion } from '$lib/domain/recipes/versions.js';
@@ -276,8 +276,8 @@ const editRecipe = (device: Device, recipeId: string, title: string, occurredAt?
 	});
 
 /** Pushes one check-in straight to the household sync service. */
-const pushCheckIn = (actorUserId: string, checkIn: unknown) =>
-	pushMeal(actorUserId, checkIn, ['response'], d1, 'meal_check_in');
+const pushCheckIn = (actorUserId: string, checkIn: unknown, database: D1Database = d1) =>
+	pushMeal(actorUserId, checkIn, ['response'], database, 'meal_check_in');
 
 /** Pushes one meal mutation straight to the household sync service. */
 const pushMeal = async (
@@ -1036,10 +1036,26 @@ describe('a member leaving the household', () => {
 		await expect(pins(null)).resolves.toBeNull();
 	});
 
+	const membershipOf = (userId: string) =>
+		d1
+			.prepare(
+				'SELECT membership_id AS id, status FROM household_memberships WHERE workos_user_id = ?'
+			)
+			.bind(userId)
+			.first();
+
+	/** Leaves no recipe in D1, nor a change that still holds one. */
+	const loseRecipes = () =>
+		d1.batch([
+			d1.prepare('DELETE FROM recipes'),
+			d1.prepare("DELETE FROM sync_changes WHERE entity_kind = 'recipe'")
+		]);
+
 	test.each([
-		['the version its check-in names is not in D1', 'pin'],
-		['only the deletion of its recipe is left', 'content']
-	] as const)('ends the link of a meal when %s', async (_name, missing) => {
+		['the version its check-in names is not in D1', 'pin', 'Sunday soup'],
+		['its recipe came before any version with content', 'content', 'Sunday soup'],
+		['nothing of its recipe is left', 'everything', null]
+	] as const)('ends the link of a meal when %s', async (_name, missing, title) => {
 		const { device, recipe, meal } = await planned();
 		await saveMealCheckIn(device.database, device.context, meal.id, {
 			status: 'cooked',
@@ -1051,19 +1067,295 @@ describe('a member leaving the household', () => {
 		} else {
 			await d1.prepare('UPDATE recipe_versions SET recipe = NULL').run();
 		}
+		if (missing === 'everything') await loseRecipes();
 
 		await revoke(alice.userId);
 
 		await expect(followers(recipe.id)).resolves.toEqual([]);
-		await expect(storedMeal(meal.id)).resolves.toEqual(
-			missing === 'pin' ? { title: 'Sunday soup', follows: null } : null
+		await expect(storedMeal(meal.id)).resolves.toEqual(title && { title, follows: null });
+		await expect(membershipOf(alice.userId)).resolves.toMatchObject({ status: 'revoked' });
+	});
+
+	const administration = (database: D1Database = d1) =>
+		new HouseholdAdministrationRepository(database);
+	const identityOf = (userId: string, id = `membership_${userId}`) => ({
+		id,
+		householdId,
+		workosUserId: userId,
+		roleSlug: 'member' as const,
+		permissions: [...permissions],
+		directoryManaged: false,
+		createdAt: joinedAt,
+		updatedAt: joinedAt
+	});
+	/** Alice joins again, which gives her a new membership, and plans her recipe. */
+	const rejoinAndPlan = async (recipe: RecipeAggregate) => {
+		await administration().projectMembership(
+			identityOf(alice.userId, 'membership_again'),
+			new Date().toISOString()
 		);
+		const meal = planRecipeFollowingMeal({
+			recipe,
+			householdId,
+			mealId: uuidv7(),
+			occurredAt: new Date().toISOString(),
+			options: { date: '2099-01-01' }
+		});
+		await expect(pushMeal(alice.userId, meal)).resolves.toMatchObject({ status: 'accepted' });
+		return meal;
+	};
+
+	test('a refresh from before someone rejoined leaves their new membership and meals alone', async () => {
+		const { recipe } = await planned();
+		let meal: { readonly id: string } | undefined;
+
+		await administration(
+			beforeNextBatch(async () => {
+				meal = await rejoinAndPlan(recipe);
+			})
+		).projectMemberships(householdId, [identityOf(bob.userId)], new Date().toISOString());
+
+		await expect(membershipOf(alice.userId)).resolves.toEqual({
+			id: 'membership_again',
+			status: 'active'
+		});
+		await expect(followers(recipe.id)).resolves.toContain(meal!.id);
+	});
+
+	test('a refresh from before someone left doesn’t bring them back', async () => {
+		await planned();
+		const before = new Date(Date.now() - 1_000).toISOString();
+		await revoke(alice.userId);
+
+		await administration().projectMemberships(
+			householdId,
+			[identityOf(alice.userId), identityOf(bob.userId)],
+			before
+		);
+
+		await expect(membershipOf(alice.userId)).resolves.toMatchObject({ status: 'revoked' });
+	});
+
+	test('a departure whose answer got lost leaves a rejoined member alone', async () => {
+		const { recipe } = await planned();
+		let meal: { readonly id: string } | undefined;
+
+		await revoke(
+			alice.userId,
+			afterNextBatch(async () => {
+				meal = await rejoinAndPlan(recipe);
+				throw new Error('The answer got lost.');
+			})
+		);
+
+		await expect(membershipOf(alice.userId)).resolves.toEqual({
+			id: 'membership_again',
+			status: 'active'
+		});
+		await expect(followers(recipe.id)).resolves.toEqual([meal!.id]);
+	});
+
+	test('a departure writes nothing for a household that is gone', async () => {
+		const { recipe } = await planned();
+		await d1.prepare('UPDATE recipe_versions SET recipe = NULL').run();
+		await loseRecipes();
+		expect(await followers(recipe.id)).toHaveLength(1);
+		const purge = () =>
+			d1.batch(
+				[
+					'DELETE FROM households',
+					...['changes', 'entity_versions', 'scope_state', 'tombstones'].map(
+						(table) => `DELETE FROM sync_${table} WHERE audience_kind = 'household'`
+					)
+				].map((sql) => d1.prepare(sql))
+			);
+
+		await revoke(alice.userId, beforeNextBatch(purge));
+
 		await expect(
 			d1
-				.prepare('SELECT status FROM household_memberships WHERE workos_user_id = ?')
-				.bind(alice.userId)
-				.first()
-		).resolves.toEqual({ status: 'revoked' });
+				.prepare(
+					`SELECT (SELECT COUNT(*) FROM sync_changes WHERE audience_kind = 'household')
+					 + (SELECT COUNT(*) FROM sync_tombstones WHERE audience_kind = 'household')
+					 + (SELECT COUNT(*) FROM sync_scope_state WHERE audience_kind = 'household') AS rows`
+				)
+				.first('rows')
+		).resolves.toBe(0);
+	});
+
+	test('ending a link that a departure left behind shows only what was shared', async () => {
+		const { device, recipe, meal } = await planned();
+		await d1
+			.prepare(
+				`UPDATE household_memberships SET status = 'revoked', updated_at = ?
+				 WHERE workos_user_id = ?`
+			)
+			.bind(new Date().toISOString(), alice.userId)
+			.run();
+		await editRecipe(device, recipe.id, 'Private after leaving');
+		await device.syncUser();
+
+		await revoke(alice.userId);
+
+		await expect(storedMeal(meal.id)).resolves.toEqual({ title: 'Sunday soup', follows: null });
+	});
+
+	test('a record with one ID for two lines is refused, and a copy of a stored one keeps both', async () => {
+		const { device, recipe, meal } = await planned();
+		const [version] = await device.database.recipeVersions.toArray();
+		const [line] = recipe.ingredients;
+		const twice = {
+			...recipe,
+			ingredients: [line!, { ...line!, lineIndex: 1, originalText: 'and more tomatoes' }]
+		};
+		await expect(
+			pushVersions(alice.userId, [{ ...version, id: uuidv7(), recipe: twice }])
+		).resolves.toMatchObject([{ status: 'rejected', errorCode: 'part_id_repeated' }]);
+		await expect(
+			pushMeal(alice.userId, {
+				...copyRecipeIntoMeal(
+					planRecipeFollowingMeal({
+						recipe,
+						householdId,
+						mealId: uuidv7(),
+						occurredAt: joinedAt
+					}),
+					twice
+				)
+			})
+		).resolves.toMatchObject({ status: 'rejected', errorCode: 'part_id_repeated' });
+
+		await d1.prepare('UPDATE recipe_versions SET recipe = ?').bind(JSON.stringify(twice)).run();
+		await revoke(alice.userId);
+
+		const { results } = await d1
+			.prepare('SELECT id, original_text AS text FROM meal_ingredients ORDER BY line_index')
+			.all<{ id: string; text: string }>();
+		expect(results.map(({ text }) => text)).toEqual([line!.originalText, 'and more tomatoes']);
+		const change = await d1
+			.prepare(
+				`SELECT payload FROM sync_changes WHERE audience_kind = 'household' AND entity_id = ?
+				 ORDER BY seq DESC LIMIT 1`
+			)
+			.bind(meal.id)
+			.first<string>('payload');
+		expect(
+			(
+				JSON.parse(change!) as {
+					payload: { aggregate: { ingredients: { id: string }[] } };
+				}
+			).payload.aggregate.ingredients.map(({ id }) => id)
+		).toEqual(results.map(({ id }) => id));
+	});
+
+	test('a check-in loses its version when its meal gets another recipe, before or as it lands', async () => {
+		const { device, recipe, meal } = await planned();
+		const other = await saveRecipe(device);
+		const elsewhere = await planRecipeAsMeal(device.database, device.context, other.id);
+		await device.sync();
+		const { checkIn } = await saveMealCheckIn(device.database, device.context, meal.id, {
+			status: 'cooked',
+			verdict: 'repeat'
+		});
+		const pin = () =>
+			d1
+				.prepare('SELECT recipe_version_id FROM meal_check_ins WHERE id = ?')
+				.bind(checkIn.id)
+				.first('recipe_version_id');
+		await expect(pushCheckIn(alice.userId, checkIn)).resolves.toMatchObject({ status: 'accepted' });
+		await expect(pin()).resolves.toBe(checkIn.recipeVersionId);
+
+		// Its version stays with it when the meal goes, but doesn't move along to another meal.
+		await pushCheckIn(alice.userId, { ...checkIn, mealId: null });
+		await expect(pin()).resolves.toBe(checkIn.recipeVersionId);
+		const copy = copyRecipeIntoMeal(
+			planRecipeFollowingMeal({
+				recipe: other,
+				householdId,
+				mealId: elsewhere.id,
+				occurredAt: new Date().toISOString()
+			}),
+			other
+		);
+		await pushMeal(alice.userId, copy);
+		await pushCheckIn(alice.userId, { ...checkIn, mealId: elsewhere.id });
+		await expect(pin()).resolves.toBeNull();
+
+		const replaceMeal = async () => {
+			await new D1RemoteDomainPort(d1, MCP_TEST_DEVICE).writeHouseholdMeal({
+				actorUserId: alice.userId,
+				householdId,
+				aggregate: {
+					...(await device.database.meals.get(meal.id)),
+					deletedAt: new Date().toISOString()
+				} as never,
+				conflictGroups: ['deletion'],
+				operation: 'delete'
+			});
+			await expect(
+				pushMeal(
+					alice.userId,
+					planRecipeFollowingMeal({
+						recipe: other,
+						householdId,
+						mealId: meal.id,
+						occurredAt: new Date().toISOString()
+					})
+				)
+			).resolves.toMatchObject({ status: 'accepted' });
+		};
+		expect(recipe.id).not.toBe(other.id);
+		await pushCheckIn(alice.userId, checkIn, beforeNextBatch(replaceMeal));
+		await expect(pin()).resolves.toBeNull();
+	});
+
+	test('in a backfill, only the check-in without its version waits', async () => {
+		const { device, meal } = await planned();
+		const other = await planRecipeAsMeal(device.database, device.context, meal.sourceRecipeId!);
+		await device.sync();
+		const checkIns = await Promise.all(
+			[meal.id, other.id].map(
+				async (id) =>
+					(
+						await saveMealCheckIn(device.database, device.context, id, {
+							status: 'cooked',
+							verdict: 'repeat'
+						})
+					).checkIn
+			)
+		);
+		const [waiting, ready] = [{ ...checkIns[0]!, recipeVersionId: uuidv7() }, checkIns[1]!];
+
+		const { receipts } = await backfillHouseholdSync(
+			new D1HouseholdSyncRepository(d1),
+			householdId,
+			alice.userId,
+			{
+				protocolVersion: 1,
+				deviceId: uuidv7(),
+				audience: { kind: 'household', id: householdId },
+				checkpoint: {
+					entityKind: 'meal_check_in',
+					lastAggregateId: null,
+					processedCount: 0,
+					priorityBoundary: null
+				},
+				mutations: [waiting, ready].map((checkIn) => ({
+					schemaVersion: CURRENT_SCHEMA_VERSION,
+					mutationId: uuidv7(),
+					originDeviceId: uuidv7(),
+					entityKind: 'meal_check_in' as const,
+					entityId: checkIn.id,
+					conflictGroups: ['response'] as [string],
+					operation: 'upsert' as const,
+					occurredAt: checkIn.updatedAt,
+					aggregate: checkIn
+				}))
+			}
+		);
+
+		expect(receipts.map(({ status }) => status)).toEqual(['accepted']);
+		await expect(d1.prepare('SELECT id FROM meal_check_ins').first('id')).resolves.toBe(ready.id);
 	});
 
 	test('a link that a departure left behind shares nothing', async () => {

@@ -20,6 +20,7 @@ import {
 } from '$lib/domain/recipes/versions.js';
 import {
 	CATALOG_ROW_NOT_EDITABLE,
+	PART_ID_REPEATED,
 	RECIPE_NOT_OWNED,
 	RECIPE_VERSION_IMMUTABLE,
 	RECORD_NOT_OWNED,
@@ -76,6 +77,7 @@ import {
 	ownedRowGuard,
 	partStatements,
 	pickSnake,
+	repeatsPartId,
 	underStoredId,
 	upsertOwned,
 	type RowOwner
@@ -1122,6 +1124,12 @@ export class D1UserSyncRepository implements UserSyncRepository {
 			const refusal = await this.refuseVersion(input, decodedIncoming.aggregate as RecipeVersion);
 			if (refusal === RECIPE_VERSION_IMMUTABLE) return alreadyStored();
 			if (refusal !== null) return rejected(refusal);
+		}
+		const content = isVersion
+			? (decodedIncoming.aggregate as RecipeVersion).recipe
+			: decodedIncoming.aggregate;
+		if (content !== null && repeatsPartId(content as Record<string, unknown>)) {
+			return rejected(PART_ID_REPEATED);
 		}
 		if (isCatalogEntityKind(entityKind)) {
 			const refusal = await refuseCatalogWrite(
