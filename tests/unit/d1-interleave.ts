@@ -1,4 +1,30 @@
 /**
+ * Wraps a D1 database so `before` runs once, right before the first batch. Use it to land a
+ * concurrent commit after every read a commit makes, and before its writes.
+ */
+export const commitBeforeBatch = (
+	database: D1Database,
+	before: () => Promise<unknown>
+): D1Database => {
+	let ran = false;
+	return new Proxy(database, {
+		get: (target, property) => {
+			if (property === 'batch') {
+				return async (statements: D1PreparedStatement[]) => {
+					if (!ran) {
+						ran = true;
+						await before();
+					}
+					return target.batch(statements);
+				};
+			}
+			const value = Reflect.get(target, property);
+			return typeof value === 'function' ? value.bind(target) : value;
+		}
+	});
+};
+
+/**
  * Wraps a D1 database so `between` runs once, right after the first statement whose SQL contains
  * `sqlFragment` resolves `.first()`. Use it to land a concurrent commit between two reads of one
  * repository call, deterministically.

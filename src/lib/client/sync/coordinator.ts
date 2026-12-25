@@ -21,7 +21,6 @@ import {
 	SyncBootstrapRequired,
 	SyncCapabilityDenied,
 	SyncLeaseLost,
-	SyncPermissionDenied,
 	SyncTransportError,
 	SyncUnauthenticated,
 	UserSyncEntityKindSchema,
@@ -148,10 +147,12 @@ const browserEnvironment = (): UserSyncEnvironment => ({
 
 const utc = (date: Date): `${string}Z` => date.toISOString() as `${string}Z`;
 
-const isTerminal = (error: unknown): boolean =>
-	error instanceof SyncUnauthenticated ||
-	error instanceof SyncCapabilityDenied ||
-	error instanceof SyncPermissionDenied;
+/**
+ * What only signing in or a plan can change. A refused permission is not: no role takes away what
+ * is someone's own, so that is retried like any other failure, and each try pulls first.
+ */
+const isTerminal = (error: unknown): error is SyncUnauthenticated | SyncCapabilityDenied =>
+	error instanceof SyncUnauthenticated || error instanceof SyncCapabilityDenied;
 
 const backfillFlag = (record: OutboxRecord): boolean => record.backfill === true;
 
@@ -670,23 +671,18 @@ export const createUserSyncCoordinator = (
 	 * to tell whether a refresh landed while a request was in flight.
 	 */
 	const capabilityInputs = async () => {
-		const memberships = (
-			await options.database.memberships
-				.where('[workosUserId+status]')
-				.equals([options.workosUserId, 'active'])
-				.toArray()
-		)
-			.filter(({ permissions }) => permissions.includes('recipes:read'))
-			.toSorted((left, right) => left.householdId.localeCompare(right.householdId));
-		const householdIds = memberships.map(({ householdId }) => householdId);
-		const permissions = memberships.map(({ permissions }) => permissions);
+		const memberships = await options.database.memberships
+			.where('[workosUserId+status]')
+			.equals([options.workosUserId, 'active'])
+			.toArray();
+		const householdIds = memberships.map(({ householdId }) => householdId).toSorted();
 		const capabilities = await options.database.billingCapabilities.bulkGet(householdIds);
 		const grants = await readPlanGrants(options.database, options.workosUserId);
 		return {
 			householdIds,
-			fingerprint: JSON.stringify([permissions, capabilities, grants]),
+			fingerprint: JSON.stringify([householdIds, capabilities, grants]),
 			decision: JSON.stringify([
-				permissions,
+				householdIds,
 				capabilities.map((capability) => capability && { ...capability, stale: undefined }),
 				grants
 			])
@@ -695,7 +691,7 @@ export const createUserSyncCoordinator = (
 
 	/** `false` when the session was renewed after the refused request, which is then worth a retry. */
 	const markTerminal = async (
-		error: unknown,
+		error: SyncUnauthenticated | SyncCapabilityDenied,
 		requestDecision: string,
 		verifiedAt: string | null
 	): Promise<boolean> => {
@@ -724,10 +720,8 @@ export const createUserSyncCoordinator = (
 					for (const householdId of householdIds) {
 						await billingCapabilities.update(householdId, { stale: true });
 						// The Worker checked for a live grant and found none.
-						if (error instanceof SyncCapabilityDenied) {
-							const ownSlot = authSlots.where('authSlotId').equals(options.authSlotId);
-							await setPlanGrant(ownSlot, householdId, undefined);
-						}
+						const ownSlot = authSlots.where('authSlotId').equals(options.authSlotId);
+						await setPlanGrant(ownSlot, householdId, undefined);
 					}
 					return (await capabilityInputs()).fingerprint;
 				}
@@ -737,10 +731,7 @@ export const createUserSyncCoordinator = (
 		}
 		await options.database.syncScopes.update(['user', options.workosUserId], {
 			state: 'blocked',
-			lastErrorCode:
-				typeof error === 'object' && error !== null && 'code' in error
-					? String(error.code)
-					: 'sync_blocked'
+			lastErrorCode: error.code
 		});
 		return true;
 	};
