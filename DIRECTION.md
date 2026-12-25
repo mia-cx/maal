@@ -38,7 +38,10 @@ complete. A household subscription adds sync, collaboration, and MCP access.
 - **A meal's picture is the person's choice:** a drawing from the set in the app, an image link, or an
   upload. Maal never picks a drawing by itself. The set is Fluent Emoji (Flat), because pictures must come
   from people or be of that quality.
-- **The homepage speaks to executive dysfunction first.** Other audiences take turns in the headline.
+- **The homepage speaks to executive dysfunction first**, and shows the week calendar first. Other audiences take
+  turns in the headline.
+- **Cooking times come from the household.** The plan counts back from dinner with the time its own check-ins
+  report, and uses the recipe's time only until there is one.
 - **Saving is instant and never waits for anything**, not even for the food names on a new device.
 - **Maal runs on a $200 Chromebook.** It may be slower there, but it never freezes the rest of the machine.
 - **AI may seed the catalog in bulk.** Each row records whether it came from AI, a reference database, or the

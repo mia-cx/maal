@@ -12,7 +12,7 @@ much shorter. It is a bigger change and delays the release, and after the releas
 ## 2. May I turn on two GitHub rules?
 
 - `main` only accepts a pull request when all tests passed. GitHub now allows a merge with failing tests.
-- Only `main` can use the secrets for staging, such as the Cloudflare and Sentry keys. Now any branch in the repo can.
+- Only `main` can deploy to staging.
 
 Answer "yes" for both, or name one.
 
