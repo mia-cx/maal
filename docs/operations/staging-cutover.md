@@ -145,6 +145,20 @@ In the WorkOS **staging** environment:
    each with `read` and `write`. Verify the intended member/child mapping against the product role policy.
 5. Confirm hosted AuthKit password login is enabled. Passkeys are not a v1 gate.
 
+To give someone the Maal plan without a subscription, add metadata in the WorkOS dashboard, on the
+organization (every member of that household) or on the user (that person only):
+
+| Where        | Key          | Value                         | Covers                                   |
+| ------------ | ------------ | ----------------------------- | ---------------------------------------- |
+| Organization | `maal_grant` | `beta`                        | Every member of that household           |
+| User         | `maal_grant` | `beta`                        | That person, in every household          |
+| User         | `maal_grant` | `household:<organization ID>` | That person, in the named household only |
+
+`free`, `lifetime`, `employee`, and `reward` work like `beta`. A grant has no end date: remove the metadata to end
+it, and the next request to the Worker stops remote service. A new grant reaches a device the next time the
+profile opens there, or on **Refresh** in Billing settings. A grant does not cancel or change a Stripe
+subscription.
+
 WorkOS staging and production have separate keys, users, organizations, redirects, webhooks, and branding;
 none are promoted automatically. See [WorkOS environments](https://workos.com/docs/authkit/environments).
 
