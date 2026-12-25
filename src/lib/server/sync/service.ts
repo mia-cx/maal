@@ -62,16 +62,15 @@ export const pullUserSync = async (
 	request: PullRequest
 ): Promise<PullResponse> => {
 	assertUserAudience(workosUserId, request.audience);
-	const state = await repository.readScopeState(workosUserId);
-	if (request.after < state.retainedFloor) {
+	const page = await repository.pull(workosUserId, request.after, request.limit);
+	if (request.after < page.retainedFloor) {
 		throw new ServerSyncBootstrapRequired({
 			code: 'cursor_expired',
 			message: 'The requested cursor is older than the retained change floor.',
-			retainedFloor: state.retainedFloor,
-			bootstrapGeneration: state.bootstrapGeneration
+			retainedFloor: page.retainedFloor,
+			bootstrapGeneration: page.bootstrapGeneration
 		});
 	}
-	const page = await repository.pull(workosUserId, request.after, request.limit);
 	return {
 		protocolVersion: CURRENT_PROTOCOL_VERSION,
 		changes: [...page.changes],
