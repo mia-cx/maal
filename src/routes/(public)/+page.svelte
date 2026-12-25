@@ -331,24 +331,4 @@
 		text-decoration: underline;
 		text-underline-offset: 0.25em;
 	}
-
-	@media (prefers-reduced-motion: no-preference) {
-		@supports (animation-timeline: view()) {
-			.lines span {
-				animation: read linear both;
-				animation-timeline: view();
-				animation-range: cover 12% cover 88%;
-			}
-		}
-	}
-	@keyframes read {
-		0%,
-		100% {
-			opacity: 0.18;
-		}
-		38%,
-		62% {
-			opacity: 1;
-		}
-	}
 </style>

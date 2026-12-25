@@ -1,31 +1,25 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { ArrowRight } from '@lucide/svelte';
-	import MealPlate from '$lib/components/dashboard/meal-plate.svelte';
-	import { sampleDish, type DishName } from './sample-week';
+	import HeroDish from './hero-dish.svelte';
 
 	const seats = [
-		['imperfect weeks', 'eggs'],
-		['executive dysfunction', 'pasta'],
-		["people who can't meal plan", 'soup'],
-		['tab-hoarders', 'tacos'],
-		['real life', 'pizza'],
-		['low spoons', 'noodles'],
-		['households with moving parts', 'eggs'],
-		['the 5PM food panic', 'pasta'],
-		['fridge-staring season', 'noodles'],
-		['people who live on backup meals', 'pizza'],
-		['decision fatigue', 'salad']
-	] as const satisfies readonly [string, DishName][];
+		['imperfect weeks', 'pot'],
+		['executive dysfunction', 'pizza'],
+		["people who can't meal plan", 'greens'],
+		['tab-hoarders', 'pancakes'],
+		['real life', 'burger'],
+		['low spoons', 'sushi'],
+		['households with moving parts', 'cake'],
+		['the 5PM food panic', 'taco'],
+		['fridge-staring season', 'dumplings'],
+		['people who live on backup meals', 'noodles'],
+		['decision fatigue', 'toast']
+	] as const;
 
 	let selected = $state(0);
 	const wrap = (index: number) => (index + seats.length) % seats.length;
 	const middle = Math.floor(seats.length / 2);
-
-	// Load the offscreen dishes before the first turn brings them into view.
-	function loadPhotos(table: HTMLElement) {
-		for (const image of table.querySelectorAll('img')) image.loading = 'eager';
-	}
 </script>
 
 {#snippet arrow()}
@@ -81,7 +75,7 @@
 			>Start planning for free <ArrowRight size={20} /></a
 		>
 	</div>
-	<div class="table" aria-hidden="true" {@attach loadPhotos}>
+	<div class="table" aria-hidden="true">
 		<svg
 			class="cat"
 			viewBox="0 0 240 140"
@@ -130,14 +124,13 @@
 				d="M98 37Q96 55 79 56Q96 59 96 76Q100 58 115 58Q98 55 98 37ZM60 84Q59 95 49 95Q60 97 60 108Q62 97 72 97Q61 94 60 84ZM502 15Q499 34 485 34Q501 36 502 54Q505 36 520 36Q503 32 502 15ZM555 85Q554 98 541 98Q553 101 554 113Q557 100 568 99Q556 96 555 85Z"
 			/>
 		</svg>
-		<!-- The farthest plate changes sides off screen, so the table wraps in both directions. -->
-		{#each seats as [, name], index (index)}
+		<!-- The farthest dish changes sides off screen, so the table wraps in both directions. -->
+		{#each seats as [phrase, kind], index (kind)}
 			{@const offset = wrap(index - selected + middle) - middle}
-			{@const { title, image } = sampleDish(name)}
 			<div class="dish" style:--offset={offset} class:away={Math.abs(offset) === middle}>
-				<MealPlate {title} {image} class="w-full" />
+				<HeroDish {kind} />
 				{#if offset !== 0}
-					<label class="serve" for="seat-{index}" aria-label={title}></label>
+					<label class="serve" for="seat-{index}" aria-label={phrase}></label>
 				{/if}
 			</div>
 		{/each}
@@ -256,21 +249,21 @@
 	}
 	.dish {
 		width: var(--plate-size);
-		top: 0;
+		top: 16%;
 		transform: translate(
 				calc(var(--offset) * var(--seat-width)),
-				calc(min(var(--offset) * var(--offset), 4) * -8%)
+				calc(min(var(--offset) * var(--offset), 4) * -3%)
 			)
-			rotate(calc(var(--offset) * 15deg));
+			rotate(calc(var(--offset) * 4deg));
 	}
 	.away {
-		/* Break the transition before a plate wraps, even on repeated keypresses. */
+		/* Break the transition before a dish wraps, even on repeated keypresses. */
 		display: none;
 	}
 	.serve {
 		position: absolute;
-		inset: 8.33%;
-		border-radius: 50%;
+		inset: 4%;
+		border-radius: 25%;
 		cursor: pointer;
 	}
 	@media (max-width: 48rem), (orientation: portrait) {
@@ -313,10 +306,10 @@
 		.dish {
 			transition: transform var(--duration-very-slow) var(--ease-smooth-out);
 		}
-		.dish:has(.serve:hover) :global(.plate) {
+		.dish:has(.serve:hover) :global(svg) {
 			transform: translateY(-4%);
 		}
-		.dish :global(.plate) {
+		.dish :global(svg) {
 			transition: transform var(--duration-fast) var(--ease-smooth-out);
 		}
 		.stroke {
