@@ -76,7 +76,9 @@ jobs:
             .svelte-kit/output
           include-hidden-files: true
           if-no-files-found: error
-          retention-days: 1
+          # A re-run of the end-to-end tests alone, possible for 30 days, still needs this build.
+          retention-days: 30
+          overwrite: true
 
   e2e:
     name: End-to-end tests
