@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { liveQuery } from 'dexie';
-	import type { Snippet } from 'svelte';
 
 	import {
 		accountRequestMessage,
@@ -13,12 +12,10 @@
 	import type { AuthSlotRecord } from '$lib/client/local/records.js';
 	import NoticeCard from '$lib/components/notice-card.svelte';
 	import { Button } from '$lib/components/ui/button/index.js';
+	import * as m from '$lib/paraglide/messages.js';
 
-	/**
-	 * Explains why sync stopped when the active profile's account is being deleted, or was. Shows
-	 * `children`, which take the same corner, when there is nothing to explain.
-	 */
-	let { database, children }: { database: MaalDatabase; children?: Snippet } = $props();
+	/** Explains why sync stopped when the active profile's account is being deleted, or was. */
+	let { database }: { database: MaalDatabase } = $props();
 
 	let slot = $state<AuthSlotRecord | null>(null);
 	let pending = $state(false);
@@ -96,10 +93,8 @@
 						value: current.accountRecoverableUntil
 					})}
 			>
-				Dismiss
+				{m.notice_dismiss()}
 			</Button>
 		{/snippet}
 	</NoticeCard>
-{:else}
-	{@render children?.()}
 {/if}

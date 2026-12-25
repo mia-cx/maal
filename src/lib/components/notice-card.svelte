@@ -1,47 +1,87 @@
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
 	import type { HTMLAttributes } from 'svelte/elements';
 
-	/** Something that happened in the background. It floats in the corner, above the meal plan's tray. */
+	import * as m from '$lib/paraglide/messages.js';
+	import { noticeLine, type NoticeUrgency, type WaitingNotice } from './notice-line.svelte.js';
+
+	/**
+	 * Something that happened in the background. It has the bottom of the window for itself: screens
+	 * end above it, see `h-above-notice`, so it never covers a control. Dialogs open over it.
+	 */
 	let {
 		title,
+		urgency = 'normal',
+		count = 1,
 		children,
 		actions,
 		...rest
 	}: {
 		title: string;
+		urgency?: NoticeUrgency;
+		/** How many more of these come after this one, this one included. */
+		count?: number;
 		/** What it means, in a sentence or two. */
 		children?: Snippet;
 		actions?: Snippet;
 	} & Omit<HTMLAttributes<HTMLElement>, 'title'> = $props();
+
+	const waiting: WaitingNotice = {
+		get urgency() {
+			return urgency;
+		},
+		get count() {
+			return count;
+		}
+	};
+	const shown = $derived(noticeLine.first === waiting);
+	let element = $state<HTMLElement | null>(null);
+
+	onMount(() => noticeLine.join(waiting));
+
+	$effect(() => {
+		const measured = element;
+		if (!measured) return;
+		const page = document.documentElement;
+		const makeRoom = () =>
+			page.style.setProperty('--notice-height', `${measured.getBoundingClientRect().height}px`);
+		makeRoom();
+		const observer = new ResizeObserver(makeRoom);
+		observer.observe(measured);
+		return () => {
+			observer.disconnect();
+			page.style.removeProperty('--notice-height');
+		};
+	});
 </script>
 
-<aside
-	class="notice fixed right-3 z-[100] grid w-[min(24rem,calc(100vw-1.5rem))] gap-4 rounded-surface bg-popover p-5 text-popover-foreground shadow-float dark:ring-1 dark:ring-border"
-	aria-live="polite"
-	{...rest}
->
-	<div class="grid gap-1.5">
-		<p class="font-display text-base leading-snug font-bold text-pretty">{title}</p>
-		{#if children}
-			<div class="grid gap-1 text-sm leading-relaxed text-muted-foreground">
-				{@render children()}
+{#if shown}
+	<aside
+		bind:this={element}
+		class="fixed inset-x-0 bottom-0 z-40 bg-background px-2 pt-2 pb-[calc(env(safe-area-inset-bottom)+0.5rem)] sm:px-3 sm:pb-[calc(env(safe-area-inset-bottom)+0.75rem)]"
+		aria-live="polite"
+		{...rest}
+	>
+		<div
+			class="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-surface bg-popover px-5 py-3.5 text-popover-foreground shadow-float dark:ring-1 dark:ring-border"
+		>
+			<!-- Long words in large letters scroll here, so the buttons are always there. -->
+			<div class="grid max-h-[25svh] min-w-0 flex-[1_1_16rem] gap-0.5 overflow-y-auto">
+				<p class="font-display text-base leading-snug font-bold text-pretty break-words">{title}</p>
+				{#if children}
+					<div class="grid gap-0.5 text-sm leading-relaxed break-words text-muted-foreground">
+						{@render children()}
+					</div>
+				{/if}
 			</div>
-		{/if}
-	</div>
-	{#if actions}<div class="flex flex-wrap gap-2">{@render actions()}</div>{/if}
-</aside>
-
-<style>
-	.notice {
-		bottom: calc(env(safe-area-inset-bottom) + 0.75rem);
-	}
-	:global(body:has([data-meal-drop-kind='pool'])) .notice {
-		bottom: calc(env(safe-area-inset-bottom) + 9.5rem);
-	}
-	@media (min-width: 56rem) {
-		:global(body:has([data-meal-drop-kind='pool'])) .notice {
-			bottom: 6.75rem;
-		}
-	}
-</style>
+			<div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+				{#if noticeLine.count > 1}
+					<p class="text-sm text-muted-foreground tabular-nums">
+						{m.notice_one_of({ count: noticeLine.count })}
+					</p>
+				{/if}
+				{#if actions}<div class="flex flex-wrap gap-2">{@render actions()}</div>{/if}
+			</div>
+		</div>
+	</aside>
+{/if}

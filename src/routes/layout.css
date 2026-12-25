@@ -203,6 +203,10 @@
 	[role='button']:not([aria-disabled='true']) {
 		cursor: pointer;
 	}
+	/* One column shares the width that is there. By default its longest word would push it wider. */
+	:where(.grid:not(.grid-flow-col)) {
+		grid-template-columns: minmax(0, 1fr);
+	}
 	/* Scrolling a focused control into view leaves room for its ring. */
 	a,
 	button,
@@ -258,6 +262,13 @@ input::-webkit-calendar-picker-indicator:focus-visible {
 	outline-offset: 2px;
 }
 
+/* The window without the notice at its bottom, for whole screens. See notice-card.svelte. */
+@utility h-above-notice {
+	height: calc(100svh - var(--notice-height, 0px));
+}
+@utility min-h-above-notice {
+	min-height: calc(100svh - var(--notice-height, 0px));
+}
 /* A finger gets 44px, also where the control looks smaller. */
 @utility touch-target {
 	@media (pointer: coarse) {

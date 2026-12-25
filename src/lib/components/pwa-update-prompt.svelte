@@ -24,7 +24,10 @@
 </script>
 
 {#if state.status !== 'idle'}
-	<NoticeCard title={state.status === 'reload-required' ? 'Reload required' : 'Maal update ready'}>
+	<NoticeCard
+		title={state.status === 'reload-required' ? 'Reload required' : 'Maal update ready'}
+		urgency={state.status === 'available' && !state.critical ? 'low' : 'high'}
+	>
 		{#if state.message}<p>{state.message}</p>{/if}
 		{#snippet actions()}
 			{#if state.status === 'available'}

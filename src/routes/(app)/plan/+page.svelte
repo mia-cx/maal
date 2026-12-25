@@ -450,7 +450,7 @@
 	{:else if error}
 		<OpeningPlace {error} />
 	{:else if viewWasRead}
-		<section class="flex h-svh flex-col">
+		<section class="flex h-full flex-col">
 			<PageHeader title={m.app_meal_plan()} />
 			<div class="grid min-h-0 flex-1 place-items-center overflow-y-auto pb-20">
 				<StartPlace {database} signInTitle={m.app_sign_in_to_plan()} />

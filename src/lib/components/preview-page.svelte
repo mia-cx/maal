@@ -10,7 +10,7 @@
 	let { title, message }: { title: string; message: string } = $props();
 </script>
 
-<section class="flex h-svh min-w-0 flex-col bg-background text-foreground">
+<section class="flex h-full min-w-0 flex-col bg-background text-foreground">
 	<PageHeader {title} />
 	<div class="grid min-h-0 flex-1 place-items-center overflow-y-auto pb-20">
 		<EmptyPlace title={message}>

@@ -89,7 +89,7 @@
 		/>
 	{/key}
 {:else if needsSignIn}
-	<main class="grid min-h-svh place-items-center bg-background text-foreground">
+	<main class="grid min-h-above-notice place-items-center bg-background text-foreground">
 		<EmptyPlace title={m.household_sign_in_to_set_up()} level={1}>
 			<Button href={resolve('/auth/login?returnTo=/onboarding')}>{m.app_sign_in()}</Button>
 		</EmptyPlace>

@@ -193,7 +193,7 @@
 {#if !libraryWasRead}
 	<OpeningPlace error={visibleError} />
 {:else if !activeOwnerUserId}
-	<section class="flex h-svh flex-col">
+	<section class="flex h-full flex-col">
 		<PageHeader title={m.app_my_menu()} />
 		<div class="grid min-h-0 flex-1 place-items-center overflow-y-auto pb-20">
 			<SignInPlace title={m.menu_sign_in_to_save()} database={database ?? undefined} />

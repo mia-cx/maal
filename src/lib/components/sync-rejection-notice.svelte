@@ -9,9 +9,9 @@
 	} from '$lib/client/sync/rejections.js';
 	import NoticeCard from '$lib/components/notice-card.svelte';
 	import { Button } from '$lib/components/ui/button/index.js';
+	import * as m from '$lib/paraglide/messages.js';
 
-	const visibleMessages = 3;
-
+	/** Says which of this person's changes the server refused, one after the other. */
 	let { database }: { database: MaalDatabase } = $props();
 
 	let notices = $state<RejectionNotice[]>([]);
@@ -25,38 +25,30 @@
 		return () => subscription.unsubscribe();
 	});
 
-	const shown = $derived(notices.slice(0, visibleMessages));
-	const hiddenCount = $derived(notices.length - shown.length);
+	const dismiss = (dismissed: readonly RejectionNotice[]) =>
+		void markRejectionsSeen(
+			database,
+			dismissed.map(({ mutationId }) => mutationId)
+		);
 </script>
 
-{#if notices.length > 0}
+{#if notices[0]}
+	{@const notice = notices[0]}
 	<NoticeCard
-		title={notices.length === 1 ? 'Change not saved' : `${notices.length} changes not saved`}
+		title={m.notice_change_not_saved()}
+		count={notices.length}
 		data-testid="sync-rejection-notice"
 	>
-		{#each shown as notice (notice.mutationId)}
-			<p>{notice.message}</p>
-		{/each}
-		{#if hiddenCount > 0}
-			<p>
-				{hiddenCount === 1
-					? '1 more change wasn’t saved.'
-					: `${hiddenCount} more changes weren’t saved.`}
-			</p>
-		{/if}
+		<p>{notice.message}</p>
 		{#snippet actions()}
-			<!-- Dismissing marks only the shown messages, so the hidden ones show next. -->
-			<Button
-				variant="secondary"
-				size="sm"
-				onclick={() =>
-					void markRejectionsSeen(
-						database,
-						shown.map(({ mutationId }) => mutationId)
-					)}
-			>
-				Dismiss
+			<Button variant="secondary" size="sm" onclick={() => dismiss([notice])}>
+				{m.notice_dismiss()}
 			</Button>
+			{#if notices.length > 1}
+				<Button variant="ghost" size="sm" onclick={() => dismiss(notices)}>
+					{m.notice_dismiss_all()}
+				</Button>
+			{/if}
 		{/snippet}
 	</NoticeCard>
 {/if}

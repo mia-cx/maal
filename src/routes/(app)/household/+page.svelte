@@ -88,7 +88,7 @@
 <svelte:head><title>Household · Maal</title></svelte:head>
 
 {#if database}
-	<section class="flex h-svh flex-col">
+	<section class="flex h-full flex-col">
 		{#if !canOnboard && (onboarding || !activeHouseholdId)}
 			<PageHeader title={m.app_household()} />
 			<div class="grid min-h-0 flex-1 place-items-center overflow-y-auto pb-20">

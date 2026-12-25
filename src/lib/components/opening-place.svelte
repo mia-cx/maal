@@ -9,7 +9,7 @@
 	let { error = null }: { error?: string | null } = $props();
 </script>
 
-<div class="grid min-h-svh place-items-center bg-background text-foreground">
+<div class="grid min-h-above-notice place-items-center bg-background text-foreground">
 	{#if error}
 		<EmptyPlace title={error} level={1} role="alert">
 			<Button href={resolve('/recovery')}>{m.unreadable_open_recovery()}</Button>

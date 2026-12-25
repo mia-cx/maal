@@ -13,6 +13,7 @@
 
 	import NoticeCard from '$lib/components/notice-card.svelte';
 	import { Button } from '$lib/components/ui/button/index.js';
+	import * as m from '$lib/paraglide/messages.js';
 
 	let message = $state<string | null>(null);
 
@@ -87,7 +88,9 @@
 {#if message}
 	<NoticeCard title={message} role="alert">
 		{#snippet actions()}
-			<Button variant="secondary" size="sm" onclick={() => (message = null)}>Dismiss</Button>
+			<Button variant="secondary" size="sm" onclick={() => (message = null)}
+				>{m.notice_dismiss()}</Button
+			>
 		{/snippet}
 	</NoticeCard>
 {/if}

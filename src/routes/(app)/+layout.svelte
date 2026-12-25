@@ -21,6 +21,7 @@
 	import NoticeCard from '$lib/components/notice-card.svelte';
 	import OpeningPlace from '$lib/components/opening-place.svelte';
 	import SyncRejectionNotice from '$lib/components/sync-rejection-notice.svelte';
+	import { textScale, usualTextSize } from '$lib/components/text-scale.js';
 	import { Button } from '$lib/components/ui/button/index.js';
 	import * as Sidebar from '$lib/components/ui/sidebar/index.js';
 
@@ -32,6 +33,7 @@
 	let database = $state<MaalDatabase | null>(null);
 	let error = $state<string | null>(null);
 	let sidebarOpen = $state(true);
+	/** In pixels at the usual text size. The sidebar grows along with larger text. */
 	let sidebarWidth = $state(232);
 	let resizingSidebar = $state(false);
 	let SettingsDialog = $state<Component<{ database: MaalDatabase }> | null>(null);
@@ -43,7 +45,6 @@
 
 	const activeNav = $derived(activeNavItemForPath(page.url.pathname));
 	const navigatingWithinApp = $derived(Boolean(navigating.to?.url.pathname.startsWith('/')));
-	const isSubscribePage = $derived(page.url.pathname.startsWith('/subscribe'));
 
 	$effect(() => {
 		if (
@@ -113,7 +114,10 @@
 
 	const resizeSidebar = (event: PointerEvent) => {
 		if (!resizingSidebar) return;
-		sidebarWidth = Math.min(maxSidebarWidth, Math.max(minSidebarWidth, event.clientX));
+		sidebarWidth = Math.min(
+			maxSidebarWidth,
+			Math.max(minSidebarWidth, event.clientX / textScale())
+		);
 	};
 
 	const stopSidebarResize = () => {
@@ -170,13 +174,13 @@
 		<Sidebar.Provider
 			bind:open={sidebarOpen}
 			class={resizingSidebar ? 'sidebar-resizing' : undefined}
-			style="--sidebar-width: {sidebarWidth}px;"
+			style="--sidebar-width: {sidebarWidth / usualTextSize}rem;"
 			data-testid="shared-app-shell"
 		>
 			{#if SettingsDialog}
 				<SettingsDialog {database} />
 			{:else if settingsDialogError}
-				<NoticeCard title={settingsDialogError} role="alert">
+				<NoticeCard title={settingsDialogError} urgency="high" role="alert">
 					{#snippet actions()}
 						<Button size="sm" onclick={() => window.location.reload()}>Reload Maal</Button>
 					{/snippet}
@@ -189,7 +193,7 @@
 					tabindex="-1"
 					aria-label="Resize sidebar"
 					class="fixed top-0 bottom-0 z-[55] hidden w-3 cursor-col-resize bg-transparent -outline-offset-2! after:absolute after:top-0 after:bottom-0 after:left-1/2 after:w-px after:-translate-x-1/2 hover:after:bg-border md:block"
-					style:left="{sidebarWidth - 6}px"
+					style:left="calc({sidebarWidth / usualTextSize}rem - 6px)"
 					onpointerdown={startSidebarResize}
 				></button>
 			{/if}
@@ -204,17 +208,15 @@
 				{/if}
 				<main
 					data-dashboard-main
+					tabindex="-1"
 					aria-busy={navigatingWithinApp}
-					class="@container/dashboard-main min-h-svh min-w-0 transition-opacity"
-					class:h-svh={isSubscribePage}
-					class:overflow-y-auto={isSubscribePage}
+					class="@container/dashboard-main h-above-notice min-w-0 overflow-y-auto outline-none"
 				>
 					{@render children()}
 				</main>
 			</Sidebar.Inset>
-			<AccountDeletionNotice {database}>
-				<SyncRejectionNotice {database} />
-			</AccountDeletionNotice>
+			<AccountDeletionNotice {database} />
+			<SyncRejectionNotice {database} />
 		</Sidebar.Provider>
 	{:else}
 		<OpeningPlace {error} />
