@@ -69,26 +69,34 @@ export interface AuthSlotServerConfig {
 	readonly cookiePassword: string;
 }
 
+/**
+ * The form of a sealed session: a password number, three parts, an expiry that may be empty, a salt,
+ * and a signature of 32 bytes. The library throws when the number, expiry or signature is malformed.
+ * It calls other bad cookies invalid itself.
+ */
+const SEALED_SESSION = /^Fe26\.2\*\d+(?:\*[^*]*){3}\*(?:[1-9]\d*)?\*[^*]*\*[\w-]{43}(?:~|$)/;
+
 export function createWorkOSAuthSlotAdapter(config: AuthSlotServerConfig): AuthSlotAdapter {
 	const workos = new WorkOS(config.apiKey, { clientId: config.clientId });
 
 	/**
-	 * Uses a session cookie. The library throws for some made-up cookies, as it does when WorkOS is
-	 * down. Opening the cookie calls nobody, so only a cookie that doesn't open counts as signed out.
+	 * Uses a session cookie. The library throws for some made-up cookies, as it does when something
+	 * fails here or at WorkOS. A refresh deletes the cookie of someone who is signed out, so only a
+	 * cookie that never was a session may count as that.
 	 */
 	const withSession = async <Result>(
 		sessionData: string,
 		use: (session: ReturnType<WorkOS['userManagement']['loadSealedSession']>) => Promise<Result>
 	): Promise<Result | UnauthenticatedSlot> => {
-		const cookie = { sessionData, cookiePassword: config.cookiePassword };
 		try {
-			return await use(workos.userManagement.loadSealedSession(cookie));
-		} catch (error) {
-			const opens = await workos.userManagement.getSessionFromCookie(cookie).then(
-				() => true,
-				() => false
+			return await use(
+				workos.userManagement.loadSealedSession({
+					sessionData,
+					cookiePassword: config.cookiePassword
+				})
 			);
-			if (opens) throw error;
+		} catch (error) {
+			if (SEALED_SESSION.test(sessionData)) throw error;
 			return { authenticated: false, reason: 'invalid_session_cookie' };
 		}
 	};

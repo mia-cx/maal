@@ -41,6 +41,23 @@ export class McpKeyLimitError extends Error {
 	}
 }
 
+/** A request the key routes refuse. The settings explain most codes (`mcp-key-errors.ts`). */
+export class McpKeyRequestError extends Error {
+	readonly _tag = 'McpKeyRequestError';
+	constructor(
+		readonly code:
+			| 'invalid_request'
+			| 'request_too_large'
+			| 'invalid_expiry'
+			| 'household_required'
+			| 'household_forbidden'
+			| 'all_grant_cannot_select_households'
+			| 'not_found'
+	) {
+		super(code);
+	}
+}
+
 export const canonicalMcpKeyExpiry = (value: string, now: string): string => {
 	const expiry = new Date(value);
 	if (
@@ -48,7 +65,7 @@ export const canonicalMcpKeyExpiry = (value: string, now: string): string => {
 		expiry.toISOString() !== value ||
 		expiry.getTime() <= Date.parse(now)
 	) {
-		throw new TypeError('invalid_expiry');
+		throw new McpKeyRequestError('invalid_expiry');
 	}
 	return expiry.toISOString();
 };

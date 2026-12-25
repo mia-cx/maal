@@ -22,6 +22,7 @@ import {
 	POST as createMcpKey
 } from '../../src/routes/api/auth-slots/[slot]/mcp-keys/+server.js';
 import { GET as readPicture } from '../../src/routes/api/auth-slots/[slot]/pictures/[pictureId]/+server.js';
+import { POST as importRecipe } from '../../src/routes/api/auth-slots/[slot]/recipes/import-url/+server.js';
 import { POST as pullSync } from '../../src/routes/api/auth-slots/[slot]/sync/pull/+server.js';
 
 vi.mock('$lib/server/observability/report-error.js', () => ({ reportError: vi.fn() }));
@@ -45,9 +46,12 @@ const state = await sealAuthFlow(
 	secret
 );
 
+const recipe = JSON.stringify({ householdId: 'org_home', url: 'https://example.test/soup' });
 const badSlot = { slot: 'abc' };
 /** WorkOS's library throws on this one, instead of calling it invalid. */
 const badCookie = { cookie: 'Fe26.2*1*a*b*c**d*%' };
+/** As long as a real signature. */
+const mac = 'x'.repeat(43);
 
 beforeEach(() => {
 	vi.mocked(reportError).mockClear();
@@ -72,7 +76,20 @@ test.each<[string, (event: never) => unknown, Sent, number]>([
 	['MCP keys, malformed slot', listMcpKeys, badSlot, 404],
 	['pictures, malformed slot', readPicture, badSlot, 404],
 	['sync, malformed slot', pullSync, badSlot, 404],
+	['recipe import, malformed slot', importRecipe, { ...badSlot, body: recipe }, 404],
 	['auth slot, unreadable cookie', refreshSlot, badCookie, 401],
+	[
+		'auth slot, cookie with a bad expiry',
+		refreshSlot,
+		{ cookie: `Fe26.2*1*a*b*c*x*d*${mac}` },
+		401
+	],
+	[
+		'auth slot, cookie with a bad password number',
+		refreshSlot,
+		{ cookie: `Fe26.2*constructor*a*b*c**d*${mac}` },
+		401
+	],
 	['sign-out, unreadable cookie', signOut, badCookie, 204],
 	['account deletion, unreadable cookie', deleteAccount, badCookie, 401],
 	['billing, unreadable cookie', billingStatus, badCookie, 401],
@@ -80,9 +97,12 @@ test.each<[string, (event: never) => unknown, Sent, number]>([
 	['MCP keys, unreadable cookie', listMcpKeys, badCookie, 401],
 	['pictures, unreadable cookie', readPicture, badCookie, 401],
 	['sync, unreadable cookie', pullSync, badCookie, 401],
+	['recipe import, unreadable cookie', importRecipe, { ...badCookie, body: recipe }, 401],
 	['billing status without a household', billingStatus, { query: '' }, 400],
 	['MCP keys, unreadable body', createMcpKey, { ...badCookie, body: '{' }, 400],
-	['auth slot, a body of null', refreshSlot, { ...badCookie, body: 'null' }, 401],
+	['auth slot, a body of null', refreshSlot, { ...badCookie, body: 'null' }, 400],
+	['recipe import, unreadable body', importRecipe, { ...badCookie, body: '{' }, 400],
+	['recipe import, incomplete body', importRecipe, { ...badCookie, body: '{}' }, 400],
 	['sign-in with a made-up code', finishSignIn, { query: `?state=${state}&code=made-up` }, 400]
 ])('%s', async (_name, handle, sent, status) => {
 	const url = new URL(`https://maal.test/${sent.query ?? '?householdId=org_home'}`);
@@ -100,6 +120,7 @@ test.each<[string, (event: never) => unknown, Sent, number]>([
 			env: {
 				DB: {},
 				UGC: {},
+				RECIPE_URL_RATE_LIMIT: {},
 				WORKOS_API_KEY: 'test-key',
 				WORKOS_CLIENT_ID: 'client_test',
 				WORKOS_COOKIE_PASSWORD: secret
