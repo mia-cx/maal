@@ -312,6 +312,8 @@ test('keeps the approved settings and subscribe composition at desktop and phone
 			}
 		});
 	});
+	// The meal plan behind the settings shows the current week.
+	await page.clock.setFixedTime(new Date('2026-08-24T12:00:00.000Z'));
 	await page.setViewportSize({ width: 1280, height: 820 });
 	await seed(page);
 	await page.goto('/settings/account');
