@@ -17,6 +17,7 @@
 <SelectPrimitive.Trigger
 	bind:ref
 	role="combobox"
+	aria-controls="select-content"
 	data-slot="select-trigger"
 	data-size={size}
 	class={cn(

@@ -22,8 +22,10 @@
 </script>
 
 <SelectPortal {...portalProps}>
+	<!-- One list is open at a time, so its trigger can point to it by a fixed name. -->
 	<SelectPrimitive.Content
 		bind:ref
+		id="select-content"
 		{sideOffset}
 		{collisionPadding}
 		{preventScroll}

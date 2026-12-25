@@ -15,7 +15,7 @@
 				ghost:
 					'hover:bg-field aria-expanded:bg-field disabled:text-muted-foreground disabled:opacity-60',
 				destructive:
-					'bg-destructive/10 text-destructive hover:bg-destructive/20 disabled:opacity-50 dark:bg-destructive/20 dark:hover:bg-destructive/30',
+					'bg-destructive/10 text-destructive hover:bg-destructive/15 disabled:opacity-50 dark:bg-destructive/15 dark:hover:bg-destructive/20',
 				link: 'text-foreground underline underline-offset-4 hover:decoration-2'
 			},
 			size: {
