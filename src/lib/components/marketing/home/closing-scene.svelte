@@ -1,20 +1,31 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import WordmarkLogo from '$lib/components/wordmark-logo.svelte';
 	import photo from '$lib/assets/demo-photos/pasta.webp';
+	import wordmark from '$lib/assets/Maal.svg';
 </script>
 
-<!-- The M in the wordmark is a bowl, so dinner drops into it. -->
+<!--
+	The M in the wordmark is a bowl, so dinner drops into it. The bowl is a circle at (331.3, 14.9) with a
+	radius of 189.3. The plate shares its centre and is 12 smaller. Both are in one drawing, because
+	separate elements snap to whole pixels on their own and drift apart.
+-->
 <section class="closing">
 	<h2>What's for dinner?</h2>
 	<a class="button on-salmon" href={resolve('/plan')} data-sveltekit-reload>Open the planner</a>
-	<div class="mark" aria-hidden="true">
-		<WordmarkLogo class="word" />
-		<svg class="dinner" viewBox="-50 -50 100 100">
-			<circle class="china" r="50" />
-			<image href={photo} x="-45.5" y="-45.5" width="91" height="91" class="photo" />
-		</svg>
-	</div>
+	<svg class="mark" viewBox="0 0 1795 551" aria-hidden="true">
+		<mask id="wordmark" style="mask-type: alpha">
+			<image href={wordmark} width="1795" height="551" />
+		</mask>
+		<clipPath id="dinner"><circle r="161" /></clipPath>
+		<rect width="1795" height="551" fill="#fff" mask="url(#wordmark)" />
+		<g transform="translate(331.3 14.9)">
+			<g class="plate">
+				<circle class="china" r="177.3" />
+				<!-- A little larger than the circle and moved right, because the pasta leans left in the photo. -->
+				<image href={photo} x="-163" y="-168" width="336" height="336" clip-path="url(#dinner)" />
+			</g>
+		</g>
+	</svg>
 </section>
 
 <style>
@@ -43,47 +54,31 @@
 		font-weight: 700;
 	}
 	.mark {
-		position: relative;
+		display: block;
 		width: min(100% - 2.5rem, 84rem, 125svh);
 		margin-top: auto;
 		margin-bottom: -0.3vw;
-	}
-	.mark :global(.word) {
-		display: block;
-		width: 100%;
-	}
-	/*
-	 * In Maal.svg, 1795 by 551, the bowl of the M is a circle at (331.3, 14.9) with a radius of 189.3.
-	 * The plate shares its centre and is 12 smaller, so the gap is the same all the way round.
-	 */
-	.dinner {
-		position: absolute;
-		top: calc((14.9 - 177.3) / 551 * 100%);
-		left: calc((331.3 - 177.3) / 1795 * 100%);
-		width: calc(354.6 / 1795 * 100%);
 		overflow: visible;
 	}
 	.china {
 		fill: var(--plate);
-	}
-	.photo {
-		clip-path: circle(50%);
 	}
 	@media (prefers-reduced-motion: no-preference) {
 		@supports (animation-timeline: view()) {
 			.closing {
 				view-timeline: --closing block;
 			}
-			.dinner {
+			.plate {
 				animation: drop-in linear both;
 				animation-timeline: --closing;
 				animation-range: entry 15% entry 100%;
 			}
 		}
 	}
+	/* In the drawing's own units, around the centre of the bowl. */
 	@keyframes drop-in {
 		from {
-			transform: translate(150%, -260%) rotate(220deg);
+			transform: translate(530px, -920px) rotate(220deg);
 			animation-timing-function: ease-in;
 		}
 		78% {
@@ -91,7 +86,7 @@
 			animation-timing-function: ease-out;
 		}
 		88% {
-			transform: translateY(-9%) rotate(-9deg);
+			transform: translateY(-32px) rotate(-9deg);
 			animation-timing-function: ease-in;
 		}
 		to {
