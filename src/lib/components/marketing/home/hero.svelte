@@ -1,245 +1,344 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { ArrowRight } from '@lucide/svelte';
 	import MealPlate from '$lib/components/dashboard/meal-plate.svelte';
-
 	import { sampleDish, type DishName } from './sample-week';
 
-	const phrases = [
-		'executive dysfunction',
-		"people who can't meal plan",
-		'tab-hoarders',
-		'real life',
-		'low spoons',
-		'households with moving parts',
-		'the 5PM food panic',
-		'fridge-staring season',
-		'people who live on backup meals',
-		'imperfect weeks',
-		'decision fatigue'
-	];
-	const separator = ', ';
-	const plates: DishName[] = [
-		'pasta',
-		'bowls',
-		'eggs',
-		'pizza',
-		'curry',
-		'soup',
-		'roast',
-		'tacos',
-		'burgers',
-		'salad',
-		'salmon'
-	];
+	const seats = [
+		['imperfect weeks', 'eggs'],
+		['executive dysfunction', 'pasta'],
+		["people who can't meal plan", 'soup'],
+		['tab-hoarders', 'tacos'],
+		['real life', 'pizza'],
+		['low spoons', 'noodles'],
+		['households with moving parts', 'eggs'],
+		['the 5PM food panic', 'pasta'],
+		['fridge-staring season', 'noodles'],
+		['people who live on backup meals', 'pizza'],
+		['decision fatigue', 'salad']
+	] as const satisfies readonly [string, DishName][];
+
+	let selected = $state(0);
+	const wrap = (index: number) => (index + seats.length) % seats.length;
+	const middle = Math.floor(seats.length / 2);
+
+	// Load the offscreen dishes before the first turn brings them into view.
+	function loadPhotos(table: HTMLElement) {
+		for (const image of table.querySelectorAll('img')) image.loading = 'eager';
+	}
 </script>
 
-<section class="hero" style="--count: {phrases.length}">
-	<div class="stage">
-		<div class="copy">
-			<h1>
-				<span class="lead">Meal planning built for</span>
-				<span class="slot">
-					<span class="reel">
-						{#each phrases as phrase, index (phrase)}
-							<span class="phrase" style="--index: {index}" aria-hidden={index > 0 || undefined}
-								>{phrase}{#if index < phrases.length - 1}<span class="comma">{separator}</span
-									>{/if}</span
+{#snippet arrow()}
+	<svg
+		viewBox="0 0 56 48"
+		fill="none"
+		stroke="currentColor"
+		stroke-width="4"
+		stroke-linecap="round"
+		stroke-linejoin="round"
+		aria-hidden="true"
+	>
+		<path d="M5 26Q25 23 50 24M34 8Q42 18 51 24Q41 30 33 40" />
+	</svg>
+{/snippet}
+
+<section class="hero">
+	<div class="invitation">
+		<h1 aria-label="Meal planning built for {seats[selected][0]}.">
+			Meal planning <span class="lead">built for</span>
+			<span class="slot" role="radiogroup" aria-label="Meal planning built for">
+				{#each seats as [phrase], index (phrase)}
+					<input
+						type="radio"
+						name="audience"
+						id="seat-{index}"
+						aria-label={phrase}
+						class="sr-only"
+						value={index}
+						bind:group={selected}
+					/>
+					<span class="choice" aria-hidden="true">
+						<label class="prev" for="seat-{wrap(index - 1)}">{@render arrow()}</label>
+						<span class="phrase" style:--letters={phrase.length}>
+							{phrase}.
+							<svg
+								class="stroke"
+								viewBox="0 0 600 24"
+								preserveAspectRatio="none"
+								aria-hidden="true"
 							>
-						{/each}
+								<path
+									d="M1 15Q245 -8 591 7L600 11Q325 5 170 13Q384 6 544 19L537 22Q284 14 84 23L73 19L111 14L7 19Z"
+								/>
+							</svg>
+						</span>
+						<label class="next" for="seat-{wrap(index + 1)}">{@render arrow()}</label>
 					</span>
-				</span>
-			</h1>
-			<p class="intro">
-				Put dinner on a day, or keep it for later. Maal is free on your device and works offline.
-			</p>
-			<a class="button on-salmon" href={resolve('/plan')} data-sveltekit-reload>Open the planner</a>
-		</div>
-		<div class="shelf" aria-hidden="true">
-			<div class="arrive">
-				<div class="roll">
-					{#each plates as name (name)}
-						{@const { title, image, cookTimeMinutes } = sampleDish(name)}
-						<div class="wheel">
-							<MealPlate {title} {image} cookMinutes={cookTimeMinutes} class="w-full" />
-						</div>
-					{/each}
-				</div>
+				{/each}
+			</span>
+		</h1>
+		<a href={resolve('/plan')} data-sveltekit-reload
+			>Start planning for free <ArrowRight size={20} /></a
+		>
+	</div>
+	<div class="table" aria-hidden="true" {@attach loadPhotos}>
+		<svg
+			class="cat"
+			viewBox="0 0 240 140"
+			fill="none"
+			stroke="currentColor"
+			stroke-width="4"
+			stroke-linecap="round"
+			stroke-linejoin="round"
+		>
+			<path
+				fill="var(--fur)"
+				d="M59 120Q43 101 48 73Q47 47 53 10Q54 3 62 9L95 37Q120 31 146 38L181 12Q189 6 188 17L184 75Q191 100 175 120Z"
+			/>
+			<path d="M67 40L61 21L78 36M159 39L178 25L174 46" stroke="white" stroke-width="3" />
+			<g stroke="none" fill="white">
+				<ellipse cx="96" cy="73" rx="16" ry="19" transform="rotate(8 96 73)" />
+				<ellipse cx="142" cy="72" rx="15" ry="19" />
+			</g>
+			<g class="pupils" fill="var(--fur)" stroke="none">
+				<ellipse cx="98" cy="80" rx="7.5" ry="10" />
+				<ellipse cx="140" cy="79" rx="7" ry="10" />
+			</g>
+			<path d="M114 93l6 5 6-6Z" fill="white" stroke="white" stroke-width="2" />
+			<path d="M108 102q7 6 12-4 5 10 12 3" stroke="white" stroke-width="2.8" />
+			<path
+				d="M48 82L13 72M49 93L9 96M52 103L26 113M185 82L222 74M186 92L230 97M182 103L209 112"
+				stroke-width="3"
+			/>
+			<path d="M2 120Q115 117 238 120" stroke-width="3" />
+			<g fill="white" stroke="var(--fur)">
+				<path
+					d="M52 121c-2-26 37-29 38-4q1 14-12 12-6 6-13 1-11 3-13-9ZM149 119c-1-24 35-26 36 0q1 12-10 11-6 5-12 1-12 2-14-12Z"
+				/>
+				<path d="M64 130l-1-8m15 7-1-9m86 10-1-9m13 8-1-8" stroke-width="3" />
+			</g>
+		</svg>
+		<svg
+			class="sparkles"
+			viewBox="0 0 600 160"
+			fill="none"
+			stroke="currentColor"
+			stroke-width="3.2"
+			stroke-linejoin="round"
+		>
+			<path
+				d="M98 37Q96 55 79 56Q96 59 96 76Q100 58 115 58Q98 55 98 37ZM60 84Q59 95 49 95Q60 97 60 108Q62 97 72 97Q61 94 60 84ZM502 15Q499 34 485 34Q501 36 502 54Q505 36 520 36Q503 32 502 15ZM555 85Q554 98 541 98Q553 101 554 113Q557 100 568 99Q556 96 555 85Z"
+			/>
+		</svg>
+		<!-- The farthest plate changes sides off screen, so the table wraps in both directions. -->
+		{#each seats as [, name], index (index)}
+			{@const offset = wrap(index - selected + middle) - middle}
+			{@const { title, image } = sampleDish(name)}
+			<div class="dish" style:--offset={offset} class:away={Math.abs(offset) === middle}>
+				<MealPlate {title} {image} class="w-full" />
+				{#if offset !== 0}
+					<label class="serve" for="seat-{index}" aria-label={title}></label>
+				{/if}
 			</div>
-		</div>
+		{/each}
 	</div>
 </section>
 
 <style>
 	.hero {
-		/* Every phrase fits on one line from tablet width up. */
-		--type: clamp(2.7rem, min(5.6vw, 11.6svh), 5.4rem);
-		--wheel: clamp(11rem, min(17vw, 26svh), 17rem);
-		--rest: 2.6s;
-		background: var(--brand-salmon);
-		color: #fff;
-	}
-	.stage {
+		--fur: #0a0a0a;
+		--plate-size: min(20vw, 26svh);
+		--seat-width: 20vw;
+		--cat-size: min(22vw, 33svh);
 		display: flex;
-		min-height: 100svh;
 		flex-direction: column;
-		justify-content: space-between;
-		overflow: clip;
-		padding-top: clamp(6rem, 13svh, 8rem);
+		min-height: 100svh;
+		padding-top: 5rem;
+		text-align: center;
 	}
-	.copy {
-		width: min(100% - 2.5rem, 84rem);
-		margin-inline: auto;
+	.invitation {
+		margin-block: auto;
+		padding: 1.5rem 0;
 	}
 	h1 {
-		font-size: var(--type);
-		letter-spacing: -0.045em;
-		line-height: 1.08;
-		text-wrap: wrap;
+		font-size: min(7.25vw, 12svh, 8rem);
+		letter-spacing: -0.05em;
+		line-height: 1.06;
 	}
-	h1 span {
-		display: block;
+	.slot {
+		display: grid;
+		position: relative;
+		width: 12em;
+		max-width: 100%;
+		margin: 0.05em auto 0;
 	}
-	/* Without motion, the other phrases follow as one small paragraph. */
-	.reel {
-		font-size: clamp(1.1rem, 2vw, 1.5rem);
-		letter-spacing: -0.01em;
-		line-height: 1.5;
-	}
-	.phrase:first-child {
-		margin-bottom: 1rem;
-		font-size: var(--type);
-		letter-spacing: -0.045em;
-		line-height: 1.08;
-	}
-	.phrase:not(:first-child) {
-		display: inline;
-	}
-	h1 .comma {
-		display: inline;
-	}
-	.phrase:first-child .comma {
+	.choice {
 		display: none;
-	}
-	.intro {
-		max-width: 34rem;
-		margin-top: clamp(1rem, 2.5svh, 1.75rem);
-		font-size: clamp(1.0625rem, 1.5vw, 1.3rem);
-		font-weight: 600;
-		line-height: 1.45;
-	}
-	.button {
-		display: inline-flex;
-		min-height: 3.25rem;
+		grid-template-columns: max(0.75em, 44px) 1fr max(0.75em, 44px);
 		align-items: center;
-		margin-top: clamp(1rem, 2.5svh, 1.75rem);
+		justify-items: center;
+		min-height: 1.12em;
+	}
+	input:checked + .choice {
+		display: grid;
+	}
+	input:focus-visible + .choice label {
+		outline: 2px solid;
+		outline-offset: 2px;
+	}
+	.choice label {
+		display: grid;
+		width: 100%;
+		aspect-ratio: 1;
+		place-items: center;
+		cursor: pointer;
+		border-radius: 50%;
+	}
+	label svg {
+		width: 70%;
+	}
+	.prev {
+		transform: rotate(180deg);
+	}
+	.phrase {
+		position: relative;
+		font-size: min(1em, calc(18em / var(--letters)));
+		letter-spacing: -0.05em;
+	}
+	.stroke {
+		position: absolute;
+		top: calc(100% + 0.08em);
+		left: 0;
+		width: 100%;
+		height: 0.23em;
+		fill: var(--brand-salmon);
+		transform-origin: left;
+	}
+	a {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.85rem;
+		margin-top: clamp(2.5rem, 5vw, 5rem);
+		padding: 1.1rem 1.8rem;
 		border-radius: 999px;
-		background: #fff;
-		padding-inline: 1.75rem;
-		color: var(--brand-salmon);
+		background: var(--foreground);
+		color: var(--background);
+		font-size: clamp(1rem, 1.3vw, 1.25rem);
 		font-weight: 700;
 	}
-	.shelf {
-		--plate-track: rgb(255 255 255 / 35%);
-		--plate-shade: transparent;
-		--ring-ink: #fff;
-		margin-top: 2rem;
-		padding-bottom: 1.25rem;
+	.table {
+		position: relative;
+		--check: calc(var(--plate-size) * 0.28);
+		height: var(--plate-size);
+		margin-top: calc(var(--cat-size) * 0.5);
+		background-color: color-mix(in srgb, var(--brand-salmon) 66%, white);
+		background-image:
+			linear-gradient(90deg, #fff5 50%, transparent 50%),
+			linear-gradient(#fff5 50%, transparent 50%);
+		background-size: var(--check) var(--check);
+		background-position: center top;
 	}
-	.roll {
-		display: flex;
-		width: max-content;
-		padding-left: max(1.25rem, calc((100vw - 84rem) / 2));
+	.cat,
+	.sparkles,
+	.dish {
+		position: absolute;
+		left: 50%;
+		translate: -50% 0;
 	}
-	.wheel {
-		width: var(--wheel);
-		flex: none;
+	.cat {
+		width: var(--cat-size);
+		bottom: calc(100% - var(--cat-size) * 0.09);
+		z-index: 1;
 	}
-
-	@media (prefers-reduced-motion: no-preference) {
-		/* All phrases share one grid cell, so the tallest one reserves the space and nothing moves. */
-		.reel {
-			display: grid;
+	.sparkles {
+		width: min(106%, calc(var(--cat-size) * 2.45));
+		bottom: 98%;
+	}
+	.dish {
+		width: var(--plate-size);
+		top: 0;
+		transform: translate(
+				calc(var(--offset) * var(--seat-width)),
+				calc(min(var(--offset) * var(--offset), 4) * -8%)
+			)
+			rotate(calc(var(--offset) * 15deg));
+	}
+	.away {
+		/* Break the transition before a plate wraps, even on repeated keypresses. */
+		display: none;
+	}
+	.serve {
+		position: absolute;
+		inset: 8.33%;
+		border-radius: 50%;
+		cursor: pointer;
+	}
+	@media (max-width: 48rem), (orientation: portrait) {
+		.hero {
+			--plate-size: min(49vw, 24svh);
+			--seat-width: max(33.333vw, var(--plate-size));
+			--cat-size: min(59vw, 33svh);
 		}
-		.phrase,
-		.phrase:not(:first-child) {
+		h1 {
+			font-size: min(12vw, 7.15svh);
+		}
+		.lead {
 			display: block;
-			grid-area: 1 / 1;
-			margin: 0;
-			font-size: var(--type);
-			letter-spacing: -0.045em;
-			line-height: 1.08;
-			opacity: 0;
-			/* The first phrase starts at rest, so the headline is complete at first paint. */
-			animation: swap calc(var(--count) * var(--rest)) var(--ease-smooth-out) infinite;
-			animation-delay: calc(var(--index) * var(--rest) - 0.4s);
 		}
-		h1 .comma {
-			display: none;
+		.slot {
+			width: 100%;
+			margin-top: 0.3em;
 		}
-		h1:hover .phrase {
-			animation-play-state: paused;
+		.choice {
+			container-type: inline-size;
+			min-height: 2.2em;
+			padding-inline: 0.5rem;
 		}
-
-		/* The plates roll in from the right: one turn moves a plate by its own circumference. */
-		.arrive {
-			animation: arrive 1100ms var(--ease-smooth-out) both;
+		.phrase {
+			/* Two lines between the arrow targets, even on a narrow phone. */
+			font-size: min(1em, calc((100cqi - 88px) * 3.15 / var(--letters)));
+			text-wrap: balance;
 		}
-		.arrive .wheel :global(.plate) {
-			animation: spin 1100ms var(--ease-smooth-out) both;
-		}
-
-		/* They roll on while the hero scrolls away. */
-		@supports (animation-timeline: view()) {
-			.hero {
-				view-timeline: --hero block;
-			}
-			.roll,
-			.wheel {
-				animation: roll linear both;
-				animation-timeline: --hero;
-				animation-range: exit 0% exit 100%;
-			}
-			.wheel {
-				animation-name: turn;
-			}
+		a {
+			margin-top: max(2.5rem, 6svh);
 		}
 	}
-
-	/* 11 phrases, so each one has 9% of the cycle: in, rest, out. */
-	@keyframes swap {
-		0% {
-			opacity: 0;
-			transform: translateY(0.3em);
-		}
-		1.3%,
-		8.2% {
-			opacity: 1;
-			transform: none;
-		}
-		9.1%,
-		100% {
-			opacity: 0;
-			transform: translateY(-0.3em);
+	@media (max-height: 48rem) and (orientation: landscape) {
+		.hero {
+			--plate-size: 22svh;
+			--cat-size: 28svh;
 		}
 	}
-	@keyframes arrive {
+	@media (prefers-reduced-motion: no-preference) {
+		.dish {
+			transition: transform var(--duration-very-slow) var(--ease-smooth-out);
+		}
+		.dish:has(.serve:hover) :global(.plate) {
+			transform: translateY(-4%);
+		}
+		.dish :global(.plate) {
+			transition: transform var(--duration-fast) var(--ease-smooth-out);
+		}
+		.stroke {
+			animation: underline var(--duration-very-slow) var(--ease-smooth-out);
+		}
+		.pupils,
+		label svg {
+			transition: transform var(--duration-quick) var(--ease-smooth-out);
+		}
+		label:hover svg {
+			transform: translateX(10%);
+		}
+		.hero:has(.next:hover) .pupils {
+			transform: translate(6px, -5px);
+		}
+		.hero:has(.prev:hover) .pupils {
+			transform: translate(-6px, -5px);
+		}
+	}
+	@keyframes underline {
 		from {
-			transform: translateX(calc(var(--wheel) * 3.1416));
-		}
-	}
-	@keyframes spin {
-		from {
-			transform: rotate(360deg);
-		}
-	}
-	@keyframes roll {
-		to {
-			transform: translateX(calc(var(--wheel) * -1.5708));
-		}
-	}
-	@keyframes turn {
-		to {
-			transform: rotate(-180deg);
+			transform: scaleX(0);
 		}
 	}
 </style>
