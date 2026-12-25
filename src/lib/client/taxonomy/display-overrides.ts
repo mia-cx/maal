@@ -276,6 +276,8 @@ const saveUnitFamily = async (
 		baseUnitId: string;
 		entered: readonly string[];
 		shown: readonly string[];
+		/** Every unit name the household can use. */
+		names: readonly UnitAlias[];
 	}
 ): Promise<void> => {
 	if (sameNames(params.entered, params.shown)) return;
@@ -292,10 +294,7 @@ const saveUnitFamily = async (
 			active(saved).map(({ preferredUnitAliasId }) => preferredUnitAliasId ?? '')
 		)
 	).filter((row) => row !== undefined);
-	const usable = await usableInHousehold(database, params);
-	const inFamily = usable(await database.unitAliases.toArray()).filter(
-		(row) => row.baseUnitId === baseUnitId
-	);
+	const inFamily = params.names.filter((row) => row.baseUnitId === baseUnitId);
 
 	const kept = new Set<string>();
 	for (const name of params.entered) {
@@ -418,7 +417,8 @@ export const saveHouseholdDisplayOverrides = async (
 			!shown.ingredientOverrides.some(
 				(saved) =>
 					saved.baseFood === row.baseFood &&
-					saved.preferredFoodAlias === row.preferredFoodAlias &&
+					// Until a saved name is installed, the form has nothing to show for it.
+					['', saved.preferredFoodAlias].includes(row.preferredFoodAlias) &&
 					saved.preferredMeasureUnit === row.preferredMeasureUnit
 			)
 	);
@@ -463,10 +463,13 @@ export const saveHouseholdDisplayOverrides = async (
 		(row) => row.baseUnit
 	);
 	const enteredUnits = Map.groupBy([...presetRows, ...unitRows], (row) => row.baseUnit);
+	const usable = await usableInHousehold(context.database, params);
+	const names = usable(await context.database.unitAliases.toArray());
 	for (const [baseUnitId, rows] of enteredUnits) {
 		await saveUnitFamily(context, {
 			...params,
 			baseUnitId,
+			names,
 			entered: rows.map((row) => row.preferredUnitAlias),
 			shown: (shownUnits.get(baseUnitId) ?? []).flatMap((row) => row.preferredUnitAlias ?? [])
 		});
