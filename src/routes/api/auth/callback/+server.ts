@@ -1,4 +1,5 @@
 import { error, redirect } from '@sveltejs/kit';
+import { OauthException } from '@workos-inc/node';
 import { assertReauthenticatedUser } from '$lib/auth-slots';
 import {
 	assertAuthSlotCookieFits,
@@ -87,6 +88,10 @@ export const GET: RequestHandler = async (event) => {
 		destination.searchParams.set('authStatus', 'authenticated');
 		redirect(303, `${destination.pathname}${destination.search}${destination.hash}`);
 	} catch (cause) {
+		// WorkOS's answer to a code that is made up, used or expired.
+		if (cause instanceof OauthException && cause.error === 'invalid_grant') {
+			error(400, 'The authentication flow is invalid or expired');
+		}
 		if (cause && typeof cause === 'object' && 'status' in cause) throw cause;
 		return taggedErrorResponse(cause);
 	}

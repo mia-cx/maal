@@ -1,4 +1,4 @@
-import { json, type RequestEvent } from '@sveltejs/kit';
+import { isHttpError, json, type RequestEvent } from '@sveltejs/kit';
 import { Schema } from 'effect';
 
 import {
@@ -92,6 +92,7 @@ const defaultAuthenticate = async (event: RequestEvent): Promise<HouseholdAdmini
 	try {
 		return await authenticateSyncSlot(event);
 	} catch (cause) {
+		if (isHttpError(cause)) throw cause;
 		const tagged = typeof cause === 'object' && cause !== null && '_tag' in cause;
 		if (!tagged || cause._tag !== 'SyncUnauthenticated') {
 			throw new HouseholdAdministrationError({ code: 'workos_unavailable', cause });
@@ -129,6 +130,8 @@ const statusFor = (code: HouseholdAdministrationErrorCode): number =>
 							: 503;
 
 export const householdAdministrationErrorResponse = (cause: unknown): Response => {
+	// SvelteKit answers its own errors, such as the 404 for a malformed slot ID.
+	if (isHttpError(cause)) throw cause;
 	const error =
 		cause instanceof HouseholdAdministrationError
 			? cause

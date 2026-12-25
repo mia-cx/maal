@@ -32,6 +32,25 @@ const fewerFoodNames = [
 	}
 ];
 
+/** Three foods for the browser tests, where storing a row is much slower than in the unit tests. */
+const fewFoods = [
+	...fewerFoodNames,
+	{
+		find: /^\.\/seed\/rows\.js$/,
+		replacement: fileURLToPath(new URL('tests/fixtures/few-foods.ts', import.meta.url))
+	}
+];
+
+const fullCatalogTest = 'tests/browser/full-catalog.spec.ts';
+
+/** A function, because Vitest changes the configuration of a project in place. */
+const inChromium = () => ({
+	enabled: true,
+	headless: true,
+	provider: playwright(),
+	instances: [{ browser: 'chromium' as const }]
+});
+
 /**
  * Only a build that reports errors makes source maps. The deploy sends them to Sentry and deletes
  * the public ones. The server's stay linked, because Wrangler reads them when it bundles the Worker.
@@ -84,7 +103,12 @@ export default defineConfig({
 		]
 	},
 	test: {
-		expect: { requireAssertions: true },
+		expect: {
+			requireAssertions: true,
+			// How long `expect.poll` and `expect.element` keep trying, which costs nothing once they
+			// succeed. The default second is too short on a busy machine. Every test has more time than this.
+			poll: { timeout: 10_000 }
+		},
 		maxWorkers: 4,
 		coverage: {
 			provider: 'v8',
@@ -101,7 +125,7 @@ export default defineConfig({
 					environment: 'node',
 					include: ['src/**/*.{test,spec}.{js,ts}', 'tests/unit/**/*.{test,spec}.{js,ts}'],
 					exclude: ['src/**/*.svelte.{test,spec}.{js,ts}', ...d1TestFiles],
-					setupFiles: ['tests/fixtures/english.ts'],
+					setupFiles: ['tests/fixtures/no-network.ts', 'tests/fixtures/english.ts'],
 					alias: fewerFoodNames,
 					// The first database a file opens also loads the catalog, which is slow on a busy machine.
 					testTimeout: 15_000,
@@ -114,7 +138,7 @@ export default defineConfig({
 					name: 'd1',
 					environment: 'node',
 					include: d1TestFiles,
-					setupFiles: ['tests/fixtures/english.ts'],
+					setupFiles: ['tests/fixtures/no-network.ts', 'tests/fixtures/english.ts'],
 					fileParallelism: false,
 					sequence: { groupOrder: 1 },
 					// These are integration checks, not five-second performance budgets.
@@ -127,13 +151,21 @@ export default defineConfig({
 				test: {
 					name: 'browser',
 					include: ['tests/browser/**/*.{test,spec}.{js,ts}'],
-					alias: fewerFoodNames,
-					browser: {
-						enabled: true,
-						headless: true,
-						provider: playwright(),
-						instances: [{ browser: 'chromium' }]
-					}
+					exclude: [fullCatalogTest],
+					alias: fewFoods,
+					// After the unit tests, which otherwise take the cores that Chromium needs.
+					sequence: { groupOrder: 2 },
+					browser: inChromium()
+				}
+			},
+			{
+				extends: './vite.config.ts',
+				test: {
+					name: 'browser-full-catalog',
+					include: [fullCatalogTest],
+					// Last, so storing thousands of rows has the machine to itself.
+					sequence: { groupOrder: 3 },
+					browser: inChromium()
 				}
 			}
 		]

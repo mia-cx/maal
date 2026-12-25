@@ -90,4 +90,36 @@ describe('MCP key management routes', () => {
 		expect((await GET(routeEvent('GET'))).status).toBe(200);
 		expect((await DELETE(routeEvent('DELETE', { keyId: created.record.id }))).status).toBe(200);
 	});
+
+	test('names what is wrong with a request, for the settings to explain', async () => {
+		const key = { label: 'Kitchen assistant', scopes: ['households:read'] };
+		const selected = { ...key, grantMode: 'selected' };
+		const households = ['org_family'];
+		const refusals: [Response, number, string][] = [
+			[await POST(routeEvent('POST', selected)), 400, 'household_required'],
+			[
+				await POST(routeEvent('POST', { ...selected, selectedHouseholdIds: ['org_other'] })),
+				403,
+				'household_forbidden'
+			],
+			[
+				await POST(
+					routeEvent('POST', { ...key, grantMode: 'all', selectedHouseholdIds: households })
+				),
+				400,
+				'all_grant_cannot_select_households'
+			],
+			[
+				await POST(routeEvent('POST', { ...key, grantMode: 'all', expiresAt: 'tomorrow' })),
+				400,
+				'invalid_expiry'
+			],
+			[await PUT(routeEvent('PUT', { keyId: 'unknown' })), 404, 'not_found'],
+			[await DELETE(routeEvent('DELETE', { keyId: 'unknown' })), 404, 'not_found']
+		];
+		for (const [response, status, error] of refusals) {
+			expect(response.status).toBe(status);
+			await expect(response.json()).resolves.toEqual({ error });
+		}
+	});
 });

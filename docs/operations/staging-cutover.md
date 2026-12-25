@@ -242,6 +242,8 @@ STRIPE_PRODUCT_ID
 BILLING_MAINTENANCE_SECRET
 ```
 
+Changing `WORKOS_COOKIE_PASSWORD` later signs everyone out, so do that only on purpose.
+
 Repeat this command for each name, supplying the value only at Wrangler's prompt:
 
 ```sh

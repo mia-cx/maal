@@ -108,7 +108,7 @@ const pickPhoto = async (contents?: string) => {
 	const photo = contents ?? (await canvas.convertToBlob({ type: 'image/png' }));
 	const input = document.querySelector<HTMLInputElement>('input[type=file][accept="image/*"]')!;
 	await userEvent.upload(input, new File([photo], 'soup.png', { type: 'image/png' }));
-	await vi.waitFor(() => expect(createImageBitmap).toHaveBeenCalled());
+	await expect.poll(() => createImageBitmap).toHaveBeenCalled();
 };
 
 const stored = async (name: string) =>
@@ -117,7 +117,7 @@ const stored = async (name: string) =>
 /** Lets the photo finish, with time for a change that should not happen. */
 const finishPhotoAndSettle = async () => {
 	finishPhoto();
-	await vi.waitFor(async () => expect(await database.pictures.count()).toBe(1));
+	await expect.poll(() => database.pictures.count()).toBe(1);
 	await new Promise((resolve) => setTimeout(resolve, 200));
 };
 
@@ -191,7 +191,7 @@ test.each([
 	await save();
 
 	finishPhoto();
-	await vi.waitFor(async () => expect(await database.pictures.count()).toBe(2));
+	await expect.poll(() => database.pictures.count()).toBe(2);
 	await new Promise((resolve) => setTimeout(resolve, 200));
 	expect(await stored('Soup')).toMatchObject({ imageUrl });
 	expect(await stored('Stew')).toMatchObject({ imageUrl });

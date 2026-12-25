@@ -1,4 +1,5 @@
 import { json } from '@sveltejs/kit';
+import { Either, Schema } from 'effect';
 import {
 	assertAuthSlotCookieFits,
 	authCookieOptions,
@@ -10,6 +11,11 @@ import {
 } from '$lib/server/auth-slots';
 import type { RequestHandler } from './$types';
 
+/** The body may also be left out. */
+const RefreshRequestSchema = Schema.parseJson(
+	Schema.Struct({ organizationId: Schema.optional(Schema.String) })
+);
+
 export const POST: RequestHandler = async (event) => {
 	try {
 		const slotId = routeSlotId(event);
@@ -18,12 +24,14 @@ export const POST: RequestHandler = async (event) => {
 		if (!sealedSession)
 			return json({ authSlotId: slotId, status: 'reauthRequired' }, { status: 401 });
 
-		const body = (await event.request.json().catch(() => ({}))) as { organizationId?: unknown };
-		const organizationId =
-			typeof body.organizationId === 'string' ? body.organizationId : undefined;
+		const body = await event.request.text().catch(() => null);
+		const request = Schema.decodeUnknownEither(RefreshRequestSchema)(body === '' ? '{}' : body);
+		if (Either.isLeft(request)) {
+			return json({ error: { _tag: 'AuthSlotRequestMalformed' } }, { status: 400 });
+		}
 		const result = await authSlotAdapterFor(event.platform?.env).refresh(
 			sealedSession,
-			organizationId
+			request.right.organizationId
 		);
 
 		if (!result.authenticated) {

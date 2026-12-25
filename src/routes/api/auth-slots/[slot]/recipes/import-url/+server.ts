@@ -1,7 +1,9 @@
-import { Schema } from 'effect';
+import { isHttpError } from '@sveltejs/kit';
+import { Either, Schema } from 'effect';
 import type { RequestHandler } from './$types';
 
 import { RecipeImportedCandidateSchema } from '$lib/domain/recipes/schema.js';
+import { reportError } from '$lib/server/observability/report-error.js';
 import { authenticateSyncSlot } from '$lib/server/sync/auth.js';
 import { fetchRecipeCandidate } from '$lib/server/recipe-import/parser.js';
 import {
@@ -23,7 +25,13 @@ export const POST: RequestHandler = async (event) => {
 		if (Number(event.request.headers.get('content-length') ?? 0) > 4_096) {
 			return Response.json({ error: 'request_too_large' }, { status: 413 });
 		}
-		const request = Schema.decodeUnknownSync(ImportRequestSchema)(await event.request.json());
+		const decoded = Schema.decodeUnknownEither(ImportRequestSchema)(
+			await event.request.json().catch(() => null)
+		);
+		if (Either.isLeft(decoded)) {
+			return Response.json({ error: 'invalid_request' }, { status: 400 });
+		}
+		const request = decoded.right;
 		const actor = await authenticateSyncSlot(event);
 		const now = new Date().toISOString();
 		await authorizeBrowserRecipeImport({
@@ -43,15 +51,22 @@ export const POST: RequestHandler = async (event) => {
 			candidate: Schema.encodeSync(RecipeImportedCandidateSchema)(candidate)
 		});
 	} catch (cause) {
+		// SvelteKit answers its own errors, such as the 404 for a malformed slot ID.
+		if (isHttpError(cause)) throw cause;
 		const tag = cause && typeof cause === 'object' && '_tag' in cause ? cause._tag : null;
 		const status =
 			tag === 'SyncUnauthenticated'
 				? 401
-				: tag === 'SyncCapabilityDenied' || tag === 'SyncPermissionDenied'
+				: tag === 'SyncIdentityMismatch' ||
+					  tag === 'SyncCapabilityDenied' ||
+					  tag === 'SyncPermissionDenied'
 					? 403
 					: tag === 'RemoteComputeRateLimited'
 						? 429
-						: 400;
+						: tag === 'RecipeImportFetchError' || tag === 'RecipeImportParseError'
+							? 400
+							: 503;
+		if (status >= 500) reportError(cause);
 		return Response.json({ error: tag ?? 'recipe_import_failed' }, { status });
 	}
 };
