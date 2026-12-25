@@ -54,11 +54,23 @@ const MEALS_TO_RELEASE = `FROM meals a
 	WHERE a.household_id <> ?1 AND ${usesOwned('meal')} AND ${isSynced('meal')}`;
 
 /**
+ * Nothing releases a food preference: it can say what someone can't eat, so the food stays for as long
+ * as it does.
+ */
+const NAMING_PREFERENCES = `FROM user_food_preferences a WHERE a.deleted_at IS NULL
+	AND a.food_id IN (SELECT id FROM foods WHERE household_id = ?1)`;
+
+/**
  * SQL that is true while something that syncs still names household `?1`, or a food or unit of it.
  * Deleting those rows then would change it behind the back of every device.
  */
 export const STILL_REFERENCED_SQL = `(EXISTS (SELECT 1 ${RECIPES_TO_RELEASE})
-	OR EXISTS (SELECT 1 ${MEALS_TO_RELEASE}))`;
+	OR EXISTS (SELECT 1 ${MEALS_TO_RELEASE}) OR EXISTS (SELECT 1 ${NAMING_PREFERENCES}))`;
+
+/** SQL for how many records of each kind household `?1` still waits for. */
+export const WAITS_FOR_SQL = `(SELECT COUNT(*) ${RECIPES_TO_RELEASE}) AS recipes,
+	(SELECT COUNT(*) ${MEALS_TO_RELEASE}) AS meals,
+	(SELECT COUNT(*) ${NAMING_PREFERENCES}) AS foodPreferences`;
 
 const GROUP_OF = {
 	savedFromHouseholdId: 'header',

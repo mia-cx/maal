@@ -69,6 +69,8 @@ const commitMutations = async (
 	now: () => Date
 ): Promise<MutationReceipt[]> => {
 	const receipts: MutationReceipt[] = [];
+	// A request arrives once, whatever else D1 gets while its changes are committed.
+	const receivedAt = now().toISOString();
 	for (const mutation of request.mutations) assertMutation(householdId, actorUserId, mutation);
 	for (const mutation of request.mutations) {
 		try {
@@ -79,7 +81,7 @@ const commitMutations = async (
 					deviceId: request.deviceId,
 					mutation,
 					mode,
-					receivedAt: now().toISOString()
+					receivedAt
 				})
 			);
 		} catch (error) {
