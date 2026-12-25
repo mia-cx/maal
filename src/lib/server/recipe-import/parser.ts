@@ -107,14 +107,17 @@ const number = (...candidates: unknown[]): number | null => {
 
 /** What the page's relative addresses start from: its `<base href>`, or its own address. */
 const baseAddress = (html: string, pageUrl: string): string => {
-	const href = text(/<base\b[^>]*?\shref\s*=\s*["']?([^"'\s>]+)/i.exec(html)?.[1]);
+	const tag = /<base\b[^>]*?\shref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i.exec(
+		html.replace(/<!--[\s\S]*?-->/g, '')
+	);
+	const href = text(tag?.[1] ?? tag?.[2] ?? tag?.[3]);
 	return href && URL.canParse(href, pageUrl) ? new URL(href, pageUrl).href : pageUrl;
 };
 
-/** A web address, written out or as a reference (`{ "@id": … }`). */
+/** A web address, written out or as a reference (`{ "@id": … }`). `_:photo` is only a label. */
 const webAddress = (value: unknown, base: string): string | null => {
 	const source = text(record(value) ? value['@id'] : value);
-	if (!source || !URL.canParse(source, base)) return null;
+	if (!source || source.startsWith('_:') || !URL.canParse(source, base)) return null;
 	const url = new URL(source, base);
 	return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null;
 };
@@ -148,7 +151,7 @@ const imageAddress = (
 			.map((value) => webAddress(value, base))
 			.find((value) => value !== null);
 		return {
-			address: address ?? (id && !new URL(id).hash ? id : null),
+			address: address ?? (id && !isDescribed(picture) && !new URL(id).hash ? id : null),
 			area: pixels(picture.width) * pixels(picture.height)
 		};
 	});

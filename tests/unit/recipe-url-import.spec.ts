@@ -214,6 +214,25 @@ describe('recipe URL candidate boundary', () => {
 			expected: 'https://recipes.example/assets/soup.jpg'
 		},
 		{
+			page: 'comments out an older base',
+			head: '<!-- <base href="/old/"> --><base href="/my photos/">',
+			image: 'soup.jpg',
+			expected: 'https://recipes.example/my%20photos/soup.jpg'
+		},
+		{
+			page: 'labels a photo it never describes',
+			image: [{ '@id': '_:photo' }, 'https://cdn.example/soup.jpg'],
+			expected: 'https://cdn.example/soup.jpg'
+		},
+		{
+			page: 'gives a photo without a usable address the ID of a page',
+			image: [
+				{ '@id': 'https://recipes.example/soups', url: 'data:,', width: 900, height: 900 },
+				'https://cdn.example/soup.jpg'
+			],
+			expected: 'https://cdn.example/soup.jpg'
+		},
+		{
 			page: 'embeds the photo before linking it',
 			image: ['data:image/gif;base64,R0lGODlhAQABAAAAACw=', 'https://cdn.example/soup.jpg'],
 			expected: 'https://cdn.example/soup.jpg'
