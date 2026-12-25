@@ -64,7 +64,7 @@
 
 	const hasCheckIn = $derived(Boolean(meal.latestCheckIn));
 	const showCheckIn = $derived(Boolean(oncheckin && mealCanCheckIn(meal, currentDate)));
-	const checkInLabel = $derived(hasCheckIn ? 'Edit check-in' : 'Check in');
+	const checkInLabel = $derived(hasCheckIn ? m.plan_edit_check_in() : m.plan_check_in());
 	const cooking = $derived(cookMinutes(meal));
 	const prep = $derived(meal.prepTimeMinutes ?? 0);
 	const startTime = $derived(startCookingTime(meal));
@@ -159,7 +159,7 @@
 			target.setPointerCapture(event.pointerId);
 			return;
 		}
-		// In a scrolling page the browser moves the page itself, until the long press takes the meal.
+		// In a scrolling page the browser moves the page or the tray, until the long press takes the meal.
 		if (schedule.inPage) {
 			holdPageWhileDragging(target);
 		} else {
@@ -221,7 +221,7 @@
 	const wrapperClass = $derived(
 		cn(
 			'meal block min-w-0 rounded-2xl text-left select-none',
-			schedule.inPage ? 'touch-pan-y' : 'touch-none',
+			schedule.inPage ? 'touch-manipulation' : 'touch-none',
 			onselect && 'cursor-pointer',
 			hidden && 'opacity-0',
 			schedule.landedMealId === meal.id && 'landed',
@@ -388,7 +388,7 @@
 	<div
 		role="button"
 		tabindex="0"
-		aria-label={`Open ${meal.title}`}
+		aria-label={m.plan_open_meal({ title: meal.title })}
 		data-meal-card-id={meal.id}
 		data-layout={layout}
 		onpointerdown={startPickupCandidate}

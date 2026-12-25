@@ -3,8 +3,6 @@
 	import { ModeWatcher } from 'mode-watcher';
 	import type { Snippet } from 'svelte';
 	import { isPublicRoute } from '$lib/public-site';
-	import AuthCallbackProjector from '$lib/components/auth-callback-projector.svelte';
-	import PwaUpdatePrompt from '$lib/components/pwa-update-prompt.svelte';
 	import './layout.css';
 
 	let { children }: { children: Snippet } = $props();
@@ -34,8 +32,10 @@
 </svelte:head>
 <ModeWatcher />
 {#if showAppServices}
-	<AuthCallbackProjector />
-	<PwaUpdatePrompt />
+	<!-- Loaded here, so that public pages don't download them. -->
+	{#await import('$lib/components/app-services.svelte') then { default: AppServices }}
+		<AppServices />
+	{/await}
 {/if}
 
 {@render children()}

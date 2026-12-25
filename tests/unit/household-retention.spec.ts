@@ -78,6 +78,52 @@ afterEach(async () => {
 });
 
 describe('scheduled household purge', () => {
+	test('removes what the household kept to itself, and leaves recipes that used it their words', async () => {
+		await database.batch([
+			// The base unit comes first, and the unit that converts to it after.
+			database.prepare(
+				`INSERT INTO units (id, base_unit_id, to_base_factor, source, household_id) VALUES
+				 ('mug', 'mug', 1, 'community', 'org_due'), ('half mug', 'mug', 0.5, 'community', 'org_due')`
+			),
+			database.prepare(
+				`INSERT INTO foods (id, source, household_id) VALUES ('crisp', 'community', 'org_due')`
+			),
+			database.prepare(
+				`INSERT INTO food_aliases (id, food_id, alias, locale, source, household_id)
+				 VALUES ('crisp name', 'crisp', 'chili crisp', 'en-US', 'community', 'org_due')`
+			),
+			database.prepare(
+				`INSERT INTO recipe_ingredients
+				 (id, recipe_id, line_index, original_text, source_food_label, food_id, unit_id, base_unit_id)
+				 VALUES ('line', 'recipe_saved', 0, '1 mug chili crisp', 'chili crisp', 'crisp', 'mug', 'mug')`
+			)
+		]);
+		const purge = () =>
+			purgeExpiredHouseholds({
+				repository: new BillingRepository(database),
+				stripe: noStripe,
+				now: '2026-08-22T00:00:00.000Z',
+				rowBatchSize: 1,
+				deleteWorkOSOrganization: async () => undefined
+			});
+		let runs = 0;
+		while ((await purge()).pending.length > 0 && runs < 20) runs += 1;
+
+		await expect(
+			database
+				.prepare(
+					`SELECT (SELECT COUNT(*) FROM foods WHERE household_id IS NOT NULL)
+					 + (SELECT COUNT(*) FROM food_aliases WHERE household_id IS NOT NULL)
+					 + (SELECT COUNT(*) FROM units WHERE household_id IS NOT NULL) AS kept,
+					 (SELECT COUNT(*) FROM foods WHERE id = 'flour') AS shipped`
+				)
+				.first()
+		).resolves.toEqual({ kept: 0, shipped: 1 });
+		await expect(
+			database.prepare('SELECT original_text, food_id, unit_id FROM recipe_ingredients').first()
+		).resolves.toEqual({ original_text: '1 mug chili crisp', food_id: null, unit_id: null });
+	});
+
 	test('claims only refunded expired requests and purges content in retry-safe bounded batches', async () => {
 		const deletedOrganizations: string[] = [];
 		const repository = new BillingRepository(database);

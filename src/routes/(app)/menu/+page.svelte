@@ -26,8 +26,10 @@
 		recipeAggregateToMenuItem,
 		recipeMenuItemToEditorPatch
 	} from '$lib/menu/recipe-local-adapter.js';
+	import { bindIngredientCatalog } from '$lib/stores/ingredient-catalog.js';
 
 	let database = $state<MaalDatabase | null>(null);
+	$effect(() => (database ? bindIngredientCatalog(database) : undefined));
 	let library = $state.raw<{
 		recipes: RecipeAggregate[];
 		archivedRecipes: RecipeAggregate[];

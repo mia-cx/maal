@@ -1,5 +1,6 @@
 <script lang="ts">
 	import * as m from '$lib/paraglide/messages';
+	import { getLocale } from '$lib/paraglide/runtime';
 	import DayNumeral from './day-numeral.svelte';
 	import { dateKey, isToday } from './schedule-date';
 	import { getScheduleContext } from './schedule-context';
@@ -42,8 +43,8 @@
 	} = $props();
 
 	const schedule = getScheduleContext();
-	const weekday = new Intl.DateTimeFormat('en', { weekday: 'short' });
-	const month = new Intl.DateTimeFormat('en', { month: 'short' });
+	const weekday = new Intl.DateTimeFormat(getLocale(), { weekday: 'short' });
+	const month = new Intl.DateTimeFormat(getLocale(), { month: 'short' });
 
 	const dayKey = $derived(dateKey(day));
 	const today = $derived(isToday(day, schedule.now()));

@@ -18,6 +18,7 @@
 		draggedMeal,
 		layout = 'column',
 		showEmpty = true,
+		compact = false,
 		date,
 		onaddmeal,
 		onpick,
@@ -30,6 +31,8 @@
 		draggedMeal?: Meal | null;
 		layout?: MealCardLayout;
 		showEmpty?: boolean;
+		/** Keeps a lone meal at the size it has among others. */
+		compact?: boolean;
 		date?: string;
 		onaddmeal?: MealAddHandler;
 		onpick?: MealPickHandler;
@@ -37,7 +40,7 @@
 		oncheckin?: MealCheckInHandler;
 	} = $props();
 
-	const solo = $derived(meals.length + (previewIndex >= 0 ? 1 : 0) === 1);
+	const solo = $derived(!compact && meals.length + (previewIndex >= 0 ? 1 : 0) === 1);
 </script>
 
 {#each meals as meal, index (meal.id)}

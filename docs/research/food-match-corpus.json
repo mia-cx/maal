@@ -1,0 +1,3768 @@
+{
+	"about": "Ingredient lists from the Wikibooks cookbooks, picked evenly over the alphabet per language. Used by scripts/measure-food-matches.mjs.",
+	"license": "CC BY-SA 4.0, by the Wikibooks contributors named in the history of each source page. Changes: only the ingredient lines are kept, without wiki markup.",
+	"recipes": [
+		{
+			"language": "en",
+			"split": "tuning",
+			"source": "https://en.wikibooks.org/w/index.php?oldid=4654716",
+			"title": "Cookbook:'Out of Salad Dressing' Salad Dressing",
+			"lines": [
+				"1 ½ lemons, juiced",
+				"1 cup freshly grated Parmesan cheese",
+				"2 teaspoons garlic salt",
+				"¾ cup mayonnaise",
+				"1 cup milk"
+			]
+		},
+		{
+			"language": "en",
+			"split": "held-out",
+			"source": "https://en.wikibooks.org/w/index.php?oldid=4522433",
+			"title": "Cookbook:Austrian Napkin Dumpling (Serviettenknödel)",
+			"lines": [
+				"8.8 oz (250 g) stale French or Italian bread, cut into crouton-sized cubes",
+				"2 eggs",
+				"1¼ cups (300 ml) milk (preferably whole milk)",
+				"4 Tbsp (60 g) butter",
+				"¼ cup (60 g) finely-chopped onion (1 medium-sized onion)",
+				"2 tsp (1 large dash) salt",
+				"½–1 bunch chopped broad-leaf parsley"
+			]
+		},
+		{
+			"language": "en",
+			"split": "tuning",
+			"source": "https://en.wikibooks.org/w/index.php?oldid=4515936",
+			"title": "Cookbook:Banana Pecan Bread",
+			"lines": [
+				"2 cups all-purpose flour, sifted",
+				"3 tsp baking powder",
+				"½ tsp salt",
+				"½ cup (1 stick) butter, room temperature",
+				"1 cup white sugar",
+				"2 eggs, room temperature and beaten",
+				"2 bananas (a little over-ripe is best)",
+				"1 tsp lemon juice",
+				"1 cup chopped pecans"
+			]
+		},
+		{
+			"language": "en",
+			"split": "held-out",
+			"source": "https://en.wikibooks.org/w/index.php?oldid=4512873",
+			"title": "Cookbook:Brown Rice Breakfast Bowl",
+			"lines": [
+				"½ cup oat milk",
+				"1 ½ cups cooked brown rice",
+				"4 dates, chopped",
+				"2 pinches of cinnamon",
+				"¼ cup unsalted pumpkin seeds"
+			]
+		},
+		{
+			"language": "en",
+			"split": "tuning",
+			"source": "https://en.wikibooks.org/w/index.php?oldid=4510054",
+			"title": "Cookbook:Chimichurri",
+			"lines": [
+				"100 ml olive oil",
+				"50 ml white wine vinegar",
+				"50 ml water",
+				"1 bunch flat-leaf parsley, chopped",
+				"1 medium onion, finely chopped",
+				"4 cloves garlic, finely minced",
+				"Red chile flakes, to taste",
+				"1 tbsp oregano",
+				"1 tbsp paprika",
+				"1 tbsp sea salt flakes",
+				"1 tsp ground black pepper",
+				"1 tbsp thyme, finely chopped",
+				"1 tsp lemon juice",
+				"1 tsp bay leaf, small flakes",
+				"1 tbsp coriander, finely chopped",
+				"½ green bell pepper, seeded and finely chopped"
+			]
+		},
+		{
+			"language": "en",
+			"split": "held-out",
+			"source": "https://en.wikibooks.org/w/index.php?oldid=4618912",
+			"title": "Cookbook:Chokladboll (Swedish Chocolate Balls)",
+			"lines": [
+				"3 ¼ cups (500 g / 1.1 lb) quick oats",
+				"1 ¼ cups (275 g / 9.7 oz) white granulated sugar",
+				"6 Tbsp (75 g / 2.6 oz) cocoa",
+				"1 Tbsp (15 ml / 14 g / 0.49 oz) vanilla sugar OR 1 tsp (5 ml / 0.17 oz) vanilla extract, added with the coffee",
+				"⅔ cup (160 g / 5.6 oz) butter or margarine, softened",
+				"6 Tbsp (90 ml / 3 oz) cold coffee",
+				"Flaked coconut or pearl sugar"
+			]
+		},
+		{
+			"language": "en",
+			"split": "tuning",
+			"source": "https://en.wikibooks.org/w/index.php?oldid=4535153",
+			"title": "Cookbook:Curtido (Spicy Cabbage Slaw)",
+			"lines": [
+				"Chopped cabbage",
+				"1 medium onion, sliced",
+				"Carrot, finely shredded",
+				"Cooked green beans, not too soft (optional)",
+				"Beets (optional)",
+				"Grated horseradish (optional)",
+				"Red pepper, finely chopped (optional)",
+				"1 teaspoon oregano",
+				"Vinegar or lime juice to taste",
+				"Water, to taste",
+				"Salt to taste"
+			]
+		},
+		{
+			"language": "en",
+			"split": "held-out",
+			"source": "https://en.wikibooks.org/w/index.php?oldid=4494253",
+			"title": "Cookbook:Farofa",
+			"lines": [
+				"1-2 tbsp butter or vegetable oil, preferably olive oil.",
+				"2 large garlic cloves, minced",
+				"A few pieces of chopped processed fatty meat (typically bacon)",
+				"2 onions, chopped",
+				"500 g manioc (cassava) flour or premade farofa mix",
+				"1–2 tbsp tempero baiano (see notes)",
+				"Salt to taste",
+				"Cilantro to taste, chopped (optional)"
+			]
+		},
+		{
+			"language": "en",
+			"split": "tuning",
+			"source": "https://en.wikibooks.org/w/index.php?oldid=4534239",
+			"title": "Cookbook:Gallo Pinto (Costa Rican Rice and Beans)",
+			"lines": [
+				"1 package (450 g / 16 oz) dry beans (black beans preferred)",
+				"1 onion, chopped",
+				"1 red pepper, chopped",
+				"1 bulb garlic, minced",
+				"2 bay leaves",
+				"1 tsp cumin",
+				"Olive oil",
+				"Salt to taste",
+				"Pepper to taste",
+				"1–2 whole dried or fresh hot peppers (optional)",
+				"1–2 cups uncooked rice (you can use the same amount of rice than beans; this is, 3 cups of beans for 3 cups of rice)."
+			]
+		},
+		{
+			"language": "en",
+			"split": "held-out",
+			"source": "https://en.wikibooks.org/w/index.php?oldid=4517631",
+			"title": "Cookbook:Guacamole (Chile-Free)",
+			"lines": [
+				"2 very ripe avocados",
+				"1 clove of garlic, minced",
+				"Juice of 1 ½ limes",
+				"1 small red onion, diced very small",
+				"1 small tomato, diced very small",
+				"2 tbsp chopped cilantro (coriander leaves)",
+				"Salt to taste"
+			]
+		},
+		{
+			"language": "en",
+			"split": "tuning",
+			"source": "https://en.wikibooks.org/w/index.php?oldid=4522834",
+			"title": "Cookbook:Ifumbe (Rwandan Cassava Fritters)",
+			"lines": [
+				"2 cups cassava flour",
+				"1 teaspoon baking powder",
+				"¼ teaspoon salt",
+				"¼ cup sugar",
+				"½ teaspoon ground cinnamon (optional)",
+				"1 cup milk",
+				"¼ cup water",
+				"1 egg, beaten",
+				"Vegetable oil, for frying"
+			]
+		},
+		{
+			"language": "en",
+			"split": "held-out",
+			"source": "https://en.wikibooks.org/w/index.php?oldid=4534275",
+			"title": "Cookbook:Lancashire Parkin",
+			"lines": [
+				"340 g (1 ½ cups / 12 oz) self-raising flour",
+				"340 g (1 ½ cups / 12 oz) oatmeal",
+				"220 g (1 cup or 8 oz) caster sugar",
+				"1 tbsp powdered ginger",
+				"1 tsp bicarbonate of soda (optional)",
+				"440 g (2 cups / 16 oz / 1 lb) tin golden syrup (Tate & Lyle's brand preferred)",
+				"220 g (1 cup / 8 oz) hard margarine"
+			]
+		},
+		{
+			"language": "en",
+			"split": "tuning",
+			"source": "https://en.wikibooks.org/w/index.php?oldid=4605224",
+			"title": "Cookbook:MPT (Mozzarella Pasta with Tomato and Basil)",
+			"lines": [
+				"2 mozzarella balls (cow or buffalo)",
+				"About 10–15 small tomatoes or 4–5 larger tomatoes (you need about the same amount as the mozzarella)",
+				"A good handful of basil leaves (about 15–20 leaves)",
+				"Olive oil",
+				"Salt",
+				"Black pepper",
+				"250 g fresh egg pasta"
+			]
+		},
+		{
+			"language": "en",
+			"split": "held-out",
+			"source": "https://en.wikibooks.org/w/index.php?oldid=4683093",
+			"title": "Cookbook:Nigerian Pancakes",
+			"lines": [
+				"500g (1lb, 3.5 cups) all purpose flour",
+				"½ cup evaporated milk",
+				"⅓ cup sugar",
+				"3 eggs",
+				"½ tsp salt",
+				"Dry ground cayenne pepper (to your taste)",
+				"1 litre (4.2 cups) water",
+				"Vegetable oil (for frying)"
+			]
+		},
+		{
+			"language": "en",
+			"split": "tuning",
+			"source": "https://en.wikibooks.org/w/index.php?oldid=4502850",
+			"title": "Cookbook:Party Mix",
+			"lines": [
+				"6 tablespoons butter or margarine",
+				"2 tablespoons Worcestershire sauce",
+				"1½ teaspoons seasoned salt",
+				"¾ teaspoon garlic powder",
+				"½ teaspoon onion powder",
+				"3 cups (360g) corn cereal squares",
+				"3 cups (360g) rice cereal squares",
+				"3 cups (360g) wheat cereal squares",
+				"1 cup (100g) mixed nuts",
+				"1 cup (120g) bite-size pretzels",
+				"1 cup (120g) garlic-flavor bite-size bagel chips or regular-size bagel chips, broken into 1-inch pieces"
+			]
+		},
+		{
+			"language": "en",
+			"split": "held-out",
+			"source": "https://en.wikibooks.org/w/index.php?oldid=4518486",
+			"title": "Cookbook:Pizza Soup",
+			"lines": [
+				"1 tin tomatoes (chopped, whole, whatever you like, as long as it has juice)",
+				"Cheese (type doesn't matter, just so long as it melts)",
+				"1 tsp cornstarch",
+				"Ham",
+				"Mushrooms",
+				"Peppers",
+				"Bacon",
+				"Sweetcorn"
+			]
+		},
+		{
+			"language": "en",
+			"split": "tuning",
+			"source": "https://en.wikibooks.org/w/index.php?oldid=4587299",
+			"title": "Cookbook:Rice Bubble Cake",
+			"lines": ["100 g (4 oz) butter", "6 tbsp sugar", "4 heaped tsp honey", "5 cups rice cereal"]
+		},
+		{
+			"language": "en",
+			"split": "held-out",
+			"source": "https://en.wikibooks.org/w/index.php?oldid=4514118",
+			"title": "Cookbook:Salsa (Fermented)",
+			"lines": [
+				"1 kg (2 lb) fresh tomatoes",
+				"1 large capsicum (bell pepper)",
+				"3–6 fresh chiles",
+				"1 fresh red onion",
+				"3–4 cloves of garlic",
+				"1 bunch of fresh cilantro (coriander leaf, Chinese parsley)",
+				"1–2 teaspoons non-iodised salt",
+				"spices to taste (optional)"
+			]
+		},
+		{
+			"language": "en",
+			"split": "tuning",
+			"source": "https://en.wikibooks.org/w/index.php?oldid=4518168",
+			"title": "Cookbook:Simple Chicken Salad",
+			"lines": [
+				"1 pound chicken, cooked and diced",
+				"1 spoonful mayonnaise",
+				"1 handful freshly-cut lettuce",
+				"Cooked bacon, diced",
+				"1 teaspoon dressing",
+				"1 teaspoon minced garlic"
+			]
+		},
+		{
+			"language": "en",
+			"split": "held-out",
+			"source": "https://en.wikibooks.org/w/index.php?oldid=4510247",
+			"title": "Cookbook:Sour Mix (Vegan)",
+			"lines": [
+				"2 parts lime juice",
+				"2 parts simple syrup",
+				"1 part orange juice",
+				"1 part lemon juice"
+			]
+		},
+		{
+			"language": "en",
+			"split": "tuning",
+			"source": "https://en.wikibooks.org/w/index.php?oldid=4516957",
+			"title": "Cookbook:Sponge Cake I",
+			"lines": [
+				"2 eggs",
+				"4 oz self raising flour",
+				"1 ½ tsp baking powder",
+				"4 oz superfine sugar",
+				"4 oz butter or margarine",
+				"1–2 tbsp vanilla extract (optional)",
+				"Food coloring (optional), as desired",
+				"2–4 tbsp jam, loosened with palette knife or similar",
+				"Buttercream",
+				"1 tbsp icing sugar"
+			]
+		},
+		{
+			"language": "en",
+			"split": "held-out",
+			"source": "https://en.wikibooks.org/w/index.php?oldid=4587285",
+			"title": "Cookbook:Sweet Potato Crisp",
+			"lines": [
+				"7 cups cooked, mashed sweet potatoes",
+				"1 cup white granulated sugar",
+				"¾ cup butter",
+				"2 eggs, well beaten",
+				"⅓ cup milk",
+				"1 teaspoon vanilla",
+				"¾ cup butter, melted",
+				"1 cup light brown sugar",
+				"½ cup flour",
+				"1 cup pecans, chopped"
+			]
+		},
+		{
+			"language": "en",
+			"split": "tuning",
+			"source": "https://en.wikibooks.org/w/index.php?oldid=4510891",
+			"title": "Cookbook:Tarator (Bulgarian Cucumber Soup)",
+			"lines": [
+				"500 g plain yogurt",
+				"1 cup (240 ml) water",
+				"1–2 cucumbers, diced (diced is far better than grated, although at many restaurants they grate them)",
+				"A couple of spoonfuls chopped dill",
+				"Salt, to taste",
+				"Vinegar, to taste",
+				"Oil, to taste",
+				"A couple of spoonfuls chopped walnuts (optional)"
+			]
+		},
+		{
+			"language": "en",
+			"split": "held-out",
+			"source": "https://en.wikibooks.org/w/index.php?oldid=4587453",
+			"title": "Cookbook:Triple Chocolate Chip Cookies",
+			"lines": [
+				"110 g (3.9 oz / 1 stick) unsalted butter, plus extra for greasing",
+				"180 g (6.3 oz / 1 cup) soft light brown sugar",
+				"1 large egg",
+				"225 g (7.9 oz / 1¾ cups) plain flour",
+				"30 g (1.1 oz / ¼ cup) cocoa powder",
+				"1 tsp bicarbonate of soda",
+				"¼ tsp salt",
+				"60 g (2.1 oz / ¾ cup) white chocolate chips",
+				"60 g (2.1 oz / ¾ cup) milk chocolate chips"
+			]
+		},
+		{
+			"language": "nl",
+			"split": "tuning",
+			"source": "https://nl.wikibooks.org/w/index.php?oldid=428088",
+			"title": "Kookboek/16e-eeuwse gelatinepudding",
+			"lines": [
+				"ca. 200 gram amandelmoes",
+				"7 dl ongegist wit druivensap",
+				"wat vloeibare honing",
+				"25 gram vislijm",
+				"3 dl water"
+			]
+		},
+		{
+			"language": "nl",
+			"split": "held-out",
+			"source": "https://nl.wikibooks.org/w/index.php?oldid=426671",
+			"title": "Kookboek/Appelmoes",
+			"lines": [
+				"1 kg appelen",
+				"1 dl water",
+				"100 g suiker",
+				"1 citroen",
+				"Eventueel kaneel",
+				"Eventueel steranijs of anijszaad"
+			]
+		},
+		{
+			"language": "nl",
+			"split": "tuning",
+			"source": "https://nl.wikibooks.org/w/index.php?oldid=426687",
+			"title": "Kookboek/Avocadosoep",
+			"lines": [
+				"2 rijpe avocado's",
+				"30 gram boter",
+				"1 eetlepel fijngeraspte ui",
+				"1 mespunt gemberpoeder",
+				"30 gram bloem",
+				"400 - 500 ml bouillon",
+				"400 ml melk",
+				"3 eetlepels cognac",
+				"zout",
+				"peper",
+				"citroensap",
+				"125 ml slagroom"
+			]
+		},
+		{
+			"language": "nl",
+			"split": "held-out",
+			"source": "https://nl.wikibooks.org/w/index.php?oldid=426832",
+			"title": "Kookboek/Berbere",
+			"lines": [
+				"1 theelepel chilipoeder (of meer naar smaak)",
+				"½ theelepel gemalen fenegriekzaad",
+				"½ theelepel gemalen gember",
+				"½ theelepel gemalen kaneel",
+				"½ theelepel gemalen kardemom",
+				"½ theelepel zwarte peper",
+				"zout naar smaak"
+			]
+		},
+		{
+			"language": "nl",
+			"split": "tuning",
+			"source": "https://nl.wikibooks.org/w/index.php?oldid=428055",
+			"title": "Kookboek/Caesarsalade",
+			"lines": [
+				"1 krop kropsla, niet te fijn geplukt.",
+				"1/4 kop extra-virgin olijfolie",
+				"2 zachtgekookte eieren",
+				"snuf zeezout",
+				"gemalen zwarte peper",
+				"wat rode wijnazijn",
+				"3 scheuten Worcestershiresauce",
+				"knoflookcroutons"
+			]
+		},
+		{
+			"language": "nl",
+			"split": "held-out",
+			"source": "https://nl.wikibooks.org/w/index.php?oldid=395785",
+			"title": "Kookboek/Cola",
+			"lines": [
+				"10,0 g Arabische gom",
+				"3,50 ml sinaasappelolie",
+				"3,00 ml water",
+				"2,75 ml limoenolie",
+				"1,25 ml pijpkassia-olie",
+				"1,00 ml citroenolie",
+				"1,00 ml nootmuskaatolie",
+				"0,25 ml korianderolie",
+				"0,25 ml olie van zure sinaasappels",
+				"0,25 ml lavendelolie",
+				"2 tl smaakessentie",
+				"3,5 tl 75% fosforzuur of citroenzuur",
+				"2,36 kg suiker",
+				"2,28 l water",
+				"30 ml karamel als kleurstof",
+				"eventueel een halve tl cafeïne",
+				"1 deel concentraat",
+				"5 delen sodawater"
+			]
+		},
+		{
+			"language": "nl",
+			"split": "tuning",
+			"source": "https://nl.wikibooks.org/w/index.php?oldid=428111",
+			"title": "Kookboek/Gemista",
+			"lines": [
+				"4 forse vleestomaten",
+				"Blik gepelde tomaten",
+				"3 paprika's",
+				"1 courgette",
+				"1 kop olijfolie",
+				"1 1/2 kop rijst",
+				"2 teentjes knoflook",
+				"1 grote ui fijngesneden",
+				"1 kop fijngesneden peterselie",
+				"1/4 kopje mint",
+				"Peper en zout"
+			]
+		},
+		{
+			"language": "nl",
+			"split": "held-out",
+			"source": "https://nl.wikibooks.org/w/index.php?oldid=426789",
+			"title": "Kookboek/Havermoutkoekjes",
+			"lines": [
+				"125 gram havermout",
+				"100 gram suiker",
+				"125 gram boter",
+				"100 gram zelfrijzend bakmeel",
+				"1 ei",
+				"2 zakjes vanillesuiker",
+				"Kom",
+				"Oven"
+			]
+		},
+		{
+			"language": "nl",
+			"split": "tuning",
+			"source": "https://nl.wikibooks.org/w/index.php?oldid=428631",
+			"title": "Kookboek/Kaassalade",
+			"lines": [
+				"100 g kaas naar keuze (een stuk, geen plakjes)",
+				"1 el mayonaise",
+				"1 el yoghurt",
+				"1 tl mosterd",
+				"1 el verse tuinkruiden, zoals bieslook, peterselie, kervel, marjolein, oregano",
+				"zwarte peper"
+			]
+		},
+		{
+			"language": "nl",
+			"split": "held-out",
+			"source": "https://nl.wikibooks.org/w/index.php?oldid=424368",
+			"title": "Kookboek/Kletskopje",
+			"lines": [
+				"25 gram gehakte amandelen of pinda's",
+				"60 gram boter",
+				"150 gram basterdsuiker (bij voorkeur bruine)",
+				"50 gram bloem",
+				"een beetje kaneel",
+				"mespuntje keukenzout",
+				"2 theelepels water"
+			]
+		},
+		{
+			"language": "nl",
+			"split": "tuning",
+			"source": "https://nl.wikibooks.org/w/index.php?oldid=426878",
+			"title": "Kookboek/Mangochutney",
+			"lines": [
+				"1 ui",
+				"1 eetlepel plantaardige olie",
+				"200 gram rozijnen",
+				"30 gram verse gember",
+				"1 rode peper",
+				"2 tot 3 rijpe mango's",
+				"0,5 liter wijnazijn",
+				"250 gram suiker",
+				"1 theelepel mosterdzaad",
+				"1 teentje knoflook"
+			]
+		},
+		{
+			"language": "nl",
+			"split": "held-out",
+			"source": "https://nl.wikibooks.org/w/index.php?oldid=428039",
+			"title": "Kookboek/Mojito",
+			"lines": [
+				"5 cl witte rum",
+				"1/2 limoen in partjes",
+				"3 theelepels rietsuiker",
+				"3 takjes verse munt",
+				"veel ijs (crushed ice)",
+				"sodawater",
+				"Het is ook erg lekker om eventueel nog wat fruit toe te voegen maar dat is jouw eigen keus",
+				"groot (longdrink)glas",
+				"Muddler speciaalgereedschap, ook wel 'bastonete' of 'pilão' genoemd om de citrus te vijzelen",
+				"rietjes",
+				"roerstaafjes"
+			]
+		},
+		{
+			"language": "nl",
+			"split": "tuning",
+			"source": "https://nl.wikibooks.org/w/index.php?oldid=428054",
+			"title": "Kookboek/Ovenschotel van fusili en kaas",
+			"lines": [
+				"250 gram fusili (of macaroni of een andere kleine pastasoort)",
+				"150 gram achterham (dikke plak, in blokjes gesneden)",
+				"1 mini-blikje doperwten",
+				"1 eetlepel bloem",
+				"2 sneetjes witbrood, licht geroosterd, de korstjes eraf, in blokjes van 2 cm gesneden",
+				"250 gram belegen Goudse of Pardanokaas, geraspt",
+				"bakje champignons, schoon en in plakjes gesneden",
+				"2 sjalotjes (gesnipperd)",
+				"1 theelepel chilipoeder",
+				"2 eierdooiers",
+				"kwart liter ongeslagen slagroom",
+				"50 gram boter of margarine in blokjes",
+				"1 eetlepel boter of margarine om de ovenschaal in te vetten"
+			]
+		},
+		{
+			"language": "nl",
+			"split": "held-out",
+			"source": "https://nl.wikibooks.org/w/index.php?oldid=426849",
+			"title": "Kookboek/Patátes me skórtho",
+			"lines": [
+				"1 kg grote aardappelen",
+				"50 ml olijfolie",
+				"100 ml vers citroensap",
+				"100 ml water",
+				"2 theelepels gedroogde oregano",
+				"3 teentjes knoflook, zéér fijn gehakt of geperst",
+				"zout en versgemalen peper naar believen"
+			]
+		},
+		{
+			"language": "nl",
+			"split": "tuning",
+			"source": "https://nl.wikibooks.org/w/index.php?oldid=429487",
+			"title": "Kookboek/Rendang",
+			"lines": [
+				"2 teentjes knoflook",
+				"4 sjalotten, fijngesneden",
+				"25 g gember, geraspt",
+				"15 g kurkuma",
+				"75 g laos",
+				"1 eetlepel gemalen verse rode chilipeper",
+				"1 theelepel zwarte pepper",
+				"½ nootmuskaat, geraspt",
+				"2 kemirinoten of kaarsnoten, fijngehakt",
+				"½ eetlepel zout",
+				"1 eetlepel gula jawa (Indonesische palmsuiker)",
+				"1 kg magere runderlappen om te stoven",
+				"4 djeroek poeroet bladeren",
+				"1 stengel citroengras",
+				"2 liter kokosmelk of kokosmelk van 1 grote verse kokosnoot",
+				"(optioneel) keukenmachine of blender",
+				"1 schaal om het vlees te marineren",
+				"1 grote braadpan (Vlaams: sudderpot)",
+				"1 kookpan of grote steelpan om de kokosmelk te verhitten"
+			]
+		},
+		{
+			"language": "nl",
+			"split": "held-out",
+			"source": "https://nl.wikibooks.org/w/index.php?oldid=428626",
+			"title": "Kookboek/Roquefortsaus",
+			"lines": [
+				"50 g Roquefort",
+				"2 bekertjes crème fraîche",
+				"2 eetlepels mayonaise",
+				"1 eetlepel wijnazijn",
+				"½ theelepel mosterd",
+				"peper",
+				"2 eetlepels citroensap"
+			]
+		},
+		{
+			"language": "nl",
+			"split": "tuning",
+			"source": "https://nl.wikibooks.org/w/index.php?oldid=428637",
+			"title": "Kookboek/Selderijsalade",
+			"lines": [
+				"½ knolselderij (circa 350 g geschild)",
+				"½ citroen",
+				"3 eetlepels mayonaise",
+				"3 eetlepels Griekse of volle yoghurt",
+				"1 theelepel mosterd",
+				"zwarte peper"
+			]
+		},
+		{
+			"language": "nl",
+			"split": "held-out",
+			"source": "https://nl.wikibooks.org/w/index.php?oldid=426851",
+			"title": "Kookboek/Stamppot",
+			"lines": [
+				"1 kg kruimige aardappelen",
+				"1 kg groente (rauwe groenten: 500 g)",
+				"kookvocht of warme melk",
+				"zout, peper",
+				"klontje boter of scheutje plantaardige olie"
+			]
+		},
+		{
+			"language": "nl",
+			"split": "tuning",
+			"source": "https://nl.wikibooks.org/w/index.php?oldid=428743",
+			"title": "Kookboek/Thousand Island Dressing",
+			"lines": [
+				"1 kop (235 ml) mayonaise",
+				"¼ kop (60 ml, ±4 eetlepels) tomatenketchup",
+				"2 eetlepels (30 ml) witte azijn (of augurkennat)",
+				"1 eetlepel (15 ml) kristalsuiker",
+				"1 eetlepel (15 ml) zoete augurkenrelish",
+				"2 theelepels (10 ml) fijngehakte uien",
+				"¼ theelepel (1 ml) zout",
+				"1 snufje peper"
+			]
+		},
+		{
+			"language": "nl",
+			"split": "held-out",
+			"source": "https://nl.wikibooks.org/w/index.php?oldid=428144",
+			"title": "Kookboek/Tomatensaus",
+			"lines": [
+				"500 g rijpe tomaten",
+				"1 kleine wortel",
+				"1 stengel bleekselderij",
+				"1 ui",
+				"2 teentjes knoflook",
+				"1 tl rozemarijn",
+				"2 el olijfolie",
+				"verse blaadjes basilicum",
+				"zout en peper"
+			]
+		},
+		{
+			"language": "nl",
+			"split": "tuning",
+			"source": "https://nl.wikibooks.org/w/index.php?oldid=428759",
+			"title": "Kookboek/Vla",
+			"lines": [
+				"1 l melk",
+				"1 vanillestokje",
+				"3 eierdooiers",
+				"40 g maïzena of custardpoeder",
+				"75 g suiker",
+				"1 pan of steelpan met deksel om de melk op te warmen.",
+				"1 grote, vuurvaste kom of schaal om de vla in te maken.",
+				"1 garde om te kloppen"
+			]
+		},
+		{
+			"language": "nl",
+			"split": "held-out",
+			"source": "https://nl.wikibooks.org/w/index.php?oldid=428788",
+			"title": "Kookboek/Witlofsalade",
+			"lines": [
+				"1 eetlepel mayonaise",
+				"1 eetlepel plantaardige olie",
+				"1 eetlepel azijn of citroensap",
+				"½ eetlepel mosterd",
+				"1 eetlepel fijngesneden (verse) tuinkruiden, zoals bieslook, dragon, marjolein, platte peterselie en/of bladselderij",
+				"1 theelepel paprikapoeder",
+				"peper",
+				"600 g witlof"
+			]
+		},
+		{
+			"language": "nl",
+			"split": "tuning",
+			"source": "https://nl.wikibooks.org/w/index.php?oldid=409282",
+			"title": "Kookboek/Yoghurttaart met kersen",
+			"lines": [
+				"springvorm",
+				"Taartbodem",
+				"250 g zelfrijzende bloem",
+				"150 g suiker",
+				"1 zakje vanillesuiker",
+				"75 g gesmolten vetstof (bijvoorbeeld margarine)",
+				"2 eiwitten",
+				"Tussenlaag met fruit",
+				"300 g kersen (bijvoorbeeld uitgelekte noordkrieken)",
+				"Bovenlaag",
+				"500 g magere yoghurt",
+				"2 eetlepels bloem",
+				"150 g suiker",
+				"1 zakje vanillesuiker",
+				"1 ei + 2 dooiers",
+				"2 theelepels citroensap",
+				"een scheut amandellikeur (bijvoorbeeld Amaretto)"
+			]
+		},
+		{
+			"language": "nl",
+			"split": "held-out",
+			"source": "https://nl.wikibooks.org/w/index.php?oldid=428152",
+			"title": "Kookboek/Zombie",
+			"lines": [
+				"2 delen witte rum",
+				"2 delen bruine rum",
+				"1 deel lichtbruine rum of Bacardi",
+				"1 deel triple sec",
+				"1 deel sinaasappel sinaasappelsap",
+				"1 deel limoensap",
+				"1 deel ananas ananassap",
+				"1 deel guavesap",
+				"1 eetlepel grenadine",
+				"1 eetlepel amandel-sinaasappelsiroop",
+				"1 theelepel pastis",
+				"ijsgruis"
+			]
+		},
+		{
+			"language": "de",
+			"split": "tuning",
+			"source": "https://de.wikibooks.org/w/index.php?oldid=897437",
+			"title": "Kochbuch/ All’arrabbiata",
+			"lines": [
+				"3 Dosen Tomaten à 400 ml mit Saft",
+				"3 Zwiebeln",
+				"4 – 6 Knoblauchzehen",
+				"1/2 Tasse Olivenöl",
+				"2 scharfe getrocknete rote oder 2 kleine grüne Chilischoten",
+				"1 EL getr. Thymian",
+				"1 EL getr. Rosmarin",
+				"2 EL Tomatenmark",
+				"1 Bund Petersilie",
+				"1 TL Zucker",
+				"1 TL Salz",
+				"1 Tasse Rotwein (bevorzugt Chianti)",
+				"1 Tasse Wasser"
+			]
+		},
+		{
+			"language": "de",
+			"split": "held-out",
+			"source": "https://de.wikibooks.org/w/index.php?oldid=589980",
+			"title": "Kochbuch/ Bananenmuffins",
+			"lines": [
+				"eine reife Banane",
+				"3 Möhren",
+				"100 g zerlassene Butter",
+				"3 Eier",
+				"75 ml Milch",
+				"200 g Mehl",
+				"150 g Zucker",
+				"1 Päckchen Vanillezucker",
+				"75 g Maisstärke",
+				"2 TL Backpulver",
+				"1 TL gemahlenen Zimt",
+				"Prise Salz",
+				"Papierförmchen"
+			]
+		},
+		{
+			"language": "de",
+			"split": "tuning",
+			"source": "https://de.wikibooks.org/w/index.php?oldid=1024426",
+			"title": "Kochbuch/ Brokkolisuppe",
+			"lines": [
+				"2-3 Zwiebeln",
+				"2 Knoblauchzehen",
+				"500g Brokkoli",
+				"2l Wasser",
+				"300g saure Sahne",
+				"2 Tüten Brokkoli-Cremesuppenpulver",
+				"2 Zitronen oder entsprechend Konzentrat",
+				"Salz, Pfeffer"
+			]
+		},
+		{
+			"language": "de",
+			"split": "held-out",
+			"source": "https://de.wikibooks.org/w/index.php?oldid=722580",
+			"title": "Kochbuch/ Cappuccino-Kugeln",
+			"lines": [
+				"1 Tafel weiße Schokolade",
+				"10g Butter",
+				"1 Esslöffel Rahm",
+				"50g gemahlene Mandeln",
+				"50g Puderzucker",
+				"eine halbe Tasse Cappuccino-Pulver (Instant)"
+			]
+		},
+		{
+			"language": "de",
+			"split": "tuning",
+			"source": "https://de.wikibooks.org/w/index.php?oldid=1022427",
+			"title": "Kochbuch/ Das Rezept für Kastanienkuchen",
+			"lines": [
+				"800 g frische Kastanien - ca. 500 g geschält",
+				"120 g Wasser",
+				"40 g heller Bio-Rohrzucker",
+				"Vanille-Extrakt",
+				"100 g dunkle Kuvertüre",
+				"10 g Bio-Olivenöl (oder anderes Öl)",
+				"1 Handmühle"
+			]
+		},
+		{
+			"language": "de",
+			"split": "held-out",
+			"source": "https://de.wikibooks.org/w/index.php?oldid=590135",
+			"title": "Kochbuch/ Essbares Geschirr",
+			"lines": [
+				"50 ml Wasser",
+				"45 g Kartoffelstärke",
+				"0,25 g Natriumhydrogencarbonat (\"Kaiser-Natron\"), alternativ ca. die doppelte Menge Backpulver(??)",
+				"1,5 g Guarkernmehl",
+				"5-10 g Zucker"
+			]
+		},
+		{
+			"language": "de",
+			"split": "tuning",
+			"source": "https://de.wikibooks.org/w/index.php?oldid=1045138",
+			"title": "Kochbuch/ Futtjes",
+			"lines": [
+				"500 ml Milch",
+				"150 g Grieß",
+				"6 Eier (L)",
+				"200 g Mehl",
+				"200 g Rosinen",
+				"30 g Hefe",
+				"Fett zum Ausbacken"
+			]
+		},
+		{
+			"language": "de",
+			"split": "held-out",
+			"source": "https://de.wikibooks.org/w/index.php?oldid=999129",
+			"title": "Kochbuch/ Grießklößchen",
+			"lines": [
+				"100 g Hartweizengrieß",
+				"1/4 Liter Milch",
+				"1/2 TL Salz",
+				"1 EL Butter",
+				"1-2 Eier",
+				"nach Geschmack etwas geriebene Zitronenschale oder Muskatnuss oder geriebener Parmesankäse"
+			]
+		},
+		{
+			"language": "de",
+			"split": "tuning",
+			"source": "https://de.wikibooks.org/w/index.php?oldid=589868",
+			"title": "Kochbuch/ Hamburger",
+			"lines": [
+				"500g Rinderhackfleisch",
+				"4 Buns (Hamburgerbrötchen)",
+				"Salz",
+				"Pfeffer",
+				"Bratöl",
+				"Ketchup",
+				"Optional: Senf, Mayonnaise, andere Soßen",
+				"Optionales Gemüse: gehackte Zwiebeln, Salatblatt, Gewürzgurkenscheiben, Tomatenscheiben",
+				"Für Cheeseburger: Vier Scheiben Scheiblettenkäse (Schmelzkäsezubereitung)."
+			]
+		},
+		{
+			"language": "de",
+			"split": "held-out",
+			"source": "https://de.wikibooks.org/w/index.php?oldid=1022636",
+			"title": "Kochbuch/ Herrencreme",
+			"lines": [
+				"1 Liter Milch",
+				"6 Esslöffel Zucker",
+				"2 Päckchen Vanillepudding",
+				"1 Prise Salz",
+				"1/4 Liter Schlagsahne",
+				"1/2 Päckchen Schokoraspel",
+				"etwas Rum"
+			]
+		},
+		{
+			"language": "de",
+			"split": "tuning",
+			"source": "https://de.wikibooks.org/w/index.php?oldid=590136",
+			"title": "Kochbuch/ Jambalaya",
+			"lines": [
+				"750 g Hähnchenbrust",
+				"250 g Krakauer Wurst oder Andouille sausage oder Kielbasa oder andere Rauchwurst, in Scheiben",
+				"2 große Zwiebeln, gewürfelt",
+				"1 Paprikaschote, gewürfelt",
+				"1 Chili-Schote, fein gehackt",
+				"1 Knoblauchzehe, fein gehackt",
+				"1/2 Bund Frühlingszwiebeln, gehackt",
+				"450 ml Tomatensauce",
+				"2 mittlere Dosen Pizza-Tomaten mit Chili",
+				"500 g Reis, ungekocht",
+				"2 EL Butter",
+				"Salz",
+				"Cayenne-Pfeffer",
+				"Schwarzer Pfeffer",
+				"Wasser",
+				"Wenige Schwarze Oliven, in Scheiben",
+				"g = Gramm",
+				"EL = Esslöffel",
+				"ml = Milliliter"
+			]
+		},
+		{
+			"language": "de",
+			"split": "held-out",
+			"source": "https://de.wikibooks.org/w/index.php?oldid=951176",
+			"title": "Kochbuch/ Knoblauchöl",
+			"lines": ["1 Knolle Knoblauch", "2-3 TL Olivenöl", "Salz", "Gewürze"]
+		},
+		{
+			"language": "de",
+			"split": "tuning",
+			"source": "https://de.wikibooks.org/w/index.php?oldid=600466",
+			"title": "Kochbuch/ Köttbullar",
+			"lines": [
+				"300 g Rinderhackfleisch (oder gemischtes Hackfleisch)",
+				"3 EL Paniermehl",
+				"0,1 l Milch oder Sahne",
+				"1 EL geriebene Zwiebel",
+				"1 Ei",
+				"Salz, Pfeffer und Piment",
+				"Butter oder Margarine zum Braten"
+			]
+		},
+		{
+			"language": "de",
+			"split": "held-out",
+			"source": "https://de.wikibooks.org/w/index.php?oldid=1057799",
+			"title": "Kochbuch/ Limo-Kuchen",
+			"lines": [
+				"1 Tasse Öl",
+				"1 Tasse Limo",
+				"2 Tassen Zucker",
+				"3 Tassen Mehl",
+				"4 Eier",
+				"1 Päckchen Backpulver",
+				"1 Päckchen Vanillinzucker",
+				"1 Prise Salz"
+			]
+		},
+		{
+			"language": "de",
+			"split": "tuning",
+			"source": "https://de.wikibooks.org/w/index.php?oldid=591266",
+			"title": "Kochbuch/ Mayers Früchtchen",
+			"lines": [
+				"250g Mandeln",
+				"100g Orangeat",
+				"150g Datteln",
+				"150g Feigen",
+				"150g Weinbeeren",
+				"100g Marzipan",
+				"1 TL Zimt",
+				"1 TL Kakao",
+				"1 Zitroback",
+				"75g Honig",
+				"75g Butter",
+				"300 g gemahlene Mandeln"
+			]
+		},
+		{
+			"language": "de",
+			"split": "held-out",
+			"source": "https://de.wikibooks.org/w/index.php?oldid=590099",
+			"title": "Kochbuch/ Nudelomelette",
+			"lines": [
+				"eine Handvoll gekochte Nudeln vom Vortag",
+				"etwas Fett (z.B.Speckwürfel)",
+				"5 mittelgroße Champignons",
+				"2 Scheiben Schinkenspeck",
+				"1 Ei",
+				"2 Esslöffel Milch"
+			]
+		},
+		{
+			"language": "de",
+			"split": "tuning",
+			"source": "https://de.wikibooks.org/w/index.php?oldid=898180",
+			"title": "Kochbuch/ Pfannkuchenlachsröllchen",
+			"lines": [
+				"4 Eier",
+				"ca. 50 g Mehl",
+				"Prise Salz",
+				"etwas Milch",
+				"Lachs",
+				"Schmand",
+				"Schnittlauch"
+			]
+		},
+		{
+			"language": "de",
+			"split": "held-out",
+			"source": "https://de.wikibooks.org/w/index.php?oldid=900504",
+			"title": "Kochbuch/ Quatre quart au citron",
+			"lines": [
+				"3 Eier",
+				"200g Mehl",
+				"200g Butter (etwas mehr zum Fetten der Form)",
+				"200g Zucker",
+				"1 unbehandelte Zitrone",
+				"Salz"
+			]
+		},
+		{
+			"language": "de",
+			"split": "tuning",
+			"source": "https://de.wikibooks.org/w/index.php?oldid=778314",
+			"title": "Kochbuch/ Rumkugeln",
+			"lines": [
+				"125 g Butter",
+				"125 g Puderzucker",
+				"1 EL Instant-Kaffee",
+				"1 EL Kakaopulver",
+				"7 EL Rum",
+				"200 g Gemahlene Haselnusskerne",
+				"350 g Halbbitter-Schokolade",
+				"Statt 1 EL Instant-Kaffee und 1 EL Kakaopulver kann man auch 3 EL Kakaopulver verwenden.",
+				"Statt Halbbitter-Schokolade kann man auch Vollmilchschokolade verwenden.",
+				"g = Gramm",
+				"EL = Esslöffel"
+			]
+		},
+		{
+			"language": "de",
+			"split": "held-out",
+			"source": "https://de.wikibooks.org/w/index.php?oldid=591988",
+			"title": "Kochbuch/ Schichtsalat",
+			"lines": [
+				"1 Dose Ananas",
+				"1 Glas Sellerie",
+				"1 Dose Mais",
+				"200 g gekochter Schinken",
+				"5 Eier",
+				"2 Äpfel",
+				"2 Stangen Porreé in feine Ringe geschnitten",
+				"200 g geriebener Käse"
+			]
+		},
+		{
+			"language": "de",
+			"split": "tuning",
+			"source": "https://de.wikibooks.org/w/index.php?oldid=591962",
+			"title": "Kochbuch/ Schwämmchen",
+			"lines": ["700 g Mehl", "150 ml Milch", "450 ml. Wasser", "2 Eier", "1 TL Salz"]
+		},
+		{
+			"language": "de",
+			"split": "held-out",
+			"source": "https://de.wikibooks.org/w/index.php?oldid=834833",
+			"title": "Kochbuch/ Tannenzapfen",
+			"lines": [
+				"75 g Butter",
+				"50 g Zucker",
+				"2 Eier",
+				"1 Eigelb",
+				"Zitronenschale",
+				"125 g Mehl",
+				"1 EL Rosinen",
+				"5 g Backpulver",
+				"Kuverüre (Zartbitter)"
+			]
+		},
+		{
+			"language": "de",
+			"split": "tuning",
+			"source": "https://de.wikibooks.org/w/index.php?oldid=591403",
+			"title": "Kochbuch/ Türkischer Honig",
+			"lines": [
+				"2 Tassen Zucker",
+				"½ Tasse Maisstärke",
+				"1½ Tassen Wasser",
+				"½ Teelöffel Weinstein",
+				"2 Teelöffel Rosenwasser oder eine der folgenden Zutaten (Geschmacksstoffe):",
+				"¼ Tasse Fruchtsaft",
+				"1 Teelöffel Vanille",
+				"1 Teelöffel Orangenextrakt",
+				"1 Teelöffel Crème de Menthe-Likör",
+				"Lebensmittelfarbe (nach Bedarf)",
+				"½ Tasse geraspelte Pistazien oder Mandeln (nach Bedarf)",
+				"Puderzucker, normaler Zucker oder Kokosnussraspeln zum Bestreuen"
+			]
+		},
+		{
+			"language": "de",
+			"split": "held-out",
+			"source": "https://de.wikibooks.org/w/index.php?oldid=957209",
+			"title": "Kochbuch/ Wolkenkuchen",
+			"lines": [
+				"500 g Margarine (Sanella)",
+				"300 g Mehl",
+				"250 g Zucker",
+				"5 Eier",
+				"1 Päckchen Vanillezucker",
+				"1 Päckchen Backpulver",
+				"200 g Butter",
+				"150 g Mehl",
+				"150 g Zucker",
+				"50 g Kakao",
+				"50 g Butter",
+				"Puderzucker"
+			]
+		},
+		{
+			"language": "sv",
+			"split": "tuning",
+			"source": "https://sv.wikibooks.org/w/index.php?oldid=57516",
+			"title": "Kokboken/Recept/Ajvarkyckling",
+			"lines": [
+				"600 g kycklingfilé",
+				"2 vitlöksklyftor",
+				"2 dl ajvar relish",
+				"1 dl hackad koriander",
+				"1 citron, både saft och skal",
+				"salt",
+				"peppar"
+			]
+		},
+		{
+			"language": "sv",
+			"split": "held-out",
+			"source": "https://sv.wikibooks.org/w/index.php?oldid=57520",
+			"title": "Kokboken/Recept/Banankaka",
+			"lines": [
+				"2 st övermogna bananer",
+				"1½ dl socker",
+				"1 st ägg",
+				"50 g smält smör eller margarin",
+				"1 tsk bakpulver",
+				"½ tsk bikarbonat",
+				"4 msk grädde el. mjölk",
+				"2,25 dl vetemjöl"
+			]
+		},
+		{
+			"language": "sv",
+			"split": "tuning",
+			"source": "https://sv.wikibooks.org/w/index.php?oldid=56329",
+			"title": "Kokboken/Recept/Buljong",
+			"lines": [
+				"1 kg morötter",
+				"0,5 kg selleri",
+				"0,5 kg vitkål",
+				"1 gul lök",
+				"Några svartpepparkorn",
+				"Lagerblad",
+				"Fänkål",
+				"Senapsfrö",
+				"Koriander",
+				"Persiljestjälkar",
+				"Gröna toppar av purjolök",
+				"Ev äppelskal"
+			]
+		},
+		{
+			"language": "sv",
+			"split": "held-out",
+			"source": "https://sv.wikibooks.org/w/index.php?oldid=54719",
+			"title": "Kokboken/Recept/Coleslaw",
+			"lines": [
+				"10 dl finstrimlad vitkål",
+				"2 dl grovriven morot",
+				"1 liten lök hackad",
+				"2 dl majonäs"
+			]
+		},
+		{
+			"language": "sv",
+			"split": "tuning",
+			"source": "https://sv.wikibooks.org/w/index.php?oldid=41528",
+			"title": "Kokboken/Recept/Farfalle famiglia",
+			"lines": [
+				"400 g farfalle, även kallad strichetti och fjärilspasta.",
+				"50 g urkärnade svarta oliver",
+				"100 g cocktailmozzarella eller mozzarella delad i bitar",
+				"1/2 dl olivolja",
+				"100 g soltorkade tomater i olja",
+				"Basilika",
+				"Salt",
+				"Svartpeppar",
+				"Parmesanost"
+			]
+		},
+		{
+			"language": "sv",
+			"split": "held-out",
+			"source": "https://sv.wikibooks.org/w/index.php?oldid=29147",
+			"title": "Kokboken/Recept/Frappé",
+			"lines": [
+				"2 msk vaniljglass",
+				"1 dl mjölk",
+				"½ dl grädde",
+				"2 tsk socker",
+				"2 msk krossad ananas",
+				"½ dl aprikosklyftor",
+				"½ banan",
+				"1 tsk kakao",
+				"½ dl kaffe"
+			]
+		},
+		{
+			"language": "sv",
+			"split": "tuning",
+			"source": "https://sv.wikibooks.org/w/index.php?oldid=57532",
+			"title": "Kokboken/Recept/Fylld squash",
+			"lines": [
+				"2 squash (cirka 750 g)",
+				"2 gula lökar",
+				"100-150 g rökt sidfläsk eller bacon",
+				"4-6 tomater",
+				"1 tsk salt",
+				"2 krm svartpeppar",
+				"2 dl riven lagrad ost"
+			]
+		},
+		{
+			"language": "sv",
+			"split": "held-out",
+			"source": "https://sv.wikibooks.org/w/index.php?oldid=57538",
+			"title": "Kokboken/Recept/Grönpepparsås",
+			"lines": [
+				"2 msk smör eller margarin",
+				"2 msk vetemjöl",
+				"3 dl vatten",
+				"1 dl grädde",
+				"1 köttbuljongtärning eller cirka 1 ½ dl fond",
+				"1-2 tsk torkad grönpeppar",
+				"2 tsk gelé eller råsocker",
+				"cirka 1 tsk kinesisk soja"
+			]
+		},
+		{
+			"language": "sv",
+			"split": "tuning",
+			"source": "https://sv.wikibooks.org/w/index.php?oldid=57934",
+			"title": "Kokboken/Recept/Havrebollar",
+			"lines": [
+				"50 gr smör/margarin",
+				"3 dl havregryn",
+				"1 ägg",
+				"2 msk kaffe",
+				"3 msk socker",
+				"2-3 msk kakao",
+				"Pärlsocker och/eller kokos"
+			]
+		},
+		{
+			"language": "sv",
+			"split": "held-out",
+			"source": "https://sv.wikibooks.org/w/index.php?oldid=52430",
+			"title": "Kokboken/Recept/Kakapåkaka",
+			"lines": [
+				"200g Svenskt smör (rumsvarmt)",
+				"1dl Strösocker",
+				"4,5dl Vetemjöl",
+				"1tsk Vaniljpulver",
+				"150g Svenskt smör (rumsvarmt)",
+				"1,5dl Strösocker",
+				"1.5dl Vetemjöl",
+				"3dl Havregryn",
+				"1krm Salt",
+				"0,5 tsk Hjorthonssalt"
+			]
+		},
+		{
+			"language": "sv",
+			"split": "tuning",
+			"source": "https://sv.wikibooks.org/w/index.php?oldid=54704",
+			"title": "Kokboken/Recept/Kola",
+			"lines": ["50 g smör", "3 dl strösocker", "5 dl grädde", "1½ dl sirap"]
+		},
+		{
+			"language": "sv",
+			"split": "held-out",
+			"source": "https://sv.wikibooks.org/w/index.php?oldid=54726",
+			"title": "Kokboken/Recept/Kronärtskockspaj",
+			"lines": [
+				"4 dl vetemjöl",
+				"150 g vegetabiliskt margarin",
+				"1 ml salt",
+				"500 g konserverade kronärtskockshjärtan (två burkar)",
+				"6 st tomater",
+				"200 g oliver",
+				"30 g basilika",
+				"5 ml salt",
+				"2 ml svartpeppar",
+				"2.5 dl sojagrädde"
+			]
+		},
+		{
+			"language": "sv",
+			"split": "tuning",
+			"source": "https://sv.wikibooks.org/w/index.php?oldid=57534",
+			"title": "Kokboken/Recept/Kålsoppa",
+			"lines": [
+				"1 liten purjolök",
+				"500 g vitkål, spets-, sallads- eller savojkål",
+				"1-2 msk smör eller margarin",
+				"300-400 g färskpotatis",
+				"1 liter vatten",
+				"2 höns- eller grönsaksbuljongtärningar",
+				"10 hackade rädisor",
+				"1 dl hackad dill"
+			]
+		},
+		{
+			"language": "sv",
+			"split": "held-out",
+			"source": "https://sv.wikibooks.org/w/index.php?oldid=54673",
+			"title": "Kokboken/Recept/Köttfärssoppa",
+			"lines": [
+				"2 hg köttfärs",
+				"ett par gula lökar",
+				"lite vitlök",
+				"några potatisar",
+				"en eller två paprikor",
+				"en liten bit rotselleri",
+				"en burk krossade tomater",
+				"tomatpuré",
+				"buljongtärning",
+				"kummin, mejram, paprikapulver (ungefär en msk av varje)"
+			]
+		},
+		{
+			"language": "sv",
+			"split": "tuning",
+			"source": "https://sv.wikibooks.org/w/index.php?oldid=56461",
+			"title": "Kokboken/Recept/Lingonpepparkaka",
+			"lines": [
+				"3 dl vetemjöl",
+				"1 1/2 dl strösocker",
+				"1 tsk kanel",
+				"1 tsk malda nejlikor",
+				"1 tsk malen ingefära",
+				"1 tsk bikarbonat",
+				"100 g margarin",
+				"1 dl grädde",
+				"1 dl mjölk",
+				"1/2 dl sirap",
+				"1 msk lingonsylt",
+				"margarin + ströbröd till formen"
+			]
+		},
+		{
+			"language": "sv",
+			"split": "held-out",
+			"source": "https://sv.wikibooks.org/w/index.php?oldid=51348",
+			"title": "Kokboken/Recept/Mickes pannkakor",
+			"lines": ["8 dl mjölk", "4 dl vetemjöl", "4 ägg", "1 tsk salt", "50 gram smält smör"]
+		},
+		{
+			"language": "sv",
+			"split": "tuning",
+			"source": "https://sv.wikibooks.org/w/index.php?oldid=57541",
+			"title": "Kokboken/Recept/Ostsoppa",
+			"lines": [
+				"2 schalottenlökar",
+				"1 morot",
+				"1 msk smör eller margarin",
+				"2 msk vetemjöl",
+				"5 dl vatten",
+				"1 höns eller grönsaksbuljongtärning eller 1 ½ msk fond",
+				"3 dl vitt vin",
+				"2 dl grädde",
+				"3 dl riven cheddar-, herrgård- eller västerbottenost",
+				"½ dl hackad persilja",
+				"ev 1-2 tsk dijonsenap",
+				"ev 100-150 g bacon"
+			]
+		},
+		{
+			"language": "sv",
+			"split": "held-out",
+			"source": "https://sv.wikibooks.org/w/index.php?oldid=58148",
+			"title": "Kokboken/Recept/Paj Nagasaki",
+			"lines": [
+				"Pajdeg",
+				"Köttfärs",
+				"Kidneybönor",
+				"Starka kryddor (chili, peppar, ingefära, wasabi)"
+			]
+		},
+		{
+			"language": "sv",
+			"split": "tuning",
+			"source": "https://sv.wikibooks.org/w/index.php?oldid=57537",
+			"title": "Kokboken/Recept/Pölsa",
+			"lines": [
+				"2 dl korngryn",
+				"8 dl buljong (köttspad)",
+				"2 gula lökar",
+				"1 msk smör eller margarin",
+				"5-6 dl kokt hackat kött eller inälvor",
+				"vit- eller svartpeppar",
+				"1 tsk torkad timjan eller mejram",
+				"salt"
+			]
+		},
+		{
+			"language": "sv",
+			"split": "held-out",
+			"source": "https://sv.wikibooks.org/w/index.php?oldid=54595",
+			"title": "Kokboken/Recept/Raggmunkar",
+			"lines": [
+				"800 gram potatis",
+				"eventuellt 1 gul lök",
+				"2 ägg",
+				"2 dl mjöl",
+				"1½ tsk salt",
+				"5 dl mjölk",
+				"smör till stekningen."
+			]
+		},
+		{
+			"language": "sv",
+			"split": "tuning",
+			"source": "https://sv.wikibooks.org/w/index.php?oldid=57533",
+			"title": "Kokboken/Recept/Rotfruktsbiffar",
+			"lines": [
+				"3 dl grovriven morot",
+				"3 dl grovriven palsternacka",
+				"3 dl grovriven rotselleri",
+				"5-6 msk strimlad purjolök",
+				"3 ägg",
+				"1 tsk salt",
+				"2 krm svartpeppar",
+				"1 msk färsk eller 2 tsk torkad timjan",
+				"1 msk färsk eller 2 tsk torkad rosmarin",
+				"1 dl riven lagrad ost",
+				"skal från ½ citron",
+				"smör eller olja"
+			]
+		},
+		{
+			"language": "sv",
+			"split": "held-out",
+			"source": "https://sv.wikibooks.org/w/index.php?oldid=57530",
+			"title": "Kokboken/Recept/Salviakotletter",
+			"lines": [
+				"4 fläskkotletter",
+				"½ dl vetemjöl",
+				"1 ägg",
+				"1 dl ströbröd",
+				"3-4 msk smör eller margarin",
+				"2-3 kvistar salvia",
+				"salt",
+				"peppar"
+			]
+		},
+		{
+			"language": "sv",
+			"split": "tuning",
+			"source": "https://sv.wikibooks.org/w/index.php?oldid=57527",
+			"title": "Kokboken/Recept/Sparrissoppa",
+			"lines": [
+				"400 g vit sparris",
+				"9 dl vatten",
+				"2 höns- eller grönsaksbuljongtärningar",
+				"3 ½ msk vetemjöl eller majsena",
+				"1 dl vatten",
+				"salt",
+				"vitpeppar",
+				"2 äggulor",
+				"1 dl grädde"
+			]
+		},
+		{
+			"language": "sv",
+			"split": "held-out",
+			"source": "https://sv.wikibooks.org/w/index.php?oldid=54598",
+			"title": "Kokboken/Recept/Taramosalata",
+			"lines": [
+				"150 g tarama (fiskrom)",
+				"5 dl olja",
+				"1 gul lök",
+				"1 dl mjölk",
+				"1 citron",
+				"100 g vitt bröd"
+			]
+		},
+		{
+			"language": "da",
+			"split": "tuning",
+			"source": "https://da.wikibooks.org/w/index.php?oldid=25789",
+			"title": "WikiKogebogen/Amarenatini",
+			"lines": [
+				"5cl. Akvavit",
+				"3cl. æblejuice",
+				"3 Amarena Kirsebær",
+				"2 tsk Kirsebærlage",
+				"2 stænk aromatic bitters",
+				"2 tsk honning",
+				"Citronzest"
+			]
+		},
+		{
+			"language": "da",
+			"split": "held-out",
+			"source": "https://da.wikibooks.org/w/index.php?oldid=24215",
+			"title": "WikiKogebogen/Bacon Sushii Ruller",
+			"lines": [
+				"500 g hakket oksekød",
+				"1 tsk sennepspulver",
+				"1 stort løg",
+				"½ tsk cayenne peber",
+				"1 tsk peber",
+				"1 tsk røget paprika",
+				"1 spsk paprika",
+				"3 tsk Salt",
+				"18 skiver bacon",
+				"200 g Emmenthaler",
+				"Barbecue dressing"
+			]
+		},
+		{
+			"language": "da",
+			"split": "tuning",
+			"source": "https://da.wikibooks.org/w/index.php?oldid=35043",
+			"title": "WikiKogebogen/Blini",
+			"lines": [
+				"600 g hvedemel",
+				"1 spsk sukker",
+				"1 spsk salt",
+				"25 g smeltet smør",
+				"25 g gær",
+				"1 æg",
+				"1 liter mælk",
+				"5 tsk olivenolie"
+			]
+		},
+		{
+			"language": "da",
+			"split": "held-out",
+			"source": "https://da.wikibooks.org/w/index.php?oldid=34013",
+			"title": "WikiKogebogen/Cevapcici",
+			"lines": [
+				"1000 gram hakket oksekød gerne med høj fedtprocent",
+				"500 g lammefars",
+				"3 æggehvider",
+				"2 løg",
+				"4 fed hvidløg",
+				"1 spsk edelsüss paprika",
+				"2 knsp cayennepeber",
+				"1 spsk røget paprika",
+				"1 spsk tørret oregano",
+				"olie",
+				"1 tsk salt",
+				"2 tsk sort peber"
+			]
+		},
+		{
+			"language": "da",
+			"split": "tuning",
+			"source": "https://da.wikibooks.org/w/index.php?oldid=25664",
+			"title": "WikiKogebogen/Cremefraichesild",
+			"lines": [
+				"4 store krydderfileter",
+				"1 lille bæger cremefraiche 18 %",
+				"4 spsk mayonnaise",
+				"2 syrlige æbler i små tern",
+				"Lidt sprød salat",
+				"Salt, peber, vineddike, karry, koriander (stødt)"
+			]
+		},
+		{
+			"language": "da",
+			"split": "held-out",
+			"source": "https://da.wikibooks.org/w/index.php?oldid=24566",
+			"title": "WikiKogebogen/Enchiladas Pulled Pork",
+			"lines": [
+				"4 tortillias",
+				"1 tsk chili flager",
+				"1 tsk salt",
+				"½ tsk tørret oregano",
+				"½ l Pulled pork",
+				"½ l revet ost",
+				"200 g røde kidney bønner",
+				"500 ml Tomatsalsa (2 portioner)",
+				"2 spsk oliven olie"
+			]
+		},
+		{
+			"language": "da",
+			"split": "tuning",
+			"source": "https://da.wikibooks.org/w/index.php?oldid=21060",
+			"title": "WikiKogebogen/Fredsfisk",
+			"lines": [
+				"300 g. store pastinakker",
+				"2 dl. kikærtemel",
+				"2 – 2 ½ dl. vand",
+				"½ tsk. karry",
+				"1 knivdspids røget paprika",
+				"1 tsk. almindelig paprika",
+				"1 fed hvidløg",
+				"2 tsk. havsalt",
+				"Friskkværnet peber",
+				"Rasp til panering"
+			]
+		},
+		{
+			"language": "da",
+			"split": "held-out",
+			"source": "https://da.wikibooks.org/w/index.php?oldid=21062",
+			"title": "WikiKogebogen/Hakkebøf",
+			"lines": [
+				"Hakket oksesmåkød (beregn 100-200 g pr. person)",
+				"ca. 20 g fedtstof til stegning",
+				"Salt",
+				"Peber"
+			]
+		},
+		{
+			"language": "da",
+			"split": "tuning",
+			"source": "https://da.wikibooks.org/w/index.php?oldid=23071",
+			"title": "WikiKogebogen/Jægergryde med chorizo",
+			"lines": [
+				"500 g skært oksekød",
+				"600 g løg (ca 6 løg)",
+				"125 g champignon",
+				"8 fed hvidløg",
+				"125 g Pancetta",
+				"10 enebær",
+				"20 hele peberkorn",
+				"1 tsk oregano",
+				"1 stor kvist rosmarin",
+				"3 Laurbærblade",
+				"1 tsk røget paprika",
+				"3 spsk almindelig paprika",
+				"1 dl hedvin/portvin/sherry/madeira",
+				"2 dåser hakkede tomater",
+				"6 dl vand",
+				"500 g chorizo (små pølser eller i skiver)",
+				"1 spsk salt"
+			]
+		},
+		{
+			"language": "da",
+			"split": "held-out",
+			"source": "https://da.wikibooks.org/w/index.php?oldid=41016",
+			"title": "WikiKogebogen/Kartoffelmos",
+			"lines": [
+				"2 kg kartofler",
+				"3½ dl opvarmet fløde",
+				"100 g smør",
+				"1½ tsk groft salt",
+				"friskkværnet peber"
+			]
+		},
+		{
+			"language": "da",
+			"split": "tuning",
+			"source": "https://da.wikibooks.org/w/index.php?oldid=21796",
+			"title": "WikiKogebogen/Kylling Pina Colada",
+			"lines": [
+				"600 g kyllingbryst",
+				"1 dl kokosmælk",
+				"1 stk frisk kokos, flækkes og skæres i tynde skiver",
+				"1 ananas frisk og sød",
+				"4 forårsløg",
+				"1 lime, saft og skal",
+				"8 cl mørk rom",
+				"2 spsk ristede mandler i salt",
+				"100 g nudler"
+			]
+		},
+		{
+			"language": "da",
+			"split": "held-out",
+			"source": "https://da.wikibooks.org/w/index.php?oldid=24557",
+			"title": "WikiKogebogen/Lammegryde",
+			"lines": [
+				"450 g koldt stegt lammekød",
+				"2 tsk friskhakket persille",
+				"1 mellemstort løg",
+				"5 cm hel kanel",
+				"salt og peber",
+				"en knivspids gurkemeje (el safran)",
+				"2 tsk rødvinseddike",
+				"2 dl rød druesaft",
+				"4 tsk flydende honning"
+			]
+		},
+		{
+			"language": "da",
+			"split": "tuning",
+			"source": "https://da.wikibooks.org/w/index.php?oldid=37997",
+			"title": "WikiKogebogen/Marry Me Chicken",
+			"lines": [
+				"400 g pasta",
+				"4 Kyllingebrystfileter",
+				"2 Løg",
+				"2 fed hvidløg",
+				"75 g soltørrede tomater i olie",
+				"2 tsk Oregano",
+				"1 tsk Timian",
+				"1/2 tsk Rosmarin",
+				"2 dl Hønsebouillon",
+				"2 pakker bacon i tern",
+				"2.5 dl Piskefløde",
+				"15 g Tomatpure",
+				"1 håndfuld frisk Basilikum/Koriander efter smag",
+				"2 spsk olivenolie",
+				"10 g smør",
+				"Salt og Peber",
+				"100 g parmesan ost + ekstra til at drysse på"
+			]
+		},
+		{
+			"language": "da",
+			"split": "held-out",
+			"source": "https://da.wikibooks.org/w/index.php?oldid=25786",
+			"title": "WikiKogebogen/Mælkesnitte",
+			"lines": [
+				"Hvede- og honningsnitter (den magreste)",
+				"300 g honning",
+				"100 g brun farin",
+				"2 æg",
+				"1 dl tykmælk",
+				"2 tsk. stødt kanel",
+				"1 tsk. stødt ingefær",
+				"reven skal af 1 citron (økologisk)",
+				"350 g hvedemel",
+				"1 tsk. bagepulver",
+				"1 tsk. natron",
+				"200 g kvark 5+ rørt med",
+				"2 tsk. vanillesukker"
+			]
+		},
+		{
+			"language": "da",
+			"split": "tuning",
+			"source": "https://da.wikibooks.org/w/index.php?oldid=21249",
+			"title": "WikiKogebogen/Oksemørbrad, helstegt",
+			"lines": [
+				"1200 gram oksemørbrad",
+				"olivenolie",
+				"1 bundt persille",
+				"4 fed hvidløg",
+				"1 tsk paprika",
+				"1 tsk Herbes de Provence (tørret)",
+				"100 g smør",
+				"Salt",
+				"Peber"
+			]
+		},
+		{
+			"language": "da",
+			"split": "held-out",
+			"source": "https://da.wikibooks.org/w/index.php?oldid=25405",
+			"title": "WikiKogebogen/Pasta med Gullasch",
+			"lines": [
+				"400 g oksetykstegsfilet i strimler",
+				"2 dl fløde",
+				"1 dl vand",
+				"salt",
+				"friskkværnet peber",
+				"olivenolie",
+				"4 løg",
+				"1 oksebouillion terning",
+				"1 spsk. tomatpure",
+				"250 g champignon",
+				"4 fed finthakket hvidløg",
+				"3 spsk paprika efter smag",
+				"2 tsk sukker",
+				"pasta"
+			]
+		},
+		{
+			"language": "da",
+			"split": "tuning",
+			"source": "https://da.wikibooks.org/w/index.php?oldid=21234",
+			"title": "WikiKogebogen/Pæredis",
+			"lines": [
+				"150 g. friske grønne salatblade efter smag",
+				"1 moden pære",
+				"½ tomat",
+				"75-100 g. feta",
+				"40-50 g. pecan-nødder",
+				"1 spsk. kanel"
+			]
+		},
+		{
+			"language": "da",
+			"split": "held-out",
+			"source": "https://da.wikibooks.org/w/index.php?oldid=26934",
+			"title": "WikiKogebogen/Risotto med svampe og parmesan",
+			"lines": [
+				"500 g rensede svampe. (Alle kan bruges - jeg foretrækker chamignoner der giver value for money)",
+				"1 stort løg",
+				"3 fed hvidløg",
+				"300 g risottoris",
+				"1 l hønsebouillion",
+				"2½ dl hvidvin",
+				"75 g smør",
+				"100 g frisk parmesan",
+				"½ bundt persille",
+				"Rapsolie"
+			]
+		},
+		{
+			"language": "da",
+			"split": "tuning",
+			"source": "https://da.wikibooks.org/w/index.php?oldid=21092",
+			"title": "WikiKogebogen/Rødbedebøffer",
+			"lines": [
+				"3-4 store rødbeder",
+				"1-2 dl havregryn",
+				"2-4 spsk. hvedemel",
+				"1 fed hvidløg",
+				"1 fintrevet løg",
+				"2 spsk. mild paprika",
+				"1 spsk. stødt koriander",
+				"Salt og peber"
+			]
+		},
+		{
+			"language": "da",
+			"split": "held-out",
+			"source": "https://da.wikibooks.org/w/index.php?oldid=21216",
+			"title": "WikiKogebogen/Salat med rejer og avocado",
+			"lines": [
+				"1½ dl brøndkarse",
+				"100 g rejer i lage eller optøede, frosne",
+				"50 g mellemlagret ost 24% i små tern",
+				"1 moden avocado (ca. 200 g)",
+				"2 tsk friskpresset limesaft",
+				"tørrede knuste røde krydderbær",
+				"Baguette der skives tyndt og ristes"
+			]
+		},
+		{
+			"language": "da",
+			"split": "tuning",
+			"source": "https://da.wikibooks.org/w/index.php?oldid=25773",
+			"title": "WikiKogebogen/Soldaterbrød",
+			"lines": [
+				"50 gr. Gær",
+				"1 spk. honning",
+				"2 ½ dl vand",
+				"salt",
+				"kardemomme, kanel eller hvad man har lyst til",
+				"mel (bør være 2/3 rugmel og 1/3 hvedemel)",
+				"krydderurter (f.eks: merian, oregano)"
+			]
+		},
+		{
+			"language": "da",
+			"split": "held-out",
+			"source": "https://da.wikibooks.org/w/index.php?oldid=26793",
+			"title": "WikiKogebogen/Svinemørbrad stroganoff med smørpasta",
+			"lines": [
+				"500 g svinemørbrad",
+				"1 tsk røget paprika",
+				"4 spsk olivenolie",
+				"Salt og Peber",
+				"1 løg",
+				"4 fed hvidløg",
+				"200 g Champignon",
+				"1 sjat brandy el cognac",
+				"125 ml piskefløde",
+				"citronsaft",
+				"Hvidløgssmør pasta"
+			]
+		},
+		{
+			"language": "da",
+			"split": "tuning",
+			"source": "https://da.wikibooks.org/w/index.php?oldid=23179",
+			"title": "WikiKogebogen/Tomatsalsa",
+			"lines": [
+				"1 dåse hakkede tomater",
+				"2 fed hvidløg",
+				"1 rødløg",
+				"1 tsk. koriander",
+				"1 spsk. chiliflager",
+				"1 rød peber"
+			]
+		},
+		{
+			"language": "da",
+			"split": "held-out",
+			"source": "https://da.wikibooks.org/w/index.php?oldid=25730",
+			"title": "WikiKogebogen/Vincandel",
+			"lines": ["8 æg:(Æggeblommer)", "Flaske Hvidvin", "1 Pot vand", "1 citron", "sukker"]
+		},
+		{
+			"language": "no",
+			"split": "tuning",
+			"source": "https://no.wikibooks.org/w/index.php?oldid=43602",
+			"title": "Kokebok:Arme riddere",
+			"lines": [
+				"1-2 egg",
+				"4 skiver loff",
+				"25 g sukker (2 ss)",
+				"200-250 ml melk",
+				"½ ts malt kardemomme",
+				"¼ ts malt kanel",
+				"Smør eller margarin til steking"
+			]
+		},
+		{
+			"language": "no",
+			"split": "held-out",
+			"source": "https://no.wikibooks.org/w/index.php?oldid=43622",
+			"title": "Kokebok:Brownie",
+			"lines": [
+				"200 g kokesjokolade (mørk eller lys, se tips under)",
+				"200 g smør",
+				"320 g (400 ml) sukker",
+				"4 egg",
+				"210 g (300 ml) hvetemel",
+				"30 g bakepulver (tilsvarer ca. 10 ml eller 2 ts)"
+			]
+		},
+		{
+			"language": "no",
+			"split": "tuning",
+			"source": "https://no.wikibooks.org/w/index.php?oldid=43499",
+			"title": "Kokebok:Chili con carne",
+			"lines": [
+				"2-3 løk",
+				"500 g karbonade- eller kjøttdeig",
+				"100 ml vann",
+				"2 hvitløkbåter",
+				"1 boks hakkede tomater (400 g)",
+				"1 grønn paprika",
+				"1 rød paprika, hakket",
+				"2 bokser hvite bønner i tomat",
+				"2 ss tomatpuré",
+				"¼-½ ts chilipulver (ca. 0.5-1 g)",
+				"Salt og grovmalt pepper",
+				"Oregano"
+			]
+		},
+		{
+			"language": "no",
+			"split": "held-out",
+			"source": "https://no.wikibooks.org/w/index.php?oldid=43509",
+			"title": "Kokebok:Fiskegrateng",
+			"lines": [
+				"2 egg",
+				"40 g ukokt makaroni (100 ml)",
+				"250 g fiskefilet, i biter",
+				"200 ml melk",
+				"Jevning av 50 ml melk + 1½ ss hvetemel",
+				"½ krm pepper",
+				"1 krm malt muskat",
+				"2 ss strøkavring"
+			]
+		},
+		{
+			"language": "no",
+			"split": "tuning",
+			"source": "https://no.wikibooks.org/w/index.php?oldid=45637",
+			"title": "Kokebok:Glutenfri rømmegrøt",
+			"lines": [
+				"100 g forkokt hvitt maismel, for eksempel P.A.N Harina de maíz precocida bianco",
+				"300 g seterrømme (1 beger)",
+				"300 ml helmelk (det tomme rømmebegeret kan brukes til å måle med)",
+				"100 ml kokvarm helmelk (ved behov)",
+				"1 klype salt (ca. 0.5 g)"
+			]
+		},
+		{
+			"language": "no",
+			"split": "held-out",
+			"source": "https://no.wikibooks.org/w/index.php?oldid=43521",
+			"title": "Kokebok:Grateng",
+			"lines": [
+				"1 egg",
+				"40 g revet hvitost (100 ml)",
+				"100 g grønnsaker, f.eks. gulrot, broccoli og/eller blomkål",
+				"115 g kokt makaroni (250 ml)",
+				"160 g bogskinke (½ boks), skåret i små terninger",
+				"500 ml tykk usaltet og ukrydret hvit saus",
+				"3 ss brødrasp (ca. 25 g)",
+				"1 ts muskat (ca. 2 g)",
+				"1 ts salt (ca 6 g)"
+			]
+		},
+		{
+			"language": "no",
+			"split": "tuning",
+			"source": "https://no.wikibooks.org/w/index.php?oldid=43529",
+			"title": "Kokebok:Havregrynskuler",
+			"lines": [
+				"50 g smør eller margarin",
+				"100 g sukker",
+				"200 g havregryn",
+				"4 ss kakao",
+				"50 ml sterk kaffe, kald",
+				"Evt. ½ ts tørkede chilifrø",
+				"Evt. litt melis til å rulle kulene i"
+			]
+		},
+		{
+			"language": "no",
+			"split": "held-out",
+			"source": "https://no.wikibooks.org/w/index.php?oldid=43535",
+			"title": "Kokebok:Jegergryte",
+			"lines": [
+				"1 purre",
+				"4 einerbær",
+				"16 g hvetemel (2 ss)",
+				"75 g rømme (5 ss)",
+				"300 g sopp (helst skogssopp)",
+				"750 g reinsdyrskav eller annet kjøtt",
+				"100 ml melk",
+				"300 ml vann",
+				"30-45 ml solbærsaft (2-3 ss)",
+				"Salt og pepper"
+			]
+		},
+		{
+			"language": "no",
+			"split": "tuning",
+			"source": "https://no.wikibooks.org/w/index.php?oldid=43543",
+			"title": "Kokebok:Kalkungryte",
+			"lines": [
+				"1 løk, hakket",
+				"2 fedd hvitløk, hakket",
+				"600 g kalkunpølser, kalkunfilet eller kyllingfilet i biter",
+				"400 g blandede grønnsaker biter/terninger",
+				"200 ml vann eller vin",
+				"2 bokser (800 g) tomater, hakkede",
+				"1 boks salatbønner",
+				"1 boks maiskorn (160 g)",
+				"1 terning hønsebuljong",
+				"2 ss olje (ca. 30 ml eller 25 g)",
+				"4 ss hakket basilikum, gjerne frisk"
+			]
+		},
+		{
+			"language": "no",
+			"split": "held-out",
+			"source": "https://no.wikibooks.org/w/index.php?oldid=43561",
+			"title": "Kokebok:Kjøttkaker",
+			"lines": [
+				"2 egg",
+				"400 g kjøttdeig",
+				"1 ts salt (ca. 6 g)",
+				"Litt pepper",
+				"Mel til kakene ikke renner utover"
+			]
+		},
+		{
+			"language": "no",
+			"split": "tuning",
+			"source": "https://no.wikibooks.org/w/index.php?oldid=44941",
+			"title": "Kokebok:Krukkeost",
+			"lines": [
+				"30 g smør (2 ss)",
+				"15-30 g smør (1-2 ss)",
+				"60 g Normanna- eller Norzolaost",
+				"250 g annen ost, gjerne blanding",
+				"1-1½ ts karve, basilikum eller oregano",
+				"(Evt. akevitt)"
+			]
+		},
+		{
+			"language": "no",
+			"split": "held-out",
+			"source": "https://no.wikibooks.org/w/index.php?oldid=43562",
+			"title": "Kokebok:Lammestek",
+			"lines": [
+				"1 løk i båter",
+				"2-3 gulrøtter i store biter",
+				"2,5 kg lammelår",
+				"750 ml vann",
+				"5 g knust rosmarin (ca. 2 ts)",
+				"6 g salt (ca. 2 ts)",
+				"2.5 g pepper (ca. 1 ts)",
+				"(Evt. 2-3 hvitløkbåter)",
+				"40 g hvetemel (ca. 5 ss), utrørt i litt kaldt vann (jevning)",
+				"1 liter stekesjy, kraft eller buljong",
+				"15 ml solbærsaft eller litt rødvin (ca. 1 ss)",
+				"5 ml soyasaus (ca. 1 ts)",
+				"Salt og pepper etter smak"
+			]
+		},
+		{
+			"language": "no",
+			"split": "tuning",
+			"source": "https://no.wikibooks.org/w/index.php?oldid=43571",
+			"title": "Kokebok:Majones",
+			"lines": [
+				"1 eggeplomme",
+				"200 ml soyaolje",
+				"1 ts eddik (ca. 5 ml eller 5 g)",
+				"Vann",
+				"Salt",
+				"Pepper"
+			]
+		},
+		{
+			"language": "no",
+			"split": "held-out",
+			"source": "https://no.wikibooks.org/w/index.php?oldid=43578",
+			"title": "Kokebok:Minestronesuppe",
+			"lines": [
+				"1 løk",
+				"1 gulrot",
+				"1 bit sellerirot",
+				"1-2 hvitløksbåter",
+				"1-2 poteter",
+				"2 tomater",
+				"25 g spaghetti",
+				"35 g ris (2 ss)",
+				"50 g purre",
+				"75-100 g ferskt eller lettsaltet sideflesk",
+				"150 g hodekål",
+				"200 g hermetiske brekkbønner",
+				"1250 ml kraft (vann + terning)",
+				"Salt og hvit pepper",
+				"Persille"
+			]
+		},
+		{
+			"language": "no",
+			"split": "tuning",
+			"source": "https://no.wikibooks.org/w/index.php?oldid=43582",
+			"title": "Kokebok:Ostesmørbrød med sennep",
+			"lines": [
+				"1 brødskive",
+				"1 skinkeskive",
+				"Et par skiver ost, gjerne gräddost",
+				"Litt krydder, gjerne grillkrydder eller piffikrydder",
+				"God sennep, gjerne Maille Dijon Original"
+			]
+		},
+		{
+			"language": "no",
+			"split": "held-out",
+			"source": "https://no.wikibooks.org/w/index.php?oldid=43587",
+			"title": "Kokebok:Peppernøtter",
+			"lines": [
+				"2 små egg",
+				"90 g smeltet smør eller margarin (100 ml)",
+				"250 g sukker",
+				"250 g sirup",
+				"500 g hvetemel",
+				"1½ ts stjerneanis",
+				"¾ ts hornsalt (ca. 4 g)",
+				"½ ts malt kanel",
+				"½ ts malt ingefær",
+				"½ ts malt pepper"
+			]
+		},
+		{
+			"language": "no",
+			"split": "tuning",
+			"source": "https://no.wikibooks.org/w/index.php?oldid=44949",
+			"title": "Kokebok:Plukkfisk",
+			"lines": [
+				"1 stk stor gul løk",
+				"500-700 gram sei (helst ikke torsk, ettersom den har mindre smak)",
+				"10-12 stk mellomstore poteter (eller flere alt etter hvilken konsistens du vil ha)",
+				"100 g meierismør (eller mer)",
+				"250-300 ml helmelk (prøv deg frem)",
+				"2-3 ss rømme",
+				"Salt",
+				"Pepper",
+				"Muskat (revet)"
+			]
+		},
+		{
+			"language": "no",
+			"split": "held-out",
+			"source": "https://no.wikibooks.org/w/index.php?oldid=44950",
+			"title": "Kokebok:Ribbe",
+			"lines": [
+				"1.5 kg tynnribbe eller familieribbe",
+				"2 ts salt",
+				"1.5 ts pepper",
+				"ca. 150 ml vann"
+			]
+		},
+		{
+			"language": "no",
+			"split": "tuning",
+			"source": "https://no.wikibooks.org/w/index.php?oldid=43445",
+			"title": "Kokebok:Rullekake",
+			"lines": [
+				"3 egg",
+				"80 g hvetemel (150 ml)",
+				"120 g sukker (150 ml)",
+				"30 g sukker (ca. 2 ss)",
+				"5 g bakepulver (ca. 1 ts)",
+				"Litt syltetøy"
+			]
+		},
+		{
+			"language": "no",
+			"split": "held-out",
+			"source": "https://no.wikibooks.org/w/index.php?oldid=43447",
+			"title": "Kokebok:Sachertorte",
+			"lines": [
+				"6 egg, delt i plomme og hvite",
+				"150 g sukker",
+				"150 g mykt usaltet smør",
+				"150 g hvetemel, siktet",
+				"175 g mørk sjokolade",
+				"55 g mørk sjokolade, smeltet, til pynt.",
+				"175 g melis",
+				"175 g mørk sjokolade",
+				"5 ss sterk svart kaffe",
+				"6 ss aprikossyltetøy"
+			]
+		},
+		{
+			"language": "no",
+			"split": "tuning",
+			"source": "https://no.wikibooks.org/w/index.php?oldid=43404",
+			"title": "Kokebok:Scones",
+			"lines": [
+				"50 g sukker (4 ss)",
+				"140 g margarin",
+				"500 g hvetemel (900 ml)",
+				"350 ml melk",
+				"2 ss bakepulver (ca. 18 g)",
+				"1 ts kardemomme (ca. 2 g)",
+				"1 ts salt (ca. 6 g)",
+				"Rosiner"
+			]
+		},
+		{
+			"language": "no",
+			"split": "held-out",
+			"source": "https://no.wikibooks.org/w/index.php?oldid=45134",
+			"title": "Kokebok:Sommerbær i champagne",
+			"lines": [
+				"25 g farin",
+				"125 g rips (uten stilk og topp)",
+				"125 g blåbær",
+				"250 g bringebær",
+				"250 g jordbær som deles i to",
+				"250 ml kald champagne",
+				"50 ml sitronsaft (4 ss)",
+				"Evt. myntekvaster til pynt",
+				"Mandelkjeks til servering",
+				"Alle bærene blandes i en puddingform. Halvparten av sukkeret og halvparten av sitronsaften helles over. Settes til side i ca. 10 minutter.",
+				"Hell resten av sukkeret utover en stor tallerken for å lage frostkanten på skålene.",
+				"Øs frukten over i dessertskålene uten å røre frostkanten.",
+				"Ved bordet helles champagnen over frukten og desserten kan pyntes med myntekvaster. Serveres med mandelkjeks."
+			]
+		},
+		{
+			"language": "no",
+			"split": "tuning",
+			"source": "https://no.wikibooks.org/w/index.php?oldid=43457",
+			"title": "Kokebok:Sukkerbrød",
+			"lines": [
+				"4 egg",
+				"200 ml sukker",
+				"150 ml hvetemel",
+				"100 ml potetmel",
+				"1½ ts bakepulver (5 g)",
+				"1 ts vanilesukker (4 g)",
+				"6 egg",
+				"300 ml sukker",
+				"225 ml hvetemel",
+				"200 ml potetmel",
+				"2¼ ts bakepulver (ca. 8 g)",
+				"2 ts vanilesukker (ca. 7 g)"
+			]
+		},
+		{
+			"language": "no",
+			"split": "held-out",
+			"source": "https://no.wikibooks.org/w/index.php?oldid=43628",
+			"title": "Kokebok:Tobleronefondue",
+			"lines": [
+				"400 g Toblerone",
+				"200 ml kremfløte",
+				"3-4 ss Konjakk el. likør (kan sløyfes)",
+				"Bær, frukt, marshmallows"
+			]
+		},
+		{
+			"language": "es",
+			"split": "tuning",
+			"source": "https://es.wikibooks.org/w/index.php?oldid=307841",
+			"title": "Artes culinarias/Recetas/Berenjenas al horno menorquinas",
+			"lines": [
+				"Berenjenas: en Menorca es más bien pequeña y muy blanca en el interior, una variante de verano que no se puede cultivar en invernadero.",
+				"Cebolla.",
+				"Pimienta verde.",
+				"Ajo.",
+				"Tomates pequeños.",
+				"Huevos.",
+				"Pan rallado.",
+				"Aceite.",
+				"Sal de cocina.",
+				"Leche.",
+				"Perejil."
+			]
+		},
+		{
+			"language": "es",
+			"split": "held-out",
+			"source": "https://es.wikibooks.org/w/index.php?oldid=282816",
+			"title": "Artes culinarias/Recetas/Caburé (comida)",
+			"lines": [
+				"150 gramos de grasa o manteca.",
+				"4 huevos.",
+				"150 gramos de queso de campo.",
+				"1 taza de leche.",
+				"2 cucharaditas de sal fina.",
+				"1 kilogramo de tapioca o almidón de mandioca.",
+				"1 cucharadita de anís (optativo)."
+			]
+		},
+		{
+			"language": "es",
+			"split": "tuning",
+			"source": "https://es.wikibooks.org/w/index.php?oldid=306789",
+			"title": "Artes culinarias/Recetas/Crema muselina",
+			"lines": [
+				"350 ml de leche entera",
+				"1 vaina de vainilla",
+				"4 yemas de huevo",
+				"80 gramos de azúcar",
+				"35 gramos de maicena",
+				"150 gramos de mantequilla"
+			]
+		},
+		{
+			"language": "es",
+			"split": "held-out",
+			"source": "https://es.wikibooks.org/w/index.php?oldid=141265",
+			"title": "Artes culinarias/Recetas/Mondongo antioqueño",
+			"lines": [
+				"14 tazas de agua",
+				"500 g de mondongo",
+				"250 g de pata de cerdo picada",
+				"3 chorizos picados",
+				"500 g de papas peladas y picadas finas",
+				"250 g de yuca pelada y picada fina",
+				"2 cebollas cabezonas peladas y picadas",
+				"2 tomates maduros, pelados y picados",
+				"1 cucharada de cilantro picado, comino, pimienta, azafrán y sal al gusto."
+			]
+		},
+		{
+			"language": "es",
+			"split": "tuning",
+			"source": "https://es.wikibooks.org/w/index.php?oldid=381833",
+			"title": "Artes culinarias/Recetas/Platos típicos de Alfarnate/Aceitunas aliñadas",
+			"lines": [
+				"2 kg. de aceitunas partidas.",
+				"2 naranjas.",
+				"Un limón (las naranjas y el limón partidas en cascos pequeños y con cáscara).",
+				"Dos cucharas soperas de orégano.",
+				"Una cabeza de ajos (unos pocos enteros y otros majados con cáscara de naranja).",
+				"Una cucharadita de pimienta.",
+				"¼ de vinagre.",
+				"2 litros de agua.",
+				"1 guindilla.",
+				"Una cucharada de sal por litro de agua."
+			]
+		},
+		{
+			"language": "es",
+			"split": "held-out",
+			"source": "https://es.wikibooks.org/w/index.php?oldid=427036",
+			"title": "Artes culinarias/Recetas/Platos típicos de Alfarnate/Ajo blanco",
+			"lines": [
+				"Dos cucharadas de harina de habas.",
+				"50 gramos de almendras.",
+				"Un diente de ajo.",
+				"¼ de litro de aceite de oliva.",
+				"Vinagre, sal y agua.",
+				"Pan.",
+				"Manzanas, cerezas o uvas."
+			]
+		},
+		{
+			"language": "es",
+			"split": "tuning",
+			"source": "https://es.wikibooks.org/w/index.php?oldid=381822",
+			"title": "Artes culinarias/Recetas/Platos típicos de Alfarnate/Catana",
+			"lines": [
+				"Miga de pan.",
+				"150 g de pimientos verdes.",
+				"250 g de tomate maduro pelado.",
+				"200 g de atún.",
+				"100 g de jamón serrano",
+				"3 huevos cocidos y cortados en rodajas.",
+				"Ajos, aceite de oliva, vinagre, sal y agua."
+			]
+		},
+		{
+			"language": "es",
+			"split": "held-out",
+			"source": "https://es.wikibooks.org/w/index.php?oldid=381823",
+			"title": "Artes culinarias/Recetas/Platos típicos de Alfarnate/Cazuela de habas",
+			"lines": [
+				"Un kg. de habas.",
+				"4 o 5 cucharadas de aceite.",
+				"Una cebolla mediana.",
+				"Varios ajos fritos.",
+				"Almendras fritas.",
+				"Una tostada de pan frito.",
+				"Hierbabuena, pimienta, azafrán, sal y limón."
+			]
+		},
+		{
+			"language": "es",
+			"split": "tuning",
+			"source": "https://es.wikibooks.org/w/index.php?oldid=381824",
+			"title": "Artes culinarias/Recetas/Platos típicos de Alfarnate/Cazuela de papaveotes",
+			"lines": [
+				"5 huevos.",
+				"Pan rayado.",
+				"Ajo, perejil, sal, aceite de oliva y agua.",
+				"20 almendras."
+			]
+		},
+		{
+			"language": "es",
+			"split": "held-out",
+			"source": "https://es.wikibooks.org/w/index.php?oldid=381825",
+			"title": "Artes culinarias/Recetas/Platos típicos de Alfarnate/Horchata de almendras",
+			"lines": [
+				"1 litro de leche.",
+				"10 cucharadas de azúcar.",
+				"1 canuto de canela.",
+				"Almendras."
+			]
+		},
+		{
+			"language": "es",
+			"split": "tuning",
+			"source": "https://es.wikibooks.org/w/index.php?oldid=381826",
+			"title": "Artes culinarias/Recetas/Platos típicos de Alfarnate/Lomo en manteca",
+			"lines": [
+				"Dos kg. de lomo.",
+				"Tres cuartos litros de aceite.",
+				"Un cuarto de manteca de cerdo.",
+				"Dos o tres cabezas de ajo.",
+				"Perejil y pimienta."
+			]
+		},
+		{
+			"language": "es",
+			"split": "held-out",
+			"source": "https://es.wikibooks.org/w/index.php?oldid=381832",
+			"title": "Artes culinarias/Recetas/Platos típicos de Alfarnate/Migas",
+			"lines": [
+				"Tres cuartos kg. de harina.",
+				"Una cabeza de ajos.",
+				"Un vaso de aceite de oliva.",
+				"Sal a discreción.",
+				"Tres vasos de agua."
+			]
+		},
+		{
+			"language": "es",
+			"split": "tuning",
+			"source": "https://es.wikibooks.org/w/index.php?oldid=381831",
+			"title": "Artes culinarias/Recetas/Platos típicos de Alfarnate/Morrete",
+			"lines": [
+				"Patatas.",
+				"Aceite.",
+				"Setas (se pueden sustituir por asaduras de cerdo fritas).",
+				"Migas de pan.",
+				"Pimentón, pimienta y un diente de ajo.",
+				"Vinagre, sal y agua."
+			]
+		},
+		{
+			"language": "es",
+			"split": "held-out",
+			"source": "https://es.wikibooks.org/w/index.php?oldid=381830",
+			"title": "Artes culinarias/Recetas/Platos típicos de Alfarnate/Pepitoria",
+			"lines": [
+				"Un pollo.",
+				"Un trozo de hueso añejo.",
+				"Dos o tres ajos.",
+				"10 o 15 almendras peladas.",
+				"Limón, perejil, azafrán, sal y pimienta en grano."
+			]
+		},
+		{
+			"language": "es",
+			"split": "tuning",
+			"source": "https://es.wikibooks.org/w/index.php?oldid=381828",
+			"title": "Artes culinarias/Recetas/Platos típicos de Alfarnate/Resoli",
+			"lines": [
+				"1 litro de aguardiente seco.",
+				"1 litro de agua.",
+				"1 kg. de azúcar.",
+				"6 cucharadas soperas de café molido.",
+				"5 clavos y una rama de canela."
+			]
+		},
+		{
+			"language": "es",
+			"split": "held-out",
+			"source": "https://es.wikibooks.org/w/index.php?oldid=292357",
+			"title": "Artes culinarias/Recetas/Pretzel",
+			"lines": [
+				"3.5 tazas de harina",
+				"4 cucharadas del azúcar morena",
+				"1 cucharadita de sal molida fina",
+				"1 cucharadita de sal gruesa para adornarlos",
+				"1 cucharada de levadura, que se disolverá en el agua templada",
+				"1 taza de agua templada",
+				"2 cucharaditas de bicarbonato de soda mezclado con 1 taza de agua caliente (en un pequeño tazón).",
+				"1 huevo batido con 1 cucharadita de agua (en un pequeño tazón)"
+			]
+		},
+		{
+			"language": "es",
+			"split": "tuning",
+			"source": "https://es.wikibooks.org/w/index.php?oldid=424449",
+			"title": "Artes culinarias/Recetas/Puchero de Potries",
+			"lines": [
+				"300-400 g de garbanzos (Dejados a remojo durante la noche anterior).",
+				"4-5 pencas de cardo.",
+				"1 nabo.",
+				"1 chirivía.",
+				"3 zanahoria.",
+				"1 boniato (opcional).",
+				"1 ajo puerro (opcional).",
+				"1 trozo de apio (opcional).",
+				"3 patatas.",
+				"arroz para la sopa.",
+				"sal.",
+				"agua.",
+				"Cazuela honda u olla expres.",
+				"1 cuchara.",
+				"1 cuchillo.",
+				"1 rallador."
+			]
+		},
+		{
+			"language": "es",
+			"split": "held-out",
+			"source": "https://es.wikibooks.org/w/index.php?oldid=427037",
+			"title": "Artes culinarias/Recetas/Rice and beans",
+			"lines": [
+				"1 libra de arroz",
+				"2 cocos",
+				"½ libra de frijol colorado",
+				"Tomillo",
+				"Laurel",
+				"½ chile pimiento mediano",
+				"½ cebolla",
+				"1 diente de ajo",
+				"Sal",
+				"Aceite"
+			]
+		},
+		{
+			"language": "es",
+			"split": "tuning",
+			"source": "https://es.wikibooks.org/w/index.php?oldid=396176",
+			"title": "Artes culinarias/Recetas/Salmorejo jarote",
+			"lines": [
+				"Carne de conejo o pechuga de pollo, originalmente se hacía y da mejor sabor con conejo de monte o perdiz (1/2 kilo).",
+				"4 huevos cocidos.",
+				"2 tomates.",
+				"1 cabeza de ajos.",
+				"Unas hebras de azafrán.",
+				"Un vasito de aceite.",
+				"1 chorro de vinagre.",
+				"1 litro de agua.",
+				"Sal y perejil."
+			]
+		},
+		{
+			"language": "fr",
+			"split": "tuning",
+			"source": "https://fr.wikibooks.org/w/index.php?oldid=710031",
+			"title": "Livre de cuisine/Banana split",
+			"lines": [
+				"1 banane ;",
+				"glace (parfum(s) de votre choix) ;",
+				"nappage de votre choix (caramel liquide}, coulis de fraise, sauce chocolat...)",
+				"fruits rouges et/ou amandes effilées et grillées et/ou vermicelles et/ou copeaux de chocolats...",
+				"crème chantilly."
+			]
+		},
+		{
+			"language": "fr",
+			"split": "held-out",
+			"source": "https://fr.wikibooks.org/w/index.php?oldid=452492",
+			"title": "Livre de cuisine/Boissons/Cocktails/Bijou",
+			"lines": [
+				"3 cl de gin",
+				"1 cl de Chartreuse Verte",
+				"1 cl de vermouth doux",
+				"Zeste d'orange"
+			]
+		},
+		{
+			"language": "fr",
+			"split": "tuning",
+			"source": "https://fr.wikibooks.org/w/index.php?oldid=452517",
+			"title": "Livre de cuisine/Boissons/Cocktails/Cris d’orgasmes",
+			"lines": [
+				"2 cl de Cointreau",
+				"1 cl de crème de whisky",
+				"1 cl de Vodka",
+				"1 cl d'Amaretto",
+				"1 cl de liqueur de café"
+			]
+		},
+		{
+			"language": "fr",
+			"split": "held-out",
+			"source": "https://fr.wikibooks.org/w/index.php?oldid=452538",
+			"title": "Livre de cuisine/Boissons/Cocktails/Grog",
+			"lines": ["6 cl de rhum", "2 cl de sirop de sucre de canne", "jus de citron", "eau"]
+		},
+		{
+			"language": "fr",
+			"split": "tuning",
+			"source": "https://fr.wikibooks.org/w/index.php?oldid=452554",
+			"title": "Livre de cuisine/Boissons/Cocktails/Mai Tai",
+			"lines": [
+				"6 cl de rhum blanc",
+				"6 cl de rhum ambré",
+				"3 cl de Cointreau",
+				"1 cl de sirop de sucre de canne",
+				"3 cl de jus de citron vert",
+				"1 cl de sirop d'orgeat"
+			]
+		},
+		{
+			"language": "fr",
+			"split": "held-out",
+			"source": "https://fr.wikibooks.org/w/index.php?oldid=452582",
+			"title": "Livre de cuisine/Boissons/Cocktails/Punch coco",
+			"lines": [
+				"50 cl de rhum",
+				"50 cl de lait de coco",
+				"150 g de sucre roux",
+				"10 cl de lait concentré",
+				"1 jus de citron",
+				"1 gousse de vanille",
+				"muscade",
+				"gingembre",
+				"cannelle"
+			]
+		},
+		{
+			"language": "fr",
+			"split": "tuning",
+			"source": "https://fr.wikibooks.org/w/index.php?oldid=452602",
+			"title": "Livre de cuisine/Boissons/Cocktails/Strawberry Martini",
+			"lines": ["vodka", "triple sec", "citron vert", "miel", "purée de fraise", "basilic"]
+		},
+		{
+			"language": "fr",
+			"split": "held-out",
+			"source": "https://fr.wikibooks.org/w/index.php?oldid=452645",
+			"title": "Livre de cuisine/Bouchée à la reine",
+			"lines": [
+				"4 feuilletés pour bouchée à la reine",
+				"1 champignon pour 4 personnes",
+				"1 blanc de poulet pour 1 personne",
+				"1 quenelle de veau pour 2 personnes",
+				"1 ris de veau pour 1 personne",
+				"Sauce béchamel pour 4 personnes",
+				"Préparer la béchamel et la réserver",
+				"Laver les champignons et les couper en petits morceaux",
+				"Faire cuire les champignons à la poêle",
+				"Cuire le blanc de poulet à la poêle et le couper en petits morceaux",
+				"Couper les quenelles en petits morceaux",
+				"Préparer le ris de veau"
+			]
+		},
+		{
+			"language": "fr",
+			"split": "tuning",
+			"source": "https://fr.wikibooks.org/w/index.php?oldid=645223",
+			"title": "Livre de cuisine/Béchamel",
+			"lines": [
+				"70 g de beurre,",
+				"70 g de farine blanche,",
+				"1 litre de lait,",
+				"sel, une pointe de piment de Cayenne,",
+				"noix de muscade râpée,",
+				"un petit oignon clouté de 1 clou de girofle,",
+				"1 feuilles de laurier."
+			]
+		},
+		{
+			"language": "fr",
+			"split": "held-out",
+			"source": "https://fr.wikibooks.org/w/index.php?oldid=761585",
+			"title": "Livre de cuisine/Chili con carne",
+			"lines": [
+				"1 kg de paleron ou de basse côte,",
+				"3 oignons,",
+				"2 grandes boîtes de haricots rouges,",
+				"1 petite boite de maïs,",
+				"500 ml de purée de tomates,",
+				"pâte de piment ou poudre de chili,",
+				"1 cuillère à café de cumin,",
+				"1 cuillère à café de paprika,",
+				"1 cuillère à café d'origan en poudre,",
+				"20 cl de vin blanc sec,",
+				"huile d'olive."
+			]
+		},
+		{
+			"language": "fr",
+			"split": "tuning",
+			"source": "https://fr.wikibooks.org/w/index.php?oldid=452463",
+			"title": "Livre de cuisine/Crème d'amande",
+			"lines": [
+				"120 g de sucre semoule.",
+				"120 g de beurre.",
+				"120 g d'amandes en poudre.",
+				"2 œufs entiers."
+			]
+		},
+		{
+			"language": "fr",
+			"split": "held-out",
+			"source": "https://fr.wikibooks.org/w/index.php?oldid=659969",
+			"title": "Livre de cuisine/Fouée",
+			"lines": [
+				"500 g de farine,",
+				"10 g de sel,",
+				"15 g de levure de boulanger,",
+				"30 cl d'eau tiède."
+			]
+		},
+		{
+			"language": "fr",
+			"split": "tuning",
+			"source": "https://fr.wikibooks.org/w/index.php?oldid=451968",
+			"title": "Livre de cuisine/Galettes de quinoa",
+			"lines": [
+				"1 bol (type bol chinois) de quinoa cuit",
+				"1 échalote",
+				"1 gousse d'ail",
+				"* 1 cuillère à soupe de farine de soja",
+				"noix de muscade, persil, sel",
+				"un peu de farine de blé, un peu d'huile d'olive."
+			]
+		},
+		{
+			"language": "fr",
+			"split": "held-out",
+			"source": "https://fr.wikibooks.org/w/index.php?oldid=451980",
+			"title": "Livre de cuisine/Gazpacho",
+			"lines": [
+				"2 grosses tomates",
+				"1-2 gros concombres",
+				"1 oignon",
+				"1/2 poivron rouge",
+				"1/2 poivron vert",
+				"3 tranches de pain",
+				"3 gousses d'ail",
+				"4 cuilleres à soupe d'huile d'olive",
+				"2 cuilleres à soupe de vinaigre (par ex. vinaigre de xerès)",
+				"sel et poivre"
+			]
+		},
+		{
+			"language": "fr",
+			"split": "tuning",
+			"source": "https://fr.wikibooks.org/w/index.php?oldid=329823",
+			"title": "Livre de cuisine/Khinkali",
+			"lines": [
+				"300 g de bœuf haché,",
+				"200 g de porc haché,",
+				"3 oignons, 500 g de farine de blé,",
+				"Sel, poivre."
+			]
+		},
+		{
+			"language": "fr",
+			"split": "held-out",
+			"source": "https://fr.wikibooks.org/w/index.php?oldid=452436",
+			"title": "Livre de cuisine/Milk-shake",
+			"lines": [
+				"25 cl de lait",
+				"Une banane",
+				"30 g de cacao en poudre",
+				"Un sachet de sucre vanillé"
+			]
+		},
+		{
+			"language": "fr",
+			"split": "tuning",
+			"source": "https://fr.wikibooks.org/w/index.php?oldid=452067",
+			"title": "Livre de cuisine/Paella",
+			"lines": [
+				"500 g de poulet",
+				"500 g de lapin",
+				"480 g de riz",
+				"350 g de légumes (poivrons rouge et vert, haricots)",
+				"24 moules (optionnel)",
+				"120 g de tomates",
+				"1.5L d'eau",
+				"Huîle d'olive, sel, paprika, safran"
+			]
+		},
+		{
+			"language": "fr",
+			"split": "held-out",
+			"source": "https://fr.wikibooks.org/w/index.php?oldid=452762",
+			"title": "Livre de cuisine/Pie anglaise",
+			"lines": [
+				"2 pâtes feuilletées",
+				"4-5 œufs",
+				"quelques rondelles de bacon",
+				"du gruyère rapé",
+				"sel, poivre"
+			]
+		},
+		{
+			"language": "fr",
+			"split": "tuning",
+			"source": "https://fr.wikibooks.org/w/index.php?oldid=452779",
+			"title": "Livre de cuisine/Poulet camerounais",
+			"lines": [
+				"1 poulet fermier (1,5 kg environ)",
+				"4 cuillères à soupe d'huile de friture (de l'huile d'olive si vous aimez)",
+				"10 à 15 feuilles de basilic",
+				"4 gousses d'ail",
+				"4 bananes plantain bien mûres",
+				"2 bottes de n'dolé frais ou surgelé (s'approvisionner dans les boutiques africaines)",
+				"Sel et poivre",
+				"400gr d'arachides en coques (non salées)",
+				"3 oignons",
+				"3 gousses d'ail",
+				"1 bol de bouillon de poule",
+				"huile pour friture",
+				"sel, poivre, piment",
+				"De la bière blonde légère"
+			]
+		},
+		{
+			"language": "fr",
+			"split": "held-out",
+			"source": "https://fr.wikibooks.org/w/index.php?oldid=452145",
+			"title": "Livre de cuisine/Pâté de pois chiches",
+			"lines": [
+				"125 g de pois chiches cuits,",
+				"3 oignons rouges hachés,",
+				"5 cuillères à soupe de farine,",
+				"5 cuillères à soupe de levure maltée en paillettes,",
+				"1 càs de coriandre pilée,",
+				"huile d’olive,",
+				"sel, poivre."
+			]
+		},
+		{
+			"language": "fr",
+			"split": "tuning",
+			"source": "https://fr.wikibooks.org/w/index.php?oldid=657178",
+			"title": "Livre de cuisine/Riz cantonais",
+			"lines": [
+				"200 g de riz (thaï ou basmati), 2 fois son volume d'eau,",
+				"200 g de porc (échine),",
+				"une boîte de saucisses chinoises, lapsung",
+				"1/2 poivron rouge, quelques petit pois,",
+				"1 c à soupe de saindoux ou de l'huile de soja,",
+				"2 c à soupe de sauce soja,",
+				"2 ou 3 œufs."
+			]
+		},
+		{
+			"language": "fr",
+			"split": "held-out",
+			"source": "https://fr.wikibooks.org/w/index.php?oldid=330040",
+			"title": "Livre de cuisine/Sauce ravigote",
+			"lines": [
+				"1 petit oignon",
+				"1 cuillère à soupe de câpres",
+				"1 cuillère à soupe de cerfeuil ciselé",
+				"1 cuillère à soupe de ciboulette ciselée",
+				"1 cuillère à soupe d'estragon ciselé",
+				"1 cuillère à soupe de persil ciselé",
+				"10 cl de vinaigre d'alcool coloré",
+				"20 cl d'huile",
+				"Épluchez l'oignon, coupez-le en petits morceaux, lavez-le et essuyez-le sur du papier absorbant.",
+				"Ajoutez 20 cl d'huile et mélangez à l'aide d'un fouet, terminez votre sauce ravigote en ajoutant les câpres et les fines herbes ciselées.",
+				"Rectifiez l'assaisonnement si nécessaire."
+			]
+		},
+		{
+			"language": "fr",
+			"split": "tuning",
+			"source": "https://fr.wikibooks.org/w/index.php?oldid=452224",
+			"title": "Livre de cuisine/Spaghetti à l’amatriciana",
+			"lines": [
+				"400 g de spaghetti",
+				"200 g de guanciale",
+				"700 g de tomates fraîches",
+				"100 g de pecorino",
+				"huile d'olive, sel, piment"
+			]
+		},
+		{
+			"language": "fr",
+			"split": "held-out",
+			"source": "https://fr.wikibooks.org/w/index.php?oldid=523582",
+			"title": "Livre de cuisine/Thé glacé à la menthe",
+			"lines": [
+				"2 cuillerées à café de thé vert",
+				"30 g de menthe",
+				"20 g de sucre roux",
+				"1 litre d'eau"
+			]
+		},
+		{
+			"language": "it",
+			"split": "tuning",
+			"source": "https://it.wikibooks.org/w/index.php?oldid=384204",
+			"title": "Libro di cucina/Ricette/Amatriciana",
+			"lines": [
+				"125 g di guanciale",
+				"400 g di pomodori",
+				"100 g di pecorino di Amatrice",
+				"Un bicchiere di vino bianco secco",
+				"Olio di oliva q.b.",
+				"sale q.b.",
+				"pepe macinato q.b.",
+				"peperoncino"
+			]
+		},
+		{
+			"language": "it",
+			"split": "held-out",
+			"source": "https://it.wikibooks.org/w/index.php?oldid=384228",
+			"title": "Libro di cucina/Ricette/Basìn de Sundri",
+			"lines": [
+				"farina",
+				"uova",
+				"burro",
+				"zucchero",
+				"uva sultanina",
+				"noci",
+				"fichi",
+				"grappa",
+				"miele"
+			]
+		},
+		{
+			"language": "it",
+			"split": "tuning",
+			"source": "https://it.wikibooks.org/w/index.php?oldid=502049",
+			"title": "Libro di cucina/Ricette/Brodo di pollo",
+			"lines": [
+				"1 kg di pollo (intero o in pezzi)",
+				"250 g di carne di vitello (magra e grassa)",
+				"100 g di frattaglie di pollo",
+				"1 osso di manzo con midollo",
+				"2 porri",
+				"1 cipolla",
+				"1 carota",
+				"2 coste di sedano",
+				"1 spicchio d'aglio",
+				"1 rametto di timo",
+				"Sale e pepe in grani",
+				"Circa 3 litri d'acqua",
+				"(facoltativo) 1 albume per la chiarificazione"
+			]
+		},
+		{
+			"language": "it",
+			"split": "held-out",
+			"source": "https://it.wikibooks.org/w/index.php?oldid=428667",
+			"title": "Libro di cucina/Ricette/Caffè alla valdostana",
+			"lines": [
+				"4 tazzine di caffé",
+				"4 tazzine di grappa bianca",
+				"4 tazzine di puch all'arancia",
+				"una tazzina di Genepy (liquore tipico della tradizione valdostana, da sempre apprezzato per le sue notevoli qualità aromatiche e digestive)",
+				"4 cucchiaini di zucchero",
+				"4 chiodi di garofano",
+				"buccia d'arancia a piacere"
+			]
+		},
+		{
+			"language": "it",
+			"split": "tuning",
+			"source": "https://it.wikibooks.org/w/index.php?oldid=440551",
+			"title": "Libro di cucina/Ricette/Cheese cake",
+			"lines": [
+				"900 g di formaggio tipo quark",
+				"300 g di zucchero bianco",
+				"180 ml di latte",
+				"4 uova",
+				"230 g di panna acida",
+				"1 cucchiaio di estratto di vaniglia",
+				"30 g di farina bianca",
+				"15 biscotti secchi sbriciolati",
+				"30 ml di burro fuso"
+			]
+		},
+		{
+			"language": "it",
+			"split": "held-out",
+			"source": "https://it.wikibooks.org/w/index.php?oldid=384309",
+			"title": "Libro di cucina/Ricette/Ciambella al mascarpone",
+			"lines": [
+				"400 g. di farina",
+				"125 g. di zucchero",
+				"100 g. di burro",
+				"2 uova",
+				"1 bustina di lievito"
+			]
+		},
+		{
+			"language": "it",
+			"split": "tuning",
+			"source": "https://it.wikibooks.org/w/index.php?oldid=384324",
+			"title": "Libro di cucina/Ricette/Cocido",
+			"lines": [
+				"Polpa di manzo",
+				"Pollo",
+				"Lardo",
+				"Prosciutto crudo",
+				"Piedino di maiale",
+				"Chorizo",
+				"Sanguinaccio",
+				"Osso di manzo",
+				"Ceci",
+				"Verza (oppure bietole, cardi, fagiolini verdi)",
+				"Carota",
+				"Cipolla (steccata con chiodo di garofano)",
+				"Sedano",
+				"Rapa",
+				"Patate (pelate)",
+				"Pasta",
+				"Acqua",
+				"Preparazione: 30 minuti (+ 12 ore per l'ammollo dei ceci e del piedino di maiale).",
+				"Cottura: 3 ore."
+			]
+		},
+		{
+			"language": "it",
+			"split": "held-out",
+			"source": "https://it.wikibooks.org/w/index.php?oldid=384359",
+			"title": "Libro di cucina/Ricette/Crostini di fegatini",
+			"lines": [
+				"1/2 kg di fegatini di pollo",
+				"2 cucchiai di capperi SALATI (non sotto aceto) lavati del sale",
+				"3-4 filetti di acciughe sotto sale private della lisca",
+				"Olio",
+				"1 dl di vino bianco secco o vin santo",
+				"prezzemolo",
+				"cipolla",
+				"sedano",
+				"carota",
+				"2 foglie di salvia",
+				"sale e pepe q.b. (q.b. abbreviazione di \"quanto basta\")",
+				"10-15 fette di pane toscano vecchio di un giorno (quello senza sale detto anche sciapo)"
+			]
+		},
+		{
+			"language": "it",
+			"split": "tuning",
+			"source": "https://it.wikibooks.org/w/index.php?oldid=384369",
+			"title": "Libro di cucina/Ricette/Delizia al limone",
+			"lines": [
+				"6 uova",
+				"150 grammi di farina",
+				"200 grammi di zucchero",
+				"la buccia di un limone grattugiato",
+				"mezza bustina di lievito in polvere"
+			]
+		},
+		{
+			"language": "it",
+			"split": "held-out",
+			"source": "https://it.wikibooks.org/w/index.php?oldid=384417",
+			"title": "Libro di cucina/Ricette/Fugassa de Pasqua",
+			"lines": [
+				"500 gr di farina bianca",
+				"160 gr. di burro",
+				"150 gr. di zucchero",
+				"50 gr. di mandorle",
+				"6 tuorli d'uovo",
+				"20 gr. di lievito di birra",
+				"sale"
+			]
+		},
+		{
+			"language": "it",
+			"split": "tuning",
+			"source": "https://it.wikibooks.org/w/index.php?oldid=384459",
+			"title": "Libro di cucina/Ricette/Krumiri",
+			"lines": [
+				"130 gr di farina",
+				"100 gr di burro ammorbidito",
+				"100 gr di zucchero a velo",
+				"1 cucchiaio di miele millefiori o di castagne",
+				"1 uovo intero",
+				"2 tuorli",
+				"1 pizzico di semi vaniglia",
+				"1 pizzico di sale",
+				"1 cucchiaio di lievito per dolci"
+			]
+		},
+		{
+			"language": "it",
+			"split": "held-out",
+			"source": "https://it.wikibooks.org/w/index.php?oldid=384172",
+			"title": "Libro di cucina/Ricette/Morlacco",
+			"lines": [
+				"1 cl di sciroppo di ciliegia;",
+				"3 cl di succo di lime;",
+				"2 cl di sciroppo di zucchero;",
+				"1 cicchiaino di miele aromatizzato al pepe rosa;",
+				"5 cl di spumante."
+			]
+		},
+		{
+			"language": "it",
+			"split": "tuning",
+			"source": "https://it.wikibooks.org/w/index.php?oldid=393433",
+			"title": "Libro di cucina/Ricette/OpenCola",
+			"lines": [
+				"3,5 mL di olio d'arancia",
+				"1 mL di olio di limone",
+				"1 mL di olio di noce moscata",
+				"1,25 mL di olio di cassia",
+				"0,25 mL di olio di coriandolo",
+				"0,25 mL di olio di neroli",
+				"2,75 mL di olio di lime",
+				"0,25 mL di olio di lavanda",
+				"10 g di gomma arabica",
+				"3 mL di acqua",
+				"10 mL di essenza (sopra indicata)",
+				"17,5 mL di acido citrico al 75% o acido fosforico al 75%",
+				"2,28 L di acqua",
+				"2,36 kg di zucchero bianco granulare",
+				"2,5 mL di caffeina (opzionale)",
+				"30 mL di colorante caramello"
+			]
+		},
+		{
+			"language": "it",
+			"split": "held-out",
+			"source": "https://it.wikibooks.org/w/index.php?oldid=384539",
+			"title": "Libro di cucina/Ricette/Pansoti con salsa di noci",
+			"lines": [
+				"salsa di noci",
+				"450 g di farina tipo 00",
+				"1 bicchiere di vino bianco secco (vermentino o pigato)",
+				"1 uovo",
+				"sale q.b.",
+				"250 g di bietole",
+				"250 g di borragine",
+				"500 g di preböggiön",
+				"100 g di ricotta",
+				"100 g di prescinsôea",
+				"2 uova",
+				"20 g di burro",
+				"50 g di parmigiano grattugiato",
+				"1 grattugiata di noce moscata",
+				"qualche foglia di maggiorana tritata",
+				"5-6 foglioline di menta",
+				"sale q.b."
+			]
+		},
+		{
+			"language": "it",
+			"split": "tuning",
+			"source": "https://it.wikibooks.org/w/index.php?oldid=384543",
+			"title": "Libro di cucina/Ricette/Parampampoli",
+			"lines": [
+				"1 tazzina (da caffè) contenente grappa",
+				"1 tazzina contenente cognac o brandy",
+				"1 tazzina contenente caffè realizzato con una moka",
+				"1 tazzina contenente vino rosso",
+				"½ tazzina contenente zucchero",
+				"2 bacche di ginepro",
+				"2 chiodi di garofano",
+				"1 g di cannella",
+				"1 bicchierino di succo alla mela"
+			]
+		},
+		{
+			"language": "it",
+			"split": "held-out",
+			"source": "https://it.wikibooks.org/w/index.php?oldid=456570",
+			"title": "Libro di cucina/Ricette/Pasta con i peperoni cruschi",
+			"lines": [
+				"500 gr di pasta casereccia",
+				"6/7 peperoni cruschi",
+				"1 spicchio d'aglio",
+				"150/200 gr di mollica di pane raffermo",
+				"olio extravergine d'oliva",
+				"sale q.b.",
+				"prezzemolo (facoltativo)",
+				"pecorino o cacioricotta a scaglie (facoltativo)"
+			]
+		},
+		{
+			"language": "it",
+			"split": "tuning",
+			"source": "https://it.wikibooks.org/w/index.php?oldid=384564",
+			"title": "Libro di cucina/Ricette/Pastiera",
+			"lines": [
+				"1 barattolo di grano già cotto da 580 gr. (circa)",
+				"200 gr. latte",
+				"40 gr. strutto",
+				"1 scorza di limone",
+				"500 gr. di ricotta",
+				"400 gr. di zucchero semolato",
+				"6 uova intere",
+				"3 tuorli d'uova",
+				"1 bustina di vaniglia",
+				"1 fiala di fior d'arancio",
+				"mezza bustina di cannella",
+				"150 gr. di canditi.",
+				"500 gr. di farina",
+				"3 uova intere",
+				"200 gr. di zucchero semolato",
+				"200 gr. di burro (o strutto)",
+				"Procedimento per la pasta frolla: mescolare tutti gli ingredienti formando una palla e lasciare riposare per circa un'ora."
+			]
+		},
+		{
+			"language": "it",
+			"split": "held-out",
+			"source": "https://it.wikibooks.org/w/index.php?oldid=384590",
+			"title": "Libro di cucina/Ricette/Pesto rosso",
+			"lines": [
+				"15 pinoli",
+				"1 o 2 spicchi d'aglio fresco",
+				"alcune foglie di basilico fresco",
+				"4 o 5 pomodorini secchi, ammorbiditi in acqua calda",
+				"4 o 5 pomodori maturi fresci",
+				"parmigiano grattugiato",
+				"olio extravergine d'oliva"
+			]
+		},
+		{
+			"language": "it",
+			"split": "tuning",
+			"source": "https://it.wikibooks.org/w/index.php?oldid=384626",
+			"title": "Libro di cucina/Ricette/Poperato",
+			"lines": [
+				"1 kg di farina",
+				"300 gr di zucchero",
+				"Corteccia e succo di un'arancia",
+				"1 cubetto lievito di birra",
+				"1 cucchiaio e mezzo tra chiodi di garofano tritati, cannella, pepe nero",
+				"100 gr di olio extra vergine d’oliva",
+				"vino bianco x finire l’impasto (quanto basta)",
+				"cacao o cioccolato (quanto basta)"
+			]
+		},
+		{
+			"language": "it",
+			"split": "held-out",
+			"source": "https://it.wikibooks.org/w/index.php?oldid=384690",
+			"title": "Libro di cucina/Ricette/Salsa chimichurri",
+			"lines": [
+				"4 cucchiai di prezzemolo tritato",
+				"4 cucchiai di olio d'oliva",
+				"2 cucchiai di aceto di vino",
+				"1 spicchio di aglio finemente tritato(o anche solamente mezzo spicchio,per aver un gusto più leggero)",
+				"1 cucchiaino di origano",
+				"1 cucchiaino di pepe Macinato",
+				"1 cucchiaino di sale"
+			]
+		},
+		{
+			"language": "it",
+			"split": "tuning",
+			"source": "https://it.wikibooks.org/w/index.php?oldid=384736",
+			"title": "Libro di cucina/Ricette/Spaghetti alle acciughe",
+			"lines": [
+				"100g di spaghetti",
+				"4 cucchiai di olio extravergine d'oliva",
+				"4 acciughe o alici sott'olio",
+				"sale q.b."
+			]
+		},
+		{
+			"language": "it",
+			"split": "held-out",
+			"source": "https://it.wikibooks.org/w/index.php?oldid=384191",
+			"title": "Libro di cucina/Ricette/Torta caprese",
+			"lines": [
+				"300gr di cioccolato fondente",
+				"300gr di mandorle tostate e tritate",
+				"300gr di zucchero",
+				"300gr di burro",
+				"6 tuorli e 6 albumi di uova montati a neve"
+			]
+		},
+		{
+			"language": "it",
+			"split": "tuning",
+			"source": "https://it.wikibooks.org/w/index.php?oldid=384811",
+			"title": "Libro di cucina/Ricette/Torta fantasy",
+			"lines": [
+				"100 g zucchero",
+				"40 g burro",
+				"100 g nocciole (o mandorle o noci)",
+				"100 g cioccolato fondente (o al latte)",
+				"150 g amaretti (o biscotti di qualsiasi genere o, in ultima ipotesi, 30 g farina)",
+				"100 g canditi (o uvetta)",
+				"½ bicchierino di liquore (ratafià o rum o qualsiasi altro liquore)",
+				"4 uova"
+			]
+		},
+		{
+			"language": "it",
+			"split": "held-out",
+			"source": "https://it.wikibooks.org/w/index.php?oldid=384843",
+			"title": "Libro di cucina/Ricette/Zeppola",
+			"lines": [
+				"125 g. di farina 00",
+				"190 g. di acqua",
+				"50 g. di burro",
+				"3 uova",
+				"1 pizzico di sale",
+				"olio di arachide quanto basta per friggere",
+				"amarene sciroppate quanto basta",
+				"zucchero a velo quanto basta per guarnire"
+			]
+		},
+		{
+			"language": "pt",
+			"split": "tuning",
+			"source": "https://pt.wikibooks.org/w/index.php?oldid=453388",
+			"title": "Livro de receitas/Abobrinhas recheadas",
+			"lines": [
+				"4 abobrinhas;",
+				"200 gramas de tomates-cereja cortados ao meio;",
+				"1 e 1/2 xícaras (chá) de arroz cozido;",
+				"2 colheres (sopa) de castanha de caju, torrada e picada;",
+				"1 colher (chá) de óleo;",
+				"1 colher (chá) de casca ralada de limão;",
+				"Suco de 1/2 limão;",
+				"Sal e pimenta-do-reino a gosto."
+			]
+		},
+		{
+			"language": "pt",
+			"split": "held-out",
+			"source": "https://pt.wikibooks.org/w/index.php?oldid=423960",
+			"title": "Livro de receitas/Balas de café",
+			"lines": [
+				"3 copos (americano) de açúcar --",
+				"1 copo (americano) de café forte;",
+				"1 copo (americano) de leite;",
+				"3 colheres (sopa) de mel;",
+				"1 colher (sopa) de manteiga;",
+				"1 colher (sopa) de farinha de trigo;",
+				"1 gema."
+			]
+		},
+		{
+			"language": "pt",
+			"split": "tuning",
+			"source": "https://pt.wikibooks.org/w/index.php?oldid=205576",
+			"title": "Livro de receitas/Beijinhos de coco",
+			"lines": [
+				"1 lata de leite condensado (395 gramas) --",
+				"2 xícaras (chá) de coco fresco ralado (1 coco);",
+				"1 colher (sopa) de manteiga;",
+				"1 colher (chá) de baunilha."
+			]
+		},
+		{
+			"language": "pt",
+			"split": "held-out",
+			"source": "https://pt.wikibooks.org/w/index.php?oldid=205641",
+			"title": "Livro de receitas/Biscoito delicioso",
+			"lines": [
+				"300 gramas de farinha de trigo --",
+				"150 gramas de manteiga;",
+				"150 gramas de açúcar;",
+				"1 ovo."
+			]
+		},
+		{
+			"language": "pt",
+			"split": "tuning",
+			"source": "https://pt.wikibooks.org/w/index.php?oldid=205673",
+			"title": "Livro de receitas/Bolachas de maisena",
+			"lines": [
+				"1 xícara (chá) de açúcar refinado --",
+				"1 colher (sopa) de manteiga;",
+				"1 colher (sopa), rasa, de pó Royal;",
+				"1 copo (americano) de nata;",
+				"2 ovos;",
+				"1/2 kg de maisena (amido de milho)."
+			]
+		},
+		{
+			"language": "pt",
+			"split": "held-out",
+			"source": "https://pt.wikibooks.org/w/index.php?oldid=205741",
+			"title": "Livro de receitas/Bolo de cenoura com cobertura de chocolate",
+			"lines": [
+				"300 gramas de cenoura (cozida);",
+				"4 ovos;",
+				"1/2 xícara (chá) de óleo;",
+				"2 xícaras (chá) de farinha de trigo;",
+				"2 xícaras (chá) de açúcar;",
+				"1 colher (sobremesa) de fermento em pó."
+			]
+		},
+		{
+			"language": "pt",
+			"split": "tuning",
+			"source": "https://pt.wikibooks.org/w/index.php?oldid=205781",
+			"title": "Livro de receitas/Bolo de queijo",
+			"lines": [
+				"1 copo (americano) de leite;",
+				"2 copos (americano) de açúcar;",
+				"2 copos (americano) de farinha de trigo;",
+				"1 copo (americano) de queijo ralado;",
+				"3 ovos;",
+				"4 colheres (chá) de fermento em pó (fermento em pó)."
+			]
+		},
+		{
+			"language": "pt",
+			"split": "held-out",
+			"source": "https://pt.wikibooks.org/w/index.php?oldid=221319",
+			"title": "Livro de receitas/Bolo salgado",
+			"lines": [
+				"3 ovos (claras em neve);",
+				"1 xícara (chá) de de óleo);",
+				"1 xícara (chá) de leite;",
+				"3 colheres (sopa) de queijo ralado;",
+				"1 pitada de sal;",
+				"12 colheres (sopa) de farinha de trigo;",
+				"1 colher (sopa) de fermento em pó."
+			]
+		},
+		{
+			"language": "pt",
+			"split": "tuning",
+			"source": "https://pt.wikibooks.org/w/index.php?oldid=205857",
+			"title": "Livro de receitas/Broa cremosa",
+			"lines": [
+				"2 e 1/2 xícaras (chá) de açúcar --",
+				"1 e 1/2 xícaras (chá) de fubá;",
+				"1 colher (sopa) de pó Royal;",
+				"2 colheres (sopa) de manteiga;",
+				"2 colheres (sopa) de farinha de trigo;",
+				"4 xícaras (chá) de leite;",
+				"4 colheres (sopa) de queijo ralado",
+				"4 ovos."
+			]
+		},
+		{
+			"language": "pt",
+			"split": "held-out",
+			"source": "https://pt.wikibooks.org/w/index.php?oldid=248822",
+			"title": "Livro de receitas/Canudinho de doce de leite",
+			"lines": [
+				"3 litros de leite --",
+				"1 kg de açúcar cristal.",
+				"500 gramas de farinha de trigo --",
+				"1 copo (200 ml) de água;",
+				"1 colher (sopa) de óleo;",
+				"1 litro de óleo (para fritar);",
+				"Sal a gosto."
+			]
+		},
+		{
+			"language": "pt",
+			"split": "tuning",
+			"source": "https://pt.wikibooks.org/w/index.php?oldid=206063",
+			"title": "Livro de receitas/Coquetel delícia",
+			"lines": [
+				"1 lata de creme de leite --",
+				"1 lata de Gim (medir na lata acima);",
+				"1 lata de Licor de Cacau (medir na lata acima);",
+				"5 colheres (sopa) de açúcar;",
+				"1 colherinha de raspas de limão;",
+				"Gelo."
+			]
+		},
+		{
+			"language": "pt",
+			"split": "held-out",
+			"source": "https://pt.wikibooks.org/w/index.php?oldid=270777",
+			"title": "Livro de receitas/Doce de batata-doce",
+			"lines": [
+				"2 kg de batata doce cozida e passada na máquina;",
+				"2 kg de açúcar;",
+				"2 copos (americano) de leite;",
+				"1 colher (sopa) de manteiga;",
+				"8 folhas de gelatina vermelha;",
+				"8 folhas de gelatina branca."
+			]
+		},
+		{
+			"language": "pt",
+			"split": "tuning",
+			"source": "https://pt.wikibooks.org/w/index.php?oldid=206267",
+			"title": "Livro de receitas/Filhós",
+			"lines": [
+				"Azeite ou manteiga;",
+				"Água;",
+				"Sal;",
+				"Farinha de trigo;",
+				"Ovos;",
+				"Fermento;",
+				"Açúcar, canela e casca de limão (opcional);",
+				"Mel de rapadura (opcional)."
+			]
+		},
+		{
+			"language": "pt",
+			"split": "held-out",
+			"source": "https://pt.wikibooks.org/w/index.php?oldid=206469",
+			"title": "Livro de receitas/Mandioca gratinada",
+			"lines": [
+				"Meio quilo de mandioca --",
+				"3 copos (americano) de leite;",
+				"1 colher (sobremesa) de farinha de trigo;",
+				"Sal a gosto;",
+				"1 colher (sopa) de manteiga;",
+				"250 gramas de queijo de minas, picado."
+			]
+		},
+		{
+			"language": "pt",
+			"split": "tuning",
+			"source": "https://pt.wikibooks.org/w/index.php?oldid=206503",
+			"title": "Livro de receitas/Massa para torta",
+			"lines": [
+				"2 xícaras (chá) de farinha de trigo --",
+				"1 colher (sopa) de fermento;",
+				"2 colheres (sopa) de manteiga;",
+				"2 colheres (sopa) de banha;",
+				"Leite e sal."
+			]
+		},
+		{
+			"language": "pt",
+			"split": "held-out",
+			"source": "https://pt.wikibooks.org/w/index.php?oldid=459780",
+			"title": "Livro de receitas/Nhoque",
+			"lines": [
+				"1 kg de batatas cozidas e passadas no espremedor --",
+				"250 gramas de farinha de trigo;",
+				"2 ovos;",
+				"1 colher (sopa) de manteiga;",
+				"Sal a gosto."
+			]
+		},
+		{
+			"language": "pt",
+			"split": "tuning",
+			"source": "https://pt.wikibooks.org/w/index.php?oldid=206851",
+			"title": "Livro de receitas/Ponche de abacaxi",
+			"lines": [
+				"1 litro de guaraná --",
+				"1 xícara (chá) de suco de abacaxi;",
+				"1 xícara (chá) de abacaxi picadinho;",
+				"1 xícara (chá) de maçã picadinha (2 maças, mais ou menos)",
+				"2 colheres (sopa) de açúcar."
+			]
+		},
+		{
+			"language": "pt",
+			"split": "held-out",
+			"source": "https://pt.wikibooks.org/w/index.php?oldid=238637",
+			"title": "Livro de receitas/Pudim de pão",
+			"lines": [
+				"4 pãezinhos francês amanhecidos;",
+				"1 litro de leite fervendo;",
+				"1 colher (chá) de canela em pó;",
+				"1 colher (chá) de noz moscada;",
+				"1 e 1/2 copo (americano) de açúcar;",
+				"1 colher (sopa) de margarina;",
+				"1 copo (americano) de queijo ralado;",
+				"4 ovos;",
+				"100 gramas de uva passa, sem sementes;",
+				"100 gramas de frutas cristalizadas;",
+				"6 ameixas, sem caroços, para decorar."
+			]
+		},
+		{
+			"language": "pt",
+			"split": "tuning",
+			"source": "https://pt.wikibooks.org/w/index.php?oldid=206681",
+			"title": "Livro de receitas/Pão de ló",
+			"lines": [
+				"4 ovos --",
+				"2 xícaras (chá) de açúcar;",
+				"2 xícaras (chá) de farinha de trigo;",
+				"1 colher (sopa), rasa, de fermento;",
+				"1/2 copo (americano) de leite fervendo;",
+				"Algumas gotas de baunilha."
+			]
+		},
+		{
+			"language": "pt",
+			"split": "held-out",
+			"source": "https://pt.wikibooks.org/w/index.php?oldid=206725",
+			"title": "Livro de receitas/Pão recheado",
+			"lines": [
+				"2 colheres (sopa) de fermento biológico (de padaria) --",
+				"2 xícaras (chá) de leite morno;",
+				"2 colheres (sopa) de manteiga;",
+				"1 pitada de sal;",
+				"1 pitada de açúcar;",
+				"2 ovos."
+			]
+		},
+		{
+			"language": "pt",
+			"split": "tuning",
+			"source": "https://pt.wikibooks.org/w/index.php?oldid=206998",
+			"title": "Livro de receitas/Requeijão mole - de copo",
+			"lines": [
+				"2 litros de leite --",
+				"6 colheres (sopa) de vinagre;",
+				"4 colheres (sopa) de manteiga;",
+				"Sal a gosto."
+			]
+		},
+		{
+			"language": "pt",
+			"split": "held-out",
+			"source": "https://pt.wikibooks.org/w/index.php?oldid=207047",
+			"title": "Livro de receitas/Rosca de queijo",
+			"lines": [
+				"600 gramas de farinha de trigo --",
+				"300 gramas de queijo ralado;",
+				"300 ml de água;",
+				"120 gramas de açúcar cristal;",
+				"30 gramas de fermento granulado;",
+				"20 gramas de melhorador ou reforçador (encontrado nas padarias);",
+				"10 gramas de sal",
+				"2 ovos."
+			]
+		},
+		{
+			"language": "pt",
+			"split": "tuning",
+			"source": "https://pt.wikibooks.org/w/index.php?oldid=207089",
+			"title": "Livro de receitas/Salada de macarrão",
+			"lines": [
+				"1 pacote de macarrão gravatinha --",
+				"2 xícaras (chá) de salsão picado;",
+				"3 pepinos em conserva, picados;",
+				"300 gramas de queijo prato, picado;",
+				"300 gramas de presunto, picado;",
+				"1 pimentão vermelho, cortado em tirinhas;",
+				"1 pimentão verde;",
+				"1 ricota pequena;",
+				"1 vidro de maionese (pequeno);",
+				"1 pires de queijo ralado;",
+				"1 pires de cheiro verde, picadinho;",
+				"200 gramas de azeitonas pretas."
+			]
+		},
+		{
+			"language": "pt",
+			"split": "held-out",
+			"source": "https://pt.wikibooks.org/w/index.php?oldid=461578",
+			"title": "Livro de receitas/Sorvete de limão",
+			"lines": [
+				"2 claras em neve*****;",
+				"1 colher (café) de raspa de limão;",
+				"1/2 litro de leite;",
+				"9 a 10 colheres (chá) de açúcar."
+			]
+		}
+	]
+}

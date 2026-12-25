@@ -2,6 +2,7 @@
 	import { resolve } from '$app/paths';
 	import photo from '$lib/assets/demo-photos/pasta.webp';
 	import wordmark from '$lib/assets/Maal.svg';
+	import * as m from '$lib/paraglide/messages';
 </script>
 
 <!--
@@ -10,7 +11,7 @@
 	separate elements snap to whole pixels on their own and drift apart.
 -->
 <section class="closing">
-	<a class="button on-salmon" href={resolve('/plan')} data-sveltekit-reload>Open the planner</a>
+	<a class="button on-salmon" href={resolve('/plan')} data-sveltekit-reload>{m.landing_open()}</a>
 	<svg class="mark" viewBox="0 0 1795 551" aria-hidden="true">
 		<mask id="wordmark" style="mask-type: alpha">
 			<image href={wordmark} width="1795" height="551" />

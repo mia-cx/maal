@@ -43,6 +43,7 @@
 	import type { RecipeMenuItem } from '$lib/components/menu/index.js';
 	import { DomainIdSchema } from '$lib/domain/contracts/primitives.js';
 	import { recipeMenuItemToEditorPatch } from '$lib/menu/recipe-local-adapter.js';
+	import { bindIngredientCatalog } from '$lib/stores/ingredient-catalog.js';
 	import {
 		bindTaxonomyPreferences,
 		taxonomyPreferencesStore
@@ -268,6 +269,7 @@
 
 	onMount(() => {
 		let subscription: { unsubscribe: () => void } | undefined;
+		let viewFailed = false;
 		void getBrowserDatabase()
 			.then((opened) => {
 				database = opened;
@@ -302,14 +304,18 @@
 					next: (nextView) => {
 						const previousScope = view ? `${view.profileId}:${view.householdId}` : null;
 						const nextScope = nextView ? `${nextView.profileId}:${nextView.householdId}` : null;
-						if (previousScope !== nextScope) {
+						const scopeChanged = previousScope !== nextScope;
+						if (scopeChanged) {
 							rangeMeals = noMeals;
 							renderedMealRange = null;
 						}
 						view = nextView;
-						error = null;
+						// Meals or schedule state that could not be read stay unread when only a profile changes.
+						if (scopeChanged || viewFailed || error !== readError) error = null;
+						viewFailed = false;
 					},
 					error: () => {
+						viewFailed = true;
 						error = readError;
 					}
 				});
@@ -347,6 +353,8 @@
 			flushUiState();
 		};
 	});
+
+	$effect(() => (database ? bindIngredientCatalog(database) : undefined));
 
 	// Unit and temperature preferences for the meal sheet, live for this profile and household.
 	$effect(() => {

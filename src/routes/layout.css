@@ -24,6 +24,8 @@
 	--ticket: #fff;
 	--lane: oklch(0.972 0.001 60);
 	--crumb: #b9743f;
+	/* Large Lexend. Any tighter and pairs such as "ea" touch. */
+	--tracking-display: -0.025em;
 	/* Motion, from the transitions.dev scale. */
 	--duration-quick: 150ms;
 	--duration-fast: 250ms;
@@ -226,8 +228,7 @@ label:has(> input.sr-only:focus-visible) {
 	box-shadow: none;
 }
 
-/* An input inside a group or a styled label is one control with it, so only the outer one shows the ring. */
-[data-slot='input-group-control']:focus-visible,
+/* An input inside a styled label is one control with it, so only the outer one shows the ring. */
 label > input.sr-only:focus-visible {
 	outline: none;
 }

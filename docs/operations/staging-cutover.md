@@ -123,8 +123,8 @@ pnpm exec wrangler d1 execute maal-staging --remote --config wrangler.jsonc --en
 ```
 
 The migration list must be empty afterward. `d1_migrations` must list exactly the `.sql` files in `drizzle/`,
-in order, starting with `0000_rewrite_baseline.sql`. The seed counts must be `40` units, `184`
-unit aliases, and `0` for each of the three food tables, which have no seed yet. Do not attach raw D1 output
+in order, starting with `0000_rewrite_baseline.sql`. The seed counts must be `51` units, `1324`
+unit aliases, `488` foods, `12890` food aliases, and `615` food weights. Do not attach raw D1 output
 to a public issue because it can contain infrastructure metadata. D1 records applied files in
 `d1_migrations`. See [D1 migrations](https://developers.cloudflare.com/d1/reference/migrations/),
 [D1 Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/), and
@@ -146,6 +146,20 @@ In the WorkOS **staging** environment:
    which must have all ten Maal permissions: `households`, `recipes`, `meals`, `check_ins`, and `food_profile`,
    each with `read` and `write`. Verify the intended member/child mapping against the product role policy.
 5. Confirm hosted AuthKit password login is enabled. Passkeys are not a v1 gate.
+
+To give someone the Maal plan without a subscription, add metadata in the WorkOS dashboard, on the
+organization (every member of that household) or on the user (that person only):
+
+| Where        | Key          | Value                         | Covers                                   |
+| ------------ | ------------ | ----------------------------- | ---------------------------------------- |
+| Organization | `maal_grant` | `beta`                        | Every member of that household           |
+| User         | `maal_grant` | `beta`                        | That person, in every household          |
+| User         | `maal_grant` | `household:<organization ID>` | That person, in the named household only |
+
+`free`, `lifetime`, `employee`, and `reward` work like `beta`. A grant has no end date: remove the metadata to end
+it, and the next request to the Worker stops remote service. A new grant reaches a device the next time the
+profile opens there, or on **Refresh** in Billing settings. A grant does not cancel or change a Stripe
+subscription.
 
 WorkOS staging and production have separate keys, users, organizations, redirects, webhooks, and branding;
 none are promoted automatically. See [WorkOS environments](https://workos.com/docs/authkit/environments).

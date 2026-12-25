@@ -52,7 +52,9 @@ const seedLocalProfile = async (name: string) => {
 const createRecipe = async (page: Page, title: string): Promise<void> => {
 	await page.getByRole('button', { name: 'Add recipe' }).click();
 	await page.getByLabel('Title').fill(title);
-	await page.getByRole('textbox', { name: 'Ingredient 1', exact: true }).fill('lentils');
+	await page.getByRole('button', { name: 'Ingredient 1', exact: true }).click();
+	await page.getByPlaceholder('Search foods').fill('lentils');
+	await page.keyboard.press('Escape');
 	await page.getByRole('button', { name: 'Save recipe' }).click();
 };
 

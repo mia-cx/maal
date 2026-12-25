@@ -11,6 +11,7 @@ import {
 } from './contracts.js';
 import { CreateHouseholdInviteInputSchema } from './invites.js';
 import { BillingCapabilitySchema } from '$lib/domain/billing/contracts.js';
+import { PlanGrantSchema } from '$lib/domain/billing/grants.js';
 
 export const CreateRemoteHouseholdRequestSchema = Schema.Struct({
 	name: Schema.String.pipe(Schema.minLength(1), Schema.maxLength(120)),
@@ -74,7 +75,9 @@ export const HouseholdOnboardingEligibilityResponseSchema = versionedContract(
 export const HouseholdDiscoveryEntrySchema = Schema.Struct({
 	household: HouseholdSchema,
 	membership: MembershipSchema,
-	capability: BillingCapabilitySchema
+	capability: BillingCapabilitySchema,
+	/** This person's WorkOS grant here, apart from the household's subscription; left out when none. */
+	planGrant: Schema.optional(PlanGrantSchema)
 });
 export type HouseholdDiscoveryEntry = typeof HouseholdDiscoveryEntrySchema.Type;
 export const HouseholdInviteResponseSchema = versionedContract(HouseholdInviteSummarySchema);

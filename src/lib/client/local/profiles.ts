@@ -238,23 +238,32 @@ export const readLockedActiveProfile = async (database: MaalDatabase): Promise<P
 /**
  * Called when the server rejects a slot's session. The slot's profile turns `reauthRequired` so the
  * switcher and settings offer Reauthenticate; local data stays usable (spec §4.1).
+ *
+ * Pass `verifiedAt`, the slot's `lastVerifiedAt` when the rejected request was sent, for an answer
+ * that may arrive late. A slot verified since then has a newer session that this rejection says
+ * nothing about: it stays, and the result is `false`.
  */
 export const markProfileReauthRequired = async (
 	database: MaalDatabase,
 	authSlotId: string,
-	/** Set when the server refused because the account is being deleted. */
-	accountRecoverableUntil?: UtcInstant
-): Promise<void> => {
-	await database.transaction('rw', database.profiles, database.authSlots, async () => {
+	refusal: {
+		readonly verifiedAt?: string | null;
+		/** Set when the server refused because the account is being deleted. */
+		readonly accountRecoverableUntil?: UtcInstant | undefined;
+	} = {}
+): Promise<boolean> =>
+	database.transaction('rw', database.profiles, database.authSlots, async () => {
+		const { verifiedAt, accountRecoverableUntil } = refusal;
 		const slot = await database.authSlots.get(authSlotId);
-		if (!slot) return;
+		if (!slot) return true;
+		if (verifiedAt !== undefined && slot.lastVerifiedAt !== verifiedAt) return false;
 		await database.authSlots.update(authSlotId, {
 			sessionState: 'reauthRequired',
 			...(accountRecoverableUntil ? { accountRecoverableUntil } : {})
 		});
 		await database.profiles.update(slot.profileId, { authState: 'reauthRequired' });
+		return true;
 	});
-};
 
 export const finalizeProfileSignOut = async (
 	database: MaalDatabase,
@@ -280,10 +289,21 @@ export const catalogTables = (database: MaalDatabase) =>
 		database.foodWeights
 	] as readonly Table<CatalogRow, string>[];
 
+/** Deletes what a household keeps to itself, when the household leaves this device. */
+export const deleteHouseholdCatalogRows = async (
+	database: MaalDatabase,
+	householdId: string
+): Promise<void> => {
+	for (const table of catalogTables(database)) {
+		await table.filter((row) => row.householdId === householdId).delete();
+	}
+};
+
 /**
  * Deletes the catalog rows this person has in review, except those another record on this device
  * still uses: a household keeps the foods and names it uses after their submitter leaves. `null`
- * stands for the copies made for a household someone was removed from, which have no submitter.
+ * stands for the copies made for a household someone was removed from, which have no submitter. What a
+ * household keeps to itself has none either, but it goes only with its household.
  */
 export const deleteUnusedSubmissions = async (
 	database: MaalDatabase,
@@ -294,7 +314,9 @@ export const deleteUnusedSubmissions = async (
 	);
 	const catalog = tables.flatMap(({ rows }) => rows);
 	const isOwn = (row: CatalogRow) =>
-		row.status === 'in_review' && row.submittedByUserId === workosUserId;
+		row.status === 'in_review' &&
+		typeof row.householdId !== 'string' &&
+		row.submittedByUserId === workosUserId;
 	const records = await Promise.all(
 		[
 			database.recipes,
@@ -412,6 +434,7 @@ export const removeProfileFromDevice = async (
 			] as const) {
 				await database.table(tableName).where('householdId').equals(householdId).delete();
 			}
+			await deleteHouseholdCatalogRows(database, householdId);
 			await database.billingCapabilities.delete(householdId);
 			await database.outbox.filter((mutation) => mutation.scopeId === householdId).delete();
 			await database.syncScopes.filter((scope) => scope.scopeId === householdId).delete();

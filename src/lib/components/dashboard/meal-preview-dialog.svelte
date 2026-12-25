@@ -15,11 +15,11 @@
 	import { parseDate, type DateValue } from '@internationalized/date';
 	import { Dialog as DialogPrimitive } from 'bits-ui';
 	import { createRecipePicture } from '$lib/components/recipe-picture.svelte';
+	import MealIngredients from './meal-ingredients.svelte';
+	import MealPlate from './meal-plate.svelte';
 	import { displayIngredients } from '$lib/recipes/ingredient-display';
 	import { convertInstructionTemperatures } from '$lib/recipes/instruction-temperatures';
 	import { emptyTaxonomyPreferences, type MeasurePreferences } from '$lib/taxonomy/preferences';
-	import MealIngredients from './meal-ingredients.svelte';
-	import MealPlate from './meal-plate.svelte';
 	import { familiarityLabels } from './meal-labels';
 	import type { HouseholdMember, Meal, MealFamiliarity } from './schedule-types';
 

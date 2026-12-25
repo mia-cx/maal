@@ -75,6 +75,8 @@ const requestJson = async <A, I>(
 	schema: Schema.Schema<A, I>,
 	session: { database: MaalDatabase; authSlotId: string }
 ): Promise<A> => {
+	const { database, authSlotId } = session;
+	const verifiedAt = (await database.authSlots.get(authSlotId))?.lastVerifiedAt ?? null;
 	let response: Response;
 	try {
 		response = await fetcher(url, init);
@@ -84,7 +86,7 @@ const requestJson = async <A, I>(
 	if (!response.ok) {
 		// The server rejected this slot's session: surface the reauth affordance before the error.
 		if (response.status === 401) {
-			await markProfileReauthRequired(session.database, session.authSlotId);
+			await markProfileReauthRequired(database, authSlotId, { verifiedAt });
 		}
 		const body = Schema.decodeUnknownOption(ErrorResponseSchema)(
 			await response.json().catch(() => null)

@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import { holdSlotReads, isSlotRead } from './slot-reads';
+
 const householdId = 'org_canal_kitchen';
 const timestamp = '2026-08-21T12:00:00.000Z';
 
@@ -117,6 +119,7 @@ const seedSettings = async (paid: boolean) => {
 };
 
 const seed = async (page: Page, paid = false) => {
+	await holdSlotReads(page);
 	await page.goto('/');
 	await page.evaluate(resetDatabase);
 	await page.goto('/plan');
@@ -186,7 +189,9 @@ test('opens local account and MCP settings in the shared shell without charging 
 }) => {
 	const apiRequests: string[] = [];
 	page.on('request', (request) => {
-		if (new URL(request.url()).pathname.startsWith('/api/')) apiRequests.push(request.url());
+		if (new URL(request.url()).pathname.startsWith('/api/') && !isSlotRead(request)) {
+			apiRequests.push(request.url());
+		}
 	});
 	await seed(page);
 

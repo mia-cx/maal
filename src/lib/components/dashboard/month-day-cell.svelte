@@ -1,5 +1,6 @@
 <script lang="ts">
 	import * as m from '$lib/paraglide/messages';
+	import { getLocale } from '$lib/paraglide/runtime';
 	import { cn } from '$lib/utils.js';
 	import { getScheduleContext } from './schedule-context';
 	import { onMount, tick, untrack } from 'svelte';
@@ -45,11 +46,13 @@
 	let contentElement: HTMLDivElement;
 	// Every meal shows until the cell is measured, so a page without JavaScript still has them.
 	let visibleMealCount = $state(untrack(() => meals.length));
+	/** The cell is too low for the bigger plate of a lone meal. */
+	let compact = $state(false);
 	let measureVersion = 0;
 	let lastMeasurementKey = '';
 
 	const schedule = getScheduleContext();
-	const monthName = new Intl.DateTimeFormat('en', { month: 'short' });
+	const monthName = new Intl.DateTimeFormat(getLocale(), { month: 'short' });
 	const dayKey = $derived(dateKey(day));
 	const today = $derived(isToday(day, schedule.now()));
 	const isInMonth = $derived(isSameMonth(day, anchorDate));
@@ -78,6 +81,7 @@
 	const fitVisibleMeals = async () => {
 		const version = ++measureVersion;
 		visibleMealCount = previewSourceMeals.length;
+		compact = false;
 		await tick();
 
 		while (
@@ -86,7 +90,8 @@
 			contentElement.scrollHeight > contentElement.clientHeight + 1 &&
 			visibleMealCount > 0
 		) {
-			visibleMealCount -= 1;
+			if (compact) visibleMealCount -= 1;
+			else compact = true;
 			await tick();
 		}
 	};
@@ -151,6 +156,7 @@
 			{onaddmeal}
 			layout="mini"
 			showEmpty={false}
+			{compact}
 			{onpick}
 			{onselect}
 			{oncheckin}

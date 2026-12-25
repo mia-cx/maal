@@ -20,6 +20,6 @@
 <style>
 	.numeral {
 		font-family: var(--font-display);
-		letter-spacing: -0.03em;
+		letter-spacing: var(--tracking-display);
 	}
 </style>

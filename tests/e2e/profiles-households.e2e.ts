@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import { holdSlotReads, isSlotRead } from './slot-reads';
+
 const resetDatabase = async () => {
 	const databaseName = 'maal-v2:production';
 	await new Promise<void>((resolve, reject) => {
@@ -141,6 +143,7 @@ const seedCurrentDatabase = async () => {
 
 const seedProfilesAndHousehold = async (page: Page) => {
 	// Seeded slots have no server session; a refresh must not invalidate fixture authentication.
+	await holdSlotReads(page);
 	await page.route('**/api/auth-slots/*/households/org_canal_kitchen', (route) =>
 		route.fulfill({ status: 503 })
 	);
@@ -179,7 +182,11 @@ test('switches real local profiles with a PIN and changes household data without
 }) => {
 	const remoteRequests: string[] = [];
 	page.on('request', (request) => {
-		if (new URL(request.url()).pathname.startsWith('/api/') && !isHouseholdRefresh(request.url())) {
+		if (
+			new URL(request.url()).pathname.startsWith('/api/') &&
+			!isHouseholdRefresh(request.url()) &&
+			!isSlotRead(request)
+		) {
 			remoteRequests.push(request.url());
 		}
 	});
@@ -440,6 +447,7 @@ for (const authentication of ['signedOut', 'revokedSlot', 'profileReauth', 'slot
 		await seedProfilesAndHousehold(page);
 		if (authentication === 'signedOut') {
 			await page.route('**/api/auth-slots/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/', (route) => {
+				if (isSlotRead(route.request())) return route.fallback();
 				expect(route.request().method()).toBe('DELETE');
 				return route.fulfill({ status: 204 });
 			});

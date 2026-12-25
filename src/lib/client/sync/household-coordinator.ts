@@ -12,6 +12,7 @@ import { decodedOrNull } from '$lib/client/local/decode-rows.js';
 import { endAbsentMemberships, endLocalMembership } from '$lib/client/local/households.js';
 import { markProfileReauthRequired } from '$lib/client/local/profiles.js';
 import type { OutboxRecord } from '$lib/client/local/records.js';
+import { setPlanGrant } from '$lib/client/plan-grants.js';
 import {
 	CURRENT_PROTOCOL_VERSION,
 	CURRENT_SCHEMA_VERSION
@@ -49,6 +50,7 @@ import {
 } from './household-capability.js';
 import { backfillIneligibleKeys, claimBackfillSlot, mealPriorityKey } from './backfill.js';
 import type { HouseholdSyncTransport } from './household-transport.js';
+import { withoutUnsentRows } from './unsent-catalog.js';
 import { FOREGROUND_PULL_INTERVAL_MS, type UserSyncEnvironment } from './coordinator.js';
 import {
 	byOccurrence,
@@ -77,6 +79,12 @@ const PULL_PAGE_SIZE = 100;
 
 const BACKFILL_ENTITY_ORDER: readonly HouseholdSyncEntityKind[] = [
 	'household',
+	// D1 links ingredients and names to these rows, so each goes before what refers to it.
+	'unit',
+	'food',
+	'unitAlias',
+	'foodAlias',
+	'foodWeight',
 	'meal',
 	'meal_check_in',
 	'householdAppliance',
@@ -189,7 +197,8 @@ const loadAggregate = async (
 	database: MaalDatabase,
 	householdId: string,
 	workosUserId: string,
-	row: OutboxRecord
+	row: OutboxRecord,
+	now: Date
 ): Promise<OutboxAggregate | null> => {
 	const entityKind = Schema.decodeUnknownSync(HouseholdSyncEntityKindSchema)(row.entityKind);
 	const descriptor = HOUSEHOLD_SYNC_ENTITY_DESCRIPTORS[entityKind];
@@ -201,7 +210,13 @@ const loadAggregate = async (
 	assertHouseholdMutationActor(entityKind, workosUserId, decoded.aggregate);
 	if (await waitsForDamagedMeal(database, householdId, entityKind, decoded.aggregate)) return null;
 	return {
-		aggregate: decoded.aggregate,
+		aggregate: await withoutUnsentRows(
+			database,
+			workosUserId,
+			decoded.aggregate,
+			row.attempts,
+			now
+		),
 		deletionGroup: deletionGroupFor(descriptor.conflictGroups)
 	};
 };
@@ -223,12 +238,13 @@ const toMutation = ({
 	aggregate
 });
 
-/** Backfill rows carry their own snapshot and groups, so they are sent exactly as prepared. */
+/** Backfill rows carry their own snapshot and groups, so they are sent as prepared. */
 const hydrateMutation = async (
 	database: MaalDatabase,
 	householdId: string,
 	workosUserId: string,
-	row: OutboxRecord
+	row: OutboxRecord,
+	now: Date
 ): Promise<HouseholdSyncMutation> => {
 	const entityKind = Schema.decodeUnknownSync(HouseholdSyncEntityKindSchema)(row.entityKind);
 	const source =
@@ -266,7 +282,7 @@ const hydrateMutation = async (
 		conflictGroups: conflictGroups as [string, ...string[]],
 		operation: row.operation,
 		occurredAt: row.occurredAt,
-		aggregate: decoded.aggregate
+		aggregate: await withoutUnsentRows(database, workosUserId, decoded.aggregate, row.attempts, now)
 	};
 };
 
@@ -634,7 +650,8 @@ export const createHouseholdSyncCoordinator = (
 		if (rows.length === 0) return null;
 		const planned = await coalesceOutbox(
 			rows,
-			(row) => loadAggregate(options.database, options.householdId, options.workosUserId, row),
+			(row) =>
+				loadAggregate(options.database, options.householdId, options.workosUserId, row, now()),
 			aggregates
 		);
 		if (planned.length === 0) return null;
@@ -686,7 +703,7 @@ export const createHouseholdSyncCoordinator = (
 		}
 		const mutations = await Promise.all(
 			prepared.rows.map((row) =>
-				hydrateMutation(options.database, options.householdId, options.workosUserId, row)
+				hydrateMutation(options.database, options.householdId, options.workosUserId, row, now())
 			)
 		);
 		await markSending(options.database, prepared.rows);
@@ -740,12 +757,21 @@ export const createHouseholdSyncCoordinator = (
 		});
 	};
 
-	const markTerminal = async (error: SyncUnauthenticated | SyncPermissionDenied): Promise<void> => {
-		terminalBlocked = true;
+	/** `false` when the session was renewed after the refused request, which is then worth a retry. */
+	const markTerminal = async (
+		error: SyncUnauthenticated | SyncPermissionDenied,
+		verifiedAt: string | null
+	): Promise<boolean> => {
 		if (error instanceof SyncUnauthenticated) {
+			const refused = await markProfileReauthRequired(options.database, options.authSlotId, {
+				verifiedAt,
+				accountRecoverableUntil: error.recoverableUntil
+			});
+			if (!refused) return false;
+			terminalBlocked = true;
 			currentState = 'reauthRequired';
-			await markProfileReauthRequired(options.database, options.authSlotId, error.recoverableUntil);
 		} else {
+			terminalBlocked = true;
 			currentState = 'blocked';
 			if (error.code === 'membership_required' || error.code === 'workos_membership_missing') {
 				await markMembershipRevoked(error.code);
@@ -755,6 +781,7 @@ export const createHouseholdSyncCoordinator = (
 			state: 'blocked',
 			lastErrorCode: error.code
 		});
+		return true;
 	};
 
 	const perform = async (): Promise<HouseholdSyncRunState> => {
@@ -768,6 +795,8 @@ export const createHouseholdSyncCoordinator = (
 			now()
 		);
 		if (!capability.enabled) return (currentState = 'disabled');
+		const verifiedAt =
+			(await options.database.authSlots.get(options.authSlotId))?.lastVerifiedAt ?? null;
 		const acquired = await acquireSyncLease(options.database, {
 			scopeKind: 'household',
 			scopeId: options.householdId,
@@ -820,16 +849,32 @@ export const createHouseholdSyncCoordinator = (
 			return currentState;
 		} catch (error) {
 			if (error instanceof SyncCapabilityDenied) {
-				await options.database.billingCapabilities.update(options.householdId, {
-					state: 'disabled',
-					stale: false,
-					validUntil: utc(now())
-				});
+				// Refused with neither a household plan nor this person's grant. Another profile's grant
+				// in the same household is its own and stays.
+				await options.database.transaction(
+					'rw',
+					options.database.billingCapabilities,
+					options.database.authSlots,
+					async () => {
+						await options.database.billingCapabilities.update(options.householdId, {
+							state: 'disabled',
+							stale: false,
+							validUntil: utc(now())
+						});
+						await setPlanGrant(
+							options.database.authSlots.where('authSlotId').equals(options.authSlotId),
+							options.householdId,
+							undefined
+						);
+					}
+				);
 				currentState = 'disabled';
 				return currentState;
 			}
-			if (error instanceof SyncUnauthenticated || error instanceof SyncPermissionDenied) {
-				await markTerminal(error);
+			if (
+				(error instanceof SyncUnauthenticated || error instanceof SyncPermissionDenied) &&
+				(await markTerminal(error, verifiedAt))
+			) {
 				return currentState;
 			}
 			await options.database.syncScopes.update(['household', options.householdId], {

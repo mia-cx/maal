@@ -1,245 +1,319 @@
 <script lang="ts">
+	import { prefersReducedMotion } from 'svelte/motion';
 	import { resolve } from '$app/paths';
-	import MealPlate from '$lib/components/dashboard/meal-plate.svelte';
+	import { ArrowRight } from '@lucide/svelte';
+	import * as m from '$lib/paraglide/messages';
+	import SketchedUnderline from '../sketched-underline.svelte';
+	import HeroCat from './hero-cat.svelte';
+	import HeroDish from './hero-dish.svelte';
 
-	import { sampleDish, type DishName } from './sample-week';
+	const seats = [
+		[m.landing_for_dysfunction(), 'pot'],
+		[m.landing_for_weeks(), 'pizza'],
+		[m.landing_for_planless(), 'greens'],
+		[m.landing_for_tabs(), 'pancakes'],
+		[m.landing_for_life(), 'burger'],
+		[m.landing_for_spoons(), 'sushi'],
+		[m.landing_for_households(), 'cake'],
+		[m.landing_for_panic(), 'taco'],
+		[m.landing_for_fridge(), 'dumplings'],
+		[m.landing_for_backup(), 'noodles'],
+		[m.landing_for_decisions(), 'toast']
+	] as const;
+	const start = m.landing_headline_start();
+	const end = m.landing_headline_end();
+	const headline = `${start} ${end}`;
+	/** Letters in the longer line when the phrase breaks into two as evenly as it can. */
+	const longerLine = (phrase: string) => {
+		const words = `${phrase}.`.split(' ');
+		const breaks = words.map((_, index) =>
+			Math.max(words.slice(0, index).join(' ').length, words.slice(index).join(' ').length)
+		);
+		return Math.min(...breaks);
+	};
 
-	const phrases = [
-		'executive dysfunction',
-		"people who can't meal plan",
-		'tab-hoarders',
-		'real life',
-		'low spoons',
-		'households with moving parts',
-		'the 5PM food panic',
-		'fridge-staring season',
-		'people who live on backup meals',
-		'imperfect weeks',
-		'decision fatigue'
-	];
-	const separator = ', ';
-	const plates: DishName[] = [
-		'pasta',
-		'bowls',
-		'eggs',
-		'pizza',
-		'curry',
-		'soup',
-		'roast',
-		'tacos',
-		'burgers',
-		'salad',
-		'salmon'
-	];
+	/** How long a phrase stays before the next one. */
+	const PHRASE_MS = 4_000;
+
+	let selected = $state(0);
+	/** Someone points at the phrase or moves through the phrases with the keyboard. */
+	let held = $state(false);
+	let scrollY = $state(0);
+	let innerHeight = $state(0);
+	const rotates = $derived(!held && !prefersReducedMotion.current && scrollY <= innerHeight);
+	const wrap = (index: number) => (index + seats.length) % seats.length;
+	const middle = Math.floor(seats.length / 2);
+
+	$effect(() => {
+		if (!rotates) return;
+		// Reading `selected` here gives a phrase someone picked its full time too.
+		const next = wrap(selected + 1);
+		const timer = setTimeout(() => (selected = next), PHRASE_MS);
+		return () => clearTimeout(timer);
+	});
 </script>
 
-<section class="hero" style="--count: {phrases.length}">
-	<div class="stage">
-		<div class="copy">
-			<h1>
-				<span class="lead">Meal planning built for</span>
-				<span class="slot">
-					<span class="reel">
-						{#each phrases as phrase, index (phrase)}
-							<span class="phrase" style="--index: {index}" aria-hidden={index > 0 || undefined}
-								>{phrase}{#if index < phrases.length - 1}<span class="comma">{separator}</span
-									>{/if}</span
-							>
-						{/each}
+<svelte:window bind:scrollY bind:innerHeight />
+
+{#snippet arrow()}
+	<svg
+		viewBox="0 0 56 48"
+		fill="none"
+		stroke="currentColor"
+		stroke-width="4"
+		stroke-linecap="round"
+		stroke-linejoin="round"
+		aria-hidden="true"
+	>
+		<path d="M5 26Q25 23 50 24M34 8Q42 18 51 24Q41 30 33 40" />
+	</svg>
+{/snippet}
+
+<section class="hero">
+	<div class="invitation">
+		<h1
+			aria-label="{headline} {seats[selected][0]}."
+			style:--letters={headline.length}
+			style:--line-letters={Math.max(start.length, end.length)}
+		>
+			{start} <span class="lead">{end}</span>
+			<span
+				class="slot"
+				role="radiogroup"
+				tabindex="-1"
+				aria-label={headline}
+				onpointerenter={() => (held = true)}
+				onpointerleave={() => (held = false)}
+				onfocusin={(event) => (held ||= (event.target as Element).matches(':focus-visible'))}
+				onfocusout={() => (held = false)}
+			>
+				{#each seats as [phrase], index (phrase)}
+					<input
+						type="radio"
+						name="audience"
+						id="seat-{index}"
+						aria-label={phrase}
+						class="sr-only"
+						value={index}
+						bind:group={selected}
+					/>
+					<span class="choice" aria-hidden="true">
+						<label class="prev" for="seat-{wrap(index - 1)}">{@render arrow()}</label>
+						<span
+							class="phrase"
+							style:--letters={phrase.length}
+							style:--line-letters={longerLine(phrase)}
+						>
+							{phrase}.
+							<SketchedUnderline seed={index} />
+						</span>
+						<label class="next" for="seat-{wrap(index + 1)}">{@render arrow()}</label>
 					</span>
-				</span>
-			</h1>
-			<p class="intro">
-				Put dinner on a day, or keep it for later. Maal is free on your device and works offline.
-			</p>
-			<a class="button on-salmon" href={resolve('/plan')} data-sveltekit-reload>Open the planner</a>
-		</div>
-		<div class="shelf" aria-hidden="true">
-			<div class="arrive">
-				<div class="roll">
-					{#each plates as name (name)}
-						{@const { title, image, cookTimeMinutes } = sampleDish(name)}
-						<div class="wheel">
-							<MealPlate {title} {image} cookMinutes={cookTimeMinutes} class="w-full" />
-						</div>
-					{/each}
-				</div>
+				{/each}
+			</span>
+		</h1>
+		<a href={resolve('/plan')} data-sveltekit-reload>{m.landing_start()} <ArrowRight size={20} /></a
+		>
+	</div>
+	<div class="table" aria-hidden="true">
+		<div class="cat"><HeroCat /></div>
+		<svg
+			class="sparkles"
+			viewBox="0 0 600 160"
+			fill="none"
+			stroke="currentColor"
+			stroke-width="3.2"
+			stroke-linejoin="round"
+		>
+			<path
+				d="M98 37Q96 55 79 56Q96 59 96 76Q100 58 115 58Q98 55 98 37ZM60 84Q59 95 49 95Q60 97 60 108Q62 97 72 97Q61 94 60 84ZM502 15Q499 34 485 34Q501 36 502 54Q505 36 520 36Q503 32 502 15ZM555 85Q554 98 541 98Q553 101 554 113Q557 100 568 99Q556 96 555 85Z"
+			/>
+		</svg>
+		<!-- The farthest dish changes sides off screen, so the table wraps in both directions. -->
+		{#each seats as [phrase, kind], index (kind)}
+			{@const offset = wrap(index - selected + middle) - middle}
+			<div class="dish" style:--offset={offset} class:away={Math.abs(offset) === middle}>
+				<HeroDish {kind} />
+				{#if offset !== 0}
+					<label class="serve" for="seat-{index}" aria-label={phrase}></label>
+				{/if}
 			</div>
-		</div>
+		{/each}
 	</div>
 </section>
 
 <style>
 	.hero {
-		/* Every phrase fits on one line from tablet width up. */
-		--type: clamp(2.7rem, min(5.6vw, 11.6svh), 5.4rem);
-		--wheel: clamp(11rem, min(17vw, 26svh), 17rem);
-		--rest: 2.6s;
-		background: var(--brand-salmon);
-		color: #fff;
-	}
-	.stage {
+		--plate-size: min(20vw, 26svh);
+		--seat-width: 20vw;
+		--cat-size: min(22vw, 33svh);
 		display: flex;
-		min-height: 100svh;
 		flex-direction: column;
-		justify-content: space-between;
-		overflow: clip;
-		padding-top: clamp(6rem, 13svh, 8rem);
+		min-height: 100svh;
+		padding-top: 5rem;
+		text-align: center;
 	}
-	.copy {
-		width: min(100% - 2.5rem, 84rem);
-		margin-inline: auto;
+	.invitation {
+		margin-block: auto;
+		padding: 1.5rem 0;
 	}
 	h1 {
-		font-size: var(--type);
-		letter-spacing: -0.045em;
-		line-height: 1.08;
-		text-wrap: wrap;
+		/* Each language gets one line, however long its headline is. */
+		font-size: min(7.25vw, 12svh, 8rem, calc(167vw / var(--letters)));
+		letter-spacing: var(--tracking-display);
+		line-height: 1.06;
 	}
-	h1 span {
-		display: block;
+	.slot {
+		display: grid;
+		position: relative;
+		width: 12em;
+		max-width: 100%;
+		margin: 0.05em auto 0;
 	}
-	/* Without motion, the other phrases follow as one small paragraph. */
-	.reel {
-		font-size: clamp(1.1rem, 2vw, 1.5rem);
-		letter-spacing: -0.01em;
-		line-height: 1.5;
-	}
-	.phrase:first-child {
-		margin-bottom: 1rem;
-		font-size: var(--type);
-		letter-spacing: -0.045em;
-		line-height: 1.08;
-	}
-	.phrase:not(:first-child) {
-		display: inline;
-	}
-	h1 .comma {
-		display: inline;
-	}
-	.phrase:first-child .comma {
+	.choice {
 		display: none;
-	}
-	.intro {
-		max-width: 34rem;
-		margin-top: clamp(1rem, 2.5svh, 1.75rem);
-		font-size: clamp(1.0625rem, 1.5vw, 1.3rem);
-		font-weight: 600;
-		line-height: 1.45;
-	}
-	.button {
-		display: inline-flex;
-		min-height: 3.25rem;
+		grid-template-columns: max(0.75em, 44px) 1fr max(0.75em, 44px);
 		align-items: center;
-		margin-top: clamp(1rem, 2.5svh, 1.75rem);
+		justify-items: center;
+		min-height: 1.12em;
+	}
+	input:checked + .choice {
+		display: grid;
+	}
+	input:focus-visible + .choice label {
+		outline: 2px solid;
+		outline-offset: 2px;
+	}
+	.choice label {
+		display: grid;
+		width: 100%;
+		aspect-ratio: 1;
+		place-items: center;
+		cursor: pointer;
+		border-radius: 50%;
+	}
+	label svg {
+		width: 70%;
+	}
+	.prev {
+		transform: rotate(180deg);
+	}
+	.phrase {
+		position: relative;
+		font-size: min(1em, calc(18em / var(--letters)));
+		letter-spacing: var(--tracking-display);
+	}
+	a {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.85rem;
+		margin-top: clamp(2.5rem, 5vw, 5rem);
+		padding: 1.1rem 1.8rem;
 		border-radius: 999px;
-		background: #fff;
-		padding-inline: 1.75rem;
-		color: var(--brand-salmon);
+		background: var(--foreground);
+		color: var(--background);
+		font-size: clamp(1rem, 1.3vw, 1.25rem);
 		font-weight: 700;
 	}
-	.shelf {
-		--plate-track: rgb(255 255 255 / 35%);
-		--plate-shade: transparent;
-		--ring-ink: #fff;
-		margin-top: 2rem;
-		padding-bottom: 1.25rem;
+	.table {
+		position: relative;
+		--check: calc(var(--plate-size) * 0.28);
+		height: var(--plate-size);
+		margin-top: calc(var(--cat-size) * 0.5);
+		background-color: color-mix(in srgb, var(--brand-salmon) 66%, white);
+		background-image:
+			linear-gradient(90deg, #fff5 50%, transparent 50%),
+			linear-gradient(#fff5 50%, transparent 50%);
+		background-size: var(--check) var(--check);
+		background-position: center top;
 	}
-	.roll {
-		display: flex;
-		width: max-content;
-		padding-left: max(1.25rem, calc((100vw - 84rem) / 2));
+	.cat,
+	.sparkles,
+	.dish {
+		position: absolute;
+		left: 50%;
+		translate: -50% 0;
 	}
-	.wheel {
-		width: var(--wheel);
-		flex: none;
+	.cat {
+		pointer-events: none;
+		width: var(--cat-size);
+		bottom: calc(100% - var(--cat-size) * 0.09);
+		z-index: 1;
 	}
-
-	@media (prefers-reduced-motion: no-preference) {
-		/* All phrases share one grid cell, so the tallest one reserves the space and nothing moves. */
-		.reel {
-			display: grid;
+	.sparkles {
+		width: min(106%, calc(var(--cat-size) * 2.45));
+		bottom: 98%;
+	}
+	.dish {
+		width: var(--plate-size);
+		top: 16%;
+		transform: translate(
+				calc(var(--offset) * var(--seat-width)),
+				calc(min(var(--offset) * var(--offset), 4) * -3%)
+			)
+			rotate(calc(var(--offset) * 4deg));
+	}
+	.away {
+		/* Break the transition before a dish wraps, even on repeated keypresses. */
+		display: none;
+	}
+	.serve {
+		position: absolute;
+		inset: 4%;
+		border-radius: 25%;
+		cursor: pointer;
+	}
+	@media (max-width: 48rem), (orientation: portrait) {
+		.hero {
+			--plate-size: min(49vw, 24svh);
+			--seat-width: max(33.333vw, var(--plate-size));
+			--cat-size: min(59vw, 33svh);
 		}
-		.phrase,
-		.phrase:not(:first-child) {
+		h1 {
+			font-size: min(12vw, 7.15svh, calc(156vw / var(--line-letters)));
+		}
+		.lead {
 			display: block;
-			grid-area: 1 / 1;
-			margin: 0;
-			font-size: var(--type);
-			letter-spacing: -0.045em;
-			line-height: 1.08;
-			opacity: 0;
-			/* The first phrase starts at rest, so the headline is complete at first paint. */
-			animation: swap calc(var(--count) * var(--rest)) var(--ease-smooth-out) infinite;
-			animation-delay: calc(var(--index) * var(--rest) - 0.4s);
 		}
-		h1 .comma {
-			display: none;
+		.slot {
+			width: 100%;
+			margin-top: 0.3em;
 		}
-		h1:hover .phrase {
-			animation-play-state: paused;
+		.choice {
+			container-type: inline-size;
+			min-height: 2.2em;
+			padding-inline: 0.5rem;
 		}
-
-		/* The plates roll in from the right: one turn moves a plate by its own circumference. */
-		.arrive {
-			animation: arrive 1100ms var(--ease-smooth-out) both;
+		.phrase {
+			/* Two lines between the arrow targets, in every language, even on a narrow phone. */
+			font-size: min(1em, calc((100cqi - 88px) * 1.7 / var(--line-letters)));
+			text-wrap: balance;
 		}
-		.arrive .wheel :global(.plate) {
-			animation: spin 1100ms var(--ease-smooth-out) both;
-		}
-
-		/* They roll on while the hero scrolls away. */
-		@supports (animation-timeline: view()) {
-			.hero {
-				view-timeline: --hero block;
-			}
-			.roll,
-			.wheel {
-				animation: roll linear both;
-				animation-timeline: --hero;
-				animation-range: exit 0% exit 100%;
-			}
-			.wheel {
-				animation-name: turn;
-			}
+		a {
+			margin-top: max(2.5rem, 6svh);
 		}
 	}
-
-	/* 11 phrases, so each one has 9% of the cycle: in, rest, out. */
-	@keyframes swap {
-		0% {
-			opacity: 0;
-			transform: translateY(0.3em);
-		}
-		1.3%,
-		8.2% {
-			opacity: 1;
-			transform: none;
-		}
-		9.1%,
-		100% {
-			opacity: 0;
-			transform: translateY(-0.3em);
+	@media (max-height: 48rem) and (orientation: landscape) {
+		.hero {
+			--plate-size: 22svh;
+			--cat-size: 28svh;
 		}
 	}
-	@keyframes arrive {
-		from {
-			transform: translateX(calc(var(--wheel) * 3.1416));
+	@media (prefers-reduced-motion: no-preference) {
+		.dish {
+			transition: transform var(--duration-very-slow) var(--ease-smooth-out);
 		}
-	}
-	@keyframes spin {
-		from {
-			transform: rotate(360deg);
+		.dish:has(.serve:hover) :global(svg) {
+			transform: translateY(-4%);
 		}
-	}
-	@keyframes roll {
-		to {
-			transform: translateX(calc(var(--wheel) * -1.5708));
+		.dish :global(svg) {
+			transition: transform var(--duration-fast) var(--ease-smooth-out);
 		}
-	}
-	@keyframes turn {
-		to {
-			transform: rotate(-180deg);
+		label svg {
+			transition: transform var(--duration-quick) var(--ease-smooth-out);
+		}
+		label:hover svg {
+			transform: translateX(10%);
 		}
 	}
 </style>

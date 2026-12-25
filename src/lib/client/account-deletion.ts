@@ -51,7 +51,9 @@ export const requestAccountDeletion = async (
 	const { recoverableUntil } = Schema.decodeUnknownSync(AccountDeletionSchema)(
 		await send(slot, 'POST', fetcher)
 	);
-	await markProfileReauthRequired(database, slot.authSlotId, recoverableUntil);
+	await markProfileReauthRequired(database, slot.authSlotId, {
+		accountRecoverableUntil: recoverableUntil
+	});
 };
 
 /** Cancels the deletion and signs this device back in, so sync resumes. */

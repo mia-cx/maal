@@ -1,5 +1,6 @@
 <script lang="ts">
 	import photo from '$lib/assets/demo-photos/shakshuka.webp';
+	import * as m from '$lib/paraglide/messages';
 
 	const minutes = Array.from({ length: 60 }, (_, index) => index);
 </script>
@@ -7,8 +8,8 @@
 <!-- The clock face counts back from dinner, then turns into the ring every plate wears. -->
 <section class="timer">
 	<div class="stage">
-		<h2>When do I start cooking?</h2>
-		<p>Set dinner for 18:30 and Maal works back 25 minutes to 18:05. A full ring is an hour.</p>
+		<h2>{m.landing_timer_title()}</h2>
+		<p>{m.landing_timer_body()}</p>
 		<svg class="dial" viewBox="-134 -122 268 252" aria-hidden="true">
 			<g class="marks">
 				{#each minutes as minute (minute)}

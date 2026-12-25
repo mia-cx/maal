@@ -22,13 +22,14 @@ import { requireCachedPermission } from '$lib/domain/household/permissions.js';
 import { resolveMeal } from '$lib/domain/meals/recipe-following.js';
 import { StoredMealSchema, isLiveMeal, isRecipeFollowingMeal } from '$lib/domain/meals/schema.js';
 
-import { catalogIdsInUse, collectCatalogIds } from './catalog-usage.js';
+import { catalogIdsInUse, collectCatalogIds, showsInHousehold } from './catalog-usage.js';
 import { executeLocalCommand } from './commands.js';
 import type { MaalDatabase } from './database.js';
 import { decodeRows, isDeletedRow } from './decode-rows.js';
 import {
 	activeHouseholdKey,
 	catalogTables,
+	deleteHouseholdCatalogRows,
 	deleteUnusedSubmissions,
 	LocalProfileMissing
 } from './profiles.js';
@@ -383,7 +384,8 @@ export const endedMembershipIds = async (database: MaalDatabase): Promise<Readon
  * over every table. Someone who is a member again sees the live household, so the copy they kept
  * goes, and so does their earlier membership, which had another ID. Someone who was removed while no
  * member used this device still has the live rows as their snapshot, so they get their own copy
- * before those rows change again.
+ * before those rows change again. Those rows were frozen when they left, so the household loses its
+ * sync cursor: the next sync fetches everything again and keeps only edits that were never sent.
  */
 export const separateSnapshots = async (
 	database: MaalDatabase,
@@ -394,6 +396,9 @@ export const separateSnapshots = async (
 		({ status, workosUserId }) => status === 'active' && localUsers.has(workosUserId)
 	);
 	for (const { householdId, workosUserId, membershipId } of arriving) {
+		if (!(await hasActiveLocalMember(database, householdId))) {
+			await database.syncScopes.update(['household', householdId], { cursor: null });
+		}
 		await discardSnapshot(database, householdId, workosUserId);
 		await database.memberships
 			.where('[householdId+workosUserId]')
@@ -526,6 +531,7 @@ const deleteHouseholdRows = async (database: MaalDatabase, householdId: string):
 	await database.uiState
 		.filter((entry) => entry.key.startsWith('activeHouseholdId:') && entry.value === householdId)
 		.delete();
+	await deleteHouseholdCatalogRows(database, householdId);
 	await deleteUnusedSubmissions(database, null);
 };
 
@@ -584,24 +590,35 @@ export interface ForkDetachedSnapshotResult extends HouseholdCopyResult {
 }
 
 /**
- * The catalog rows in review that `records` need and that another person submitted. That person can
- * still change them. A row of the reader's own that leads to one of those is included too, or the
- * records would still reach the original through it.
+ * The catalog rows in review that a copy of the household `from` takes along, of those `records`
+ * need. It always gets its own version of what the household keeps to itself. For a snapshot of
+ * `frozenFor`, it also gets what another person submitted, because that person can still change it. A
+ * row of the reader's own that leads to one of those is included too, or the records would still
+ * reach the original through it. What another household keeps stays out: a line that uses it shows its
+ * own words.
  */
-const othersCatalogInUse = async (
+const catalogToCopy = async (
 	database: MaalDatabase,
 	records: readonly unknown[],
-	readerUserId: string
+	from: string,
+	frozenFor?: string
 ) => {
+	const shows = showsInHousehold(from);
 	const tables = await Promise.all(
-		catalogTables(database).map(async (table) => ({ table, rows: await table.toArray() }))
+		catalogTables(database).map(async (table) => ({
+			table,
+			rows: await table.filter(shows).toArray()
+		}))
 	);
 	const catalog = tables.flatMap(({ rows }) => rows);
 	const used = catalogIdsInUse(records, catalog);
 	const inReview = catalog.filter(({ id, status }) => status === 'in_review' && used.has(id));
 	const ids = new Set(
 		inReview
-			.filter(({ submittedByUserId }) => submittedByUserId !== readerUserId)
+			.filter(
+				({ householdId, submittedByUserId }) =>
+					householdId === from || (frozenFor !== undefined && submittedByUserId !== frozenFor)
+			)
 			.map(({ id }) => id)
 	);
 	let before: number;
@@ -621,11 +638,12 @@ const othersCatalogInUse = async (
  * transaction over every table. Every recipe-following meal becomes a copy of the version it shows
  * now. One whose version is missing is left out, as every view leaves it out. A damaged one, or one
  * whose version a damaged record may decide, is left out too: a copy would keep the wrong recipe for
- * good.
+ * good. The copy gets its own version of the foods, units, and names it uses that the household keeps
+ * to itself.
  *
- * `frozenFor` makes the copy a snapshot that nobody else's later changes reach. The foods, units, and
- * names in review that it uses are copied too, without a submitter, so they never sync and nobody
- * can pick them. A meal that cannot become a copy keeps following its recipe if it is this person's
+ * `frozenFor` makes the copy a snapshot that nobody else's later changes reach. The shared foods,
+ * units, and names in review that it uses are copied too, without a submitter, so they never sync and
+ * nobody can pick them. A meal that cannot become a copy keeps following its recipe if it is this person's
  * own.
  */
 const copyHouseholdContent = async (
@@ -680,8 +698,7 @@ const copyHouseholdContent = async (
 		}))
 	);
 	const records = [...meals, ...checkIns, ...scoped.flatMap((store) => store.rows)];
-	const catalog =
-		frozenFor === undefined ? [] : await othersCatalogInUse(database, records, frozenFor);
+	const catalog = await catalogToCopy(database, records, from, frozenFor);
 
 	const ids = new Set<string>();
 	collectIds([records, catalog.map((store) => store.rows)], ids);

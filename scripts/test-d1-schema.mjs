@@ -12,7 +12,8 @@ const expectedMigrations = [
 	'0000_rewrite_baseline.sql',
 	'0001_global_taxonomy_seed.sql',
 	'0002_account_deletion.sql',
-	'0003_pictures.sql'
+	'0003_starter_foods.sql',
+	'0004_household_catalog.sql'
 ];
 
 const run = (persistenceDirectory, args, expectedSuccess = true) => {
@@ -65,13 +66,11 @@ try {
 	assert.deepEqual(
 		query(
 			emptyPersistenceDirectory,
-			`SELECT
-			   (SELECT COUNT(*) FROM units) AS units,
-			   (SELECT COUNT(*) FROM unit_aliases) AS unit_aliases,
-			   (SELECT COUNT(*) FROM foods) AS foods,
-			   (SELECT COUNT(*) FROM food_aliases) AS food_aliases`
+			`SELECT food_aliases.alias, food_aliases.plural_alias, food_weights.grams
+			 FROM food_aliases JOIN food_weights USING (food_id)
+			 WHERE food_aliases.id = 'food_alias_seed_fr_garlic_1' AND food_weights.unit_id = 'cloves'`
 		),
-		[{ units: 40, unit_aliases: 184, foods: 0, food_aliases: 0 }]
+		[{ alias: "gousse d'ail", plural_alias: "gousses d'ail", grams: 5 }]
 	);
 	assert.deepEqual(
 		query(
@@ -93,7 +92,8 @@ try {
 		query(
 			emptyPersistenceDirectory,
 			`SELECT unit_id, base_unit_id, alias, plural_alias, locale
-			 FROM unit_aliases WHERE alias IN ('teentje', 'tablespoon') ORDER BY alias`
+			 FROM unit_aliases
+			 WHERE alias IN ('teentje', 'tablespoon') AND locale IN ('en-US', 'nl-NL') ORDER BY alias`
 		),
 		[
 			{

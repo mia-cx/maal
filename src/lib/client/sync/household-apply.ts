@@ -112,9 +112,17 @@ const decodeChanges = (
 		prior = change.sequence;
 		if (change.entityKind === HOUSEHOLD_SHARED_VERSION_KIND) {
 			sharedVersions.push(decodeSharedVersion(change));
-		} else if (isCatalogEntityKind(change.entityKind)) {
-			sharedCatalogRows.push(decodeSharedCatalogRow(change.entityKind, change));
-		} else own.push(change as HouseholdEntityChange);
+			continue;
+		}
+		if (isCatalogEntityKind(change.entityKind)) {
+			const shared = decodeSharedCatalogRow(change.entityKind, change);
+			// A row the household keeps to itself is its own record, like a meal.
+			if (shared.row.householdId === null) {
+				sharedCatalogRows.push(shared);
+				continue;
+			}
+		}
+		own.push(change as HouseholdEntityChange);
 	}
 	return {
 		own,

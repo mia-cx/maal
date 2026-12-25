@@ -6,6 +6,7 @@ import { uuidv7 } from 'uuidv7';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { openMaalDatabase, type MaalDatabase } from '$lib/client/local/database.js';
+import { detachHouseholdSnapshot, separateSnapshots } from '$lib/client/local/households.js';
 import { projectAuthCallback } from '$lib/client/auth-slot-projection.js';
 import type { AuthSlotId } from '$lib/auth-slots/index.js';
 import {
@@ -25,6 +26,7 @@ import { CURRENT_SCHEMA_VERSION } from '$lib/domain/contracts/versions.js';
 import { MealAggregateSchema, type MealAggregate } from '$lib/domain/meals/schema.js';
 import {
 	deleteMeal,
+	planRecipeAsMeal,
 	saveMealCheckIn,
 	setMealStatus,
 	updateMealSchedule
@@ -32,10 +34,11 @@ import {
 import { commitImportedRecipeCandidate } from '$lib/client/recipes/commands.js';
 import { readReinstatedIds } from '$lib/client/sync/reinstatements.js';
 import { candidateFromToolRecipe } from '$lib/server/mcp/builders.js';
-import { readTaxonomySnapshot, usableCatalog } from '$lib/client/taxonomy/queries.js';
+import { usableInHousehold } from '$lib/client/taxonomy/queries.js';
 import { FoodSchema } from '$lib/domain/taxonomy/schema.js';
 import {
 	SyncBootstrapRequired,
+	SyncCapabilityDenied,
 	SyncPermissionDenied,
 	SyncTransportError
 } from '$lib/sync/contracts.js';
@@ -638,6 +641,42 @@ describe('foreground household coordinator', () => {
 
 		await expect(coordinator.syncNow()).resolves.toBe('disabled');
 		expect(spies.map(({ mock }) => mock.calls.length)).toEqual([0, 0, 0, 0]);
+	});
+
+	test('stops syncing once the server refuses a revoked grant, and leaves another profile its own', async () => {
+		const database = await openDatabase('revoked-grant');
+		for (const name of ['alice', 'bob']) {
+			await seedProfile(database, {
+				userId: `user_${name}`,
+				profileId: `profile_${name}`,
+				authSlotId: `slot_${name}`,
+				paid: false
+			});
+			await database.authSlots.update(`slot_${name}`, {
+				planGrants: { [householdId]: 'personal' }
+			});
+		}
+		const coordinatorFor = (name: string, transport: HouseholdSyncTransport) =>
+			createHouseholdSyncCoordinator({
+				database,
+				authSlotId: `slot_${name}`,
+				workosUserId: `user_${name}`,
+				householdId,
+				transport,
+				environment: environment()
+			});
+		const refusing = new MemoryHouseholdServer().transport('user_alice');
+		const refusals = vi
+			.spyOn(refusing, 'pull')
+			.mockRejectedValue(new SyncCapabilityDenied({ code: 'maal_plan_required', message: 'no' }));
+		const alice = coordinatorFor('alice', refusing);
+
+		await expect(alice.syncNow()).resolves.toBe('disabled');
+		await expect(alice.syncNow()).resolves.toBe('disabled');
+		expect(refusals).toHaveBeenCalledOnce();
+		await expect(
+			coordinatorFor('bob', new MemoryHouseholdServer().transport('user_bob')).syncNow()
+		).resolves.toBe('complete');
 	});
 
 	test('stops an active cached capability at validUntil without content traffic', async () => {
@@ -1260,6 +1299,79 @@ describe('foreground household coordinator', () => {
 		}
 	});
 
+	test('meals frozen when the last member left follow their recipe again after a rejoin, and unsent edits stay', async () => {
+		const database = await openDatabase('rejoined');
+		await seedProfile(database, {
+			userId: 'user_alice',
+			profileId: 'profile_alice',
+			authSlotId: 'slot_alice',
+			paid: true
+		});
+		await database.profiles.put({
+			profileId: 'profile_alice',
+			workosUserId: 'user_alice',
+			displayName: 'Alice',
+			email: 'alice@example.test',
+			profilePictureUrl: null,
+			locale: 'en-NL',
+			timezone: null,
+			pinSalt: null,
+			pinVerifier: null,
+			lockPolicy: 'none',
+			lastUsedAt: timestamp,
+			authState: 'authenticated'
+		});
+		const originDeviceId = String((await database.meta.get('deviceId'))!.value);
+		const context = {
+			authSlotId: 'slot_alice',
+			householdId,
+			reporterUserId: 'user_alice',
+			originDeviceId
+		};
+		const recipe = await commitImportedRecipeCandidate(
+			database,
+			{ authSlotId: 'slot_alice', ownerUserId: 'user_alice', originDeviceId },
+			candidateFromToolRecipe({ title: 'Stew', ingredients: [], instructions: [] })
+		);
+		const sent = await planRecipeAsMeal(database, context, recipe.id, { date: '2026-08-25' });
+		const edited = await planRecipeAsMeal(database, context, recipe.id, { date: '2026-08-26' });
+		const { syncNow } = createHouseholdSyncCoordinator({
+			database,
+			authSlotId: 'slot_alice',
+			workosUserId: 'user_alice',
+			householdId,
+			transport: new MemoryHouseholdServer().transport('user_alice'),
+			environment: environment()
+		});
+		await expect(syncNow()).resolves.toBe('complete');
+		await updateMealSchedule(database, context, edited.id, {
+			date: '2026-08-29',
+			time: null,
+			sortOrder: null
+		});
+		await detachHouseholdSnapshot(database, {
+			profileId: 'profile_alice',
+			householdId,
+			denialCode: 'workos_membership_missing'
+		});
+		expect(await database.meals.get(sent.id)).not.toHaveProperty('followsRecipe');
+
+		const rejoined = {
+			...(await database.memberships.get('membership_user_alice'))!,
+			membershipId: 'membership_rejoined',
+			status: 'active' as const,
+			detachedAt: null
+		};
+		await database.transaction('rw', database.tables, async () => {
+			await separateSnapshots(database, [rejoined]);
+			await database.memberships.put(rejoined);
+		});
+		await expect(syncNow()).resolves.toBe('complete');
+
+		expect(await database.meals.get(sent.id)).toMatchObject({ followsRecipe: true });
+		expect(await database.meals.get(edited.id)).toMatchObject({ date: '2026-08-29' });
+	});
+
 	test('a snapshot ends the membership of someone who is gone, and their foods leave the picker', async () => {
 		const database = await openDatabase('absent-member');
 		for (const name of ['alice', 'bob']) {
@@ -1287,13 +1399,11 @@ describe('foreground household coordinator', () => {
 			mergedIntoId: null
 		});
 		await database.foods.put(food);
-		const bobsFoods = async () =>
-			(
-				await usableCatalog(database, await readTaxonomySnapshot(database), {
-					workosUserId: 'user_bob',
-					householdId
-				})
-			).foods.map(({ id }) => id);
+		const bobsFoods = async () => {
+			const usable = await usableInHousehold(database, { workosUserId: 'user_bob', householdId });
+			const inReview = database.foods.filter(({ status }) => status === 'in_review');
+			return usable(await inReview.toArray()).map(({ id }) => id);
+		};
 		expect(await bobsFoods()).toEqual([food.id]);
 		const transport = new MemoryHouseholdServer().transport('user_bob');
 		transport.pull = async (_slot, { after }) => {
@@ -1584,8 +1694,7 @@ describe('foreground household coordinator', () => {
 								firstName: 'Bob',
 								lastName: null,
 								profilePictureUrl: null,
-								verifiedAt: timestamp,
-								households: []
+								verifiedAt: timestamp
 							})
 					}
 				);

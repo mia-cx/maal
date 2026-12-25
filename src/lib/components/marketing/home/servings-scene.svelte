@@ -1,17 +1,20 @@
 <script lang="ts">
 	import MealIngredients from '$lib/components/dashboard/meal-ingredients.svelte';
 	import MealPlate from '$lib/components/dashboard/meal-plate.svelte';
+	import * as m from '$lib/paraglide/messages';
+	import { getLocale } from '$lib/paraglide/runtime';
 	import { displayIngredients } from '$lib/recipes/ingredient-display';
 	import { emptyTaxonomyPreferences } from '$lib/taxonomy/preferences';
-	import { tomatoPasta } from './sample-week';
+	import { sampleDish } from './sample-week';
 
+	const tomatoPasta = sampleDish('pasta');
 	const seats = 12;
 	const recipeServings = 2;
 	let servings = $state(recipeServings);
 	const ingredients = $derived(
-		displayIngredients(tomatoPasta.ingredients ?? [], {
-			preferences: emptyTaxonomyPreferences(),
-			language: 'en',
+		displayIngredients(tomatoPasta.ingredients, {
+			preferences: emptyTaxonomyPreferences(getLocale()),
+			language: getLocale(),
 			scale: servings / recipeServings
 		})
 	);
@@ -29,7 +32,7 @@
 		{/each}
 	</div>
 	<div class="copy">
-		<h2>How many are eating?</h2>
+		<h2>{m.landing_servings_title()}</h2>
 		<div class="list">
 			<MealIngredients {ingredients} bind:servings />
 		</div>

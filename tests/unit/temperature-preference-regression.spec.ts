@@ -31,7 +31,8 @@ test('keeps Fahrenheit through fallback-locale live updates and a fresh database
 	const params = {
 		workosUserId: 'user_alice',
 		householdId: 'household_one',
-		locale: 'nl-BE'
+		// A language the catalog has no names in, so every name falls back to English.
+		locale: 'fi-FI'
 	};
 	const database = await openMaalDatabase(environment);
 	databases.push(database);
@@ -40,7 +41,7 @@ test('keeps Fahrenheit through fallback-locale live updates and a fresh database
 		database.unitAliases
 			.filter(
 				(row) =>
-					row.baseUnitId === 'celsius' && (row.locale === params.locale || row.locale === 'nl')
+					row.baseUnitId === 'celsius' && (row.locale === params.locale || row.locale === 'fi')
 			)
 			.count()
 	).resolves.toBe(0);
@@ -82,7 +83,7 @@ test('keeps Fahrenheit through fallback-locale live updates and a fresh database
 		.first();
 	expect(stored).toMatchObject({
 		householdId: params.householdId,
-		locale: 'nl-BE',
+		locale: 'fi-FI',
 		preferredUnitId: 'fahrenheit',
 		deletedAt: null
 	});
