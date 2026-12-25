@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import * as m from '$lib/paraglide/messages';
 	import LinkIcon from '@lucide/svelte/icons/link';
 	import PlusIcon from '@lucide/svelte/icons/plus';
@@ -34,6 +35,8 @@
 		onurl?: (url: string) => void;
 	} = $props();
 
+	const listId = $props.id();
+	const optionId = (index: number) => `${listId}-${index}`;
 	let query = $state('');
 	let activeIndex = $state(0);
 	let activeQuery = $state('');
@@ -96,16 +99,22 @@
 		importUrl(option.url);
 	};
 
+	const activateByKey = async (index: number) => {
+		activeIndex = Math.min(Math.max(index, 0), options.length - 1);
+		await tick();
+		document.getElementById(optionId(activeIndex))?.scrollIntoView({ block: 'nearest' });
+	};
+
 	const handleInputKeydown = (event: KeyboardEvent) => {
 		if (event.isComposing || !options.length) return;
 		if (event.key === 'ArrowDown') {
 			event.preventDefault();
-			activeIndex = Math.min(activeIndex + 1, options.length - 1);
+			void activateByKey(activeIndex + 1);
 			return;
 		}
 		if (event.key === 'ArrowUp') {
 			event.preventDefault();
-			activeIndex = Math.max(activeIndex - 1, 0);
+			void activateByKey(activeIndex - 1);
 			return;
 		}
 		if (event.key === 'Enter') {
@@ -142,6 +151,11 @@
 			autocomplete="off"
 			placeholder={m.app_recipe_name_or_https()}
 			disabled={busy}
+			role="combobox"
+			aria-autocomplete="list"
+			aria-expanded={options.length > 0}
+			aria-controls={options.length > 0 ? listId : undefined}
+			aria-activedescendant={options.length > 0 ? optionId(activeIndex) : undefined}
 			onkeydown={handleInputKeydown}
 		/>
 
@@ -157,13 +171,17 @@
 				{error ?? (busy ? m.app_working() : '')}
 			</p>
 			<div
+				id={listId}
 				class="min-h-0 flex-1 overflow-y-auto pb-3"
 				role={options.length > 0 ? 'listbox' : undefined}
 				aria-label={options.length > 0 ? m.app_recipe_options() : undefined}
 			>
 				{#each options as option, index (option.id)}
+					<!-- The keyboard stays in the field above. It moves when the pointer does, not when the list scrolls under it. -->
 					<button
+						id={optionId(index)}
 						type="button"
+						tabindex="-1"
 						role="option"
 						aria-selected={activeIndex === index}
 						class={[
@@ -171,7 +189,7 @@
 							activeIndex === index && 'bg-field'
 						]}
 						disabled={busy}
-						onpointerenter={() => (activeIndex = index)}
+						onpointermove={() => (activeIndex = index)}
 						onclick={() => chooseOption(option)}
 					>
 						{#if option.type === 'existing'}
@@ -183,7 +201,7 @@
 								class="w-12 shrink-0"
 							/>
 							<span class="grid min-w-0 leading-tight">
-								<span class="truncate font-display font-medium">{option.recipe.title}</span>
+								<span class="font-display font-medium">{option.recipe.title}</span>
 								{#if minutes}
 									<span class="mt-0.5 text-sm text-muted-foreground tabular-nums">
 										{formatMinutes(minutes)}
@@ -198,7 +216,7 @@
 									<LinkIcon class="size-5" />
 								{/if}
 							</span>
-							<span class="min-w-0 truncate font-medium">
+							<span class="min-w-0 font-medium">
 								{option.type === 'new'
 									? m.app_new_recipe_title({ title: option.title })
 									: m.app_import_recipe_from_url()}
