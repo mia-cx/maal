@@ -289,7 +289,7 @@
 	bind:open={removeOpen}
 	title={`Remove ${removeProfile?.profile.displayName ?? 'this profile'} from this device?`}
 	description="Private recipes, preferences, and unsent work for this profile will be removed. Household data stays when another local member can access it."
-	confirmLabel="Remove from this device"
+	confirmLabel="Remove profile"
 	busy={pending}
 	error={message || null}
 	onconfirm={confirmRemoval}

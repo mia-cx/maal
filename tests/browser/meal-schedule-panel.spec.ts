@@ -31,9 +31,12 @@ test('the schedule panel of a narrow window stays open while someone uses it', a
 
 	await page.getByRole('button', { name: 'Open Tomato pasta' }).click();
 	await page.getByRole('dialog').getByRole('button', { name: '18:10–18:30' }).click();
-	const panel = page.getByRole('region', { name: 'Edit schedule' });
+	const panel = page.getByRole('dialog', { name: 'Schedule meal' });
 	await panel.getByRole('button', { name: 'Cook' }).click();
-
 	await expect.element(page.getByPlaceholder('Search cooks…')).toBeVisible();
 	await expect.element(panel).toBeVisible();
+
+	await panel.getByRole('button', { name: 'Done' }).click();
+	await expect.element(panel).not.toBeInTheDocument();
+	await expect.element(page.getByRole('dialog', { name: 'Tomato pasta' })).toBeVisible();
 });

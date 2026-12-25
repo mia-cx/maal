@@ -326,7 +326,7 @@ test('removes the only local profile from the lock screen only after confirmatio
 	expect(removalRequests).toBe(0);
 
 	await remove.click();
-	await dialog.getByRole('button', { name: 'Remove from this device' }).click();
+	await dialog.getByRole('button', { name: 'Remove profile' }).click();
 	await expect(dialog.getByRole('alert')).toHaveText(
 		'This profile could not be removed. Check the connection and try again.'
 	);
@@ -334,7 +334,7 @@ test('removes the only local profile from the lock screen only after confirmatio
 	await expect(dialog).toHaveCount(0);
 	await expect(page.getByRole('heading', { name: 'Open Alice de Vries' })).toBeVisible();
 	await remove.click();
-	await dialog.getByRole('button', { name: 'Remove from this device' }).click();
+	await dialog.getByRole('button', { name: 'Remove profile' }).click();
 	await expect(dialog).toHaveCount(0);
 	await expect(
 		page.getByRole('heading', { name: 'Sign in to set up your household' })

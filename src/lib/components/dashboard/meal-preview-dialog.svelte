@@ -19,6 +19,7 @@
 	import MealIngredients from './meal-ingredients.svelte';
 	import MealPlate from './meal-plate.svelte';
 	import { formatMinutes } from './meal-time';
+	import { IsMobile } from '$lib/hooks/is-mobile.svelte.js';
 	import { displayIngredients } from '$lib/recipes/ingredient-display';
 	import { convertInstructionTemperatures } from '$lib/recipes/instruction-temperatures';
 	import { emptyTaxonomyPreferences, type MeasurePreferences } from '$lib/taxonomy/preferences';
@@ -58,13 +59,8 @@
 	let servings = $state(1);
 	let plannedCookDraft = $state('');
 	let scheduleEditorOpen = $state(false);
-	let schedulePanel = $state<HTMLElement>();
-	/** In a narrow window the popover is open but hidden, so a click in the panel is not outside it. */
-	const keepPanelOpen = (event: Event) => {
-		if (event.target instanceof Node && schedulePanel?.contains(event.target)) {
-			event.preventDefault();
-		}
-	};
+	/** Below the `sm` breakpoint. */
+	const narrow = new IsMobile(640);
 	let deleteConfirmOpen = $state(false);
 	let heroElement = $state<HTMLElement>();
 	let previewViewportHeight = $state(0);
@@ -439,26 +435,42 @@
 										{/if}
 									</span>
 								{/snippet}
-								{#if onmealchange}
-									<!-- A panel at the bottom of a phone, and a popover where there is room for one. -->
-									<button
-										type="button"
-										aria-expanded={scheduleEditorOpen}
-										class={[scheduleButtonClass, 'sm:hidden']}
-										onclick={() => (scheduleEditorOpen = true)}
-									>
-										{@render scheduled()}
-									</button>
+								<!-- A panel at the bottom of a phone, and a popover where there is room for one. -->
+								{#if onmealchange && narrow.current}
+									<Dialog.Root bind:open={scheduleEditorOpen}>
+										<Dialog.Trigger class={scheduleButtonClass}>
+											{@render scheduled()}
+										</Dialog.Trigger>
+										<Dialog.Portal>
+											<Dialog.Overlay />
+											<DialogPrimitive.Content
+												class="fixed inset-x-0 bottom-0 z-50 grid max-h-[92svh] gap-4 overflow-y-auto rounded-t-surface bg-popover px-5 pt-5 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] text-popover-foreground shadow-float outline-none"
+											>
+												<div class="flex items-center justify-between gap-3">
+													<Dialog.Title class="pr-0 text-xl tracking-tight">
+														{m.plan_schedule_meal()}
+													</Dialog.Title>
+													<Button.Root
+														variant="secondary"
+														onclick={() => (scheduleEditorOpen = false)}
+													>
+														{m.plan_done()}
+													</Button.Root>
+												</div>
+												{@render scheduleEditorControls()}
+											</DialogPrimitive.Content>
+										</Dialog.Portal>
+									</Dialog.Root>
+								{:else if onmealchange}
 									<Popover.Root bind:open={scheduleEditorOpen}>
-										<Popover.Trigger class={[scheduleButtonClass, 'max-sm:hidden']}>
+										<Popover.Trigger class={scheduleButtonClass}>
 											{@render scheduled()}
 										</Popover.Trigger>
 										<Popover.Content
 											align="center"
 											side="bottom"
 											sideOffset={8}
-											onInteractOutside={keepPanelOpen}
-											class="hidden max-h-(--bits-popover-content-available-height) w-fit max-w-[calc(100vw-2rem)] items-start gap-6 overflow-y-auto p-5 sm:flex sm:flex-row"
+											class="flex max-h-(--bits-popover-content-available-height) w-fit max-w-[calc(100vw-2rem)] flex-row items-start gap-6 overflow-y-auto p-5"
 										>
 											{@render scheduleEditorControls()}
 										</Popover.Content>
@@ -490,27 +502,6 @@
 							{/if}
 						</div>
 					</Sheet.Frame>
-					{#if scheduleEditorOpen}
-						<button
-							type="button"
-							aria-label={m.plan_close_schedule_editor()}
-							class="pointer-events-auto fixed inset-0 z-[70] bg-(--scrim) sm:hidden"
-							onclick={() => (scheduleEditorOpen = false)}
-						></button>
-						<section
-							bind:this={schedulePanel}
-							aria-label={m.plan_edit_schedule()}
-							class="pointer-events-auto fixed inset-x-0 bottom-0 z-[80] grid max-h-[92svh] gap-4 overflow-y-auto rounded-t-surface bg-popover px-5 pt-5 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] text-popover-foreground shadow-float sm:hidden"
-						>
-							<div class="flex items-center justify-between gap-3">
-								<h3 class="text-xl tracking-tight">{m.plan_schedule_meal()}</h3>
-								<Button.Root variant="secondary" onclick={() => (scheduleEditorOpen = false)}>
-									{m.plan_done()}
-								</Button.Root>
-							</div>
-							{@render scheduleEditorControls()}
-						</section>
-					{/if}
 				{/if}
 			</div>
 		</DialogPrimitive.Content>
