@@ -13,6 +13,7 @@ import {
 import {
 	AuthSlotMetadataUnavailable,
 	projectAuthCallback,
+	refreshActiveProfileSlot,
 	retainedAuthSlots,
 	takeAuthCallbackMarker
 } from '$lib/client/auth-slot-projection.js';
@@ -27,7 +28,13 @@ import {
 	switchActiveProfile
 } from '$lib/client/local/profiles.js';
 import type { AuthSlotRecord, OutboxRecord } from '$lib/client/local/records.js';
-import { ProfileSchema, type Membership, type Profile } from '$lib/domain/household/contracts.js';
+import type { BillingCapability } from '$lib/domain/billing/contracts.js';
+import {
+	ProfileSchema,
+	type Household,
+	type Membership,
+	type Profile
+} from '$lib/domain/household/contracts.js';
 
 const ALICE_SLOT = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' as AuthSlotId;
 const BOB_SLOT = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' as AuthSlotId;
@@ -180,6 +187,215 @@ describe('auth callback marker', () => {
 		const clean = new URL(replacements[0]!, url.origin);
 		expect(takeAuthCallbackMarker(clean, (value) => replacements.push(value))).toBeNull();
 		expect(replacements).toHaveLength(1);
+	});
+});
+
+const householdOf = (householdId: string): Household => ({
+	householdId,
+	name: householdId,
+	locale: 'en-NL',
+	timezone: null,
+	weekStartsOn: 1,
+	defaultPlannedYield: 4,
+	preferredDinnerTime: null,
+	stalenessThresholdMinutes: 180,
+	createdByUserId: 'user_alice',
+	deletionState: 'active',
+	localOnly: false,
+	schemaVersion: 1,
+	revision: 1,
+	createdAt: timestamp,
+	updatedAt: timestamp,
+	deletedAt: null,
+	conflictClocks: {}
+});
+
+const membershipOf = (householdId: string, overrides: Partial<Membership> = {}): Membership => ({
+	membershipId: `membership_${householdId}`,
+	householdId,
+	workosUserId: 'user_alice',
+	roleSlug: 'member',
+	permissions: ['meals:read'],
+	status: 'active',
+	directoryManaged: false,
+	workosCreatedAt: timestamp,
+	lastVerifiedAt: timestamp,
+	updatedAt: timestamp,
+	detachedAt: null,
+	denialCode: null,
+	source: 'workos',
+	...overrides
+});
+
+const unpaid = (householdId: string): BillingCapability => ({
+	householdId,
+	state: 'disabled',
+	stripeStatus: null,
+	subscriberUserId: null,
+	stripePriceId: null,
+	currentPeriodEnd: null,
+	interruptionStartedAt: null,
+	graceUntil: null,
+	validUntil: null,
+	cancelAtPeriodEnd: false,
+	stale: false,
+	source: 'stripe-d1'
+});
+
+describe('background refresh of the open profile', () => {
+	/** Alice's profile is open and her refresh is waiting for the server when `meanwhile` runs. */
+	const refreshDuring = async (
+		meanwhile: (database: MaalDatabase, alice: Profile, bob: Profile) => Promise<unknown>,
+		answer = () => authenticatedResponse(ALICE_SLOT, 'user_alice', 'Alicia', {})
+	) => {
+		const database = await openDatabase();
+		const alice = profile('user_alice', 'Alice');
+		const bob = profile('user_bob', 'Bob');
+		await database.profiles.bulkAdd([alice, bob]);
+		await addSlot(database, alice, ALICE_SLOT);
+		await addSlot(database, bob, BOB_SLOT);
+		await switchActiveProfile(database, alice.profileId);
+		await refreshActiveProfileSlot(database, {
+			fetcher: async () => {
+				await meanwhile(database, alice, bob);
+				return answer();
+			}
+		});
+		return { database, alice, bob };
+	};
+
+	/** What a refresh leaves of `cached` memberships when the server lists only `listed`. */
+	const membershipsAfterRefresh = async (
+		cached: readonly Membership[],
+		listed: readonly Membership[],
+		extra: object = {}
+	) => {
+		const database = await openDatabase();
+		const alice = profile('user_alice', 'Alice');
+		await database.profiles.add(alice);
+		await addSlot(database, alice, ALICE_SLOT);
+		await switchActiveProfile(database, alice.profileId);
+		await database.households.bulkPut(cached.map((row) => householdOf(row.householdId)));
+		await database.memberships.bulkPut([...cached]);
+		await refreshActiveProfileSlot(database, {
+			fetcher: async () => {
+				const body = await authenticatedResponse(ALICE_SLOT, 'user_alice', 'Alice', {}).json();
+				return Response.json({
+					...(body as object),
+					...extra,
+					households: listed.map((membership) => ({
+						household: householdOf(membership.householdId),
+						membership,
+						capability: unpaid(membership.householdId),
+						planGrant: 'personal'
+					}))
+				});
+			}
+		});
+		return database;
+	};
+
+	test('takes the new membership of someone who rejoined from another device', async () => {
+		const earlier = membershipOf('org_family', {
+			membershipId: 'membership_before',
+			status: 'detached',
+			detachedAt: timestamp
+		});
+		const database = await membershipsAfterRefresh([earlier], [membershipOf('org_family')]);
+
+		expect(await database.memberships.toArray()).toEqual([membershipOf('org_family')]);
+		expect((await database.authSlots.get(ALICE_SLOT))?.planGrants).toEqual({
+			org_family: 'personal'
+		});
+	});
+
+	test('detaches a household the person was removed from, but not one joined after the answer', async () => {
+		const joinedSince = membershipOf('org_new', { lastVerifiedAt: '2026-08-22T09:00:01.000Z' });
+		const database = await membershipsAfterRefresh(
+			[membershipOf('org_family'), membershipOf('org_left'), joinedSince],
+			[membershipOf('org_family')]
+		);
+
+		const statuses = (await database.memberships.toArray()).map((row) => [
+			row.householdId,
+			row.status
+		]);
+		expect(Object.fromEntries(statuses)).toEqual({
+			org_family: 'active',
+			org_left: 'detached',
+			org_new: 'active'
+		});
+	});
+
+	test('keeps the households of an account that can still be restored', async () => {
+		const recoverableUntil = '2026-09-21T09:00:00.000Z';
+		const database = await membershipsAfterRefresh([membershipOf('org_family')], [], {
+			accountDeletion: { recoverableUntil }
+		});
+
+		expect(await database.memberships.toArray()).toEqual([membershipOf('org_family')]);
+		expect(await database.authSlots.get(ALICE_SLOT)).toMatchObject({
+			sessionState: 'reauthRequired',
+			accountRecoverableUntil: recoverableUntil
+		});
+	});
+
+	test('updates the profile it asked about and leaves the newly chosen one open', async () => {
+		const { database, alice, bob } = await refreshDuring((database, _alice, bob) =>
+			switchActiveProfile(database, bob.profileId)
+		);
+		expect((await database.uiState.get('activeProfileId'))?.value).toBe(bob.profileId);
+		expect((await database.profiles.get(alice.profileId))?.displayName).toBe('Alicia de Vries');
+	});
+
+	test('does not sign a profile back in after it signed out', async () => {
+		const { database } = await refreshDuring((database) => database.authSlots.delete(ALICE_SLOT));
+		expect(await database.authSlots.get(ALICE_SLOT)).toBeUndefined();
+	});
+
+	test.each([
+		{
+			since: 'signed out',
+			meanwhile: (database: MaalDatabase, alice: Profile): Promise<unknown> =>
+				finalizeProfileSignOut(database, alice.profileId),
+			sessionState: 'revoked',
+			authState: 'signedOut'
+		},
+		{
+			since: 'signed in again',
+			meanwhile: (database: MaalDatabase): Promise<unknown> =>
+				database.authSlots.update(ALICE_SLOT, { lastVerifiedAt: '2026-08-22T09:00:01.000Z' }),
+			sessionState: 'authenticated',
+			authState: 'authenticated'
+		},
+		{
+			since: 'done nothing',
+			meanwhile: async (): Promise<unknown> => undefined,
+			sessionState: 'reauthRequired',
+			authState: 'reauthRequired'
+		}
+	])(
+		'a refused refresh leaves $authState for someone who has $since',
+		async ({ meanwhile, sessionState, authState }) => {
+			const { database, alice } = await refreshDuring(meanwhile, () =>
+				Response.json({ schemaVersion: 1, authSlotId: ALICE_SLOT, status: 'reauthRequired' })
+			);
+			expect((await database.authSlots.get(ALICE_SLOT))?.sessionState).toBe(sessionState);
+			expect((await database.profiles.get(alice.profileId))?.authState).toBe(authState);
+		}
+	);
+
+	test('an accepted refresh does not replace what a newer sign-in in another tab stored', async () => {
+		const { database, alice } = await refreshDuring((database) =>
+			database.authSlots.update(ALICE_SLOT, {
+				lastVerifiedAt: '2026-08-22T09:00:01.000Z',
+				planGrants: { org_family: 'personal' }
+			})
+		);
+		expect((await database.authSlots.get(ALICE_SLOT))?.planGrants).toEqual({
+			org_family: 'personal'
+		});
+		expect((await database.profiles.get(alice.profileId))?.displayName).toBe('Alice');
 	});
 });
 
