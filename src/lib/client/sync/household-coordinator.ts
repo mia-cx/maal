@@ -584,9 +584,20 @@ export const createHouseholdSyncCoordinator = (
 		return renewed;
 	};
 
-	/** Replaces what this device holds of the household with the server's current version. */
-	const bootstrapAll = async (id: string, renewLease: () => Promise<void>): Promise<void> => {
-		const manifest = await buildHouseholdSnapshotManifest(options.database, options.householdId);
+	/**
+	 * Replaces what this device holds of the household with the server's current version. A device
+	 * that is `upToDate` only wants that version back, so it lists nothing: a big household's list is
+	 * more than the server takes (#221). Its cursor stays, and the next pull finishes the picture.
+	 */
+	const bootstrapAll = async (
+		id: string,
+		renewLease: () => Promise<void>,
+		{ upToDate = false } = {}
+	): Promise<void> => {
+		const manifest = upToDate
+			? []
+			: await buildHouseholdSnapshotManifest(options.database, options.householdId);
+		const scope = await options.database.syncScopes.get(['household', options.householdId]);
 		const known = await options.database.memberships
 			.where('householdId')
 			.equals(options.householdId)
@@ -594,7 +605,7 @@ export const createHouseholdSyncCoordinator = (
 		let afterEntityKey: string | null = null;
 		// Each page is a fresh snapshot, so an edit committed between pages can sit below the
 		// last page's sequence. The cursor stays at the first page's so the next pull gets it.
-		let throughSequence = Number.POSITIVE_INFINITY;
+		let throughSequence = (upToDate ? scope?.cursor : null) ?? Number.POSITIVE_INFINITY;
 		do {
 			const response = await options.transport.bootstrap(options.authSlotId, {
 				protocolVersion: CURRENT_PROTOCOL_VERSION,
@@ -626,7 +637,8 @@ export const createHouseholdSyncCoordinator = (
 
 	/**
 	 * When the server refused changes of this kind for the member's role, drops them and puts its
-	 * version back, so sync goes on. `false` for any other error.
+	 * version back, so sync goes on. `false` for any other error. The server's version comes first: if
+	 * that fails, the changes are still waiting, and the next attempt gets here again.
 	 */
 	const takeBackRefused = async (
 		error: unknown,
@@ -637,6 +649,7 @@ export const createHouseholdSyncCoordinator = (
 		if (!(error instanceof SyncPermissionDenied) || error.code !== HOUSEHOLD_ROLE_REFUSED) {
 			return false;
 		}
+		await bootstrapAll(id, renewLease, { upToDate: true });
 		await dropRefusedHouseholdChanges(
 			options.database,
 			applyScope,
@@ -644,7 +657,6 @@ export const createHouseholdSyncCoordinator = (
 			householdWritePermission(entityKind),
 			now()
 		);
-		await bootstrapAll(id, renewLease);
 		return true;
 	};
 
@@ -722,10 +734,10 @@ export const createHouseholdSyncCoordinator = (
 				rejectionCode: firstRejectionCode(receipts)
 			};
 		} catch (error) {
+			await requeue(options.database, sent, now(), HOUSEHOLD_BACKFILL_INTERVAL_MS);
 			if (await takeBackRefused(error, sent[0]!.entityKind, id, renewLease)) {
 				return { committedThrough: null, rejectionCode: HOUSEHOLD_ROLE_REFUSED };
 			}
-			await requeue(options.database, sent, now(), HOUSEHOLD_BACKFILL_INTERVAL_MS);
 			throw error;
 		}
 	};
@@ -782,8 +794,8 @@ export const createHouseholdSyncCoordinator = (
 			});
 			return response.committedThrough;
 		} catch (error) {
-			if (await takeBackRefused(error, prepared.checkpoint.entityKind, id, renewLease)) return null;
 			await requeue(options.database, prepared.rows, now(), HOUSEHOLD_BACKFILL_INTERVAL_MS);
+			if (await takeBackRefused(error, prepared.checkpoint.entityKind, id, renewLease)) return null;
 			throw error;
 		}
 	};
