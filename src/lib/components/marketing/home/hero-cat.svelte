@@ -10,7 +10,8 @@ keeps both paws on the table and watches the dish.
 	const eyes = { x: 119, y: 73 };
 	const rest = { x: 0, y: 7 };
 	const paws = [71, 167];
-	const table = 118;
+	// Round the cloth edge (140 - 9% of 240) up so no background shows under her chin.
+	const table = 119;
 	const upper = 32;
 	const forearm = 50;
 	const radius = 73;
