@@ -173,15 +173,24 @@ export class OAuthClientRepository {
 	 * Checks who calls the token endpoint. A client without a secret is known by its ID only, and
 	 * proves itself with the PKCE verifier or the refresh token it holds.
 	 */
-	async authenticate(clientId: string, secret: string | null, now: string): Promise<void> {
+	async authenticate(clientId: string, secret: string | null): Promise<void> {
 		if (isMetadataDocumentId(clientId)) return;
 		const row = await this.database
 			.prepare(
-				`UPDATE mcp_oauth_clients SET last_used_at = ?
-				 WHERE id = ? AND (secret_hash IS NULL OR secret_hash = ?) RETURNING id`
+				`SELECT id FROM mcp_oauth_clients
+				 WHERE id = ? AND (secret_hash IS NULL OR secret_hash = ?)`
 			)
-			.bind(now, clientId, secret && (await hashMcpKey(secret)))
+			.bind(clientId, secret && (await hashMcpKey(secret)))
 			.first<{ id: string }>();
 		if (!row) throw oauthError('invalid_client', 'The client ID or client secret is wrong.');
+	}
+
+	/** Records that a client got tokens. The nightly job deletes a client that never did after a week. */
+	async touch(clientId: string, now: string): Promise<void> {
+		if (isMetadataDocumentId(clientId)) return;
+		await this.database
+			.prepare('UPDATE mcp_oauth_clients SET last_used_at = ? WHERE id = ?')
+			.bind(now, clientId)
+			.run();
 	}
 }

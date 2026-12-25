@@ -1,3 +1,9 @@
+CREATE TABLE `mcp_oauth_answers` (
+	`request_id` text PRIMARY KEY NOT NULL,
+	`connection_id` text,
+	`answered_at` text NOT NULL
+);
+--> statement-breakpoint
 CREATE TABLE `mcp_oauth_clients` (
 	`id` text PRIMARY KEY NOT NULL,
 	`secret_hash` text,
@@ -24,4 +30,5 @@ CREATE TABLE `mcp_oauth_tokens` (
 --> statement-breakpoint
 CREATE INDEX `mcp_oauth_tokens_connection_idx` ON `mcp_oauth_tokens` (`connection_id`);--> statement-breakpoint
 CREATE INDEX `mcp_oauth_tokens_expiry_idx` ON `mcp_oauth_tokens` (`expires_at`);--> statement-breakpoint
-ALTER TABLE `mcp_keys` ADD `oauth_client_id` text;
+ALTER TABLE `mcp_keys` ADD `oauth_client_id` text;--> statement-breakpoint
+CREATE INDEX `mcp_keys_oauth_client_idx` ON `mcp_keys` (`oauth_client_id`);

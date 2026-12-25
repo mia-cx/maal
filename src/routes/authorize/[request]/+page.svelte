@@ -28,7 +28,17 @@
 		'size-4 shrink-0 appearance-auto accent-primary focus:ring-0 focus:ring-offset-0';
 </script>
 
-<svelte:head><title>{m.connect_title({ client: data.clientName })} · Maal</title></svelte:head>
+<svelte:head>
+	<title>{m.connect_title({ client: data.clientName })} · Maal</title>
+	<!-- A double click must not replace the way back to the agent with "already answered". -->
+	<script>
+		let submittedAt = -Infinity;
+		addEventListener('submit', (event) => {
+			if (event.timeStamp - submittedAt < 1000) event.preventDefault();
+			else submittedAt = event.timeStamp;
+		});
+	</script>
+</svelte:head>
 
 <header class="grid gap-2">
 	<h1 class="text-2xl font-semibold tracking-tight text-balance wrap-anywhere">

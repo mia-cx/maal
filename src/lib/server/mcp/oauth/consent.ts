@@ -17,14 +17,7 @@ import {
 import { pendingAccountDeletion } from '$lib/server/account-deletion/status.js';
 
 import { mcpHouseholds } from '../authorization.js';
-import {
-	MAAL_API_SCOPES,
-	MaalApiScopeSchema,
-	presetScopes,
-	type MaalApiScope,
-	type McpEffectiveHousehold,
-	type McpKeyPreset
-} from '../contracts.js';
+import { MAAL_API_SCOPES, type MaalApiScope, type McpEffectiveHousehold } from '../contracts.js';
 import { OAuthClientRepository } from './clients.js';
 import { isMcpResource, mcpResource, oauthError, singleParameters } from './contracts.js';
 import { isRegisteredRedirect } from './redirects.js';
@@ -45,7 +38,7 @@ const ConnectRequestSchema = Schema.Struct({
 	redirectUri: Schema.String,
 	state: Schema.NullOr(Schema.String),
 	codeChallenge: Schema.String,
-	scopes: Schema.Array(MaalApiScopeSchema),
+	wantsFullAccess: Schema.Boolean,
 	expiresAt: Schema.String
 });
 
@@ -73,10 +66,20 @@ const cookieOptions = (requestId: string) =>
 		maxAge: AUTH_FLOW_LIFETIME_MS / 1_000
 	}) as const;
 
-const requestedScopes = (scope: string | undefined): readonly MaalApiScope[] => {
-	const asked = new Set(scope?.split(' '));
-	const known = MAAL_API_SCOPES.filter((candidate) => asked.has(candidate));
-	return known.length > 0 ? known : MAAL_API_SCOPES;
+export const CONNECT_ACCESS = ['read', 'full'] as const;
+/** What the person can give an agent. The page describes exactly these two. */
+export type ConnectAccess = (typeof CONNECT_ACCESS)[number];
+
+const accessScopes: Readonly<Record<ConnectAccess, readonly MaalApiScope[]>> = {
+	read: MAAL_API_SCOPES.filter((scope) => scope.endsWith(':read')),
+	full: MAAL_API_SCOPES
+};
+
+/** Whether a client may be offered full access: it named no scopes, or one that changes something. */
+const wantsFullAccess = (scope: string | undefined): boolean => {
+	if (scope === undefined) return true;
+	const asked = new Set(scope.split(' '));
+	return MAAL_API_SCOPES.some((known) => known.endsWith(':write') && asked.has(known));
 };
 
 /** Checks what a client sent to `/authorize`. Every problem stays on Maal's own page. */
@@ -124,7 +127,7 @@ const readConnectRequest = async (input: {
 		redirectUri,
 		state: parameters.get('state') ?? null,
 		codeChallenge,
-		scopes: requestedScopes(parameters.get('scope')),
+		wantsFullAccess: wantsFullAccess(parameters.get('scope')),
 		expiresAt: new Date(input.now.getTime() + AUTH_FLOW_LIFETIME_MS).toISOString()
 	};
 };
@@ -242,27 +245,9 @@ export const connectChoices = async (input: {
 	return households.length > 0 ? { kind: 'households', households } : { kind: 'no-plan' };
 };
 
-export const CONNECT_ACCESS = ['read', 'full'] as const;
-export type ConnectAccess = (typeof CONNECT_ACCESS)[number];
-
-const readOnlyScopes = ({ scopes }: ConnectRequest): readonly MaalApiScope[] => {
-	if (!scopes.some((scope) => scope.endsWith(':write'))) return scopes;
-	const readable = new Set(presetScopes('read_only_planner'));
-	return scopes.filter((scope) => readable.has(scope));
-};
-
-/** The access levels to offer, least first. A client never gets more than it asked for. */
-export const offeredAccess = (request: ConnectRequest): readonly ConnectAccess[] => {
-	const readable = readOnlyScopes(request).length;
-	if (readable === 0) return ['full'];
-	return readable === request.scopes.length ? ['read'] : ['read', 'full'];
-};
-
-const presetFor = (scopes: readonly MaalApiScope[]): McpKeyPreset | null =>
-	(['read_only_planner', 'full_access'] as const).find((preset) => {
-		const expected = presetScopes(preset);
-		return expected.length === scopes.length && expected.every((scope) => scopes.includes(scope));
-	}) ?? null;
+/** The access levels to offer, least first. The page chooses the first one. */
+export const offeredAccess = (request: ConnectRequest): readonly ConnectAccess[] =>
+	request.wantsFullAccess ? CONNECT_ACCESS : ['read'];
 
 const clientRedirect = (
 	request: ConnectRequest,
@@ -283,13 +268,26 @@ const forgetConnect = (cookies: Cookies, requestId: string): void => {
 	}
 };
 
-/** Refuses the client and returns the address that tells it so. */
-export const denyConnect = (cookies: Cookies, request: ConnectRequest, origin: string): string => {
-	forgetConnect(cookies, request.id);
-	return clientRedirect(request, origin, { error: 'access_denied' });
+/** Refuses the client and returns the address that tells it so, or null after an earlier answer. */
+export const denyConnect = async (input: {
+	cookies: Cookies;
+	database: D1Database;
+	request: ConnectRequest;
+	origin: string;
+	now?: string;
+}): Promise<string | null> => {
+	const denied = await new OAuthTokenRepository(input.database).deny(
+		input.request.id,
+		input.now ?? new Date().toISOString()
+	);
+	forgetConnect(input.cookies, input.request.id);
+	return denied ? clientRedirect(input.request, input.origin, { error: 'access_denied' }) : null;
 };
 
-/** Connects the client with what the person chose, and returns the address that gives it the code. */
+/**
+ * Connects the client with what the person chose, and returns the address that gives it the code, or
+ * null after an earlier answer.
+ */
 export const approveConnect = async (input: {
 	cookies: Cookies;
 	database: D1Database;
@@ -298,15 +296,15 @@ export const approveConnect = async (input: {
 	access: ConnectAccess;
 	origin: string;
 	now?: string;
-}): Promise<string> => {
+}): Promise<string | null> => {
 	const { request, identity } = input.connect;
-	const scopes = input.access === 'read' ? readOnlyScopes(request) : request.scopes;
 	const code = await new OAuthTokenRepository(input.database).approve({
+		requestId: request.id,
 		ownerUserId: identity.userId,
 		clientId: request.clientId,
 		clientName: request.clientName,
-		preset: presetFor(scopes),
-		scopes,
+		preset: input.access === 'full' ? 'full_access' : null,
+		scopes: accessScopes[input.access],
 		householdIds: input.householdIds,
 		resource: mcpResource(input.origin),
 		redirectUri: request.redirectUri,
@@ -314,7 +312,7 @@ export const approveConnect = async (input: {
 		now: input.now ?? new Date().toISOString()
 	});
 	forgetConnect(input.cookies, request.id);
-	return clientRedirect(request, input.origin, { code });
+	return code ? clientRedirect(request, input.origin, { code }) : null;
 };
 
 /** Starts the same request over, so the person can sign in with another account. */
@@ -325,6 +323,6 @@ export const restartConnectHref = (request: ConnectRequest): string =>
 		redirect_uri: request.redirectUri,
 		code_challenge: request.codeChallenge,
 		code_challenge_method: 'S256',
-		scope: request.scopes.join(' '),
+		scope: accessScopes[request.wantsFullAccess ? 'full' : 'read'].join(' '),
 		...(request.state === null ? {} : { state: request.state })
 	}).toString()}`;

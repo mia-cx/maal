@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "5363103c-3a75-4d6a-a5c6-c816d8f3f2ff",
+  "id": "df6098d3-12c1-4264-a53c-3f8403632b55",
   "prevId": "1475e952-a701-460f-9847-253dcd89d2bb",
   "tables": {
     "household_appliances": {
@@ -2935,6 +2935,13 @@
             "owner_user_id"
           ],
           "isUnique": false
+        },
+        "mcp_keys_oauth_client_idx": {
+          "name": "mcp_keys_oauth_client_idx",
+          "columns": [
+            "oauth_client_id"
+          ],
+          "isUnique": false
         }
       },
       "foreignKeys": {
@@ -2968,6 +2975,37 @@
           "value": "json_valid(\"mcp_keys\".\"scopes\")"
         }
       }
+    },
+    "mcp_oauth_answers": {
+      "name": "mcp_oauth_answers",
+      "columns": {
+        "request_id": {
+          "name": "request_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "connection_id": {
+          "name": "connection_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "answered_at": {
+          "name": "answered_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
     },
     "mcp_oauth_clients": {
       "name": "mcp_oauth_clients",

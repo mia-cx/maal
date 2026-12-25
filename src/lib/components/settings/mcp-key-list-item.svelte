@@ -18,13 +18,20 @@
 		rerollMcpAccessKey: (key: McpKey) => void | Promise<void>;
 		confirmRevokeMcpKey: (key: McpKey) => void | Promise<void>;
 	} = $props();
+
+	// An agent that signed in has one of the two levels its connect page offered.
+	const accessLabel = $derived(
+		keyRecord.signedIn && keyRecord.preset !== 'full_access'
+			? m.connect_read_only()
+			: presetLabel(keyRecord.preset)
+	);
 </script>
 
 <li class="flex items-center justify-between gap-3 px-3 py-2">
 	<div class="min-w-0">
 		<p class="truncate text-xs font-medium">{keyRecord.label}</p>
 		<p class="truncate text-xs text-muted-foreground">
-			{presetLabel(keyRecord.preset)} · {keyRecord.householdScope.kind === 'all'
+			{accessLabel} · {keyRecord.householdScope.kind === 'all'
 				? 'All households'
 				: keyRecord.householdScope.householdIds.length === 1
 					? '1 household'

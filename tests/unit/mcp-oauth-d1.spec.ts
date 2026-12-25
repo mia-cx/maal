@@ -63,6 +63,7 @@ let database: D1Database;
 let documents: Map<string, () => Response>;
 let documentRequests: string[];
 let allowed: boolean;
+let cookiePassword: string;
 
 const membership = (householdId: string): LiveWorkOSMembership => ({
 	membershipId: `membership_${householdId}`,
@@ -77,7 +78,7 @@ const environment = (): Env =>
 		DB: database,
 		WORKOS_API_KEY: 'sk_test_workos',
 		WORKOS_CLIENT_ID: 'client_workos',
-		WORKOS_COOKIE_PASSWORD: 'p'.repeat(32),
+		WORKOS_COOKIE_PASSWORD: cookiePassword,
 		RECIPE_URL_RATE_LIMIT: { limit: async () => ({ success: true }) },
 		MCP_CONNECT_RATE_LIMIT: { limit: async () => ({ success: allowed }) },
 		MCP_TOKEN_RATE_LIMIT: { limit: async () => ({ success: allowed }) }
@@ -284,6 +285,7 @@ beforeEach(async () => {
 		user: { ...SIGNED_IN_AS, firstName: null, lastName: null, profilePictureUrl: null }
 	});
 	allowed = true;
+	cookiePassword = 'p'.repeat(32);
 	documentRequests = [];
 	documents = new Map([
 		[
@@ -587,18 +589,73 @@ describe('the connect page', () => {
 		expect(JSON.parse(await databaseText())).toEqual([[], [], []]);
 	});
 
-	test('never offers more than the client asked for', async () => {
+	test.each<[string, string | null, string[]]>([
+		['no scopes', null, ['read', 'full']],
+		['every scope', MAAL_API_SCOPES.join(' '), ['read', 'full']],
+		['both food profile scopes', 'food_profile:read food_profile:write', ['read', 'full']],
+		['one scope that reads', 'recipes:read', ['read']],
+		['only scopes Maal does not know', 'openid profile', ['read']]
+	])('offers read-only first to a client that asks for %s', async (_name, scope, access) => {
 		const browser = openBrowser();
 		const consent = redirectOf(
-			await browser.signIn(redirectOf(await browser.open(authorizeUrl({ scope: 'recipes:read' }))))
+			await browser.signIn(redirectOf(await browser.open(authorizeUrl({ scope }))))
 		);
-		await expect(browser.consent(consent)).resolves.toMatchObject({ data: { access: ['read'] } });
-		await expect(
+		await expect(browser.consent(consent)).resolves.toMatchObject({ data: { access } });
+		const full = await browser.submit(consent, 'connect', [
+			['access', 'full'],
+			['household', MCP_TEST_HOUSEHOLD]
+		]);
+		expect(full.kind).toBe(access.includes('full') ? 'redirect' : 'form-problem');
+	});
+
+	test('read-only gives every scope that reads, and tells the client so', async () => {
+		const back = await connect(authorizeUrl({ scope: 'recipes:read' }));
+		const tokens = (await (await tradeCode(back.searchParams.get('code')!)).json()) as Tokens;
+		expect(tokens.scope).toBe(
+			'households:read recipes:read meals:read check_ins:read food_profile:read'
+		);
+	});
+
+	test.each<['connect' | 'cancel', 'connect' | 'cancel']>([
+		['connect', 'connect'],
+		['connect', 'cancel'],
+		['cancel', 'connect']
+	])('takes one answer: %s, then %s', async (firstAnswer, secondAnswer) => {
+		const fields: [string, string][] = [
+			['access', 'read'],
+			['household', MCP_TEST_HOUSEHOLD]
+		];
+		const browser = openBrowser();
+		const consent = redirectOf(
+			await browser.signIn(redirectOf(await browser.open(authorizeUrl())))
+		);
+		// A second submit that left before the first answer arrived still carries the cookies.
+		const cookies = [...browser.jar];
+		redirectOf(await browser.submit(consent, firstAnswer, fields));
+		for (const [name, value] of cookies) browser.jar.set(name, value);
+		await expect(browser.submit(consent, secondAnswer, fields)).resolves.toMatchObject({
+			kind: 'refused',
+			status: 409,
+			message: expect.stringContaining('already answered')
+		});
+		const [connections, , codes] = JSON.parse(await databaseText()) as unknown[][];
+		const expected = firstAnswer === 'connect' ? 1 : 0;
+		expect([connections!.length, codes!.length]).toEqual([expected, expected]);
+	});
+
+	test('two submits at the same moment make one connection', async () => {
+		const browser = openBrowser();
+		const consent = redirectOf(
+			await browser.signIn(redirectOf(await browser.open(authorizeUrl())))
+		);
+		const submit = () =>
 			browser.submit(consent, 'connect', [
-				['access', 'full'],
+				['access', 'read'],
 				['household', MCP_TEST_HOUSEHOLD]
-			])
-		).resolves.toMatchObject({ kind: 'form-problem' });
+			]);
+		const outcomes = await Promise.all([submit(), submit()]);
+		expect(outcomes.map(({ kind }) => kind).sort()).toEqual(['redirect', 'refused']);
+		expect(await new McpKeyRepository(database).list(MCP_TEST_USER)).toHaveLength(1);
 	});
 
 	test('explains what to do without a plan, or while the account is being deleted', async () => {
@@ -661,16 +718,43 @@ describe('codes and tokens', () => {
 		const second = (await (await refresh(first.refresh_token)).json()) as Tokens;
 		expect(second.refresh_token).not.toBe(first.refresh_token);
 
-		// A client that lost the reply tries again at once, and only its last token keeps working.
-		advance(30_000);
-		const retried = (await (await refresh(first.refresh_token)).json()) as Tokens;
-		const third = (await (await refresh(retried.refresh_token)).json()) as Tokens;
-		expect((await useMcp(third.access_token)).status).toBe(200);
-
 		advance(2 * 60_000);
+		expect((await refresh(first.refresh_token)).status).toBe(400);
+		expect((await useMcp(second.access_token)).status).toBe(401);
 		expect((await refresh(second.refresh_token)).status).toBe(400);
-		expect((await useMcp(third.access_token)).status).toBe(401);
-		expect((await refresh(third.refresh_token)).status).toBe(400);
+	});
+
+	test('two renewals at once get the same refresh token, and either caller can go on', async () => {
+		const first = await connectForTokens();
+		const renew = async (token: string) => (await (await refresh(token)).json()) as Tokens;
+		const [one, two] = await Promise.all([renew(first.refresh_token), renew(first.refresh_token)]);
+		expect(two.refresh_token).toBe(one.refresh_token);
+		expect((await useMcp(one.access_token)).status).toBe(200);
+		expect((await useMcp(two.access_token)).status).toBe(200);
+
+		// Hours later they renew again, a moment apart: still one line of tokens.
+		advance(3 * 60 * 60_000);
+		const oneLater = await renew(one.refresh_token);
+		advance(30_000);
+		const twoLater = await renew(two.refresh_token);
+		expect(twoLater.refresh_token).toBe(oneLater.refresh_token);
+		expect((await useMcp(twoLater.access_token)).status).toBe(200);
+
+		// Minutes apart, the second caller looks exactly like a thief, so the connection ends.
+		advance(3 * 60 * 60_000);
+		const last = await renew(oneLater.refresh_token);
+		advance(2 * 60_000);
+		expect((await refresh(twoLater.refresh_token)).status).toBe(400);
+		expect((await useMcp(last.access_token)).status).toBe(401);
+	});
+
+	test('a changed server secret fails a retry, and keeps the agent connected', async () => {
+		const first = await connectForTokens();
+		const second = (await (await refresh(first.refresh_token)).json()) as Tokens;
+		cookiePassword = 'q'.repeat(32);
+		expect((await refresh(first.refresh_token)).status).toBe(400);
+		expect((await useMcp(second.access_token)).status).toBe(200);
+		expect((await refresh(second.refresh_token)).status).toBe(200);
 	});
 
 	test('work only for the Maal address that issued them', async () => {
@@ -771,6 +855,60 @@ describe('ending access', () => {
 		await purgeEndedMcpSignIns(database, new Date().toISOString());
 		expect(JSON.parse(await databaseText())).toEqual([[], [], []]);
 	});
+
+	test('the nightly cleanup drops a registration that never connected after a week', async () => {
+		const register = async () =>
+			(await (
+				await maal(
+					new Request(`${ORIGIN}/register`, {
+						method: 'POST',
+						headers: { 'content-type': 'application/json' },
+						body: JSON.stringify({ redirect_uris: [CALLBACK], token_endpoint_auth_method: 'none' })
+					})
+				)
+			).json()) as { client_id: string };
+		const [used, unused] = [await register(), await register()];
+		const back = await connect(authorizeUrl({ client_id: used.client_id }));
+		const code = back.searchParams.get('code')!;
+		const tokens = (await (await tradeCode(code, { client_id: used.client_id })).json()) as Tokens;
+		// Asking for tokens without a connection does not make a registration look used.
+		expect((await tradeCode('mcode_x', { client_id: unused.client_id })).status).toBe(400);
+		await post('/revoke', { token: tokens.refresh_token, client_id: used.client_id });
+
+		const clientIds = async () => {
+			await purgeEndedMcpSignIns(database, new Date().toISOString());
+			const [, clients] = JSON.parse(await databaseText()) as { id: string }[][];
+			return clients!.map(({ id }) => id).sort();
+		};
+		advance(6 * 24 * 60 * 60_000);
+		expect(await clientIds()).toEqual([used.client_id, unused.client_id].sort());
+		advance(24 * 60 * 60_000);
+		expect(await clientIds()).toEqual([used.client_id]);
+		advance(84 * 24 * 60 * 60_000);
+		expect(await clientIds()).toEqual([]);
+	});
+});
+
+test('stops reading a request that is too long, also without a length', async () => {
+	let sent = 0;
+	const body = new ReadableStream<Uint8Array>({
+		pull(controller) {
+			sent += 1;
+			if (sent > 1_000) controller.close();
+			else controller.enqueue(new Uint8Array(4_096).fill(97));
+		}
+	});
+	const response = await maal(
+		new Request(`${ORIGIN}/token`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/x-www-form-urlencoded' },
+			body,
+			duplex: 'half'
+		} as RequestInit)
+	);
+	expect(response.status).toBe(400);
+	await expect(response.json()).resolves.toMatchObject({ error: 'invalid_request' });
+	expect(sent).toBeLessThan(10);
 });
 
 /** The addresses each client publishes, and the one it uses, as read on 2026-12-25. */

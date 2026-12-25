@@ -1,3 +1,5 @@
+import { uuidv7 } from 'uuidv7';
+
 import { MCP_ACCESS_TOKEN_PREFIX, type MaalApiScope, type McpKeyPreset } from '../contracts.js';
 import { hashMcpKey, McpKeyRepository, randomMcpSecret } from '../keys.js';
 import { oauthError } from './contracts.js';
@@ -18,7 +20,10 @@ export const CONNECTION_IDLE_LIFETIME_MS = 90 * DAY_MS;
 export const REFRESH_RETRY_WINDOW_MS = MINUTE_MS;
 /** How long a used token stays on record to notice that second use. */
 const USED_TOKEN_RETENTION_MS = 7 * DAY_MS;
-const UNUSED_CLIENT_RETENTION_MS = 90 * DAY_MS;
+const NEVER_CONNECTED_CLIENT_RETENTION_MS = 7 * DAY_MS;
+const IDLE_CLIENT_RETENTION_MS = 90 * DAY_MS;
+/** Longer than a connect request lives, so an answered one can't be answered again. */
+const ANSWER_RETENTION_MS = DAY_MS;
 
 export interface OAuthTokenResponse {
 	readonly access_token: string;
@@ -43,15 +48,38 @@ interface TokenRow {
 const later = (now: string, milliseconds: number): string =>
 	new Date(Date.parse(now) + milliseconds).toISOString();
 
-const pkceChallenge = async (verifier: string): Promise<string> =>
-	btoa(
-		String.fromCharCode(
-			...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)))
-		)
-	)
+const base64Url = (bytes: ArrayBuffer): string =>
+	btoa(String.fromCharCode(...new Uint8Array(bytes)))
 		.replaceAll('+', '-')
 		.replaceAll('/', '_')
 		.replaceAll('=', '');
+
+const pkceChallenge = async (verifier: string): Promise<string> =>
+	base64Url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+
+/**
+ * The refresh token that replaces `refreshToken`. It is computed, so a client that asks twice gets
+ * the same one, and Maal never has to store it. Only the server's secret can compute it, through a
+ * key that serves nothing else.
+ */
+const nextRefreshToken = async (refreshToken: string, secret: string): Promise<string> => {
+	const encoder = new TextEncoder();
+	const key = await crypto.subtle.deriveKey(
+		{
+			name: 'HKDF',
+			hash: 'SHA-256',
+			salt: new Uint8Array(),
+			info: encoder.encode('maal:mcp-refresh-token:v1')
+		},
+		await crypto.subtle.importKey('raw', encoder.encode(secret), 'HKDF', false, ['deriveKey']),
+		{ name: 'HMAC', hash: 'SHA-256' },
+		false,
+		['sign']
+	);
+	return `${REFRESH_TOKEN_PREFIX}${base64Url(
+		await crypto.subtle.sign('HMAC', key, encoder.encode(refreshToken))
+	)}`;
+};
 
 export class OAuthTokenRepository {
 	private readonly keys: McpKeyRepository;
@@ -60,8 +88,13 @@ export class OAuthTokenRepository {
 		this.keys = new McpKeyRepository(database);
 	}
 
-	/** Stores what the person allowed and returns the one-time code the client trades for tokens. */
+	/**
+	 * Stores what the person allowed and returns the one-time code the client trades for tokens. The
+	 * answer, the connection, and the code are written together. Returns null when the request already
+	 * had an answer.
+	 */
 	async approve(input: {
+		requestId: string;
 		ownerUserId: string;
 		clientId: string;
 		clientName: string;
@@ -72,28 +105,47 @@ export class OAuthTokenRepository {
 		redirectUri: string;
 		codeChallenge: string;
 		now: string;
-	}): Promise<string> {
+	}): Promise<string | null> {
 		const expiresAt = later(input.now, CODE_LIFETIME_MS);
-		const connectionId = await this.keys.connect({ ...input, expiresAt });
+		const connectionId = uuidv7();
 		const code = randomMcpSecret(CODE_PREFIX);
-		await this.database
+		const [answer] = await this.database.batch([
+			this.answer(input.requestId, connectionId, input.now),
+			...(await this.keys.connectStatements({ ...input, connectionId, expiresAt })),
+			this.database
+				.prepare(
+					`INSERT INTO mcp_oauth_tokens
+					 (token_hash, connection_id, kind, resource, redirect_uri, code_challenge, created_at,
+					  expires_at)
+					 SELECT ?1, ?2, 'code', ?3, ?4, ?5, ?6, ?7
+					 WHERE EXISTS (SELECT 1 FROM mcp_keys WHERE id = ?2)`
+				)
+				.bind(
+					await hashMcpKey(code),
+					connectionId,
+					input.resource,
+					input.redirectUri,
+					input.codeChallenge,
+					input.now,
+					expiresAt
+				)
+		]);
+		return answer?.meta.changes ? code : null;
+	}
+
+	/** Records that the person refused. False when the request already had an answer. */
+	async deny(requestId: string, now: string): Promise<boolean> {
+		return (await this.answer(requestId, null, now).run()).meta.changes > 0;
+	}
+
+	/** Claims the one answer a request gets. A later claim changes nothing. */
+	private answer(requestId: string, connectionId: string | null, now: string): D1PreparedStatement {
+		return this.database
 			.prepare(
-				`INSERT INTO mcp_oauth_tokens
-				 (token_hash, connection_id, kind, resource, redirect_uri, code_challenge, created_at,
-				  expires_at)
-				 VALUES (?, ?, 'code', ?, ?, ?, ?, ?)`
+				`INSERT INTO mcp_oauth_answers (request_id, connection_id, answered_at)
+				 VALUES (?, ?, ?) ON CONFLICT (request_id) DO NOTHING`
 			)
-			.bind(
-				await hashMcpKey(code),
-				connectionId,
-				input.resource,
-				input.redirectUri,
-				input.codeChallenge,
-				input.now,
-				expiresAt
-			)
-			.run();
-		return code;
+			.bind(requestId, connectionId, now);
 	}
 
 	async exchangeCode(input: {
@@ -109,30 +161,25 @@ export class OAuthTokenRepository {
 		if (
 			!row ||
 			row.oauth_client_id !== input.clientId ||
+			row.expires_at <= input.now ||
 			// OAuth 2.1 clients leave the redirect URI out here. When it is sent, it must match.
 			(input.redirectUri !== undefined && row.redirect_uri !== input.redirectUri) ||
 			row.code_challenge !== (await pkceChallenge(input.codeVerifier))
 		) {
 			throw refused;
 		}
-		const claimed = await this.database
-			.prepare(
-				`UPDATE mcp_oauth_tokens SET used_at = ?
-				 WHERE token_hash = ? AND used_at IS NULL AND expires_at > ? RETURNING token_hash`
-			)
-			.bind(input.now, hash, input.now)
-			.first<{ token_hash: string }>();
-		if (!claimed) {
-			// Not expired, so it was used before. Its tokens may be in the wrong hands.
-			if (row.expires_at > input.now) await this.disconnect(row, input.now);
-			throw refused;
-		}
-		return this.issue(row, input.now);
+		const tokens = await this.issue(row, hash, randomMcpSecret(REFRESH_TOKEN_PREFIX), input.now);
+		if (tokens) return tokens;
+		// The code was used before, so its tokens may be in the wrong hands.
+		await this.disconnect(row, input.now);
+		throw refused;
 	}
 
 	async refresh(input: {
 		refreshToken: string;
 		clientId: string;
+		/** The server secret that the next token is computed from. */
+		secret: string;
 		now: string;
 	}): Promise<OAuthTokenResponse> {
 		const refused = oauthError('invalid_grant', 'The refresh token is wrong, used, or expired.');
@@ -145,16 +192,12 @@ export class OAuthTokenRepository {
 			await this.disconnect(row, input.now);
 			throw refused;
 		}
-		// The first use ends every other unused token of this connection, so one line of tokens remains.
-		await this.database
-			.prepare(
-				`UPDATE mcp_oauth_tokens SET used_at = ?1
-				 WHERE connection_id = ?2 AND kind = 'refresh' AND used_at IS NULL
-				 AND EXISTS (SELECT 1 FROM mcp_oauth_tokens WHERE token_hash = ?3 AND used_at IS NULL)`
-			)
-			.bind(input.now, row.connection_id, hash)
-			.run();
-		return this.issue(row, input.now);
+		const next = await nextRefreshToken(input.refreshToken, input.secret);
+		const tokens = await this.issue(row, hash, next, input.now);
+		// Only when the server secret changed between the first use and the retry. Nobody did anything
+		// wrong, so the connection stays.
+		if (!tokens) throw refused;
+		return tokens;
 	}
 
 	/** Ends the connection a code or token belongs to. Says nothing when it belongs to nobody. */
@@ -181,36 +224,59 @@ export class OAuthTokenRepository {
 		return this.keys.revoke(row.owner_user_id, row.connection_id, now);
 	}
 
-	private async issue(row: TokenRow, now: string): Promise<OAuthTokenResponse> {
+	/**
+	 * Uses up a code or refresh token and stores what replaces it, in one step. Only the first use
+	 * stores `refreshToken`, so one line of refresh tokens remains. A later use gets an access token
+	 * only if it brings that same `refreshToken`, and null otherwise.
+	 */
+	private async issue(
+		row: TokenRow,
+		presentedHash: string,
+		refreshToken: string,
+		now: string
+	): Promise<OAuthTokenResponse | null> {
 		const accessToken = randomMcpSecret(MCP_ACCESS_TOKEN_PREFIX);
-		const refreshToken = randomMcpSecret(REFRESH_TOKEN_PREFIX);
+		const refreshHash = await hashMcpKey(refreshToken);
 		const connectionExpiresAt = later(now, CONNECTION_IDLE_LIFETIME_MS);
-		const insert = this.database.prepare(
-			`INSERT INTO mcp_oauth_tokens
-			 (token_hash, connection_id, kind, resource, created_at, expires_at)
-			 VALUES (?, ?, ?, ?, ?, ?)`
-		);
-		await this.database.batch([
-			insert.bind(
-				await hashMcpKey(accessToken),
-				row.connection_id,
-				'access',
-				row.resource,
-				now,
-				later(now, ACCESS_TOKEN_LIFETIME_MS)
-			),
-			insert.bind(
-				await hashMcpKey(refreshToken),
-				row.connection_id,
-				'refresh',
-				row.resource,
-				now,
-				connectionExpiresAt
-			),
+		const [, , issued] = await this.database.batch([
+			this.database
+				.prepare(
+					`INSERT INTO mcp_oauth_tokens
+					 (token_hash, connection_id, kind, resource, created_at, expires_at)
+					 SELECT ?1, ?2, 'refresh', ?3, ?4, ?5
+					 WHERE EXISTS (SELECT 1 FROM mcp_oauth_tokens WHERE token_hash = ?6 AND used_at IS NULL)`
+				)
+				.bind(
+					refreshHash,
+					row.connection_id,
+					row.resource,
+					now,
+					connectionExpiresAt,
+					presentedHash
+				),
+			this.database
+				.prepare('UPDATE mcp_oauth_tokens SET used_at = ? WHERE token_hash = ? AND used_at IS NULL')
+				.bind(now, presentedHash),
+			this.database
+				.prepare(
+					`INSERT INTO mcp_oauth_tokens
+					 (token_hash, connection_id, kind, resource, created_at, expires_at)
+					 SELECT ?1, ?2, 'access', ?3, ?4, ?5
+					 WHERE EXISTS (SELECT 1 FROM mcp_oauth_tokens WHERE token_hash = ?6)`
+				)
+				.bind(
+					await hashMcpKey(accessToken),
+					row.connection_id,
+					row.resource,
+					now,
+					later(now, ACCESS_TOKEN_LIFETIME_MS),
+					refreshHash
+				),
 			this.database
 				.prepare('UPDATE mcp_keys SET expires_at = ? WHERE id = ? AND revoked_at IS NULL')
 				.bind(connectionExpiresAt, row.connection_id)
 		]);
+		if (!issued?.meta.changes) return null;
 		const connection = await this.keys.byId(row.owner_user_id, row.connection_id);
 		if (!connection || connection.revokedAt !== null) {
 			throw oauthError('invalid_grant', 'This agent was disconnected.');
@@ -238,12 +304,16 @@ export const purgeEndedMcpSignIns = async (database: D1Database, now: string): P
 			)
 			.bind(now),
 		database
+			.prepare('DELETE FROM mcp_oauth_answers WHERE answered_at <= ?')
+			.bind(later(now, -ANSWER_RETENTION_MS)),
+		database
 			.prepare(
-				`DELETE FROM mcp_oauth_clients WHERE COALESCE(last_used_at, created_at) <= ?
+				`DELETE FROM mcp_oauth_clients
+				 WHERE (last_used_at <= ? OR (last_used_at IS NULL AND created_at <= ?))
 				 AND NOT EXISTS (
 				   SELECT 1 FROM mcp_keys WHERE mcp_keys.oauth_client_id = mcp_oauth_clients.id
 				 )`
 			)
-			.bind(later(now, -UNUSED_CLIENT_RETENTION_MS))
+			.bind(later(now, -IDLE_CLIENT_RETENTION_MS), later(now, -NEVER_CONNECTED_CLIENT_RETENTION_MS))
 	]);
 };

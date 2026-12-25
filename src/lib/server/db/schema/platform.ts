@@ -210,6 +210,7 @@ export const mcpKeys = sqliteTable(
 	(table) => [
 		uniqueIndex('mcp_keys_hash_unique').on(table.keyHash),
 		index('mcp_keys_owner_idx').on(table.ownerUserId),
+		index('mcp_keys_oauth_client_idx').on(table.oauthClientId),
 		check(
 			'mcp_keys_preset_check',
 			sql`${table.preset} IS NULL OR ${table.preset} IN ('read_only_planner', 'meal_planner', 'full_access')`
@@ -247,6 +248,16 @@ export const mcpOAuthClients = sqliteTable(
 		check('mcp_oauth_clients_redirect_uris_json_check', sql`json_valid(${table.redirectUris})`)
 	]
 );
+
+/**
+ * Connect requests a person answered, so each gets one answer. `connectionId` is null after a
+ * cancel. It has no foreign key, because the answer is claimed before the connection exists.
+ */
+export const mcpOAuthAnswers = sqliteTable('mcp_oauth_answers', {
+	requestId: text('request_id').primaryKey(),
+	connectionId: text('connection_id'),
+	answeredAt: text('answered_at').notNull()
+});
 
 /** Hashes of the codes and tokens given to a connection. A used one stays, to notice a second use. */
 export const mcpOAuthTokens = sqliteTable(

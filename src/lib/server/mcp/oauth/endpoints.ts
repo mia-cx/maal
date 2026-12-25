@@ -1,3 +1,6 @@
+import { readAuthSlotConfig } from '$lib/server/auth-slots/config.js';
+import { readLimitedText, RecipeImportFetchError } from '$lib/server/recipe-import/fetch.js';
+
 import { MAAL_API_SCOPES } from '../contracts.js';
 import { McpKeyRepository } from '../keys.js';
 import { OAuthClientRepository } from './clients.js';
@@ -70,13 +73,12 @@ const readBody = async (request: Request, contentType: string): Promise<string> 
 	if (sentType !== contentType) {
 		throw oauthError('invalid_request', `The content type must be ${contentType}.`);
 	}
-	if (Number(request.headers.get('content-length') ?? 0) > MAX_BODY_BYTES) {
+	try {
+		return await readLimitedText(request, MAX_BODY_BYTES);
+	} catch (cause) {
+		if (!(cause instanceof RecipeImportFetchError)) throw cause;
 		throw oauthError('invalid_request', 'The request is too large.');
 	}
-	const body = await request.text();
-	if (body.length > MAX_BODY_BYTES)
-		throw oauthError('invalid_request', 'The request is too large.');
-	return body;
 };
 
 const readForm = async (request: Request): Promise<ReadonlyMap<string, string>> =>
@@ -152,27 +154,32 @@ const token = async (context: EndpointContext) => {
 	if (grantType !== 'authorization_code' && grantType !== 'refresh_token') {
 		throw oauthError('unsupported_grant_type', 'Use authorization_code or refresh_token.');
 	}
-	await new OAuthClientRepository(environment.DB).authenticate(client.clientId, client.secret, now);
+	const clients = new OAuthClientRepository(environment.DB);
+	await clients.authenticate(client.clientId, client.secret);
 	const tokens = new OAuthTokenRepository(environment.DB);
-	return grantType === 'authorization_code'
-		? tokens.exchangeCode({
-				code: required(form, 'code'),
-				clientId: client.clientId,
-				redirectUri: form.get('redirect_uri'),
-				codeVerifier: required(form, 'code_verifier'),
-				now
-			})
-		: tokens.refresh({
-				refreshToken: required(form, 'refresh_token'),
-				clientId: client.clientId,
-				now
-			});
+	const issued =
+		grantType === 'authorization_code'
+			? await tokens.exchangeCode({
+					code: required(form, 'code'),
+					clientId: client.clientId,
+					redirectUri: form.get('redirect_uri'),
+					codeVerifier: required(form, 'code_verifier'),
+					now
+				})
+			: await tokens.refresh({
+					refreshToken: required(form, 'refresh_token'),
+					clientId: client.clientId,
+					secret: readAuthSlotConfig(environment).cookiePassword,
+					now
+				});
+	await clients.touch(client.clientId, now);
+	return issued;
 };
 
 const revoke = async ({ request, environment, now }: EndpointContext) => {
 	const form = await readForm(request);
 	const client = clientCredentials(request, form);
-	await new OAuthClientRepository(environment.DB).authenticate(client.clientId, client.secret, now);
+	await new OAuthClientRepository(environment.DB).authenticate(client.clientId, client.secret);
 	await new OAuthTokenRepository(environment.DB).revoke(
 		required(form, 'token'),
 		client.clientId,

@@ -202,10 +202,12 @@ export class McpKeyRepository {
 	}
 
 	/**
-	 * Stores a connection for an agent that signed in, and returns its ID. The person approves each
-	 * one after a fresh sign-in, so the key limits don't apply.
+	 * The writes that store a connection for an agent that signed in. They do nothing unless the
+	 * request's one answer names this connection. The person approves each one after a fresh sign-in,
+	 * so the key limits don't apply.
 	 */
-	async connect(input: {
+	async connectStatements(input: {
+		connectionId: string;
 		ownerUserId: string;
 		clientId: string;
 		clientName: string;
@@ -214,21 +216,21 @@ export class McpKeyRepository {
 		householdIds: readonly string[];
 		expiresAt: string;
 		now: string;
-	}): Promise<string> {
+	}): Promise<D1PreparedStatement[]> {
 		if (input.scopes.length === 0 || input.householdIds.length === 0) {
 			throw new TypeError('A connection needs a scope and a household.');
 		}
-		const id = uuidv7();
-		await this.database.batch([
+		return [
 			this.database
 				.prepare(
 					`INSERT INTO mcp_keys
 					 (id, owner_user_id, key_hash, label, preset, grant_mode, scopes, created_at, expires_at,
 					  oauth_client_id)
-					 VALUES (?, ?, ?, ?, ?, 'selected', ?, ?, ?, ?)`
+					 SELECT ?1, ?2, ?3, ?4, ?5, 'selected', ?6, ?7, ?8, ?9
+					 WHERE EXISTS (SELECT 1 FROM mcp_oauth_answers WHERE connection_id = ?1)`
 				)
 				.bind(
-					id,
+					input.connectionId,
 					input.ownerUserId,
 					// The hash of a key nobody ever sees, so no pasted key opens this connection.
 					await hashMcpKey(randomKey()),
@@ -241,11 +243,13 @@ export class McpKeyRepository {
 				),
 			...input.householdIds.map((householdId) =>
 				this.database
-					.prepare('INSERT INTO mcp_key_households (key_id, household_id) VALUES (?, ?)')
-					.bind(id, householdId)
+					.prepare(
+						`INSERT INTO mcp_key_households (key_id, household_id)
+						 SELECT ?1, ?2 WHERE EXISTS (SELECT 1 FROM mcp_keys WHERE id = ?1)`
+					)
+					.bind(input.connectionId, householdId)
 			)
-		]);
-		return id;
+		];
 	}
 
 	/** The connection behind an access token, if the token is current and was issued for `resource`. */

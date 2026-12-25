@@ -30,6 +30,12 @@ const loadChoices = async (input: Parameters<typeof connectChoices>[0]) => {
 	}
 };
 
+/** Sends the person back with their answer. Each request gets one, so a second submit stops here. */
+const returnToClient = (location: string | null): never => {
+	if (!location) error(409, m.connect_already_answered());
+	redirect(303, location);
+};
+
 export const load: PageServerLoad = async (event) => {
 	const { env, adapter, connect } = await openPage(event);
 	const { request, identity } = connect;
@@ -53,8 +59,15 @@ export const load: PageServerLoad = async (event) => {
 
 export const actions: Actions = {
 	cancel: async (event) => {
-		const { connect } = await openPage(event);
-		redirect(303, denyConnect(event.cookies, connect.request, event.url.origin));
+		const { env, connect } = await openPage(event);
+		returnToClient(
+			await denyConnect({
+				cookies: event.cookies,
+				database: env.DB,
+				request: connect.request,
+				origin: event.url.origin
+			})
+		);
 	},
 	connect: async (event) => {
 		const { env, adapter, connect } = await openPage(event);
@@ -82,8 +95,7 @@ export const actions: Actions = {
 				householdIds
 			});
 		}
-		redirect(
-			303,
+		returnToClient(
 			await approveConnect({
 				cookies: event.cookies,
 				database: env.DB,
