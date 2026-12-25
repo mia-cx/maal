@@ -398,11 +398,16 @@ export const buildPortableArchive = (
 		new Set(households.map(({ householdId }) => householdId)),
 		[recipes, exportedVersions, meals, storedPreferences]
 	);
-	const taxonomy = {
-		version: PORTABLE_FILE_VERSION,
-		globalSeedVersion: GLOBAL_TAXONOMY_SEED_VERSION,
-		...catalogRows
-	};
+	// Decoding fills in what older rows lack, so it goes before the manifest measures the file.
+	const taxonomy = decode(
+		PortableTaxonomyFileSchema,
+		{
+			version: PORTABLE_FILE_VERSION,
+			globalSeedVersion: GLOBAL_TAXONOMY_SEED_VERSION,
+			...catalogRows
+		},
+		'validate taxonomy export'
+	);
 	// A line can use a food that another household keeps to itself. The archive has only its words.
 	const portableRecipes = recipes.map((recipe) =>
 		withoutConflictClocks(unlinkUnknownRows(recipe, isKnown))
@@ -535,7 +540,7 @@ export const buildPortableArchive = (
 		recipes: decode(PortableRecipesFileSchema, content.recipes, 'validate recipes export'),
 		meals: decode(PortableMealsFileSchema, content.meals, 'validate meals export'),
 		checkIns: decode(PortableCheckInsFileSchema, content.checkIns, 'validate check-ins export'),
-		taxonomy: decode(PortableTaxonomyFileSchema, content.taxonomy, 'validate taxonomy export'),
+		taxonomy: content.taxonomy,
 		preferences: decode(
 			PortablePreferencesFileSchema,
 			content.preferences,

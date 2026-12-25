@@ -17,7 +17,9 @@ import {
 	type UserSyncEnvironment,
 	type UserSyncTransport
 } from '$lib/client/sync/index.js';
+import { createRecipeFromEditor } from '$lib/client/recipes/index.js';
 import {
+	addFood,
 	saveHouseholdDisplayOverrides,
 	upsertTaxonomyRecord,
 	type TaxonomyDraft,
@@ -631,4 +633,215 @@ test('nobody can change a shared food, or approve their own, by pushing it', asy
 	await expect(
 		d1.prepare('SELECT status, submitted_by_user_id FROM foods WHERE id = ?').bind(food.id).first()
 	).resolves.toEqual({ status: 'in_review', submitted_by_user_id: userId });
+});
+
+/** A catalog row that `household` keeps to itself. */
+const kept = (aggregate: Record<string, unknown>, household = householdId) => ({
+	schemaVersion: 1,
+	revision: 0,
+	createdAt: timestamp,
+	updatedAt: timestamp,
+	deletedAt: null,
+	conflictClocks: {},
+	...aggregate,
+	id: uuidv7(),
+	submittedByUserId: null,
+	householdId: household
+});
+
+const pushToHousehold = async (
+	entityKind: 'food' | 'foodAlias',
+	aggregate: Record<string, unknown>,
+	{ actorUserId = userId, household = householdId } = {}
+) => {
+	const deviceId = uuidv7();
+	const { receipts } = await pushHouseholdSync(
+		new D1HouseholdSyncRepository(d1),
+		household,
+		actorUserId,
+		{
+			protocolVersion: CURRENT_PROTOCOL_VERSION,
+			deviceId,
+			audience: { kind: 'household', id: household },
+			baseCursor: null,
+			mutations: [
+				{
+					schemaVersion: 1,
+					mutationId: uuidv7(),
+					originDeviceId: deviceId,
+					entityKind,
+					entityId: String(aggregate.id),
+					conflictGroups: ['row'],
+					operation: 'upsert',
+					occurredAt: timestamp,
+					aggregate
+				}
+			]
+		},
+		now
+	);
+	return receipts[0];
+};
+
+test('a food a household keeps reaches its members, and never another household or a joiner’s', async () => {
+	await addMember(userId, householdId);
+	await addMember('user_bob', householdId);
+	await addMember(userId, 'org_second');
+	const food = kept({ ...drafts.food, mergedIntoId: null });
+	await expect(pushToHousehold('food', food)).resolves.toMatchObject({ status: 'accepted' });
+	// A meal planned in the author's other household uses it.
+	await d1.batch([
+		d1.prepare(
+			"INSERT INTO meals (id, household_id, title, yield) VALUES ('elsewhere', 'org_second', 'Soup', 1)"
+		),
+		d1
+			.prepare(
+				`INSERT INTO meal_ingredients (id, meal_id, line_index, original_text, source_food_label, food_id)
+				 VALUES ('elsewhere line', 'elsewhere', 0, 'chili crisp', 'chili crisp', ?)`
+			)
+			.bind(food.id)
+	]);
+
+	await expect(receivedFoodIds(householdId)).resolves.toEqual([food.id]);
+	await expect(receivedFoodIds('org_second')).resolves.toEqual([]);
+
+	const administration = new HouseholdAdministrationRepository(d1);
+	await addMember('user_carol', 'org_third');
+	await administration.projectMembership(identityMembership(userId, 'org_third'), timestamp);
+	await expect(receivedFoodIds('org_third')).resolves.toEqual([]);
+	const personal = await bootstrapUserSync(new D1UserSyncRepository(d1), userId, {
+		protocolVersion: CURRENT_PROTOCOL_VERSION,
+		deviceId: uuidv7(),
+		audience: { kind: 'user', id: userId },
+		manifest: [],
+		afterEntityKey: null,
+		limit: 100
+	});
+	expect(personal.aggregates).toEqual([]);
+
+	// It outlives its author's membership, and any other member can still change it.
+	await administration.markMembershipRevoked(`${householdId}:${userId}`, timestamp);
+	await expect(receivedFoodIds(householdId)).resolves.toEqual([food.id]);
+	await expect(
+		pushToHousehold('food', food, { actorUserId: 'user_bob' })
+	).resolves.toMatchObject({ status: 'accepted' });
+});
+
+test('a household’s own name for a shared food never reaches another household that uses the food', async () => {
+	await addMember(userId, householdId);
+	await addMember('user_carol', 'org_strangers');
+	// Its submitter deleted their account, so neither the food nor the name has a submitter.
+	await d1.batch([
+		d1.prepare(
+			"INSERT INTO foods (id, status, source) VALUES ('orphan', 'in_review', 'community')"
+		),
+		d1.prepare(
+			"INSERT INTO meals (id, household_id, title, yield) VALUES ('meal', 'org_strangers', 'Soup', 1)"
+		),
+		d1.prepare(
+			`INSERT INTO meal_ingredients (id, meal_id, line_index, original_text, source_food_label, food_id)
+			 VALUES ('line', 'meal', 0, 'oil', 'oil', 'orphan')`
+		)
+	]);
+	const noMeasure = { defaultMeasureUnitId: null, defaultMeasureBaseUnitId: null };
+	const name = kept({ ...drafts.foodAlias, ...noMeasure, foodId: 'orphan', alias: 'Oma’s oil' });
+	await expect(pushToHousehold('foodAlias', name)).resolves.toMatchObject({ status: 'accepted' });
+
+	const received = await readHouseholdCatalog(d1, 'org_strangers');
+
+	expect(received.map(({ entityId }) => entityId)).toEqual(['orphan']);
+});
+
+test('a household’s own food cannot be shared, claimed, or named by anyone outside it', async () => {
+	await addMember(userId, householdId);
+	await addMember(userId, 'org_second');
+	const refused = { status: 'rejected', errorCode: 'catalog_row_not_editable' };
+	const food = kept({ ...drafts.food, mergedIntoId: null });
+	await pushToHousehold('food', food);
+
+	// Its author cannot turn it into a shared row, and neither can their other household claim it.
+	await expect(
+		pushFood(userId, { ...food, householdId: null, submittedByUserId: userId })
+	).resolves.toMatchObject(refused);
+	await expect(
+		pushToHousehold('food', { ...food, householdId: 'org_second' }, { household: 'org_second' })
+	).resolves.toMatchObject(refused);
+	// A name another household keeps would carry the food along.
+	await expect(
+		pushToHousehold('foodAlias', kept({ ...drafts.foodAlias, foodId: food.id }, 'org_second'), {
+			household: 'org_second'
+		})
+	).resolves.toMatchObject(refused);
+	await expect(
+		d1.prepare('SELECT household_id FROM foods WHERE id = ?').bind(food.id).first()
+	).resolves.toEqual({ household_id: householdId });
+});
+
+test('a recipe that uses a food of a household without sync still syncs, with its own words', async () => {
+	const database = await openDevice();
+	await database.memberships.put({
+		...identityMembership(userId, 'org_free'),
+		membershipId: 'free',
+		roleSlug: 'admin',
+		status: 'active',
+		workosCreatedAt: timestamp,
+		lastVerifiedAt: timestamp,
+		detachedAt: null,
+		denialCode: null,
+		source: 'workos'
+	});
+	const context = { database, authSlotId, originDeviceId: uuidv7(), occurredAt: timestamp };
+	const food = await addFood(context, {
+		name: 'chili crisp',
+		locale: 'en-US',
+		submittedByUserId: userId,
+		keptBy: 'org_free'
+	});
+	const recipe = await createRecipeFromEditor(
+		database,
+		{ ...context, ownerUserId: userId },
+		{
+			title: 'Noodles',
+			description: null,
+			imageUrl: null,
+			sourceUrl: null,
+			sourceSiteName: null,
+			sourceAuthorName: null,
+			sourcePublisherName: null,
+			sourceIsBasedOnUrl: null,
+			prepTimeMinutes: null,
+			cookTimeMinutes: null,
+			yield: 2,
+			ingredients: [{ id: null, amount: '1', unit: 'tbsp', item: 'chili crisp' }],
+			instructions: []
+		}
+	);
+	expect(recipe.ingredients[0]).toMatchObject({ foodId: food, unitId: 'tablespoons' });
+	let clock = Date.parse(timestamp);
+	const sync = createUserSyncCoordinator({
+		database,
+		authSlotId,
+		workosUserId: userId,
+		transport: userTransport(new D1UserSyncRepository(d1)),
+		environment,
+		capabilityResolver: async () => ({ enabled: true, stale: false, householdId }),
+		now: () => new Date(clock)
+	});
+
+	let state = '';
+	for (let attempt = 0; attempt < 5 && state !== 'complete'; attempt += 1) {
+		clock += 60_000;
+		state = await sync.syncNow().catch(() => 'refused');
+	}
+
+	expect(state).toBe('complete');
+	await expect(
+		d1.prepare('SELECT original_text, food_id, unit_id FROM recipe_ingredients').all()
+	).resolves.toMatchObject({
+		results: [{ original_text: '1 tbsp chili crisp', food_id: null, unit_id: 'tablespoons' }]
+	});
+	// On this device, that household still sees its food.
+	await expect(database.recipes.get(recipe.id)).resolves.toMatchObject({
+		ingredients: [{ foodId: food }]
+	});
 });

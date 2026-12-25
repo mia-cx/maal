@@ -54,6 +54,7 @@ const inReview = (submittedByUserId = 'user_alice') =>
 		status: 'in_review',
 		source: 'community',
 		submittedByUserId,
+		householdId: null,
 		correctsId: null,
 		schemaVersion: 1,
 		revision: 1,
@@ -567,6 +568,119 @@ describe('portable archives', () => {
 
 		expect(await exported(alice.profileId)).toEqual(['scoop']);
 		expect(await exported(bob.profileId)).toEqual(['dollop']);
+	});
+
+	/** A food `householdId` keeps to itself, and its name. */
+	const keptFood = (householdId: string, name: string) => {
+		const owned = { ...inReview(), submittedByUserId: null, householdId };
+		const food = { ...submittedFood(uuidv7()), ...owned };
+		const alias = {
+			...owned,
+			id: uuidv7(),
+			foodId: food.id,
+			alias: name,
+			pluralAlias: null,
+			locale: 'en-US',
+			sourceDomain: null,
+			defaultForLocale: true,
+			defaultMeasureUnitId: null,
+			defaultMeasureBaseUnitId: null
+		};
+		return { food, alias };
+	};
+
+	test('a backup opens again when its foods were saved before households could keep one', async () => {
+		const database = await openDatabase();
+		const { profileId } = await seedContent(database);
+		await database.foods.toCollection().modify((food) => {
+			delete (food as { householdId?: unknown }).householdId;
+		});
+
+		const { taxonomy } = await decodePortableArchive(
+			await exportPortableArchive(database, profileId, { createdAt: at(13) })
+		);
+
+		expect(taxonomy.foods).toMatchObject([{ id: tomatoFoodId, householdId: null }]);
+	});
+
+	test('a food one household keeps is in its members’ backups, and in nobody else’s', async () => {
+		const database = await openDatabase();
+		const alice = await seedContent(database);
+		const bob = await seedIdentity(database, { withHousehold: false, workosUserId: 'user_bob' });
+		const household = (await database.households.get(alice.householdId))!;
+		const membership = (await database.memberships.toCollection().first())!;
+		await database.households.put({ ...household, householdId: 'org_studio', name: 'Studio' });
+		await database.memberships.bulkPut([
+			{ ...membership, membershipId: 'alice studio', householdId: 'org_studio' },
+			{
+				...membership,
+				membershipId: 'bob studio',
+				householdId: 'org_studio',
+				workosUserId: 'user_bob'
+			}
+		]);
+		const { food, alias } = keptFood(alice.householdId, 'Oma’s secret sambal');
+		await database.foods.put(food);
+		await database.foodAliases.put(alias);
+		// Alice plans a recipe with it at home, and in the household she shares with Bob.
+		const meal = (await database.meals.get(alice.meal.id))!;
+		const ingredients = alice.meal.ingredients.map((line) => ({ ...line, foodId: food.id }));
+		await database.meals.bulkPut([
+			{ ...meal, ingredients },
+			{ ...meal, id: uuidv7(), householdId: 'org_studio', ingredients }
+		]);
+		const backup = async (profileId: string) =>
+			decodePortableArchive(
+				await exportPortableArchive(database, profileId, { createdAt: at(13) })
+			);
+
+		const bobs = await backup(bob.profileId);
+		expect(bobs.meals.meals).toMatchObject([
+			{ ingredients: [{ originalText: '1–2 cups water', foodId: null }] }
+		]);
+		expect(JSON.stringify(bobs)).not.toContain(food.id);
+		expect(JSON.stringify(bobs)).not.toContain('sambal');
+
+		// Alice restores hers on a new device, where her home comes back as a local household.
+		const restored = await openDatabase();
+		const importer = await seedIdentity(restored, { withHousehold: false });
+		await commitPortableImport(
+			restored,
+			await planPortableImport(restored, await backup(alice.profileId), importer.profileId)
+		);
+		const home = await restored.households.filter(({ name }) => name === 'Family kitchen').first();
+		const foods = await restored.foods.filter(({ householdId }) => householdId !== null).toArray();
+		expect(foods).toMatchObject([{ householdId: home!.householdId, submittedByUserId: null }]);
+		await expect(
+			restored.meals.where('householdId').equals(home!.householdId).first()
+		).resolves.toMatchObject({ ingredients: [{ foodId: foods[0]!.id }] });
+	});
+
+	test('someone who left keeps the household’s foods their meals use, and gets no new ones', async () => {
+		const database = await openDatabase();
+		const alice = await seedContent(database);
+		const membership = (await database.memberships.toCollection().first())!;
+		await database.memberships.bulkPut([
+			{ ...membership, status: 'detached', detachedAt: at(12) },
+			// Bob still uses this device, and still is a member.
+			{ ...membership, membershipId: 'bob', workosUserId: 'user_bob' }
+		]);
+		const used = keptFood(alice.householdId, 'Sambal');
+		const later = keptFood(alice.householdId, 'Added after Alice left');
+		await database.foods.bulkPut([used.food, later.food]);
+		await database.foodAliases.bulkPut([used.alias, later.alias]);
+		await database.meals.update(alice.meal.id, {
+			ingredients: alice.meal.ingredients.map((line) => ({ ...line, foodId: used.food.id }))
+		});
+
+		const { taxonomy } = await decodePortableArchive(
+			await exportPortableArchive(database, alice.profileId, { createdAt: at(13) })
+		);
+
+		expect(
+			taxonomy.foodAliases.filter(({ householdId }) => householdId !== null)
+		).toMatchObject([{ alias: 'Sambal' }]);
+		expect(JSON.stringify(taxonomy)).not.toContain(later.food.id);
 	});
 
 	test('restoring after you were removed brings back the name you had, not its later edit', async () => {

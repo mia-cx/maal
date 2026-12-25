@@ -60,6 +60,7 @@ const inProduction = {
 	status: 'in_production',
 	source: 'ai',
 	submittedByUserId: null,
+	householdId: null,
 	correctsId: null,
 	schemaVersion: 1,
 	revision: 1,
@@ -70,7 +71,13 @@ const inProduction = {
 } as const;
 
 const inReview = (submittedByUserId = 'user_alice') =>
-	({ status: 'in_review', source: 'community', submittedByUserId, correctsId: null }) as const;
+	({
+		status: 'in_review',
+		source: 'community',
+		submittedByUserId,
+		householdId: null,
+		correctsId: null
+	}) as const;
 
 const tomatoAlias = {
 	...inProduction,
