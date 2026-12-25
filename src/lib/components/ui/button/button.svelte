@@ -4,30 +4,29 @@
 	import { type VariantProps, tv } from 'tailwind-variants';
 
 	export const buttonVariants = tv({
-		base: "focus-visible:border-ring focus-visible:ring-ring/30 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive dark:aria-invalid:border-destructive/50 rounded-md border border-transparent bg-clip-padding text-xs/relaxed font-medium focus-visible:ring-2 active:not-aria-[haspopup]:translate-y-px aria-invalid:ring-2 [&_svg:not([class*='size-'])]:size-4 group/button inline-flex shrink-0 cursor-pointer items-center justify-center whitespace-nowrap transition-all outline-none select-none disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+		base: "group/button inline-flex max-w-full shrink-0 cursor-pointer items-center justify-center gap-2 rounded-control text-center leading-tight font-semibold wrap-anywhere transition-colors select-none disabled:pointer-events-none aria-disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
 		variants: {
 			variant: {
-				default: 'bg-primary text-primary-foreground hover:bg-primary/90',
-				outline:
-					'border-border dark:bg-input/30 hover:bg-foreground/10 hover:text-foreground dark:hover:bg-foreground/15 aria-expanded:bg-muted aria-expanded:text-foreground',
+				/** The one main action of a screen. */
+				default:
+					'bg-brand text-white hover:bg-brand/90 disabled:bg-muted disabled:text-muted-foreground',
 				secondary:
-					'bg-secondary text-secondary-foreground hover:bg-foreground/10 dark:hover:bg-foreground/15 aria-expanded:bg-secondary aria-expanded:text-secondary-foreground',
+					'bg-field text-foreground hover:bg-field-hover aria-expanded:bg-field-hover disabled:text-muted-foreground',
 				ghost:
-					'hover:bg-foreground/10 hover:text-foreground dark:hover:bg-foreground/15 aria-expanded:bg-muted aria-expanded:text-foreground',
+					'hover:bg-field aria-expanded:bg-field disabled:text-muted-foreground disabled:opacity-60',
 				destructive:
-					'bg-destructive/10 hover:bg-destructive/25 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 dark:bg-destructive/20 text-destructive focus-visible:border-destructive/40 dark:hover:bg-destructive/35',
-				link: 'text-primary underline-offset-4 hover:underline'
+					'bg-destructive/10 text-destructive hover:bg-destructive/15 disabled:opacity-50 dark:bg-destructive/15 dark:hover:bg-destructive/20',
+				link: 'text-foreground underline underline-offset-4 hover:decoration-2'
 			},
 			size: {
-				default:
-					"h-7 gap-1 px-2 text-xs/relaxed has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3.5",
-				xs: "h-5 gap-1 rounded-sm px-2 text-[0.625rem] has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-2.5",
-				sm: "h-6 gap-1 px-2 text-xs/relaxed has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3",
-				lg: "h-8 gap-1 px-2.5 text-xs/relaxed has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2 [&_svg:not([class*='size-'])]:size-4",
-				icon: "size-7 [&_svg:not([class*='size-'])]:size-3.5",
-				'icon-xs': "size-5 rounded-sm [&_svg:not([class*='size-'])]:size-2.5",
-				'icon-sm': "size-6 [&_svg:not([class*='size-'])]:size-3",
-				'icon-lg': "size-8 [&_svg:not([class*='size-'])]:size-4"
+				/** Grows when its words need a second line, as with large text on a phone. */
+				default: 'min-h-11 px-[min(1.25rem,6vw)] py-1.5 text-[0.9375rem]',
+				/** The same pill for the public pages' header. */
+				lg: 'min-h-11 px-[min(1.25rem,6vw)] py-1.5 text-[0.9375rem]',
+				/** Beside a row's text. A finger still gets 44px. */
+				sm: 'touch-target min-h-9 px-[min(1rem,5vw)] py-1 text-sm',
+				icon: "size-11 [&_svg:not([class*='size-'])]:size-5",
+				'icon-sm': 'touch-target size-9'
 			}
 		},
 		defaultVariants: {

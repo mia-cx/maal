@@ -1,3 +1,12 @@
+<script lang="ts" module>
+	/**
+	 * Every field is a filled pill, 44px high. The text is 16px, so a phone never zooms in on it.
+	 * An example in an empty field can't wrap, so with large text it stops growing at the phone's width.
+	 */
+	export const fieldClass =
+		'h-11 w-full min-w-0 rounded-control border-0 bg-field px-[min(1rem,4.5vw)] text-base font-normal transition-colors placeholder:text-[length:min(1em,6vw)] placeholder:text-muted-foreground hover:bg-field-hover disabled:cursor-not-allowed disabled:opacity-60 aria-invalid:bg-destructive/10';
+</script>
+
 <script lang="ts">
 	import type { HTMLInputAttributes, HTMLInputTypeAttribute } from 'svelte/elements';
 	import { cn, type WithElementRef } from '$lib/utils.js';
@@ -24,10 +33,7 @@
 	<input
 		bind:this={ref}
 		data-slot={dataSlot}
-		class={cn(
-			'bg-input/20 dark:bg-input/30 border-input focus-visible:border-ring focus-visible:ring-ring/30 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive dark:aria-invalid:border-destructive/50 h-7 rounded-md border px-2 py-0.5 text-sm transition-colors file:h-6 file:text-xs/relaxed file:font-medium focus-visible:ring-2 aria-invalid:ring-2 md:text-xs/relaxed file:text-foreground placeholder:text-muted-foreground w-full min-w-0 outline-none file:inline-flex file:border-0 file:bg-transparent disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50',
-			className
-		)}
+		class={cn(fieldClass, className)}
 		type="file"
 		bind:files
 		bind:value
@@ -37,10 +43,7 @@
 	<input
 		bind:this={ref}
 		data-slot={dataSlot}
-		class={cn(
-			'bg-input/20 dark:bg-input/30 border-input focus-visible:border-ring focus-visible:ring-ring/30 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive dark:aria-invalid:border-destructive/50 h-7 rounded-md border px-2 py-0.5 text-sm transition-colors file:h-6 file:text-xs/relaxed file:font-medium focus-visible:ring-2 aria-invalid:ring-2 md:text-xs/relaxed file:text-foreground placeholder:text-muted-foreground w-full min-w-0 outline-none file:inline-flex file:border-0 file:bg-transparent disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50',
-			className
-		)}
+		class={cn(fieldClass, className)}
 		{type}
 		bind:value
 		{...restProps}

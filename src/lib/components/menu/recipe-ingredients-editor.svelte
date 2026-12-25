@@ -1,7 +1,10 @@
 <script lang="ts">
+	import PlusIcon from '@lucide/svelte/icons/plus';
+	import XIcon from '@lucide/svelte/icons/x';
+
 	import * as m from '$lib/paraglide/messages';
 	import CatalogCombobox from '$lib/components/catalog-combobox.svelte';
-	import * as Button from '$lib/components/ui/button';
+	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import type { DraftIngredient } from '$lib/menu/recipe-editor-model';
 	import { ingredientCatalogStore } from '$lib/stores/ingredient-catalog.js';
@@ -22,67 +25,72 @@
 		addIngredient: () => void;
 	} = $props();
 
+	const headingId = $props.id();
 	/** The food in "flour, sifted". */
 	const foodIn = (text: string): string => text.trim().split(/[,;(]/, 1)[0]!.trimEnd();
 </script>
 
-<section class="grid gap-2">
-	<h3 class="text-xs font-medium text-foreground">{m.menu_ingredients()}</h3>
-	<div class="grid gap-2">
+<section aria-labelledby={headingId} class="@container/ingredients grid gap-3">
+	<h3 id={headingId} class="text-lg">{m.menu_ingredients()}</h3>
+	<div class="grid gap-5 @min-[34rem]/ingredients:gap-2">
 		{#each ingredients as ingredient, index (ingredient.draftId)}
-			<div class="grid gap-2 sm:grid-cols-[4.5rem_5rem_minmax(0,1fr)_auto] sm:items-end">
-				<div>
-					<Input
-						value={ingredient.amount}
-						oninput={(event) =>
-							updateIngredientAmount(ingredient.draftId, event.currentTarget.value)}
-						aria-label={`Ingredient ${index + 1} amount`}
-						placeholder="2"
-					/>
-				</div>
-				<div>
-					<CatalogCombobox
-						kind="unit"
-						class="h-7"
-						freeText
-						value={ingredient.unit ?? ''}
-						onchange={(unit, unitId) => updateIngredientUnit(ingredient.draftId, unit, unitId)}
-						label={`Ingredient ${index + 1} unit`}
-						placeholder={m.menu_unit_placeholder_tablespoon()}
-						searchPlaceholder={m.household_search_units()}
-						options={$ingredientCatalogStore.units}
-						sizeUnits={$ingredientCatalogStore.sizeUnits}
-						locale={$ingredientCatalogStore.locale}
-						canKeep={$ingredientCatalogStore.canKeep}
-						onadd={$ingredientCatalogStore.addUnit ?? undefined}
-					/>
-				</div>
-				<div>
-					<CatalogCombobox
-						kind="food"
-						class="h-7"
-						freeText
-						nameOf={foodIn}
-						value={ingredient.item}
-						onchange={(item, foodId) => updateIngredientItem(ingredient.draftId, item, foodId)}
-						label={`Ingredient ${index + 1}`}
-						placeholder={m.menu_olive_oil()}
-						searchPlaceholder={m.household_search_foods()}
-						options={$ingredientCatalogStore.foods}
-						locale={$ingredientCatalogStore.locale}
-						canKeep={$ingredientCatalogStore.canKeep}
-						onadd={$ingredientCatalogStore.addFood ?? undefined}
-					/>
-				</div>
-				<Button.Root variant="ghost" size="sm" onclick={() => removeIngredient(ingredient.draftId)}>
-					{m.menu_remove()}
-				</Button.Root>
+			<!-- On a phone the food gets its own line under its amount, and with large text the unit too. -->
+			<div
+				class="grid grid-cols-[minmax(0,1fr)_2.75rem] gap-2 @min-[16rem]/ingredients:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_2.75rem] @min-[34rem]/ingredients:grid-cols-[5.5rem_6.5rem_minmax(0,1fr)_2.75rem]"
+			>
+				<Input
+					value={ingredient.amount}
+					oninput={(event) => updateIngredientAmount(ingredient.draftId, event.currentTarget.value)}
+					aria-label={`Ingredient ${index + 1} amount`}
+					placeholder="2"
+				/>
+				<CatalogCombobox
+					kind="unit"
+					class="@max-[16rem]/ingredients:order-1 @max-[16rem]/ingredients:col-span-2"
+					freeText
+					value={ingredient.unit ?? ''}
+					onchange={(unit, unitId) => updateIngredientUnit(ingredient.draftId, unit, unitId)}
+					label={`Ingredient ${index + 1} unit`}
+					placeholder={m.menu_unit_placeholder_tablespoon()}
+					searchPlaceholder={m.household_search_units()}
+					options={$ingredientCatalogStore.units}
+					sizeUnits={$ingredientCatalogStore.sizeUnits}
+					locale={$ingredientCatalogStore.locale}
+					canKeep={$ingredientCatalogStore.canKeep}
+					onadd={$ingredientCatalogStore.addUnit ?? undefined}
+				/>
+				<CatalogCombobox
+					kind="food"
+					class="@max-[34rem]/ingredients:order-last @max-[34rem]/ingredients:col-span-2"
+					freeText
+					nameOf={foodIn}
+					value={ingredient.item}
+					onchange={(item, foodId) => updateIngredientItem(ingredient.draftId, item, foodId)}
+					label={`Ingredient ${index + 1}`}
+					placeholder={m.menu_olive_oil()}
+					searchPlaceholder={m.household_search_foods()}
+					options={$ingredientCatalogStore.foods}
+					locale={$ingredientCatalogStore.locale}
+					canKeep={$ingredientCatalogStore.canKeep}
+					onadd={$ingredientCatalogStore.addFood ?? undefined}
+				/>
+				<Button
+					variant="ghost"
+					size="icon"
+					class="text-muted-foreground"
+					aria-label={m.menu_remove_ingredient({ position: index + 1 })}
+					title={m.menu_remove()}
+					onclick={() => removeIngredient(ingredient.draftId)}
+				>
+					<XIcon />
+				</Button>
 			</div>
 		{/each}
 	</div>
 	<div>
-		<Button.Root variant="outline" size="sm" class="w-full" onclick={addIngredient}>
+		<Button variant="secondary" onclick={addIngredient}>
+			<PlusIcon />
 			{m.menu_add_ingredient()}
-		</Button.Root>
+		</Button>
 	</div>
 </section>

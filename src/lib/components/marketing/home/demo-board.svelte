@@ -182,7 +182,6 @@
 	/>
 	<dialogs.Add
 		bind:open={() => open === 'add', (value) => (open = value ? 'add' : null)}
-		date={addDate}
 		{recipes}
 		error={addError}
 		onexisting={addMeal}

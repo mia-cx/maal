@@ -8,6 +8,7 @@ import {
 	pictureAddress,
 	uploadedPictureId
 } from '$lib/domain/pictures.js';
+import * as m from '$lib/paraglide/messages';
 
 import { shrinkPicture } from './shrink.js';
 
@@ -45,9 +46,9 @@ export const savePicture = async (
 export const WAITING_PHOTO_PREFIX = 'recipeWaitingForPhoto:';
 export const waitingPhotoKey = (recipeId: string): string => `${WAITING_PHOTO_PREFIX}${recipeId}`;
 
-/** What to tell someone about a photo that could not be stored. */
-export const pictureErrorMessage = (error: unknown): string =>
-	error instanceof Error ? error.message : 'Could not upload that photo.';
+/** What to tell someone when a photo failed after its recipe was saved, and the editor is closed. */
+export const lostPhotoMessage = (title: string, error: unknown): string =>
+	[m.menu_saved_without_photo({ title }), error instanceof Error ? error.message : ''].join(' ');
 
 /** The uploaded pictures that recipes, their versions, and meals on this device show. */
 export const picturesInUse = async (database: MaalDatabase): Promise<Set<string>> => {

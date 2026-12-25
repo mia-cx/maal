@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import MarketingShell from '$lib/components/marketing/marketing-shell.svelte';
-	import { localizeHref } from '$lib/paraglide/runtime';
+	import LegalPage from '$lib/components/legal/legal-page.svelte';
+	import { Badge } from '$lib/components/ui/badge';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -12,43 +12,33 @@
 	<meta name="description" content={`Archived versions of the Maal ${data.policy.title}.`} />
 </svelte:head>
 
-<MarketingShell>
-	<section class="container mx-auto grid max-w-3xl gap-8 px-4 pt-28 pb-12 md:pt-32 md:pb-16">
-		<header class="grid gap-3">
-			<nav class="flex flex-wrap gap-x-4 gap-y-2 text-sm font-medium text-muted-foreground">
-				<a href={resolve(localizeHref('/') as '/')} class="hover:text-foreground">← Back home</a>
-				<a href={resolve('/legal')} class="hover:text-foreground">Legal index</a>
-				<a
-					href={resolve('/legal/[policy]', { policy: data.policy.slug })}
-					class="hover:text-foreground">Current version</a
-				>
-			</nav>
-			<h1 class="text-4xl font-bold tracking-tight">{data.policy.title} archive</h1>
-			<p class="text-muted-foreground">Current and archived versions of this policy.</p>
-		</header>
-
-		<ul class="grid gap-3">
-			{#each data.policy.versions as version (version.version)}
-				<li class="rounded-lg border border-border p-4">
-					<div class="flex flex-wrap items-start justify-between gap-3">
-						<div>
-							<a
-								class="font-semibold underline"
-								href={resolve('/legal/[policy]/[version]', {
-									policy: version.policy,
-									version: version.version
-								})}
-							>
-								{version.title} · {version.effectiveDate}
-							</a>
-							<p class="mt-1 text-sm text-muted-foreground">{version.summary}</p>
-						</div>
-						<span class="rounded-full bg-muted px-2 py-1 text-xs font-medium text-muted-foreground">
-							{version.archived ? 'Archived' : 'Current'}
-						</span>
-					</div>
-				</li>
-			{/each}
-		</ul>
-	</section>
-</MarketingShell>
+<LegalPage
+	title={`${data.policy.title} archive`}
+	links={[
+		{ label: 'Legal index', href: resolve('/legal') },
+		{
+			label: 'Current version',
+			href: resolve('/legal/[policy]', { policy: data.policy.slug })
+		}
+	]}
+>
+	<ul class="grid gap-10">
+		{#each data.policy.versions as version (version.version)}
+			<li class="grid gap-1.5">
+				<h2 class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xl tracking-tight">
+					<a
+						class="underline-offset-4 hover:underline"
+						href={resolve('/legal/[policy]/[version]', {
+							policy: version.policy,
+							version: version.version
+						})}
+					>
+						{version.title} · {version.effectiveDate}
+					</a>
+					{#if !version.archived}<Badge variant="secondary">Current</Badge>{/if}
+				</h2>
+				<p class="text-base text-pretty text-muted-foreground">{version.summary}</p>
+			</li>
+		{/each}
+	</ul>
+</LegalPage>

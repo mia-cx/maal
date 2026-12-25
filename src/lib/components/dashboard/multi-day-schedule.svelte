@@ -24,7 +24,12 @@
 	import type { Meal, MealCheckInHandler, MealDropTarget } from './schedule-types';
 
 	const pageSize = 21;
-	const minDayColumnWidth = 160;
+	/** 10rem, so large text gets fewer days instead of meals over each other. */
+	const minDayColumnWidth =
+		10 *
+		(typeof document === 'undefined'
+			? 16
+			: parseFloat(getComputedStyle(document.documentElement).fontSize) || 16);
 	const trackpadInputActiveMs = 360;
 	const trackpadTailSnapIdleMs = 96;
 	const touchPanThresholdPx = 6;
@@ -389,6 +394,15 @@
 		snapTimeout = undefined;
 	};
 
+	/** Keeps the week with the Tab key. A snap that still runs would pull it back to the last day. */
+	const followFocus = (event: FocusEvent) => {
+		if (!(event.target instanceof Element) || !event.target.matches(':focus-visible')) return;
+		clearPendingSnap();
+		cancelProgrammaticScroll();
+		suppressAnchorUpdate = false;
+		event.target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+	};
+
 	const clearTouchInput = () => {
 		wheelInputActiveUntil = 0;
 		directionalWheelSnapUntil = 0;
@@ -745,6 +759,7 @@
 			role="region"
 			aria-label={m.app_multi_day_schedule()}
 			onscroll={handleScroll}
+			onfocusin={followFocus}
 			onpointerdown={startDragScroll}
 			onpointermove={dragScroll}
 			onpointerup={stopDragScroll}

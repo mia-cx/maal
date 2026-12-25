@@ -378,7 +378,7 @@ test('reacts to indexed range writes and preserves keyboard modes and focused ch
 	await expect(page.getByRole('region', { name: 'Monthly schedule' })).toBeVisible();
 	await page.getByRole('button', { name: 'Check in' }).first().click();
 	await expect(page.getByRole('dialog', { name: 'Meal check-in' })).toBeVisible();
-	await page.getByRole('button', { name: 'Never again' }).click();
+	await page.getByRole('button', { name: 'No', exact: true }).click();
 	await page.getByLabel('Notes').fill('Too much washing up.');
 	await page.getByRole('button', { name: 'Save check-in' }).click();
 	await expect(page.getByRole('button', { name: 'Edit check-in' }).first()).toBeVisible();
@@ -721,7 +721,7 @@ test.describe('meal sheet', () => {
 
 		const otherTab = await context.newPage();
 		await otherTab.goto('/household');
-		await otherTab.locator('label', { hasText: 'Locale' }).getByRole('button').click();
+		await otherTab.locator('label', { hasText: 'Language' }).getByRole('button').click();
 		await otherTab.getByRole('option', { name: 'Dutch (Netherlands)', exact: true }).click();
 		await otherTab.getByRole('button', { name: 'Save household', exact: true }).click();
 		await expect.poll(async () => (await readStore(page, 'households'))[0]!.locale).toBe('nl-NL');
@@ -742,7 +742,7 @@ test.describe('meal sheet', () => {
 		await page.goto('/household');
 		await page.getByTestId('weight-unit').getByRole('button').click();
 		await page.getByRole('option', { name: 'oz', exact: true }).click();
-		await page.getByRole('button', { name: 'Save overrides' }).click();
+		await page.getByRole('button', { name: 'Save units and names' }).click();
 		await expect
 			.poll(async () =>
 				(await readStore(page, 'householdUnitDisplayPreferences')).some(
@@ -773,7 +773,7 @@ test.describe('meal sheet', () => {
 		const temperature = page.locator('label', { hasText: 'Temperature unit' });
 		await temperature.getByRole('button').click();
 		await page.getByRole('option', { name: /°F/ }).first().click();
-		await page.getByRole('button', { name: 'Save overrides' }).click();
+		await page.getByRole('button', { name: 'Save units and names' }).click();
 		await expect(temperature).toContainText('°F');
 		await expect
 			.poll(async () =>

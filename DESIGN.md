@@ -25,9 +25,31 @@ Meals without a day wait on a salmon tray at the bottom of every view, in reach 
 
 Lexend (`--font-display`) for headings, dates and meal names, because it was drawn for easier reading. Inter for everything else.
 
+Letters sit in the middle of their plate by their ink, not by their box: `dashboard/monogram.svelte.ts` measures each one. Library drawings do the same through their canvas. Run `node scripts/fit-dishes.mjs` after adding one to `static/dishes`.
+
 ## Shape and depth
 
-Round: plates, tickets and buttons. Days are open columns without boxes, and a line only separates weeks. Shadows belong to a plate being carried.
+Round: plates, tickets and buttons. Days are open columns without boxes, and a line only separates weeks. A shadow belongs to something that floats: a plate being carried, a menu, a dialog (`shadow-float`).
+
+There are two corners. `rounded-control` is half a control's height, so a one-line control is a pill. `rounded-surface` is for what floats. Nothing puts a card in a card.
+
+## Controls
+
+- **Height:** 44 px. A 36 px control (`size="sm"`) stands in a row of text, and `touch-target` gives a finger its 44 px.
+- **Fields:** filled with `--field`, without a border. The label stands above. A placeholder only names a field in a row that has no labels.
+- **Main action:** salmon, once per screen or dialog. Everything else is `secondary` or `ghost`. Something already chosen is near-black. Deleting is soft red, and red text says what went wrong.
+- **Focus:** one outline, from `layout.css`. No component adds its own.
+- **Saving:** the button wakes up when something changed. The result stands beside the button that was pressed.
+
+## Screens
+
+- `PageHeader` opens every screen with the sidebar button, one large heading and the screen's actions.
+- `SettingsGroup` holds one subject. Space separates groups, not lines or boxes. With enough room the heading stands beside its fields.
+- `EmptyPlace` is a laid place with one sentence and one thing to do. `SignInPlace` is the same for a screen that needs to know who is there.
+- `NoticeStrip` says something about the screen, in the screen. `NoticeCard` says something about the app, in the corner.
+- A menu or a panel in place comes before another dialog. A dialog keeps its size while its content changes, and a tall one fills a phone.
+- A row someone can only read is text (`SettingsFacts`), not a disabled field.
+- Nothing explains what the screen already shows.
 
 ## Motion
 

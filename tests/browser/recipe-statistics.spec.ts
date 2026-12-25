@@ -110,11 +110,11 @@ test('recipe counters follow local meal and check-in changes', async () => {
 
 	render(MenuPage);
 	await expect.element(page.getByRole('button', { name: 'Open Sunday soup' })).toBeVisible();
-	await expect.element(page.getByText('0 planned')).toBeVisible();
+	const cooked = page.getByText('Cooked 1×');
+	const liked = page.getByText('You’d plan this again');
 
 	const meal = await planRecipeAsMeal(database, context, recipe.id, { date: '2026-08-22' });
-	await expect.element(page.getByText('1 planned')).toBeVisible();
-	await expect.element(page.getByText('0 cooked')).toBeVisible();
+	await expect.element(cooked).not.toBeInTheDocument();
 
 	// The counters leave a malformed meal out and say so; library updates must not hide that.
 	const notice = page.getByText("1 meal couldn't be read.");
@@ -126,14 +126,12 @@ test('recipe counters follow local meal and check-in changes', async () => {
 
 	await database.meals.update(meal.id, { date: '2026-08-22' });
 	await expect.element(notice).not.toBeInTheDocument();
-	await expect.element(page.getByText('1 planned')).toBeVisible();
 
 	await saveMealCheckIn(database, context, meal.id, { status: 'cooked', verdict: 'repeat' });
-	await expect.element(page.getByText('1 cooked')).toBeVisible();
-	await expect.element(page.getByText('1 reviews')).toBeVisible();
+	await expect.element(cooked).toBeVisible();
+	await expect.element(liked).toBeInTheDocument();
 
 	await deleteMeal(database, context, meal.id);
-	await expect.element(page.getByText('0 planned')).toBeVisible();
-	await expect.element(page.getByText('0 cooked')).toBeVisible();
-	await expect.element(page.getByText('0 reviews')).toBeVisible();
+	await expect.element(cooked).not.toBeInTheDocument();
+	await expect.element(liked).not.toBeInTheDocument();
 });

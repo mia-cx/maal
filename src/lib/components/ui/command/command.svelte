@@ -21,7 +21,8 @@
 	bind:ref
 	data-slot="command"
 	class={cn(
-		'bg-popover text-popover-foreground rounded-xl p-1 flex size-full flex-col overflow-hidden',
+		// In a low window the list gets shorter, down to the search field and one option.
+		'flex size-full min-h-25 flex-col overflow-hidden rounded-[inherit] bg-popover p-1.5 text-popover-foreground',
 		className
 	)}
 	{...restProps}

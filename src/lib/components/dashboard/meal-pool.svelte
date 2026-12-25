@@ -48,7 +48,7 @@
 		class="flex flex-col gap-x-6 pt-2.5 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] @min-[40rem]/tray:flex-row @min-[40rem]/tray:items-center @min-[40rem]/tray:pt-3 @min-[40rem]/tray:pl-6"
 	>
 		<div
-			class="flex shrink-0 items-center justify-between gap-x-4 px-4 pb-1.5 @min-[40rem]/tray:p-0"
+			class="flex min-h-12.5 shrink-0 items-center justify-between gap-x-4 px-4 pb-1.5 @min-[40rem]/tray:min-h-0 @min-[40rem]/tray:p-0"
 		>
 			<h2 id={headingId} class="text-lg leading-none whitespace-nowrap">{m.plan_no_day_yet()}</h2>
 			{#if onaddmeal}
@@ -56,7 +56,7 @@
 					type="button"
 					aria-label={m.plan_add_meal()}
 					title={m.plan_add_meal()}
-					class="on-salmon grid size-10 shrink-0 place-items-center rounded-full bg-white text-[var(--brand-salmon)] transition-transform hover:scale-105 active:scale-95 @min-[40rem]/tray:size-12"
+					class="on-salmon grid size-11 shrink-0 place-items-center rounded-full bg-white text-[var(--brand-salmon)] transition-transform hover:scale-105 active:scale-95 @min-[40rem]/tray:size-12"
 					onclick={() => onaddmeal()}
 				>
 					<PlusIcon class="size-5" strokeWidth={3} />

@@ -22,9 +22,10 @@ export const settingsCategories: SettingsCategory[] = [
 	{ id: 'billing', label: m.settings_billing, icon: CreditCardIcon }
 ];
 
+/** An address for a category that doesn't exist, or has nothing in it yet, opens the account. */
 export const settingsCategoryFromParam = (value: string | null): SettingsCategoryId | null => {
 	if (!value) return null;
-	return settingsCategories.some((category) => category.id === value)
+	return settingsCategories.some((category) => category.id === value && !category.disabled)
 		? (value as SettingsCategoryId)
 		: 'account';
 };

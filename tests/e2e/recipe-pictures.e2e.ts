@@ -6,7 +6,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 const seedProfile = async (page: Page): Promise<void> => {
 	await page.goto('/menu');
-	await expect(page.getByRole('button', { name: 'Add recipe' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'My Menu' })).toBeVisible();
 	await page.evaluate(async () => {
 		const name = (await indexedDB.databases()).find(({ name }) =>
 			name?.startsWith('maal-v2:')
@@ -48,6 +48,11 @@ const seedProfile = async (page: Page): Promise<void> => {
 
 const cardPicture = (page: Page, title: string) =>
 	page.getByRole('button', { name: `Open ${title}` }).locator('img');
+
+const linkPicture = async (page: Page, address: string): Promise<void> => {
+	await page.getByRole('button', { name: 'Change picture' }).click();
+	await page.getByLabel('Image URL').fill(address);
+};
 
 /** The picture has pixels: it loaded and is not a broken image. */
 const expectShown = (page: Page, title: string) =>
@@ -104,7 +109,7 @@ test.describe('a photo on another website', () => {
 			await seedProfile(page);
 			await page.getByRole('button', { name: 'Add recipe' }).click();
 			await page.getByLabel('Title').fill('Linked soup');
-			await page.getByLabel('Image URL').fill(`${origin}${path}`);
+			await linkPicture(page, `${origin}${path}`);
 			await page.getByRole('button', { name: 'Save recipe' }).click();
 			await expectShown(page, 'Linked soup');
 			await expect
@@ -123,7 +128,7 @@ test.describe('a photo on another website', () => {
 		await seedProfile(page);
 		await page.getByRole('button', { name: 'Add recipe' }).click();
 		await page.getByLabel('Title').fill('Soup without a photo');
-		await page.getByLabel('Image URL').fill('http://127.0.0.1:9/gone.png');
+		await linkPicture(page, 'http://127.0.0.1:9/gone.png');
 		await page.getByRole('button', { name: 'Save recipe' }).click();
 		await expect(page.getByRole('button', { name: 'Open Soup without a photo' })).toBeVisible();
 		await expect(cardPicture(page, 'Soup without a photo')).toHaveCount(0);

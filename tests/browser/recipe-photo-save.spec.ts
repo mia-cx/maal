@@ -93,8 +93,14 @@ const save = async () => {
 	await expect.element(title).not.toBeInTheDocument();
 };
 
+const openPicker = async () => {
+	const change = page.getByRole('button', { name: 'Change picture' });
+	if (change.element().getAttribute('aria-expanded') === 'false') await change.click();
+};
+
 let photoHeight = 8;
 const pickPhoto = async (contents?: string) => {
+	await openPicker();
 	const canvas = new OffscreenCanvas(8, (photoHeight += 1));
 	canvas.getContext('2d')!.fillRect(0, 0, 8, 8);
 	const photo = contents ?? (await canvas.convertToBlob({ type: 'image/png' }));
@@ -178,6 +184,7 @@ test.each([
 	await pickPhoto();
 	await save();
 	await open('Stew');
+	await openPicker();
 	await choose();
 	await save();
 
@@ -229,7 +236,9 @@ test('a photo that turns out unusable after the save says so', async () => {
 	await pickPhoto('not a photo');
 	await save();
 	finishPhoto();
-	await expect.element(page.getByRole('alert')).toHaveTextContent(/can't read this file/);
+	await expect
+		.element(page.getByRole('alert'))
+		.toHaveTextContent(/“Tomato soup” was saved without its photo\. Maal can't read this file/);
 	expect(await stored('Tomato soup')).toMatchObject({ imageUrl: null });
 	expect(await keptPhotos()).toBe(0);
 });

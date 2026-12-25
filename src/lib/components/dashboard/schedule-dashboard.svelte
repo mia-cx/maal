@@ -5,6 +5,8 @@
 	import UnreadableRecordsNotice from '$lib/components/unreadable-records-notice.svelte';
 	import { createDraftRecipe } from '$lib/menu/recipe-draft.js';
 	import type { MeasurePreferences } from '$lib/taxonomy/preferences.js';
+	import { intoView } from '$lib/components/into-view.js';
+	import NoticeStrip from '$lib/components/notice-strip.svelte';
 	import AddMealDialog from './add-meal-dialog.svelte';
 	import ContinuousSchedule from './continuous-schedule.svelte';
 	import { RecipeEditSheet, type RecipeMenuItem } from '$lib/components/menu/index.js';
@@ -60,6 +62,7 @@
 		initialUiState,
 		readOnly = false,
 		error: loadError = null,
+		pictureError = null,
 		unreadable = {},
 		onplanrecipe,
 		onmealchange,
@@ -85,6 +88,8 @@
 		readOnly?: boolean;
 		/** A local read or write failure owned by the route, shown in the schedule notice bar. */
 		error?: string | null;
+		/** Why a photo did not reach its recipe, which was saved before the photo was ready. */
+		pictureError?: string | null;
 		/** How many damaged records the route left out of `meals` and `recipes`. */
 		unreadable?: ComponentProps<typeof UnreadableRecordsNotice>;
 		onplanrecipe?: (recipe: RecipeMenuItem, date?: string) => Promise<Meal>;
@@ -302,22 +307,14 @@
 		addMealOpen = false;
 		recipeEditorOpen = true;
 	};
+	/** Rejects when it could not be saved, so the recipe editor stays open and says why. */
 	const saveDraftRecipe = async (recipe: RecipeMenuItem, picture: PictureChoice) => {
 		if (!oncreaterecipe) return;
-		addMealBusy = true;
-		addMealError = null;
-		try {
-			const meal = await oncreaterecipe(recipe, picture, addMealDate);
-			scheduleMeals = [...scheduleMeals, meal];
-			selectedMealId = meal.id;
-			previewOpen = true;
-			draftRecipe = null;
-		} catch (error) {
-			addMealError = error instanceof Error ? error.message : m.menu_could_not_add_that_recipe();
-			addMealOpen = true;
-		} finally {
-			addMealBusy = false;
-		}
+		const meal = await oncreaterecipe(recipe, picture, addMealDate);
+		scheduleMeals = [...scheduleMeals.filter(({ id }) => id !== meal.id), meal];
+		selectedMealId = meal.id;
+		previewOpen = true;
+		draftRecipe = null;
 	};
 	const importRecipeFromUrl = async (url: string) => {
 		if (!onimporturl) {
@@ -388,25 +385,25 @@
 		}
 	});
 
+	/**
+	 * The editor waits for these two and shows a failure itself. Nothing changes on screen before the
+	 * write worked: a new or restored meal would replace what someone typed.
+	 */
 	const saveMealChange = async (meal: Meal) => {
-		const previous = scheduleMeals.find(({ id }) => id === meal.id);
-		replaceMeal(meal);
-		try {
-			await onmealchange?.(meal, previous);
-			mealWriteError = null;
-		} catch (error) {
-			rollBackMealWrite(error);
-		}
+		const stored = incomingMeals;
+		await onmealchange?.(
+			meal,
+			scheduleMeals.find(({ id }) => id === meal.id)
+		);
+		// The stored meals may already hold the change, and then they are newer than this one.
+		if (stored === incomingMeals) replaceMeal(meal);
+		mealWriteError = null;
 	};
 	const removeMeal = async (meal: Meal) => {
+		await onmealdelete?.(meal);
 		scheduleMeals = scheduleMeals.filter(({ id }) => id !== meal.id);
 		selectedMealId = null;
-		try {
-			await onmealdelete?.(meal);
-			mealWriteError = null;
-		} catch (error) {
-			rollBackMealWrite(error);
-		}
+		mealWriteError = null;
 	};
 
 	$effect(() => {
@@ -438,7 +435,7 @@
 			}
 		]
 	}}
-	class="flex h-svh min-w-0 flex-col overflow-hidden bg-background text-foreground"
+	class="flex h-full min-h-[30rem] min-w-0 flex-col overflow-hidden bg-background text-foreground"
 	class:select-none={drag.meal}
 >
 	<ScheduleHeader
@@ -452,8 +449,11 @@
 	/>
 
 	{#if notice}
-		<div class="bg-secondary px-5 py-2.5 text-sm">
-			{notice}
+		<NoticeStrip><p>{notice}</p></NoticeStrip>
+	{/if}
+	{#if pictureError}
+		<div class="shrink-0" {@attach intoView}>
+			<NoticeStrip role="alert"><p>{pictureError}</p></NoticeStrip>
 		</div>
 	{/if}
 	<UnreadableRecordsNotice {...unreadable} />
@@ -518,7 +518,6 @@
 	<MealDragOverlay {drag} />
 	<AddMealDialog
 		bind:open={addMealOpen}
-		date={addMealDate}
 		{recipes}
 		busy={addMealBusy}
 		error={addMealError}
@@ -537,8 +536,8 @@
 		meal={selectedMeal}
 		{householdMembers}
 		{unitPreferences}
-		onmealchange={readOnly ? undefined : (meal) => void saveMealChange(meal)}
-		onmealdelete={readOnly ? undefined : (meal) => void removeMeal(meal)}
+		onmealchange={readOnly ? undefined : saveMealChange}
+		onmealdelete={readOnly ? undefined : removeMeal}
 	/>
 	<MealCheckInDialog
 		bind:open={checkInOpen}

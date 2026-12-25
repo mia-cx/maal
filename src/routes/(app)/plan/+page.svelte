@@ -27,7 +27,7 @@
 	import { dismissReinstatement, readReinstatedIds } from '$lib/client/sync/reinstatements.js';
 	import { executeLocalCommands, type LocalCommand } from '$lib/client/local/commands.js';
 	import { activeHouseholdKey } from '$lib/client/local/profiles.js';
-	import { pictureErrorMessage, savePicture } from '$lib/client/pictures/store.js';
+	import { lostPhotoMessage, savePicture } from '$lib/client/pictures/store.js';
 	import { saveWithPicture } from '$lib/client/recipes/save-with-picture.js';
 	import type { MaalDatabase } from '$lib/client/local/database.js';
 	import {
@@ -37,13 +37,16 @@
 	} from '$lib/client/recipes/index.js';
 	import { fetchRecipeUrlCandidate } from '$lib/client/recipes/url-import.js';
 	import ScheduleDashboard from '$lib/components/dashboard/schedule-dashboard.svelte';
+	import OpeningPlace from '$lib/components/opening-place.svelte';
+	import PageHeader from '$lib/components/page-header.svelte';
+	import StartPlace from '$lib/components/start-place.svelte';
+	import * as m from '$lib/paraglide/messages.js';
 	import type {
 		HouseholdMember,
 		Meal,
 		MealCheckInPayload
 	} from '$lib/components/dashboard/schedule-types.js';
 	import type { RecipeMenuItem } from '$lib/components/menu/index.js';
-	import TestProfile from '$lib/components/test-profile.svelte';
 	import { DomainIdSchema } from '$lib/domain/contracts/primitives.js';
 	import {
 		hasCachedPermission,
@@ -82,12 +85,15 @@
 
 	let database = $state<MaalDatabase | null>(null);
 	let view = $state<PlanView | null>(null);
+	/** Set by the first read, so nobody is asked to sign in while their plan still opens. */
+	let viewWasRead = $state(false);
 	let uiState = $state<{ scope: string; state: ScheduleUiState } | null>(null);
 	let rangeMeals = $state<MealCalendarRangeResult>(noMeals);
 	let poolMeals = $state<MealCalendarRangeResult>(noMeals);
 	let reinstatedMealIds = $state.raw<ReadonlySet<string>>(new Set());
 	let renderedMealRange = $state<MealCalendarRange | null>(null);
 	let error = $state<string | null>(null);
+	let pictureError = $state<string | null>(null);
 	let pendingUiStateWrite: (() => Promise<void>) | null = null;
 	let uiStateWriteTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -235,6 +241,7 @@
 		const { defaultMealServings, householdTimeZone } = view;
 		const opened = database;
 		const context = await commandContext();
+		pictureError = null;
 		const { meal } = await saveWithPicture(database, {
 			recipeId: recipe.id,
 			picture,
@@ -244,7 +251,7 @@
 					sortOrder: null,
 					plannedYield: defaultMealServings
 				}),
-			onfailed: (cause) => (error = pictureErrorMessage(cause))
+			onfailed: (cause) => (pictureError = lostPhotoMessage(recipe.title, cause))
 		});
 		return mealAggregateToScheduleMeal(meal, undefined, householdTimeZone);
 	};
@@ -340,6 +347,7 @@
 							renderedMealRange = null;
 						}
 						view = nextView;
+						viewWasRead = true;
 						// Meals or schedule state that could not be read stay unread when only a profile changes.
 						if (scopeChanged || viewFailed || error !== readError) error = null;
 						viewFailed = false;
@@ -445,6 +453,7 @@
 					initialUiState={uiState.state}
 					readOnly={view.readOnly}
 					{error}
+					{pictureError}
 					{unreadable}
 					onplanrecipe={planRecipe}
 					onmealchange={changeMeal}
@@ -462,25 +471,16 @@
 				/>
 			{/key}
 		{/if}
-	{:else}
-		<div class="grid min-h-svh place-items-center px-6 text-center">
-			<div class="grid justify-items-center gap-3">
-				<p class="text-sm text-muted-foreground">
-					{error ?? 'Choose a local profile and household to start planning.'}
-				</p>
-				<TestProfile {database} as="button" />
+	{:else if error}
+		<OpeningPlace {error} />
+	{:else if viewWasRead}
+		<section class="flex h-full flex-col">
+			<PageHeader title={m.app_meal_plan()} />
+			<div class="grid min-h-0 flex-1 place-items-center overflow-y-auto pb-20">
+				<StartPlace {database} signInTitle={m.app_sign_in_to_plan()} />
 			</div>
-		</div>
+		</section>
 	{/if}
 {:else}
-	<div class="grid min-h-svh place-items-center bg-background px-6 text-center text-foreground">
-		<div class="grid gap-2 text-sm text-muted-foreground">
-			<p>{error ?? 'Opening local Maal data…'}</p>
-			{#if error}
-				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-				<a class="text-primary underline underline-offset-4" href="/recovery">Open local recovery</a
-				>
-			{/if}
-		</div>
-	</div>
+	<OpeningPlace {error} />
 {/if}

@@ -205,7 +205,7 @@ test('opens local account and MCP settings in the shared shell without charging 
 	await expect(page.getByTestId('shared-app-shell')).toHaveCount(1);
 
 	await page.getByRole('button', { name: 'MCP keys' }).click();
-	await expect(page.getByText(/MCP needs an active Maal plan/)).toBeVisible();
+	await expect(page.getByText(/With a Maal plan/)).toBeVisible();
 	expect(apiRequests).toEqual([]);
 });
 
@@ -257,6 +257,34 @@ test('manages a paid MCP key while keeping its raw secret out of IndexedDB', asy
 	await page.goto('/settings/mcp');
 	await expect(page.getByText('mk_secret_once')).toHaveCount(0);
 	expect(methods).toEqual(['GET', 'POST']);
+});
+
+test('forgets a new MCP key when Back closes the settings', async ({ page }) => {
+	await page.route('**/api/auth-slots/*/mcp-keys', (route) =>
+		route.request().method() === 'POST'
+			? route.fulfill({ status: 201, json: { key: 'mk_secret_once', record: keyRecord } })
+			: route.fulfill({ json: { keys: [] } })
+	);
+	await seed(page, true);
+	const openMcpSettings = async () => {
+		await page.getByRole('button', { name: 'Alice de Vries' }).click();
+		await page.getByRole('menuitem', { name: 'Settings' }).click();
+		await page.getByRole('button', { name: 'MCP keys' }).click();
+		await expect(page.getByText('MCP server address')).toBeVisible();
+	};
+	await openMcpSettings();
+	await page.getByRole('button', { name: 'Create MCP key' }).click();
+	await page.getByLabel('Label').fill('Kitchen agent');
+	await page.getByRole('button', { name: 'Create MCP key' }).last().click();
+	await expect(page.getByText('mk_secret_once')).toBeVisible();
+
+	await page.goBack();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+
+	await openMcpSettings();
+	await expect(page.getByText('Kitchen agent')).toBeVisible();
+	await expect(page.getByText('mk_secret_once')).toHaveCount(0);
+	await expect(page.getByText(/Copy it now/)).toHaveCount(0);
 });
 
 test('keeps the approved settings and subscribe composition at desktop and phone widths', async ({
@@ -312,6 +340,8 @@ test('keeps the approved settings and subscribe composition at desktop and phone
 			}
 		});
 	});
+	// The meal plan behind the settings shows the current week.
+	await page.clock.setFixedTime(new Date('2026-08-24T12:00:00.000Z'));
 	await page.setViewportSize({ width: 1280, height: 820 });
 	await seed(page);
 	await page.goto('/settings/account');
@@ -333,7 +363,7 @@ test('keeps the approved settings and subscribe composition at desktop and phone
 
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto('/settings/security');
-	await expect(page.getByText('Retained account session')).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Sign-in' })).toBeVisible();
 	await expect(page).toHaveScreenshot('settings-security-phone.png', {
 		animations: 'disabled',
 		maxDiffPixelRatio: 0.01

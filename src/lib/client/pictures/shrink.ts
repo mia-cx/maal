@@ -9,6 +9,9 @@ import * as m from '$lib/paraglide/messages';
 /** A photo Maal can't use. Its message is the localized copy the editor shows. */
 export class PictureError extends Error {}
 
+/** Reading a larger file can take all the memory a phone gives a page. Cameras stay well below it. */
+const MAX_PHOTO_MEGABYTES = 50;
+
 /** Tried in turn, until the picture is small enough. */
 const QUALITIES = [0.8, 0.6, 0.4] as const;
 
@@ -31,6 +34,9 @@ const encode = async (canvas: OffscreenCanvas, quality: number): Promise<Blob> =
  * location and everything else a camera wrote into the file is gone.
  */
 export const shrinkPicture = async (file: Blob): Promise<Blob> => {
+	if (file.size > MAX_PHOTO_MEGABYTES * 1_000_000) {
+		throw new PictureError(m.menu_picture_too_large({ size: MAX_PHOTO_MEGABYTES }));
+	}
 	const bitmap = await createImageBitmap(file).catch(() => {
 		throw new PictureError(m.menu_picture_unreadable());
 	});

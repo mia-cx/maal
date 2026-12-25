@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { liveQuery } from 'dexie';
 	import { onMount } from 'svelte';
@@ -16,8 +15,11 @@
 	import { activeHouseholdKey } from '$lib/client/local/profiles.js';
 	import * as m from '$lib/paraglide/messages.js';
 	import BillingPlanPicker from '$lib/components/billing/billing-plan-picker.svelte';
+	import EmptyPlace from '$lib/components/empty-place.svelte';
+	import { intoView } from '$lib/components/into-view.js';
+	import PageHeader from '$lib/components/page-header.svelte';
+	import StartPlace from '$lib/components/start-place.svelte';
 	import { Button } from '$lib/components/ui/button/index.js';
-	import WordmarkLogo from '$lib/components/wordmark-logo.svelte';
 	import type {
 		BillingCapability,
 		BillingPrice,
@@ -44,6 +46,11 @@
 	let busy = $state(false);
 	let error = $state<string | null>(null);
 	let requestedProjectionFor = $state<string | null>(null);
+	const hasPlan = $derived(
+		view?.planGrant === 'household' ||
+			view?.capability?.state === 'enabled' ||
+			view?.capability?.state === 'grace'
+	);
 
 	const useProjection = (projection: BillingProjectionEnvelope) => {
 		if (!view || projection.capability.householdId !== view.householdId) return;
@@ -193,82 +200,92 @@
 
 <svelte:head><title>{m.billing_start_subscription_maal()}</title></svelte:head>
 
-<section
-	class="grid min-h-svh items-start justify-items-center overflow-y-auto bg-background px-4 py-12 text-foreground md:place-items-center md:py-16"
->
-	<div class="mx-auto grid w-full max-w-5xl gap-10">
-		<div class="grid justify-items-center gap-5 text-center">
-			<WordmarkLogo class="h-8 w-auto" />
-			<div class="grid gap-3">
-				<h1 class="text-3xl font-semibold tracking-tight text-balance md:text-4xl">
-					{view
-						? m.billing_choose_a_plan_for_household({ householdName: view.householdName })
-						: m.billing_choose_a_maal_plan()}
-				</h1>
-				<p class="mx-auto max-w-2xl text-sm text-muted-foreground">
-					{view
-						? m.billing_subscription_applies_to_household({ householdName: view.householdName })
-						: m.billing_plan_adds_services()}
-				</p>
+<section class="flex h-full flex-col bg-background text-foreground">
+	<PageHeader />
+	<div class="grid min-h-0 flex-1 justify-items-center overflow-y-auto px-6 pt-4 pb-20">
+		{#if database && !loading && !view}
+			<div class="my-auto">
+				<StartPlace {database} signInTitle={m.billing_sign_in_to_choose()} />
 			</div>
-		</div>
-
-		{#if loading}
-			<p class="text-center text-sm text-muted-foreground">{m.settings_loading_billing()}</p>
-		{:else if !view}
-			<div class="grid justify-items-center gap-3 text-center">
-				<p class="text-sm text-muted-foreground">
-					{m.billing_choose_profile_and_household_first()}
-				</p>
-				<Button href="/household" variant="outline">{m.household_household_settings()}</Button>
+		{:else if view?.localOnly}
+			<div class="my-auto">
+				<EmptyPlace
+					level={1}
+					title={m.billing_connect_household_before_subscribing({
+						householdName: view.householdName
+					})}
+				>
+					<Button href={resolve('/household')}>{m.household_household_settings()}</Button>
+				</EmptyPlace>
 			</div>
-		{:else if view.localOnly}
-			<div class="grid justify-items-center gap-3 text-center">
-				<p class="text-sm text-muted-foreground">
-					{m.billing_connect_household_before_subscribing({ householdName: view.householdName })}
-				</p>
-				<Button href="/household" variant="outline">{m.household_household_settings()}</Button>
+		{:else if view && !view.canManage}
+			<div class="my-auto">
+				<EmptyPlace level={1} title={m.billing_manager_required()}>
+					<Button variant="secondary" href={resolve('/plan')}>
+						{m.household_back_to_meal_plan()}
+					</Button>
+				</EmptyPlace>
 			</div>
-		{:else if !view.canManage}
-			<p class="text-center text-sm text-muted-foreground">{m.billing_manager_required()}</p>
-		{:else if view.planGrant === 'household' || view.capability?.state === 'enabled' || view.capability?.state === 'grace'}
-			<div class="grid justify-items-center gap-3 text-center">
-				<p class="text-sm text-muted-foreground">
-					{m.billing_household_has_service({ householdName: view.householdName })}
-				</p>
-				<div class="flex flex-wrap justify-center gap-2">
+		{:else if view && hasPlan}
+			<div class="my-auto grid justify-items-center gap-3">
+				<EmptyPlace
+					level={1}
+					title={m.billing_household_has_service({ householdName: view.householdName })}
+				>
 					{#if view.ownsBilling}
-						<Button disabled={busy} onclick={() => void portal()}>
+						<Button variant="secondary" disabled={busy} onclick={() => void portal()}>
 							{busy ? m.billing_opening() : m.billing_manage_subscriptions()}
 						</Button>
 					{/if}
-					<Button variant="outline" onclick={() => goto(resolve('/plan'))}
-						>{m.household_back_to_meal_plan()}</Button
-					>
-				</div>
+					<Button href={resolve('/plan')}>{m.household_back_to_meal_plan()}</Button>
+				</EmptyPlace>
+				{@render problem()}
 			</div>
-		{:else if view.prices.length > 0}
-			<BillingPlanPicker
-				pricing={view.prices}
-				trialAvailable={view.trialAvailable}
-				disabled={busy}
-				onselect={(priceId) => void checkout(priceId)}
-				ontrial={(priceId) => void trial(priceId)}
-			/>
-		{:else if !busy}
-			<div class="grid justify-items-center gap-3 text-center">
-				<p class="text-sm text-muted-foreground">{m.billing_pricing_unavailable()}</p>
-				<Button
-					variant="outline"
-					onclick={() => {
-						requestedProjectionFor = null;
-						const local = database;
-						const currentView = view;
-						if (local && currentView) void refresh(local, currentView);
-					}}>{m.menu_try_again()}</Button
-				>
+		{:else}
+			<div class="my-auto grid w-full max-w-3xl gap-12">
+				<div class="grid gap-3 text-center">
+					<h1
+						class="text-3xl leading-tight tracking-tight text-balance break-words @min-[52rem]/dashboard-main:text-[2.75rem]"
+					>
+						{view
+							? m.billing_choose_a_plan_for_household({ householdName: view.householdName })
+							: m.billing_choose_a_maal_plan()}
+					</h1>
+					<p class="mx-auto max-w-md text-base text-pretty text-muted-foreground">
+						{m.billing_what_you_get()}
+					</p>
+				</div>
+				{#if view && view.prices.length > 0}
+					<BillingPlanPicker
+						pricing={view.prices}
+						trialAvailable={view.trialAvailable}
+						disabled={busy}
+						onselect={(priceId) => void checkout(priceId)}
+						ontrial={(priceId) => void trial(priceId)}
+					/>
+				{:else if loading || busy}
+					<p class="text-center text-base text-muted-foreground" role="status">
+						{m.settings_loading_billing()}
+					</p>
+				{:else}
+					<Button
+						class="justify-self-center"
+						onclick={() => {
+							requestedProjectionFor = null;
+							const local = database;
+							const currentView = view;
+							if (local && currentView) void refresh(local, currentView);
+						}}>{m.menu_try_again()}</Button
+					>
+				{/if}
+				{@render problem()}
 			</div>
 		{/if}
-		{#if error}<p class="text-center text-sm text-destructive" role="alert">{error}</p>{/if}
 	</div>
 </section>
+
+{#snippet problem()}
+	{#if error}
+		<p class="text-center text-base text-destructive" role="alert" {@attach intoView}>{error}</p>
+	{/if}
+{/snippet}

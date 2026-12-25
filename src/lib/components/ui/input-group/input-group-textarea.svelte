@@ -11,11 +11,10 @@
 	}: ComponentProps<typeof Textarea> = $props();
 </script>
 
-<!-- The group draws the focus ring, as in input-group-input.svelte. -->
 <Textarea
 	bind:ref
 	class={cn(
-		'outline-none! rounded-none border-0 bg-transparent py-2 shadow-none ring-0 focus-visible:ring-0 aria-invalid:ring-0 dark:bg-transparent flex-1 resize-none',
+		'flex-1 resize-none rounded-none bg-transparent outline-none! hover:bg-transparent',
 		className
 	)}
 	bind:value

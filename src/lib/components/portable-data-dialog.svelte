@@ -1,6 +1,5 @@
 <script lang="ts">
 	import DownloadIcon from '@lucide/svelte/icons/download';
-	import FileArchiveIcon from '@lucide/svelte/icons/file-archive';
 	import UploadIcon from '@lucide/svelte/icons/upload';
 
 	import { decodePortableArchive } from '$lib/client/portability/archive.js';
@@ -15,8 +14,8 @@
 	} from '$lib/client/portability/import.js';
 	import type { MaalDatabase } from '$lib/client/local/database.js';
 	import type { PortableArchive } from '$lib/domain/portability/schema.js';
-	import * as Alert from '$lib/components/ui/alert/index.js';
-	import { Button } from '$lib/components/ui/button/index.js';
+	import { intoView } from '$lib/components/into-view.js';
+	import { Button, buttonVariants } from '$lib/components/ui/button/index.js';
 	import * as Dialog from '$lib/components/ui/dialog/index.js';
 	import * as NativeSelect from '$lib/components/ui/native-select/index.js';
 
@@ -37,6 +36,7 @@
 	const totalWrites = $derived(
 		plan ? Object.values(plan.summary).reduce((total, count) => total + count, 0) : 0
 	);
+	const records = $derived(totalWrites === 1 ? '1 record' : `${totalWrites} records`);
 	const canCopyAny = $derived(
 		plan?.collisions.some(({ allowedResolutions }) =>
 			allowedResolutions.includes('import-as-copy')
@@ -112,15 +112,18 @@
 		}
 	};
 
-	const resolveCollision = async (collisionId: string, resolution: ImportResolution) => {
+	/** Plans again with these choices. When that fails, the choices of the plan on screen come back. */
+	const resolveCollisions = async (chosen: Record<string, ImportResolution>) => {
 		if (!archive) return;
-		resolutions = { ...resolutions, [collisionId]: resolution };
+		const before = resolutions;
+		resolutions = { ...resolutions, ...chosen };
 		pending = true;
 		message = '';
 		failed = false;
 		try {
 			await buildPlan(archive);
 		} catch (error) {
+			resolutions = before;
 			failed = true;
 			message = errorMessage(error);
 		} finally {
@@ -129,19 +132,7 @@
 	};
 
 	const resolveAll = async (resolution: ImportResolution) => {
-		if (!archive || !plan) return;
-		resolutions = { ...resolutions, ...bulkResolutions(plan.collisions, resolution) };
-		pending = true;
-		message = '';
-		failed = false;
-		try {
-			await buildPlan(archive);
-		} catch (error) {
-			failed = true;
-			message = errorMessage(error);
-		} finally {
-			pending = false;
-		}
+		if (plan) await resolveCollisions(bulkResolutions(plan.collisions, resolution));
 	};
 
 	const importData = async () => {
@@ -151,7 +142,7 @@
 		failed = false;
 		try {
 			await commitPortableImport(database, plan);
-			message = `Imported ${totalWrites} records from ${fileName}.`;
+			message = `Imported ${records} from ${fileName}.`;
 			archive = null;
 			plan = null;
 			resolutions = {};
@@ -165,45 +156,36 @@
 </script>
 
 <Dialog.Root bind:open>
-	<Dialog.Content class="max-h-[min(44rem,calc(100vh-2rem))] overflow-y-auto sm:max-w-lg">
+	<Dialog.Content class="gap-8 sm:max-w-lg">
 		<Dialog.Header>
 			<Dialog.Title>Import or export data</Dialog.Title>
 			<Dialog.Description>
-				Archives let you move or back up everything this profile can see. They do not include
-				sign-in, billing, sync, or device settings.
+				An archive holds your recipes, meals, check-ins and preferences. It isn’t encrypted, so keep
+				it private.
 			</Dialog.Description>
 		</Dialog.Header>
 
-		<Alert.Root>
-			<FileArchiveIcon />
-			<Alert.Title>Keep archives private</Alert.Title>
-			<Alert.Description>
-				The ZIP is not encrypted and may include recipes, meal history, check-ins, and household
-				preferences.
-			</Alert.Description>
-		</Alert.Root>
-
-		<section class="grid gap-2 rounded-lg border p-3">
-			<div>
-				<h3 class="text-sm font-medium">Export this profile</h3>
-				<p class="text-xs text-muted-foreground">Works entirely on this device.</p>
-			</div>
-			<Button variant="outline" disabled={pending || !profileId} onclick={() => void exportData()}>
+		<section class="grid gap-3">
+			<h3 class="text-lg">Export this profile</h3>
+			<Button
+				variant="secondary"
+				class="justify-self-start"
+				disabled={pending || !profileId}
+				onclick={() => void exportData()}
+			>
 				<DownloadIcon /> Export Maal archive
 			</Button>
 		</section>
 
-		<section class="grid gap-3 rounded-lg border p-3">
-			<div>
-				<h3 class="text-sm font-medium">Import into this profile</h3>
-				<p class="text-xs text-muted-foreground">
-					Maal checks the whole archive before changing local data.
-				</p>
-			</div>
+		<section class="grid gap-3">
+			<h3 class="text-lg">Import into this profile</h3>
 			<label
-				class="inline-flex h-8 cursor-pointer items-center justify-center gap-2 rounded-md border bg-background px-3 text-sm font-medium hover:bg-accent"
+				class={[
+					buttonVariants({ variant: 'secondary' }),
+					'justify-self-start has-disabled:pointer-events-none has-disabled:text-muted-foreground'
+				]}
 			>
-				<UploadIcon class="size-4" /> Choose Maal archive
+				<UploadIcon /> Choose Maal archive
 				<input
 					class="sr-only"
 					type="file"
@@ -214,61 +196,61 @@
 			</label>
 
 			{#if plan}
-				<div class="grid gap-1 text-xs">
-					<p><span class="font-medium">{fileName}</span> · {totalWrites} records ready</p>
+				<div class="grid gap-1 text-sm leading-relaxed">
+					<p class="break-words">
+						<span class="font-semibold">{fileName}</span> · {records} ready
+					</p>
 					{#each plan.warnings as warning, warningIndex (warningIndex)}
 						<p class="text-muted-foreground">{warning}</p>
 					{/each}
 				</div>
 
 				{#if plan.collisions.length > 0}
-					<div class="grid gap-2">
-						<div class="flex flex-wrap items-center justify-between gap-2">
-							<h4 class="text-xs font-medium">Choose how to handle matching records</h4>
-							<div class="flex flex-wrap gap-1">
+					<div class="grid gap-3 pt-3">
+						<h4 class="text-base">Choose how to handle matching records</h4>
+						<div class="flex flex-wrap gap-2">
+							<Button
+								size="sm"
+								variant="secondary"
+								disabled={pending}
+								onclick={() => void resolveAll('keep-local')}>Keep all local</Button
+							>
+							<Button
+								size="sm"
+								variant="secondary"
+								disabled={pending}
+								onclick={() => void resolveAll('replace')}>Replace all</Button
+							>
+							{#if canCopyAny}
 								<Button
-									size="xs"
-									variant="ghost"
+									size="sm"
+									variant="secondary"
 									disabled={pending}
-									onclick={() => void resolveAll('keep-local')}>Keep all local</Button
+									onclick={() => void resolveAll('import-as-copy')}>Import all as copies</Button
 								>
-								<Button
-									size="xs"
-									variant="ghost"
-									disabled={pending}
-									onclick={() => void resolveAll('replace')}>Replace all</Button
-								>
-								{#if canCopyAny}
-									<Button
-										size="xs"
-										variant="ghost"
-										disabled={pending}
-										onclick={() => void resolveAll('import-as-copy')}>Import all as copies</Button
-									>
-								{/if}
-							</div>
+							{/if}
 						</div>
 						{#each plan.collisions as collision (collision.collisionId)}
-							<div class="flex items-center justify-between gap-3 rounded-md bg-muted/50 p-2">
-								<div class="grid min-w-0 text-xs">
-									<p class="truncate font-medium">
+							<div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+								<div class="grid min-w-0 flex-[1_1_7rem] leading-snug">
+									<p class="font-medium">
 										{collision.label || recordKind[collision.store]}
 									</p>
-									<p class="truncate text-muted-foreground">
+									<p class="text-sm text-muted-foreground">
 										{recordKind[collision.store]} · {collision.kind === 'primary-id'
 											? 'same ID'
 											: 'same name'}
 									</p>
 								</div>
 								<NativeSelect.Root
-									class="w-36 shrink-0"
+									class="w-44 max-w-full"
 									aria-label={`What to do with ${collision.label || recordKind[collision.store]}`}
 									value={resolutions[collision.collisionId] ?? ''}
 									onchange={(event) =>
-										void resolveCollision(
-											collision.collisionId,
-											(event.currentTarget as HTMLSelectElement).value as ImportResolution
-										)}
+										void resolveCollisions({
+											[collision.collisionId]: (event.currentTarget as HTMLSelectElement)
+												.value as ImportResolution
+										})}
 								>
 									<option value="" disabled>Choose…</option>
 									{#if collision.allowedResolutions.includes('keep-local')}
@@ -287,16 +269,19 @@
 				{/if}
 
 				<Button
+					class="mt-2 justify-self-start"
 					disabled={pending || plan.unresolvedCollisionIds.length > 0}
 					onclick={() => void importData()}
 				>
-					<UploadIcon /> Import {totalWrites} records
+					Import {records}
 				</Button>
 			{/if}
 		</section>
 
 		{#if message}
-			<p class:text-destructive={failed} class="text-sm" role="status">{message}</p>
+			<p class={['break-words', failed && 'text-destructive']} role="status" {@attach intoView}>
+				{message}
+			</p>
 		{/if}
 	</Dialog.Content>
 </Dialog.Root>

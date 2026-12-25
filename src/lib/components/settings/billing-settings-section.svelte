@@ -13,7 +13,9 @@
 	import { readPlanGrants } from '$lib/client/plan-grants.js';
 	import type { MaalDatabase } from '$lib/client/local/database.js';
 	import * as m from '$lib/paraglide/messages.js';
+	import { getLocale } from '$lib/paraglide/runtime.js';
 	import BillingPlanPicker from '$lib/components/billing/billing-plan-picker.svelte';
+	import { intoView } from '$lib/components/into-view.js';
 	import { Button } from '$lib/components/ui/button/index.js';
 	import * as Select from '$lib/components/ui/select/index.js';
 	import type {
@@ -31,8 +33,7 @@
 		householdName,
 		workosUserId,
 		localOnly,
-		transferCandidates,
-		showHeading = true
+		transferCandidates
 	}: {
 		database: MaalDatabase;
 		profileId: string;
@@ -41,7 +42,6 @@
 		workosUserId: string;
 		localOnly: boolean;
 		transferCandidates: readonly { workosUserId: string; name: string }[];
-		showHeading?: boolean;
 	} = $props();
 
 	let capability = $state<BillingCapability | null>(null);
@@ -50,7 +50,9 @@
 	let prices = $state<readonly BillingPrice[]>([]);
 	let trialAvailable = $state(false);
 	let busy = $state(false);
-	let error = $state<string | null>(null);
+	type ProblemPlace = 'plan' | 'prices' | 'transfer';
+	/** What went wrong, shown by the buttons that were pressed. */
+	let problem = $state<{ at: ProblemPlace; text: string } | null>(null);
 	let selectedTransferUserId = $state('');
 
 	let canManage = $state(false);
@@ -64,7 +66,9 @@
 					: m.billing_active()
 			: capability?.state === 'grace'
 				? m.billing_grace_through({
-						date: new Date(capability.graceUntil!).toLocaleDateString()
+						date: new Date(capability.graceUntil!).toLocaleDateString(getLocale(), {
+							dateStyle: 'long'
+						})
 					})
 				: planGrant
 					? m.billing_active()
@@ -87,11 +91,11 @@
 	const refresh = async () => {
 		if (busy || localOnly) return;
 		busy = true;
-		error = null;
+		problem = null;
 		try {
 			useProjection(await refreshBillingProjection(database, profileId, householdId));
 		} catch {
-			error = m.billing_refresh_failed();
+			problem = { at: 'plan', text: m.billing_refresh_failed() };
 		} finally {
 			busy = false;
 		}
@@ -138,7 +142,7 @@
 
 	const checkout = async (priceId: string) => {
 		busy = true;
-		error = null;
+		problem = null;
 		try {
 			const { url } = await beginCheckout(database, profileId, householdId, priceId);
 			if (url) window.location.assign(url);
@@ -150,10 +154,10 @@
 				cause instanceof LocalBillingRequestFailed &&
 				cause.safeMessage.includes('already_subscribed')
 			) {
-				if (ownsBilling) return portal();
-				error = m.billing_checkout_already_subscribed();
+				if (ownsBilling) return portal('prices');
+				problem = { at: 'prices', text: m.billing_checkout_already_subscribed() };
 			} else {
-				error = m.billing_checkout_failed();
+				problem = { at: 'prices', text: m.billing_checkout_failed() };
 			}
 			busy = false;
 		}
@@ -161,25 +165,25 @@
 
 	const trial = async (priceId: string) => {
 		busy = true;
-		error = null;
+		problem = null;
 		try {
 			await beginTrial(database, profileId, householdId, priceId);
 			await refreshBillingProjection(database, profileId, householdId).then(useProjection);
 		} catch {
-			error = m.billing_trial_failed();
+			problem = { at: 'prices', text: m.billing_trial_failed() };
 		} finally {
 			busy = false;
 		}
 	};
 
-	const portal = async () => {
+	const portal = async (at: ProblemPlace) => {
 		busy = true;
-		error = null;
+		problem = null;
 		try {
 			const { url } = await openBillingPortal(database, profileId, householdId);
 			window.location.assign(url);
 		} catch {
-			error = m.billing_portal_failed();
+			problem = { at, text: m.billing_portal_failed() };
 			busy = false;
 		}
 	};
@@ -187,95 +191,85 @@
 	const transfer = async () => {
 		if (!selectedTransferUserId) return;
 		busy = true;
-		error = null;
+		problem = null;
 		try {
 			await transferBillingOwner(database, profileId, householdId, selectedTransferUserId);
 			await refreshBillingProjection(database, profileId, householdId).then(useProjection);
 			selectedTransferUserId = '';
 		} catch {
-			error = m.billing_transfer_failed();
+			problem = { at: 'transfer', text: m.billing_transfer_failed() };
 		} finally {
 			busy = false;
 		}
 	};
 </script>
 
-<section
-	class="grid gap-4"
-	class:border-t={showHeading}
-	class:border-border={showHeading}
-	class:pt-4={showHeading}
-	aria-label={m.settings_billing()}
->
-	{#if showHeading}
-		<div class="grid gap-1">
-			<h2 class="text-sm font-medium">{m.settings_billing()}</h2>
-			<p class="text-xs text-muted-foreground">
-				{m.billing_plan_adds_services_for_household({ householdName })}
-			</p>
-		</div>
-	{:else}
-		<p class="text-xs text-muted-foreground">
-			{m.billing_plan_adds_services_for_household({ householdName })}
-		</p>
+{#snippet problemAt(place: ProblemPlace)}
+	{#if problem?.at === place}
+		<p class="text-sm text-destructive" role="alert" {@attach intoView}>{problem.text}</p>
 	{/if}
+{/snippet}
 
+<section class="grid gap-8" aria-label={m.settings_billing()}>
 	{#if localOnly}
-		<p class="text-xs text-muted-foreground">
+		<p class="max-w-prose text-pretty">
 			{m.billing_connect_household_before_subscribing({ householdName })}
 		</p>
 	{:else}
-		<div class="flex flex-wrap items-center justify-between gap-3 py-2">
-			<div class="min-w-0">
-				<p class="truncate text-xs font-medium">{householdName} · {m.billing_current()}</p>
-				<p class="truncate text-xs text-muted-foreground">{capabilityLabel}</p>
+		<div class="grid gap-4">
+			<div class="grid gap-1">
+				<p class="wrap-anywhere text-muted-foreground">{householdName}</p>
+				<p class="font-display text-2xl leading-tight font-bold tracking-tight">
+					{capabilityLabel}
+				</p>
+				{#if capability?.state === 'grace'}
+					<p class="mt-1 max-w-prose text-pretty">{m.billing_grace_notice()}</p>
+				{:else if !householdHasPlan}
+					<p class="mt-1 max-w-prose text-pretty">{m.billing_what_you_get()}</p>
+				{/if}
 			</div>
 			<div class="flex flex-wrap gap-2">
-				{#if ownsBilling}
-					<Button variant="outline" size="sm" disabled={busy} onclick={() => void portal()}>
-						{busy ? m.billing_opening() : m.billing_manage_subscriptions()}
-					</Button>
-				{/if}
 				{#if canManage && !householdHasPlan && prices.length === 0}
-					<Button variant="outline" size="sm" disabled={busy} onclick={() => void refresh()}>
+					<Button disabled={busy} onclick={() => void refresh()}>
 						{busy ? m.settings_loading_billing() : m.billing_see_plans()}
 					</Button>
 				{:else if !ownsBilling}
-					<Button variant="outline" size="sm" disabled={busy} onclick={() => void refresh()}>
+					<Button variant="secondary" disabled={busy} onclick={() => void refresh()}>
 						{busy ? m.settings_loading_billing() : m.settings_refresh()}
 					</Button>
 				{/if}
+				{#if ownsBilling}
+					<Button variant="secondary" disabled={busy} onclick={() => void portal('plan')}>
+						{busy ? m.billing_opening() : m.billing_manage_subscriptions()}
+					</Button>
+				{/if}
 			</div>
+			{@render problemAt('plan')}
 		</div>
 
-		{#if capability?.state === 'grace'}
-			<p
-				class="rounded-md border border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground"
-			>
-				{m.billing_grace_notice()}
-			</p>
-		{/if}
-
 		{#if canManage && !householdHasPlan && prices.length > 0}
-			<BillingPlanPicker
-				pricing={prices}
-				{trialAvailable}
-				disabled={busy}
-				onselect={(priceId) => void checkout(priceId)}
-				ontrial={(priceId) => void trial(priceId)}
-			/>
+			<div class="grid gap-4">
+				<BillingPlanPicker
+					pricing={prices}
+					{trialAvailable}
+					disabled={busy}
+					onselect={(priceId) => void checkout(priceId)}
+					ontrial={(priceId) => void trial(priceId)}
+				/>
+				{@render problemAt('prices')}
+			</div>
 		{/if}
 
 		{#if ownsBilling && transferCandidates.length > 0}
-			<div class="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
-				<label class="grid gap-1 text-xs font-medium">
+			<div class="flex flex-wrap items-end gap-2">
+				<label class="grid min-w-0 flex-[1_1_12rem] gap-1.5 text-sm font-semibold">
 					{m.billing_transfer_ownership()}
 					<Select.Root type="single" bind:value={selectedTransferUserId}>
-						<Select.Trigger class="!h-9 w-full text-sm">
+						<Select.Trigger>
 							{transferCandidates.find(({ workosUserId: id }) => id === selectedTransferUserId)
 								?.name ?? m.billing_choose_household_manager()}
 						</Select.Trigger>
-						<Select.Content>
+						<Select.Content aria-label={m.billing_transfer_ownership()}>
 							{#each transferCandidates as candidate (candidate.workosUserId)}
 								<Select.Item value={candidate.workosUserId}>{candidate.name}</Select.Item>
 							{/each}
@@ -284,13 +278,12 @@
 				</label>
 				<Button
 					type="button"
-					variant="outline"
+					variant="secondary"
 					disabled={busy || !selectedTransferUserId}
 					onclick={() => void transfer()}>{m.billing_transfer()}</Button
 				>
+				<div class="basis-full empty:hidden">{@render problemAt('transfer')}</div>
 			</div>
 		{/if}
 	{/if}
-
-	{#if error}<p class="text-xs text-destructive" aria-live="polite">{error}</p>{/if}
 </section>

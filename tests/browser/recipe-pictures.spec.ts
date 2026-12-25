@@ -61,6 +61,13 @@ test('refuses a file that is not a photo and stores nothing', async () => {
 	expect(await database.pictures.count()).toBe(0);
 });
 
+test('refuses a photo over 50 MB before reading it', async () => {
+	const read = vi.spyOn(globalThis, 'createImageBitmap');
+	const file = new File([new Uint8Array(50_000_001)], 'soup.jpg', { type: 'image/jpeg' });
+	await expect(savePicture(database, file, 'user_alice')).rejects.toThrow(/too large/);
+	expect(read).not.toHaveBeenCalled();
+});
+
 test('a photo leaves memory once nothing on screen shows it', async () => {
 	const id = uuidv7();
 	const shared = await getBrowserDatabase();
@@ -100,6 +107,7 @@ test('a recipe made while planning a meal can have an uploaded photo', async () 
 	await page.getByRole('button', { name: 'Add meal' }).first().click();
 	await page.getByPlaceholder('Recipe name or https://…').fill('Leek pie');
 	await page.getByRole('option', { name: 'New recipe: Leek pie' }).click();
+	await page.getByRole('button', { name: 'Change picture' }).click();
 	await expect.element(page.getByRole('button', { name: 'Upload photo' })).toBeEnabled();
 });
 
