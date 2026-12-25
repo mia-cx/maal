@@ -75,12 +75,13 @@ Cloudflare resource names describe the environment and never include an applicat
 
 | Environment | Worker         | D1             | R2                    |
 | ----------- | -------------- | -------------- | --------------------- |
-| Local       | `maal-local`   | `maal-local`   | `maal-local-images`   |
-| Staging     | `maal-staging` | `maal-staging` | `maal-staging-images` |
-| Production  | `maal`         | `maal-prod`    | `maal-images`         |
+| Local       | `maal-local`   | `maal-local`   | `maal-local-ugc`      |
+| Staging     | `maal-staging` | `maal-staging` | `maal-staging-ugc`    |
+| Production  | `maal`         | `maal-prod`    | `maal-production-ugc` |
 
-A deploy fails while its R2 bucket does not exist. The buckets have no public address: only the Worker reads
-them.
+The buckets hold user-generated content: anything people upload, each kind under its own prefix. Recipe photos
+are under `pictures/`, and profile images, banners or files can follow. A deploy fails while its R2 bucket does
+not exist. The buckets have no public address: only the Worker reads them.
 
 The tracked Wrangler configuration retains the existing staging and production D1 IDs. Future application and
 schema versions migrate these databases in place through the committed forward-only migration chain. They do

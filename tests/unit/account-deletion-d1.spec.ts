@@ -341,7 +341,7 @@ const providers = (afterEffect: (step: string) => void = () => undefined) => {
 	return { identity, stripe, members, users, customers, subscriptionMetadata };
 };
 
-const images = async () => (await miniflare.getR2Bucket('IMAGES')) as unknown as R2Bucket;
+const images = async () => (await miniflare.getR2Bucket('UGC')) as unknown as R2Bucket;
 
 const maintain = async ({ identity, stripe }: ReturnType<typeof providers>) =>
 	runScheduledMaintenance(database, identity, stripe, await images());
