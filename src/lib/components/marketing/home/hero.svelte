@@ -241,10 +241,16 @@
 	.sparkles,
 	.dish {
 		position: absolute;
+	}
+	.sparkles,
+	.dish {
 		left: 50%;
 		translate: -50% 0;
 	}
 	.cat {
+		/* A fractional transform here would blur the pointer under her paw. */
+		inset-inline: 0;
+		margin-inline: auto;
 		pointer-events: none;
 		width: var(--cat-size);
 		bottom: calc(100% - var(--cat-size) * 0.09);

@@ -1,6 +1,29 @@
 import { expect, it } from 'vitest';
 import { createPlay, pawOffset } from './hero-cat-motion';
 
+it('follows a falling pointer from the air to the table without putting the paw away', () => {
+	const cat = createPlay();
+	cat.aim(245, 50, 0);
+	for (let ms = 0; ms < 400; ms += 10) cat.step(ms);
+	for (let ms = 400; ms < 600; ms += 10) {
+		cat.aim(240, Math.min(136, 119 + (ms - 400) / 5), ms);
+		expect(cat.step(ms).extension).toBe(1);
+	}
+	expect(cat.step(600)).toMatchObject({ over: true, y: 17, pressure: 1 });
+});
+
+it('catches with both paws in the overlap and keeps the nearer paw down when the other lets go', () => {
+	const cat = createPlay();
+	cat.aim(124, 149, 0);
+	for (let ms = 0; ms < 350; ms += 10) cat.step(ms);
+	expect(cat.other).toMatchObject({ paw: 71, pressure: 1 });
+	expect(cat.step(350)).toMatchObject({ paw: 167, pressure: 1 });
+	cat.aim(242, 130, 350);
+	for (let ms = 350; ms < 950; ms += 10) cat.step(ms);
+	expect(cat.other.extension).toBe(0);
+	expect(cat.step(950)).toMatchObject({ paw: 167, pressure: 1 });
+});
+
 it('pins the pointer, lifts to catch it again, then waits where it escaped', () => {
 	const cat = createPlay();
 	cat.aim(185, 140, 0);
@@ -17,19 +40,18 @@ it('pins the pointer, lifts to catch it again, then waits where it escaped', () 
 	expect(cat.step(1900).extension).toBe(0);
 });
 
-it('puts the first paw down before the other paw crosses the table edge', () => {
+it('lets the other paw bat in the air as the first one leaves the table', () => {
 	const cat = createPlay();
 	cat.aim(185, 140, 0);
 	for (let ms = 0; ms < 300; ms += 10) cat.step(ms);
 	expect(cat.underPaw).toBe(true);
 	cat.aim(43, 78, 300);
-	let down = false;
-	for (let ms = 300; ms < 980; ms += 10) {
-		const pose = cat.step(ms);
-		if (pose.extension === 0) down = true;
-		if (!down) expect(pose).toMatchObject({ paw: 167, over: true });
-	}
+	for (let ms = 300; ms < 500; ms += 10) cat.step(ms);
+	expect(cat.step(500)).toMatchObject({ paw: 71, over: false });
+	expect(cat.other).toMatchObject({ paw: 167, pressure: 1 });
+	for (let ms = 510; ms < 980; ms += 10) cat.step(ms);
 	expect(cat.step(980)).toMatchObject({ paw: 71, over: false, extension: 1 });
+	expect(cat.other.extension).toBe(0);
 });
 
 it('hovers short of the tip, bats at it, then loses interest until it moves', () => {

@@ -16,15 +16,20 @@ const gecko = typeof CSS !== 'undefined' && CSS.supports('-moz-appearance', 'non
 /** Measure page zoom without counting the browser frame or a docked sidebar. */
 export function trackCursorScale() {
 	let anchor: Position | undefined;
-	let scale = 1;
+	let scale: number | undefined;
 	return (event: PointerEvent) => {
 		if (gecko) return 1 / devicePixelRatio;
-		if (!anchor) anchor = event;
-		else if (Math.hypot(event.screenX - anchor.screenX, event.screenY - anchor.screenY) >= 4) {
-			scale = cursorScale(anchor, event);
-			anchor = event;
+		if (event.pointerType === 'touch') return 1;
+		if (scale) return scale;
+		const { screenX, screenY, clientX, clientY } = event;
+		if (!anchor) anchor = { screenX, screenY, clientX, clientY };
+		else if (Math.hypot(screenX - anchor.screenX, screenY - anchor.screenY) >= 4) {
+			const measured = cursorScale(anchor, event);
+			// Discard jumps from a window move outside the browser's 25–500% zoom range.
+			if (measured >= 0.19 && measured <= 4.01) scale = measured;
+			anchor = undefined;
 		}
-		return scale;
+		return scale ?? 1;
 	};
 }
 
