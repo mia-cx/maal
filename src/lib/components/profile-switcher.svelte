@@ -30,6 +30,7 @@
 	import type { Profile } from '$lib/domain/household/contracts.js';
 	import PortableDataDialog from '$lib/components/portable-data-dialog.svelte';
 	import ProfileUnlockForm from '$lib/components/profile-unlock-form.svelte';
+	import TestProfile from '$lib/components/test-profile.svelte';
 	import * as Avatar from '$lib/components/ui/avatar/index.js';
 	import { Button } from '$lib/components/ui/button/index.js';
 	import * as Dialog from '$lib/components/ui/dialog/index.js';
@@ -433,6 +434,7 @@
 						>
 					</DropdownMenu.Item>
 				{/if}
+				<TestProfile {database} as="menu" />
 				<DropdownMenu.Separator />
 				<DropdownMenu.Item>
 					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
