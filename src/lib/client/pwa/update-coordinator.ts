@@ -124,9 +124,11 @@ export class PwaUpdateCoordinator {
 	#listeners = new Set<Listener>();
 	#peers = new Map<string, number>();
 	#readyTabs = new Set<string>();
-	#preparedRequests = new Set<string>();
-	/** Critical requests keep their commits paused and cannot be cancelled. */
-	#preparedCritical = new Map<string, boolean>();
+	/**
+	 * The requests that pause this tab's commits, by ID. Critical ones cannot be cancelled. Each ends
+	 * when its tab closes, see `#recoverAbandonedRequests`.
+	 */
+	#preparedRequests = new Map<string, PrepareUpdateMessage>();
 	// A queued PREPARE_UPDATE must not reinstate a cancelled request's commit pause.
 	#cancelledRequests = new Set<string>();
 	/** The update request this tab started, re-sent to any tab that is not ready yet. */
@@ -265,8 +267,8 @@ export class PwaUpdateCoordinator {
 	/** Abandons the pending update in every tab, so local saving resumes everywhere. */
 	cancel(): void {
 		if (this.#state.status === 'activating') return;
-		for (const requestId of this.#preparedRequests) {
-			if (this.#preparedCritical.get(requestId)) continue;
+		for (const [requestId, { critical }] of this.#preparedRequests) {
+			if (critical) continue;
 			this.#post({ type: 'CANCEL_UPDATE', tabId: this.tabId, requestId });
 			this.#abandonUpdate(requestId);
 		}
@@ -302,7 +304,7 @@ export class PwaUpdateCoordinator {
 				return;
 			}
 			// Supersession retires even critical requests; user cancellation still cannot.
-			for (const requestId of this.#preparedRequests) {
+			for (const requestId of this.#preparedRequests.keys()) {
 				this.#post({ type: 'SUPERSEDE_UPDATE', tabId: this.tabId, requestId, version, critical });
 				this.#abandonUpdate(requestId);
 			}
@@ -343,7 +345,9 @@ export class PwaUpdateCoordinator {
 			case 'UPDATE_PREPARING':
 				break;
 			case 'CANCEL_UPDATE':
-				if (!this.#preparedCritical.get(value.requestId)) this.#abandonUpdate(value.requestId);
+				if (!this.#preparedRequests.get(value.requestId)?.critical) {
+					this.#abandonUpdate(value.requestId);
+				}
 				break;
 			case 'SUPERSEDE_UPDATE': {
 				if (this.#state.status === 'activating') break;
@@ -374,8 +378,7 @@ export class PwaUpdateCoordinator {
 		const pauseReason = `service-worker-update:${message.requestId}`;
 		if (!this.#preparedRequests.has(message.requestId)) {
 			this.#runtime.pauseCommits(pauseReason);
-			this.#preparedRequests.add(message.requestId);
-			this.#preparedCritical.set(message.requestId, message.critical);
+			this.#preparedRequests.set(message.requestId, message);
 		}
 		this.#setState({
 			status: 'preparing',
@@ -453,7 +456,24 @@ export class PwaUpdateCoordinator {
 			if (now - seenAt > LIVE_TAB_MS) this.#peers.delete(tabId);
 		}
 		this.#post({ type: 'HEARTBEAT', tabId: this.tabId, sentAt: now });
+		this.#recoverAbandonedRequests();
 		if (this.#state.status === 'waiting-for-tabs') this.#tryActivation();
+	}
+
+	/**
+	 * Ends the requests of tabs that closed before they could activate the update, so this tab can
+	 * save again. A critical update starts again from here, which drains every open tab as usual. A tab
+	 * that was only asleep gets the message when it wakes, and joins the new request.
+	 */
+	#recoverAbandonedRequests(): void {
+		for (const { requestId, tabId, version, critical } of [...this.#preparedRequests.values()]) {
+			if (tabId === this.tabId || this.#peers.has(tabId)) continue;
+			this.#post({ type: 'SUPERSEDE_UPDATE', tabId: this.tabId, requestId, version, critical });
+			this.#abandonUpdate(requestId);
+			if (critical && this.#preparedRequests.size === 0 && this.#state.status === 'available') {
+				void this.activate();
+			}
+		}
 	}
 
 	#abandonUpdate(requestId: string): void {
@@ -469,18 +489,16 @@ export class PwaUpdateCoordinator {
 		if (this.#preparedRequests.delete(requestId)) {
 			this.#runtime.resumeCommits(`service-worker-update:${requestId}`);
 		}
-		this.#preparedCritical.delete(requestId);
 		if (this.#preparedRequests.size === 0 && this.#updating()) {
 			this.#setState({ ...this.#state, status: 'available', message: null });
 		}
 	}
 
 	#resumeCommits(): void {
-		for (const requestId of this.#preparedRequests) {
+		for (const requestId of this.#preparedRequests.keys()) {
 			this.#runtime.resumeCommits(`service-worker-update:${requestId}`);
 		}
 		this.#preparedRequests.clear();
-		this.#preparedCritical.clear();
 	}
 
 	#updating(): boolean {

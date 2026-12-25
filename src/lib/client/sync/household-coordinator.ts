@@ -9,7 +9,7 @@ import {
 } from '$lib/client/local/leases.js';
 import type { MaalDatabase } from '$lib/client/local/database.js';
 import { decodedOrNull } from '$lib/client/local/decode-rows.js';
-import { copyMealsOnDeparture, departureStores } from '$lib/client/local/households.js';
+import { endLocalMembership } from '$lib/client/local/households.js';
 import { markProfileReauthRequired } from '$lib/client/local/profiles.js';
 import type { OutboxRecord } from '$lib/client/local/records.js';
 import {
@@ -711,33 +711,21 @@ export const createHouseholdSyncCoordinator = (
 	};
 
 	const markMembershipRevoked = async (code: string): Promise<void> => {
-		const membership = await options.database.memberships
-			.where('[householdId+workosUserId]')
-			.equals([options.householdId, options.workosUserId])
-			.first();
-		const detachedAt = utc(now());
-		await options.database.transaction(
-			'rw',
-			[options.database.outbox, ...departureStores(options.database)],
-			async () => {
-				if (membership) {
-					await options.database.memberships.update(membership.membershipId, {
-						status: 'detached',
-						detachedAt,
-						denialCode: code,
-						updatedAt: detachedAt
-					});
-					await copyMealsOnDeparture(options.database, options.householdId, options.workosUserId);
-				}
-				for (const row of await scopeOutbox(options.database, 'household', options.householdId)) {
-					if (row.authSlotId !== options.authSlotId) continue;
-					await options.database.outbox.update(row.mutationId, {
-						status: 'quarantined',
-						rejectionCode: code
-					});
-				}
+		await options.database.transaction('rw', options.database.tables, async () => {
+			await endLocalMembership(options.database, {
+				householdId: options.householdId,
+				workosUserId: options.workosUserId,
+				denialCode: code,
+				detachedAt: utc(now())
+			});
+			for (const row of await scopeOutbox(options.database, 'household', options.householdId)) {
+				if (row.authSlotId !== options.authSlotId) continue;
+				await options.database.outbox.update(row.mutationId, {
+					status: 'quarantined',
+					rejectionCode: code
+				});
 			}
-		);
+		});
 	};
 
 	const markTerminal = async (error: SyncUnauthenticated | SyncPermissionDenied): Promise<void> => {
