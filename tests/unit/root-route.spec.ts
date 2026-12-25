@@ -1,12 +1,12 @@
 import { isRedirect } from '@sveltejs/kit';
 import { expect, it } from 'vitest';
 
-import { load } from '../../src/routes/+page.js';
+import { load } from '../../src/routes/(public)/+page.js';
 
-it('opens the meal plan with a sign-in callback marker still attached', () => {
+it('opens the meal plan with a sign-in callback marker still attached', async () => {
 	let outcome: unknown;
 	try {
-		load({
+		await load({
 			url: new URL(
 				'https://maal.test/?authSlot=00112233445566778899aabbccddeeff&authStatus=authenticated'
 			)
