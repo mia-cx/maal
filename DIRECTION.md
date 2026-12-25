@@ -40,6 +40,7 @@ complete. A household subscription adds sync, collaboration, and MCP access.
   from people or be of that quality.
 - **The homepage speaks to executive dysfunction first.** Other audiences take turns in the headline.
 - **Saving is instant and never waits for anything**, not even for the food names on a new device.
+- **Maal runs on a $200 Chromebook.** It may be slower there, but it never freezes the rest of the machine.
 - **AI may seed the catalog in bulk.** Each row records whether it came from AI, a reference database, or the
   community.
 - **Recipes and meals keep normalized tables** instead of JSON columns, so they can be indexed and counted.
