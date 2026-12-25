@@ -678,7 +678,7 @@
 	"plan_choose_date": "Scegli un giorno e un’ora",
 	"plan_unknown_cook": "Sconosciuto",
 	"plan_more_meals": "altri {count}",
-	"plan_familiarity_safe": "Vai sul sicuro",
+	"plan_familiarity_safe": "Collaudato",
 	"plan_familiarity_exploration": "Qualcosa di nuovo",
 	"plan_familiarity_wildcard": "Sorpresa",
 	"plan_meal_not_saved": "Impossibile salvare quel pasto.",
