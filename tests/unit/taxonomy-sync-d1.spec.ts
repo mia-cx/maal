@@ -857,18 +857,18 @@ test('a household’s own food cannot be shared, claimed, or named by anyone out
 	await expect(
 		pushToHousehold('food', { ...food, householdId: 'org_second' }, { household: 'org_second' })
 	).resolves.toMatchObject(refused);
-	// A name another household keeps would carry the food along.
+	// A name another household keeps would carry the food along. The answer is as for an unknown food.
 	await expect(
 		pushToHousehold('foodAlias', kept({ ...drafts.foodAlias, foodId: food.id }, 'org_second'), {
 			household: 'org_second'
 		})
-	).resolves.toMatchObject(refused);
+	).resolves.toMatchObject({ status: 'rejected', errorCode: 'reference_missing' });
 	await expect(
 		d1.prepare('SELECT household_id FROM foods WHERE id = ?').bind(food.id).first()
 	).resolves.toEqual({ household_id: householdId });
 });
 
-test('a recipe that uses a food of a household without sync still syncs, with its own words', async () => {
+test('a recipe that uses a food of a household without sync syncs at once, link and all', async () => {
 	const database = await openDevice();
 	await joinHousehold(database, 'org_free', userId);
 	const context = { database, authSlotId, originDeviceId: uuidv7(), occurredAt: timestamp };
@@ -908,7 +908,6 @@ test('a recipe that uses a food of a household without sync still syncs, with it
 	await expect(database.recipes.get(recipe.id)).resolves.toMatchObject({ ingredients: linked });
 	// As on a device that has yet to install the foods that ship.
 	await database.foods.delete('flour');
-	let clock = Date.parse(timestamp);
 	const sync = createUserSyncCoordinator({
 		database,
 		authSlotId,
@@ -916,25 +915,20 @@ test('a recipe that uses a food of a household without sync still syncs, with it
 		transport: userTransport(new D1UserSyncRepository(d1)),
 		environment,
 		capabilityResolver: async () => ({ enabled: true, stale: false, householdId }),
-		now: () => new Date(clock)
+		now: () => new Date(Date.parse(timestamp) + 60_000)
 	});
 
-	let state = '';
-	for (let attempt = 0; attempt < 5 && state !== 'complete'; attempt += 1) {
-		clock += 60_000;
-		state = await sync.syncNow().catch(() => 'refused');
-	}
+	await expect(sync.syncNow()).resolves.toBe('complete');
 
-	expect(state).toBe('complete');
 	await expect(
 		d1
 			.prepare('SELECT original_text, food_id, unit_id FROM recipe_ingredients ORDER BY line_index')
 			.all()
 	).resolves.toMatchObject({
 		results: [
-			{ original_text: '1 tbsp chili crisp', food_id: null, unit_id: 'tablespoons' },
+			{ original_text: '1 tbsp chili crisp', food_id: food, unit_id: 'tablespoons' },
 			{ original_text: '200 g flour', food_id: 'flour', unit_id: 'grams' },
-			{ original_text: '2 tbsp chili crisp', food_id: null, unit_id: 'tablespoons' }
+			{ original_text: '2 tbsp chili crisp', food_id: food, unit_id: 'tablespoons' }
 		]
 	});
 	// On this device, that household still sees its food.

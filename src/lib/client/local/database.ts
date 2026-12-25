@@ -28,6 +28,7 @@ import type {
 	MembershipRecord,
 	MetaRecord,
 	OutboxRecord,
+	PictureRecord,
 	ProfileRecord,
 	ReinstatementRecord,
 	RemoteProjectionMetaRecord,
@@ -38,7 +39,8 @@ import type {
 import { pauseLocalCommits } from './commit-activity.js';
 import { publishLocalDatabaseEvent } from './database-events.js';
 
-export const CURRENT_DATABASE_VERSION = 1 as const;
+/** Version 2 adds uploaded pictures and the indexes that find the records using them. */
+export const CURRENT_DATABASE_VERSION = 2 as const;
 
 /**
  * Every index here serves a query or a uniqueness rule. Add one together with the query that needs
@@ -52,9 +54,10 @@ export const DATABASE_STORES = {
 	memberships: '&membershipId,&[householdId+workosUserId],[workosUserId+status]',
 	householdInvites: '&id,householdId',
 	householdAppliances: '&id,&[householdId+appliance]',
-	recipes: '&id,ownerUserId,*searchTokens',
-	recipeVersions: '&id,recipeId',
-	meals: '&id,householdId,[householdId+date],sourceRecipeId,deletedAt',
+	recipes: '&id,ownerUserId,*searchTokens,imageUrl',
+	recipeVersions: '&id,recipeId,recipe.imageUrl',
+	meals: '&id,householdId,[householdId+date],sourceRecipeId,deletedAt,imageUrl',
+	pictures: '&id,uploadUserId',
 	mealCheckIns: '&id,&[mealId+reporterUserId],mealId',
 	units: '&id,submittedByUserId',
 	unitAliases: '&id,submittedByUserId',
@@ -105,6 +108,7 @@ export class MaalDatabase extends Dexie {
 	recipeVersions!: Table<LocalAggregateRecord, string>;
 	meals!: Table<LocalAggregateRecord, string>;
 	mealCheckIns!: Table<LocalAggregateRecord, string>;
+	pictures!: Table<PictureRecord, string>;
 	foods!: Table<Food, string>;
 	foodAliases!: Table<FoodAlias, string>;
 	foodWeights!: Table<FoodWeight, string>;
@@ -128,7 +132,15 @@ export class MaalDatabase extends Dexie {
 	constructor(environment: string) {
 		super(getMaalDatabaseName(environment));
 
-		this.version(CURRENT_DATABASE_VERSION).stores(DATABASE_STORES);
+		this.version(CURRENT_DATABASE_VERSION)
+			.stores(DATABASE_STORES)
+			.upgrade((transaction) =>
+				transaction.table<MetaRecord, string>('meta').put({
+					key: 'databaseVersion',
+					value: CURRENT_DATABASE_VERSION,
+					updatedAt: nowUtc()
+				})
+			);
 
 		this.on('populate', (transaction) => {
 			const timestamp = nowUtc();

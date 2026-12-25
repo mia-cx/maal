@@ -106,7 +106,7 @@ export const mergeEditorIntoImportedCandidate = (
 		...candidate,
 		title: patch.title,
 		description: patch.description,
-		imageUrl: patch.imageUrl,
+		imageUrl: patch.imageUrl ?? null,
 		sourceUrl: patch.sourceUrl,
 		sourceSiteName: patch.sourceSiteName,
 		sourceAuthorName: patch.sourceAuthorName,

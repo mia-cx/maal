@@ -8,20 +8,19 @@
 import { Schema } from 'effect';
 import { uuidv7 } from 'uuidv7';
 
-import type { MealAggregate } from '$lib/domain/meals/schema.js';
 import {
 	CATALOG_ENTITY_KINDS,
 	CatalogSchemas,
 	catalogOwner,
+	isShippedId,
 	sameCatalogOwner,
 	type CatalogEntityKind,
 	type CatalogOwner,
 	type CatalogRow
 } from '$lib/domain/taxonomy/schema.js';
-import { CATALOG_ROW_NOT_EDITABLE } from '$lib/sync/contracts.js';
+import { CATALOG_ROW_NOT_EDITABLE, REFERENCE_MISSING } from '$lib/sync/contracts.js';
 
-import { ServerSyncUnavailable } from './errors.js';
-import { JSON_IDS, camelize, queryAll } from './d1-snapshot.js';
+import { camelize, queryAll } from './d1-snapshot.js';
 import { sharedChangeStatements, type SharedEntity } from './shared-changes.js';
 
 export const CATALOG_TABLES = {
@@ -80,44 +79,72 @@ export const catalogRowFromD1 = (row: Record<string, unknown>): Record<string, u
 	return record;
 };
 
-/**
- * Reads the household that each food and unit a write uses belongs to, or null for a shared one.
- * Makes the device retry while D1 does not hold one yet: user and household scopes sync
- * independently, so a meal can arrive before the food it uses.
- */
-const readUsedRows = async (
+/** Whether D1 has every one of these foods and units, shared or kept by `householdId`. */
+const hasRowsFor = async (
 	database: D1Database,
+	householdId: string | null,
 	foodIds: ReadonlySet<string>,
 	unitIds: ReadonlySet<string>
-): Promise<(string | null)[]> => {
+): Promise<boolean> => {
 	const count = foodIds.size + unitIds.size;
-	if (count === 0) return [];
-	const held = await queryAll<{ household_id: string | null }>(
+	if (count === 0) return true;
+	const visible = 'AND (household_id IS NULL OR household_id = ?3)';
+	const held = await queryAll(
 		database,
-		`SELECT household_id FROM foods WHERE id IN (${JSON_IDS})
-		 UNION ALL SELECT household_id FROM units WHERE id IN (${JSON_IDS})`,
+		`SELECT id FROM foods WHERE id IN (SELECT value FROM json_each(?1)) ${visible}
+		 UNION ALL SELECT id FROM units WHERE id IN (SELECT value FROM json_each(?2)) ${visible}`,
 		JSON.stringify([...foodIds]),
-		JSON.stringify([...unitIds])
+		JSON.stringify([...unitIds]),
+		householdId
 	);
-	if (held.length !== count) {
-		throw new ServerSyncUnavailable({
-			code: 'catalog_row_pending',
-			message: 'This uses a food or unit that has not been uploaded yet.'
-		});
+	return held.length === count;
+};
+
+interface MeasuredPart {
+	readonly unitId: string | null;
+	readonly baseUnitId: string | null;
+}
+
+/**
+ * Whether a recipe or meal names a food or unit by an ID that nothing can ever have: it is not random,
+ * like the ID of a row someone added, and it did not ship with the app either.
+ */
+export const namesMadeUpId = async (
+	database: D1Database,
+	content: {
+		readonly ingredients: readonly (MeasuredPart & { readonly foodId: string | null })[];
+		readonly instructionEvents: readonly MeasuredPart[];
+		readonly nutritionFacts: readonly MeasuredPart[];
 	}
-	return held.map(({ household_id }) => household_id);
+): Promise<boolean> => {
+	const ids = [
+		...content.ingredients.map(({ foodId }) => foodId),
+		...[...content.ingredients, ...content.instructionEvents, ...content.nutritionFacts].flatMap(
+			({ unitId, baseUnitId }) => [unitId, baseUnitId]
+		)
+	];
+	const shipped = new Set(ids.filter((id) => id !== null && isShippedId(id)));
+	if (shipped.size === 0) return false;
+	const held = await queryAll(
+		database,
+		`SELECT id FROM foods WHERE id IN (SELECT value FROM json_each(?1))
+		 UNION SELECT id FROM units WHERE id IN (SELECT value FROM json_each(?1))`,
+		JSON.stringify([...shipped])
+	);
+	return held.length < shipped.size;
 };
 
 /**
- * SQL for the name that a household gave food `?1`, which it keeps to itself, or null. Only for its
- * member `?2`: anyone else can meet the food's ID in a recipe, and may not learn its name.
+ * SQL for the name that a household gave food `?1`, which it keeps to itself, and that household. Only
+ * for its member `?2`: anyone else can meet the food's ID in a recipe, and may not learn its name.
  */
-export const KEPT_FOOD_NAME_SQL = `(SELECT name.alias FROM food_aliases name
+export const KEPT_FOOD_SQL = `SELECT name.alias AS foodName, food.household_id AS foodHouseholdId
+	FROM food_aliases name
 	JOIN foods food ON food.id = name.food_id
 	JOIN household_memberships member ON member.household_id = food.household_id
 	WHERE name.food_id = ?1 AND name.deleted_at IS NULL
 	AND member.workos_user_id = ?2 AND member.status = 'active'
-	ORDER BY name.default_for_locale DESC, name.created_at, name.id LIMIT 1)`;
+	ORDER BY name.default_for_locale DESC, name.created_at, name.id LIMIT 1`;
 
 /** The foods and units a catalog row says something about, or is based on. */
 const describedRows = (kind: CatalogEntityKind, row: CatalogRow) => {
@@ -176,91 +203,8 @@ export const refuseCatalogWrite = async (
 		return CATALOG_ROW_NOT_EDITABLE;
 	}
 	const { foodIds, unitIds } = describedRows(kind, row);
-	const households = await readUsedRows(database, foodIds, unitIds);
-	return households.every((id) => id === null || id === row.householdId)
-		? null
-		: CATALOG_ROW_NOT_EDITABLE;
-};
-
-/** Makes the device retry while an ingredient uses a food or unit D1 does not hold yet. */
-export const requireCatalogRows = async (
-	database: D1Database,
-	ingredients: readonly { readonly foodId: string | null; readonly unitId: string | null }[]
-): Promise<void> => {
-	const used = (key: 'foodId' | 'unitId') =>
-		new Set(ingredients.flatMap((ingredient) => ingredient[key] ?? []));
-	await readUsedRows(database, used('foodId'), used('unitId'));
-};
-
-interface MeasuredPart {
-	readonly unitId: string | null;
-	readonly baseUnitId: string | null;
-}
-
-/** The parts of a recipe or meal that can name a food or a unit. */
-interface CatalogParts {
-	readonly ingredients: readonly (MeasuredPart & { readonly foodId: string | null })[];
-	readonly instructionEvents: readonly MeasuredPart[];
-	readonly nutritionFacts: readonly MeasuredPart[];
-}
-
-/** `aggregate` with only the foods and units that `keeps` accepts. The words of the others stay. */
-export const keepingCatalogRows = <A extends CatalogParts>(
-	aggregate: A,
-	keeps: {
-		readonly food: (id: string) => boolean;
-		readonly unit: (id: string, baseId?: string | null) => boolean;
-	}
-): A => {
-	const isKept = ({ unitId, baseUnitId }: MeasuredPart) =>
-		unitId === null || keeps.unit(unitId, baseUnitId);
-	const withKeptUnit = <B extends MeasuredPart>(part: B): B =>
-		isKept(part) ? part : { ...part, unitId: null, baseUnitId: null };
-	return {
-		...aggregate,
-		ingredients: aggregate.ingredients.map((line) => ({
-			...withKeptUnit(line),
-			foodId: line.foodId !== null && keeps.food(line.foodId) ? line.foodId : null
-		})),
-		// An amount in a step can't lose its unit, so the step keeps only its text.
-		instructionEvents: aggregate.instructionEvents.filter(isKept),
-		nutritionFacts: aggregate.nutritionFacts.map(withKeptUnit)
-	};
-};
-
-/**
- * `meals` without the foods and units D1 does not hold; their words stay. A recipe version is stored
- * as it came, so it can name one. For copies the Worker makes itself, which have to succeed: a
- * member's departure waits for them.
- */
-export const withStoredCatalogRows = async (
-	database: D1Database,
-	meals: readonly MealAggregate[]
-): Promise<MealAggregate[]> => {
-	const foods = meals.flatMap(({ ingredients }) =>
-		ingredients.flatMap(({ foodId }) => foodId ?? [])
-	);
-	const units = meals
-		.flatMap((meal) => [...meal.ingredients, ...meal.instructionEvents, ...meal.nutritionFacts])
-		.flatMap(({ unitId }: MeasuredPart) => unitId ?? []);
-	const [storedFoods, storedUnits] = await Promise.all([
-		queryAll<{ id: string }>(
-			database,
-			`SELECT id FROM foods WHERE id IN (${JSON_IDS})`,
-			JSON.stringify([...new Set(foods)])
-		).then((rows) => new Set(rows.map(({ id }) => id))),
-		queryAll<{ id: string; base_unit_id: string }>(
-			database,
-			`SELECT id, base_unit_id FROM units WHERE id IN (${JSON_IDS})`,
-			JSON.stringify([...new Set(units)])
-		).then((rows) => new Map(rows.map((row) => [row.id, row.base_unit_id])))
-	]);
-	return meals.map((meal) =>
-		keepingCatalogRows(meal, {
-			food: (id) => storedFoods.has(id),
-			unit: (id, baseId) => storedUnits.get(id) === baseId
-		})
-	);
+	// The same answer for a row that another household keeps, or this would tell that it exists.
+	return (await hasRowsFor(database, row.householdId, foodIds, unitIds)) ? null : REFERENCE_MISSING;
 };
 
 export const activeHouseholdIds = async (
@@ -307,8 +251,7 @@ const sharedEntity = (
 
 /**
  * Reads shared rows in review. A row a household keeps never matches, whatever `where` says: a
- * meal planned elsewhere can use one, and a row without a submitter equals another without one. Nor
- * does the emptied food of a household that is gone, which only keeps an ID valid.
+ * meal planned elsewhere can use one, and a row without a submitter equals another without one.
  */
 const readCatalog = async (
 	database: D1Database,
@@ -322,9 +265,7 @@ const readCatalog = async (
 					await queryAll(
 						database,
 						`SELECT * FROM ${CATALOG_TABLES[kind]} AS shared
-						 WHERE status = 'in_review' AND household_id IS NULL
-						 AND NOT (submitted_by_user_id IS NULL AND deleted_at IS NOT NULL)
-						 AND (${where(kind)})`,
+						 WHERE status = 'in_review' AND household_id IS NULL AND (${where(kind)})`,
 						...binds
 					)
 				).flatMap((row) => sharedEntity(kind, row) ?? [])

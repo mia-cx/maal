@@ -43,14 +43,15 @@ import {
 } from './apply.js';
 import { resolveLocalUserSyncCapability, type LocalUserSyncCapability } from './capability.js';
 import {
-	byOccurrence,
 	coalesceOutbox,
 	coveredRows,
 	deletionGroupFor,
+	dueRecords,
 	expandReceipts,
 	firstRejectionCode,
 	markSending,
 	pushIsolatingRejections,
+	readAnswers,
 	requeue,
 	requeueUnanswered,
 	retryDelay,
@@ -59,9 +60,14 @@ import {
 	type OutboxAggregate,
 	type PushOutcome
 } from './outbox.js';
-import { backfillIneligibleKeys, claimBackfillSlot, mealPriorityKey } from './backfill.js';
+import {
+	backfillIneligibleKeys,
+	claimBackfillSlot,
+	currentBackfillRows,
+	mealPriorityKey,
+	rowsForOneRequest
+} from './backfill.js';
 import type { UserSyncTransport } from './transport.js';
-import { withoutUnsentRows } from './unsent-catalog.js';
 
 export const BACKFILL_BATCH_SIZE = 25;
 export const BACKFILL_MAX_BYTES = 256 * 1024;
@@ -163,20 +169,17 @@ const selectInteractiveOutbox = async (
 	workosUserId: string,
 	now: Date
 ): Promise<OutboxRecord[]> =>
-	(await scopeOutbox(database, 'user', workosUserId))
-		.filter(
-			(row) =>
-				row.authSlotId === authSlotId &&
-				!backfillFlag(row) &&
-				Date.parse(row.nextAttemptAt) <= now.getTime()
-		)
-		.toSorted(byOccurrence);
+	dueRecords(
+		(await scopeOutbox(database, 'user', workosUserId)).filter(
+			(row) => row.authSlotId === authSlotId && !backfillFlag(row)
+		),
+		now
+	);
 
 const loadAggregate = async (
 	database: MaalDatabase,
 	workosUserId: string,
-	row: OutboxRecord,
-	now: Date
+	row: OutboxRecord
 ): Promise<OutboxAggregate | null> => {
 	const entityKind = Schema.decodeUnknownSync(UserSyncEntityKindSchema)(row.entityKind);
 	const descriptor = USER_SYNC_ENTITY_DESCRIPTORS[entityKind];
@@ -186,13 +189,7 @@ const loadAggregate = async (
 	);
 	if (decoded === null) return null;
 	return {
-		aggregate: await withoutUnsentRows(
-			database,
-			workosUserId,
-			decoded.aggregate,
-			row.attempts,
-			now
-		),
+		aggregate: decoded.aggregate,
 		deletionGroup: deletionGroupFor(descriptor.conflictGroups)
 	};
 };
@@ -218,8 +215,7 @@ const toMutation = ({
 const hydrateMutation = async (
 	database: MaalDatabase,
 	workosUserId: string,
-	row: OutboxRecord,
-	now: Date
+	row: OutboxRecord
 ): Promise<SyncMutation> => {
 	const entityKind = Schema.decodeUnknownSync(UserSyncEntityKindSchema)(row.entityKind);
 	const source =
@@ -242,7 +238,7 @@ const hydrateMutation = async (
 		conflictGroups: [...conflictGroups] as [string, ...string[]],
 		operation: row.operation,
 		occurredAt: row.occurredAt,
-		aggregate: await withoutUnsentRows(database, workosUserId, decoded.aggregate, row.attempts, now)
+		aggregate: decoded.aggregate
 	};
 };
 
@@ -296,8 +292,12 @@ const existingBackfillRows = async (
 	authSlotId: string,
 	workosUserId: string
 ): Promise<OutboxRecord[]> =>
-	(await scopeOutbox(database, 'user', workosUserId)).filter(
-		(row) => row.authSlotId === authSlotId && backfillFlag(row)
+	currentBackfillRows(
+		database,
+		(await scopeOutbox(database, 'user', workosUserId)).filter(
+			(row) => row.authSlotId === authSlotId && backfillFlag(row)
+		),
+		USER_SYNC_ENTITY_DESCRIPTORS
 	);
 
 const prepareBackfill = async (
@@ -308,19 +308,22 @@ const prepareBackfill = async (
 	now: Date
 ): Promise<{ rows: OutboxRecord[]; checkpoint: BackfillCheckpoint } | null> => {
 	const existing = await existingBackfillRows(database, authSlotId, workosUserId);
-	if (existing.length > 0) {
-		const due = existing.filter((row) => Date.parse(row.nextAttemptAt) <= now.getTime());
-		if (due.length === 0) return null;
-		const first = due[0]!;
+	const dueOf = (rows: readonly OutboxRecord[]) => {
+		const due = rows.filter((row) => Date.parse(row.nextAttemptAt) <= now.getTime());
+		const [first] = due;
+		if (!first) return null;
 		return {
-			rows: due.slice(0, BACKFILL_BATCH_SIZE),
+			rows: rowsForOneRequest(due, BACKFILL_BATCH_SIZE, BACKFILL_MAX_BYTES),
 			checkpoint: {
 				entityKind: Schema.decodeUnknownSync(UserSyncEntityKindSchema)(first.entityKind),
 				lastAggregateId: (first.backfillPreviousId as string | null | undefined) ?? null,
 				processedCount: Number(first.backfillProcessedCount ?? 0)
 			}
 		};
-	}
+	};
+	// As for a household: what waits goes once nothing else does.
+	const unsent = existing.filter(({ backfillWaiting }) => backfillWaiting !== true);
+	if (unsent.length > 0) return dueOf(unsent);
 
 	for (const entityKind of BACKFILL_ENTITY_ORDER) {
 		const key = checkpointKey(workosUserId, entityKind);
@@ -487,7 +490,7 @@ const prepareBackfill = async (
 			checkpoint: requestCheckpoint
 		};
 	}
-	return null;
+	return dueOf(existing);
 };
 
 export const createUserSyncCoordinator = (
@@ -583,7 +586,7 @@ export const createUserSyncCoordinator = (
 		if (rows.length === 0) return null;
 		const planned = await coalesceOutbox(
 			rows,
-			(row) => loadAggregate(options.database, options.workosUserId, row, now()),
+			(row) => loadAggregate(options.database, options.workosUserId, row),
 			aggregates
 		);
 		if (planned.length === 0) return null;
@@ -601,11 +604,12 @@ export const createUserSyncCoordinator = (
 				})
 			);
 			const receipts = expandReceipts(planned, pushed.receipts);
-			await applyUserMutationReceipts(options.database, options.workosUserId, receipts, now());
-			await requeueUnanswered(options.database, sent, receipts, now(), BACKFILL_INTERVAL_MS);
+			const answers = await readAnswers(options.database, sent, receipts);
+			await applyUserMutationReceipts(options.database, options.workosUserId, answers.final, now());
+			await requeueUnanswered(options.database, sent, answers, now(), BACKFILL_INTERVAL_MS);
 			return {
 				committedThrough: pushed.committedThrough,
-				rejectionCode: firstRejectionCode(receipts)
+				rejectionCode: firstRejectionCode(answers.final)
 			};
 		} catch (error) {
 			await requeue(options.database, sent, now(), BACKFILL_INTERVAL_MS);
@@ -627,24 +631,27 @@ export const createUserSyncCoordinator = (
 			return 'waiting';
 		}
 		const mutations = await Promise.all(
-			prepared.rows.map((row) =>
-				hydrateMutation(options.database, options.workosUserId, row, now())
-			)
+			prepared.rows.map((row) => hydrateMutation(options.database, options.workosUserId, row))
 		);
 		await markSending(options.database, prepared.rows);
 		try {
-			const response = await options.transport.backfill(options.authSlotId, {
-				protocolVersion: CURRENT_PROTOCOL_VERSION,
-				deviceId: id,
-				audience: { kind: 'user', id: options.workosUserId },
-				checkpoint: prepared.checkpoint,
-				mutations
-			});
-			await applyUserMutationReceipts(
+			const sent = await pushIsolatingRejections(mutations, (batch) =>
+				options.transport.backfill(options.authSlotId, {
+					protocolVersion: CURRENT_PROTOCOL_VERSION,
+					deviceId: id,
+					audience: { kind: 'user', id: options.workosUserId },
+					checkpoint: prepared.checkpoint,
+					mutations: [...batch]
+				})
+			);
+			const answers = await readAnswers(options.database, prepared.rows, sent.receipts);
+			await applyUserMutationReceipts(options.database, options.workosUserId, answers.final, now());
+			await requeueUnanswered(
 				options.database,
-				options.workosUserId,
-				response.receipts,
-				now()
+				prepared.rows,
+				answers,
+				now(),
+				BACKFILL_INTERVAL_MS
 			);
 			const last = prepared.rows.at(-1)!;
 			await options.database.backfillCheckpoints.put({
@@ -657,7 +664,7 @@ export const createUserSyncCoordinator = (
 				state: 'pending',
 				lastAttemptAt: utc(now())
 			});
-			return response.committedThrough;
+			return sent.committedThrough ?? 'waiting';
 		} catch (error) {
 			await requeue(options.database, prepared.rows, now(), BACKFILL_INTERVAL_MS);
 			throw error;
@@ -740,9 +747,11 @@ export const createUserSyncCoordinator = (
 		if (terminalBlocked) return currentState;
 		if (!environment.isOnline()) return (currentState = 'offline');
 		if (!environment.isVisible()) return (currentState = 'hidden');
+		// Read before the capability: a plan that ends in between would otherwise count as a change since
+		// the denial while the capability still allows a request.
+		const request = await capabilityInputs();
 		const capability = await resolveCapability(options.database, options.workosUserId, now());
 		if (!capability.enabled) return (currentState = 'disabled');
-		const request = await capabilityInputs();
 		const verifiedAt =
 			(await options.database.authSlots.get(options.authSlotId))?.lastVerifiedAt ?? null;
 		if (deniedCapability !== null) {

@@ -6,13 +6,14 @@
 	import * as m from '$lib/paraglide/messages';
 	import { errorText, ReadableError } from '$lib/readable-error';
 	import EmptyPlace from '$lib/components/empty-place.svelte';
+	import { intoView } from '$lib/components/into-view.js';
 	import NoticeStrip from '$lib/components/notice-strip.svelte';
 	import PageHeader from '$lib/components/page-header.svelte';
 	import UnreadableRecordsNotice from '$lib/components/unreadable-records-notice.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import { toggleMenuSelection } from '$lib/menu/menu-selection';
-	import type { RecipeMenuItem } from '$lib/menu/menu-types';
+	import type { PictureChoice, RecipeMenuItem } from '$lib/menu/menu-types';
 	import { createDraftRecipe } from '$lib/menu/recipe-draft';
 	import { rankRecipeWindow } from '$lib/menu/recipe-ranking';
 	import ArchivedRecipes from './archived-recipes.svelte';
@@ -25,6 +26,7 @@
 		archivedRecipes = [],
 		unreadable = {},
 		error = null,
+		pictureError = null,
 		onsave,
 		ondelete,
 		onrestore,
@@ -32,7 +34,8 @@
 		onopen,
 		onimporturl = async () => {
 			throw new ReadableError(m.menu_url_import_requires_plan());
-		}
+		},
+		onupload
 	}: {
 		recipes?: RecipeMenuItem[];
 		archivedRecipes?: RecipeMenuItem[];
@@ -40,12 +43,15 @@
 		unreadable?: ComponentProps<typeof UnreadableRecordsNotice>;
 		/** Why some of the menu could not be read. What was read still shows. */
 		error?: string | null;
+		/** Why a photo did not reach its recipe, which was saved before the photo was ready. */
+		pictureError?: string | null;
 		onopen?: (recipe: RecipeMenuItem) => void;
-		onsave?: (recipe: RecipeMenuItem) => void | Promise<void>;
+		onsave?: (recipe: RecipeMenuItem, picture: PictureChoice) => void | Promise<void>;
 		ondelete?: (recipe: RecipeMenuItem) => void | Promise<void>;
 		onrestore?: (recipe: RecipeMenuItem) => void | Promise<void>;
 		onpermanentdelete?: (recipes: RecipeMenuItem[]) => void | Promise<void>;
 		onimporturl?: (url: string) => Promise<RecipeMenuItem>;
+		onupload?: (file: File) => Promise<string>;
 	} = $props();
 
 	let sheetOpen = $state(false);
@@ -149,8 +155,8 @@
 		sheetOpen = true;
 	};
 
-	const saveRecipeFromSheet = async (recipe: RecipeMenuItem) => {
-		await onsave?.(recipe);
+	const saveRecipeFromSheet = async (recipe: RecipeMenuItem, picture: PictureChoice) => {
+		await onsave?.(recipe, picture);
 		draftRecipe = null;
 		selectedRecipeId = recipe.id.startsWith('draft-recipe-') ? null : recipe.id;
 	};
@@ -237,6 +243,11 @@
 			{/if}
 		</PageHeader>
 		{#if error}<NoticeStrip role="alert" recovery><p>{error}</p></NoticeStrip>{/if}
+		{#if pictureError}
+			<div class="shrink-0" {@attach intoView}>
+				<NoticeStrip role="alert"><p>{pictureError}</p></NoticeStrip>
+			</div>
+		{/if}
 		<UnreadableRecordsNotice {...unreadable} />
 
 		<div
@@ -305,4 +316,5 @@
 	onsaved={saveRecipeFromSheet}
 	ondeleted={ondelete}
 	{onimporturl}
+	{onupload}
 />

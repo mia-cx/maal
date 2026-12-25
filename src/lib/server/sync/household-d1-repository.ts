@@ -19,6 +19,7 @@ import {
 	isMealAggregate,
 	isRecipeFollowingMeal,
 	type MealCheckIn,
+	type MealAggregate,
 	type RecipeFollowingMeal,
 	type StoredMeal
 } from '$lib/domain/meals/schema.js';
@@ -33,6 +34,8 @@ import {
 	CATALOG_ROW_NOT_EDITABLE,
 	PART_ID_REPEATED,
 	RECORD_NOT_OWNED,
+	RECORD_NOT_STORABLE,
+	REFERENCE_MISSING,
 	type MutationReceipt
 } from '$lib/sync/contracts.js';
 import {
@@ -47,6 +50,7 @@ import {
 	type HouseholdSyncEntityDescriptor
 } from '$lib/sync/household-entities.js';
 import { pruneSyncRetentionBatch } from '$lib/server/maintenance/sync-retention.js';
+import { shareMealPictureStatements } from '$lib/server/pictures/store.js';
 
 import {
 	COMMIT_RACED,
@@ -72,7 +76,12 @@ import {
 	type EntityIdentity
 } from './d1-snapshot.js';
 import { D1UserSyncRepository } from './d1-repository.js';
-import { RECIPE_VERSION_PENDING, ServerSyncUnavailable, requireBasis } from './errors.js';
+import {
+	RECIPE_VERSION_PENDING,
+	SOURCE_RECIPE_PENDING,
+	ServerSyncUnavailable,
+	refusalAfter
+} from './errors.js';
 import {
 	guardsHold,
 	ownPartsGuards,
@@ -101,10 +110,9 @@ import {
 	CATALOG_TABLE_COLUMNS,
 	activeMemberIds,
 	catalogRowFromD1,
+	namesMadeUpId,
 	readHouseholdCatalog,
-	refuseCatalogWrite,
-	requireCatalogRows,
-	withStoredCatalogRows
+	refuseCatalogWrite
 } from './catalog.js';
 import {
 	incomingWinsHistoricalConflict,
@@ -1118,15 +1126,12 @@ export const departureCopies = async (
 	);
 	const copies = await withFreePartIds(
 		database,
-		await withStoredCatalogRows(
-			database,
-			meals.map((meal) => {
-				const recipe = recipeOf(meal);
-				return recipe
-					? copyRecipeIntoMeal(meal, recipe)
-					: mealWithoutRecipe(meal, titles.get(meal.id) ?? UNTITLED_MEAL);
-			})
-		)
+		meals.map((meal) => {
+			const recipe = recipeOf(meal);
+			return recipe
+				? copyRecipeIntoMeal(meal, recipe)
+				: mealWithoutRecipe(meal, titles.get(meal.id) ?? UNTITLED_MEAL);
+		})
 	);
 	const statements = [
 		...meals.flatMap((meal, index) => {
@@ -1139,6 +1144,12 @@ export const departureCopies = async (
 					recipeOf(meal) && liveRecipes.has(meal.sourceRecipeId) ? meal.sourceRecipeId : null
 			});
 			return [
+				// The copy shows the leaver's picture, so it comes from them.
+				...shareMealPictureStatements(database, {
+					householdId,
+					sharedBy: leaverUserId,
+					imageUrl: copies[index]?.imageUrl
+				}),
 				...normalizedStatements(database, householdId, 'meal', aggregate),
 				// A part of the copy whose ID another meal took meanwhile is not stored.
 				assertStatement(database, ownPartsGuards('meal', aggregate)),
@@ -1172,10 +1183,7 @@ export const departureCopies = async (
 	return { statements, guard };
 };
 
-type HouseholdCommitInput = Parameters<HouseholdSyncRepository['commit']>[0] & {
-	/** The sequence of the record's last change when the writer read it. See {@link requireBasis}. */
-	readonly basedOn?: number;
-};
+type HouseholdCommitInput = Parameters<HouseholdSyncRepository['commit']>[0];
 
 export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 	constructor(private readonly database: D1Database) {}
@@ -1294,7 +1302,7 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 		code: string;
 	}): Promise<MutationReceipt> {
 		const retainUntil = new Date(Date.parse(input.receivedAt) + 365 * 86_400_000).toISOString();
-		await this.database
+		const remembered = this.database
 			.prepare(
 				`INSERT INTO sync_mutation_receipts
 				 (mutation_id, audience_kind, audience_id, entity_kind, entity_id, status, sequence,
@@ -1309,8 +1317,8 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 				input.code,
 				input.receivedAt,
 				retainUntil
-			)
-			.run();
+			);
+		if (input.code !== REFERENCE_MISSING) await remembered.run();
 		return {
 			mutationId: input.mutation.mutationId,
 			status: 'rejected',
@@ -1399,7 +1407,7 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 					.prepare('SELECT 1 AS present FROM meals WHERE id = ? AND household_id = ?')
 					.bind(mealId, input.householdId)
 					.first<{ present: number }>();
-				if (!ownedMeal) return rejected('meal_household_mismatch');
+				if (!ownedMeal) return rejected(REFERENCE_MISSING);
 			}
 		}
 		if (
@@ -1428,9 +1436,11 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 			if (refusal !== null) return rejected(refusal);
 		}
 		if (input.mutation.entityKind === 'meal') {
-			const incoming = decodedIncoming.aggregate as unknown as StoredMeal;
 			if (repeatsPartId(decodedIncoming.aggregate)) return rejected(PART_ID_REPEATED);
-			if (isMealAggregate(incoming)) await requireCatalogRows(this.database, incoming.ingredients);
+			const meal = decodedIncoming.aggregate as unknown as StoredMeal;
+			if (isMealAggregate(meal) && (await namesMadeUpId(this.database, meal))) {
+				return rejected(RECORD_NOT_STORABLE);
+			}
 		}
 		// Read the head before the tombstone: a deletion committing in between moves the head, so the
 		// guarded batch retries and the revival decision sees it.
@@ -1440,7 +1450,6 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 			input.mutation.entityKind,
 			input.mutation.entityId
 		);
-		requireBasis(input.basedOn, versions);
 		const activeTombstone = await this.database
 			.prepare(
 				`SELECT 1 AS present FROM sync_tombstones
@@ -1549,6 +1558,13 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 						};
 		const follows =
 			isMeal && isLiveMeal(result as StoredMeal) && isRecipeFollowingMeal(result as StoredMeal);
+		// Only a write that puts a picture in a meal can share it (§7.6). Any other change to the meal, or
+		// bringing it back, says nothing about a picture someone else may have put there.
+		const putsPictureIn =
+			current === null
+				? !reinstated
+				: isMealAggregate(current as StoredMeal) &&
+					(current as MealAggregate).imageUrl !== (result as MealAggregate).imageUrl;
 		// Purging a source recipe nulls meal-copy provenance (§5.3). An offline or revived meal copy
 		// written after that still names the recipe, so it gets the same null instead of failing the
 		// foreign key. A recipe-following meal names its recipe in `followed_recipe_id` instead.
@@ -1605,6 +1621,13 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 					 VALUES (?, 1, 1, ?, ?) ON CONFLICT(workos_user_id) DO NOTHING`
 				)
 				.bind(input.actorUserId, input.receivedAt, input.receivedAt),
+			...(isMeal
+				? shareMealPictureStatements(this.database, {
+						householdId: input.householdId,
+						sharedBy: putsPictureIn ? input.actorUserId : null,
+						imageUrl: decodedResult.aggregate.imageUrl
+					})
+				: []),
 			...normalizedStatements(
 				this.database,
 				input.householdId,
@@ -1706,6 +1729,8 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 				);
 			}
 			if (await this.raced(input, head, guards)) return COMMIT_RACED;
+			const refusal = refusalAfter(error);
+			if (refusal !== null) return rejected(refusal);
 			throw error;
 		}
 		const receipt = await this.database
@@ -1858,7 +1883,7 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 		if (owner === undefined || versions.length === 0) {
 			if (owner !== undefined && owner !== input.actorUserId) return { refusal: RECIPE_NOT_SHARED };
 			throw new ServerSyncUnavailable({
-				code: 'source_recipe_pending',
+				code: SOURCE_RECIPE_PENDING,
 				message: 'The recipe this meal follows has no version in D1 yet.'
 			});
 		}

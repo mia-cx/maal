@@ -57,6 +57,20 @@
       "when": 1798196181698,
       "tag": "0007_food_preference_name",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1798200133609,
+      "tag": "0008_pictures",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1798206562205,
+      "tag": "0009_catalog_ids_without_keys",
+      "breakpoints": true
     }
   ]
 }

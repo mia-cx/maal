@@ -22,8 +22,8 @@
 		prepTimeMinutes: string;
 		cookTimeMinutes: string;
 		recipeYield: string;
-		/** Stores a photo and returns the value a recipe keeps for it. */
-		onupload?: (file: File) => Promise<string>;
+		/** Stores a photo and returns the value a recipe keeps for it, unless something else was chosen. */
+		onupload?: (file: File) => Promise<string | undefined>;
 	} = $props();
 
 	const pickerId = $props.id();

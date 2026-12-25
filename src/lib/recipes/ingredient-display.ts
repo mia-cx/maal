@@ -158,8 +158,10 @@ const displayIngredient = (line: IngredientLine, context: Context): string => {
 	const { preferences, reader, scale } = context;
 	if (line.quantity === null) return rewriteAmounts(line.originalText, context, true);
 
+	// A line can name a unit that is not in the catalog here (spec §5.5). Then its own word decides.
+	const known = preferences.units[line.unitId ?? ''] ? line.unitId : null;
 	const unitId =
-		line.unitId ?? (line.sourceUnitLabel === null ? null : reader.unitFor(line.sourceUnitLabel));
+		known ?? (line.sourceUnitLabel === null ? null : reader.unitFor(line.sourceUnitLabel));
 	const unit = preferences.units[unitId ?? ''];
 	const isAmount = unit !== undefined && isScaled(unit);
 	let main: WrittenMeasure = {

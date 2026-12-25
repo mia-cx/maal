@@ -78,6 +78,15 @@ describe('Cloudflare deployment resource names', () => {
 				migrations_dir: 'drizzle'
 			}
 		});
+		expect(
+			[config, config.env?.staging, config.env?.production].map(
+				(environment) => environment?.r2_buckets
+			)
+		).toEqual([
+			[{ binding: 'UGC', bucket_name: 'maal-local-ugc' }],
+			[{ binding: 'UGC', bucket_name: 'maal-staging-ugc' }],
+			[{ binding: 'UGC', bucket_name: 'maal-production-ugc' }]
+		]);
 	});
 
 	test('keeps the rewrite runtime settings while changing resource identity', async () => {

@@ -15,6 +15,7 @@ import {
 	reconcileStaleTrialClaims
 } from '$lib/server/billing/index.js';
 import { purgeEndedMcpSignIns } from '$lib/server/mcp/oauth/tokens.js';
+import { deleteUnusedPictures } from '$lib/server/pictures/store.js';
 
 import { runScheduledSyncRetention } from './sync-retention.js';
 
@@ -41,6 +42,7 @@ export interface ScheduledMaintenanceResult {
 	readonly deletionRefundsPending: number;
 	readonly payerCleanupsCompleted: number;
 	readonly payerCleanupsPending: number;
+	readonly picturesDeleted: number;
 }
 
 interface MaintenanceIdentity extends AccountPurgeIdentity {
@@ -75,7 +77,8 @@ const maintenanceIdentity = (workos: WorkOS): MaintenanceIdentity => ({
 export const runScheduledMaintenance = async (
 	database: D1Database,
 	workos: MaintenanceIdentity,
-	stripe: Stripe
+	stripe: Stripe,
+	bucket: R2Bucket
 ): Promise<ScheduledMaintenanceResult> => {
 	const retention = await runScheduledSyncRetention(database);
 	const syncResult = retention.reduce(
@@ -124,6 +127,8 @@ export const runScheduledMaintenance = async (
 		stripe,
 		now: serverNow
 	});
+	// Last, because the account and household purges decide which pictures nothing uses any more.
+	const picturesDeleted = await deleteUnusedPictures({ database, bucket }, serverNow);
 	return {
 		...syncResult,
 		accountsPurged: accountResult.purged,
@@ -138,7 +143,8 @@ export const runScheduledMaintenance = async (
 		deletionRefundsReconciled: deletionRefundResult.reconciled,
 		deletionRefundsPending: deletionRefundResult.pending,
 		payerCleanupsCompleted: payerCleanupResult.completed,
-		payerCleanupsPending: payerCleanupResult.pending
+		payerCleanupsPending: payerCleanupResult.pending,
+		picturesDeleted
 	};
 };
 
@@ -152,7 +158,8 @@ export const handleScheduledMaintenance = async (env: MaintenanceEnvironment): P
 		const result = await runScheduledMaintenance(
 			env.DB,
 			maintenanceIdentity(workos),
-			createStripeClient(env)
+			createStripeClient(env),
+			env.UGC
 		);
 		console.log(
 			JSON.stringify({

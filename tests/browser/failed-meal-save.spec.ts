@@ -58,6 +58,7 @@ test('a new recipe that could not be saved stays in its editor', async () => {
 	await expect.element(page.getByRole('heading', { name: 'Planned meal' })).toBeVisible();
 	expect(oncreaterecipe).toHaveBeenLastCalledWith(
 		expect.objectContaining({ title: 'Sunday thing', description: 'Chill overnight' }),
+		'unchanged',
 		undefined
 	);
 });

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { cn } from '$lib/utils.js';
 	import type { MealFeedbackVerdict } from '$lib/domain/meal-feedback';
-	import { recipeImageSrc } from '$lib/menu/recipe-image';
+	import { createRecipePicture } from '$lib/components/recipe-picture.svelte';
 	import { chinaFor } from './china';
 	import ChinaArt from './china-art.svelte';
 
@@ -29,8 +29,7 @@
 		class?: string;
 	} = $props();
 
-	let failedSrc = $state<string>();
-	const src = $derived(recipeImageSrc(image));
+	const picture = createRecipePicture(() => image);
 	const firstHour = $derived(Math.min(60, cookMinutes));
 	const secondHour = $derived(Math.min(60, Math.max(0, cookMinutes - 60)));
 	const showMeal = $derived(plateState === 'served' || plateState === 'skipped');
@@ -101,16 +100,16 @@
 			{/if}
 		{/if}
 	</svg>
-	{#if showMeal && src && failedSrc !== src}
+	{#if showMeal && picture.src}
 		<img
-			{src}
+			src={picture.src}
 			alt=""
 			loading="lazy"
 			decoding="async"
 			draggable="false"
 			data-meal-card-thumbnail=""
 			class="pointer-events-none absolute inset-[11.66%] size-[76.68%] rounded-full object-cover select-none [-webkit-user-drag:none]"
-			onerror={() => (failedSrc = src)}
+			onerror={picture.fail}
 		/>
 	{/if}
 </div>

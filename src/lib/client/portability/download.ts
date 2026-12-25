@@ -25,26 +25,37 @@ export const downloadBlob = (blob: Blob, fileName: string): void => {
 	setTimeout(() => URL.revokeObjectURL(url), 0);
 };
 
-/** Saves the profile's archive. Returns how many damaged records it had to leave out. */
+/** What an archive is missing: damaged records, and pictures that did not fit or are not here yet. */
+export interface LeftOut {
+	readonly records: number;
+	readonly pictures: number;
+}
+
+/** Saves the profile's archive. Returns what it had to leave out. */
 export const downloadPortableArchive = async (
 	database: MaalDatabase,
 	profileId: string
-): Promise<number> => {
+): Promise<LeftOut> => {
 	const profile = await database.profiles.get(profileId);
 	if (!profile) throw new TypeError('The export profile is no longer available.');
-	let leftOut = 0;
+	let records = 0;
+	let pictures = 0;
 	const blob = await exportPortableArchive(database, profileId, {
-		onLeftOut: (count) => {
-			leftOut = count;
-		}
+		onLeftOut: (count) => (records = count),
+		onPicturesLeftOut: (count) => (pictures = count)
 	});
 	downloadBlob(blob, portableArchiveFileName(profile.displayName));
-	return leftOut;
+	return { records, pictures };
 };
 
-/** What the person reads after an export, including how many damaged records it left out. */
-export const exportedMessage = (leftOut: number): string => {
-	const ready = m.data_exported();
-	if (leftOut === 0) return ready;
-	return `${ready} ${leftOut === 1 ? m.data_record_left_out() : m.data_records_left_out({ count: leftOut })}`;
-};
+/** What the person reads after an export, including what it left out. */
+export const exportedMessage = ({ records, pictures }: LeftOut): string =>
+	[
+		m.data_exported(),
+		records === 1 ? m.data_record_left_out() : '',
+		records > 1 ? m.data_records_left_out({ count: records }) : '',
+		pictures === 1 ? m.data_picture_left_out() : '',
+		pictures > 1 ? m.data_pictures_left_out({ count: pictures }) : ''
+	]
+		.filter(Boolean)
+		.join(' ');

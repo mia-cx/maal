@@ -18,7 +18,7 @@ import {
 import { createRecipeReader, SHIPPED_CATALOG } from '$lib/recipes/source-normalization.js';
 import { createRecipeAggregate, recipeSearchTokens } from '$lib/server/domain/remote-port.js';
 
-import { toolError } from './results.js';
+import { isUpload, toolError } from './results.js';
 
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
 	typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -47,6 +47,14 @@ const lines = (value: unknown, field: string): string[] | undefined => {
 	return value.map((item) => item.trim()).filter(Boolean);
 };
 
+const imageAddress = (value: unknown): string | null => {
+	const address = text(value);
+	if (isUpload(address)) {
+		throw toolError('invalid_input', 'A tool can only set a picture by its web address.');
+	}
+	return address;
+};
+
 /** `language` is what the recipe these lines belong to is written in, when that is known. */
 export const candidateFromToolRecipe = (
 	value: Record<string, unknown>,
@@ -59,7 +67,7 @@ export const candidateFromToolRecipe = (
 		savedFromHouseholdId: null,
 		title: requiredText(value.title, 'recipe.title'),
 		description: text(value.description),
-		imageUrl: text(value.imageUrl) ?? text(value.image),
+		imageUrl: imageAddress(value.imageUrl) ?? imageAddress(value.image),
 		prepTimeMinutes: optionalNumber(value.prepTimeMinutes, 'prepTimeMinutes') ?? null,
 		cookTimeMinutes: optionalNumber(value.cookTimeMinutes, 'cookTimeMinutes') ?? null,
 		totalTimeMinutes: null,
@@ -168,7 +176,7 @@ export const patchRecipe = (
 		...current,
 		...(patch.title !== undefined ? { title: requiredText(patch.title, 'title') } : {}),
 		...(patch.description !== undefined ? { description: text(patch.description) } : {}),
-		...(imagePatch !== undefined ? { imageUrl: text(imagePatch) } : {}),
+		...(imagePatch !== undefined ? { imageUrl: imageAddress(imagePatch) } : {}),
 		...(patch.prepTimeMinutes !== undefined
 			? { prepTimeMinutes: optionalNumber(patch.prepTimeMinutes, 'prepTimeMinutes') ?? null }
 			: {}),

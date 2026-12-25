@@ -19,6 +19,7 @@ import {
 
 import {
 	RECIPE_VERSION_PENDING,
+	SOURCE_RECIPE_PENDING,
 	ServerSyncBootstrapRequired,
 	ServerSyncMalformedRequest,
 	ServerSyncUnavailable
@@ -59,6 +60,8 @@ const assertMutation = (
 	}
 };
 
+const PENDING_CODES: ReadonlySet<string> = new Set([RECIPE_VERSION_PENDING, SOURCE_RECIPE_PENDING]);
+
 /** Commits the mutations of one push or backfill in order, and returns their receipts. */
 const commitMutations = async (
 	repository: HouseholdSyncRepository,
@@ -85,11 +88,9 @@ const commitMutations = async (
 				})
 			);
 		} catch (error) {
-			// It gets no receipt, so the device sends it again later. The version may take long, and
-			// nothing else in the request depends on this check-in.
-			if (!(error instanceof ServerSyncUnavailable) || error.code !== RECIPE_VERSION_PENDING) {
-				throw error;
-			}
+			// It gets no receipt, so the device sends it again later. The version may take long, and must
+			// not hold up the rest. A check-in on a meal that waits is refused, and waits with it.
+			if (!(error instanceof ServerSyncUnavailable) || !PENDING_CODES.has(error.code)) throw error;
 		}
 	}
 	return receipts;

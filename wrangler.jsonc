@@ -24,6 +24,7 @@
 			"migrations_dir": "drizzle"
 		}
 	],
+	"r2_buckets": [{ "binding": "UGC", "bucket_name": "maal-local-ugc" }],
 	"ratelimits": [
 		{
 			"name": "RECIPE_URL_RATE_LIMIT",
@@ -55,6 +56,7 @@
 					"migrations_dir": "drizzle"
 				}
 			],
+			"r2_buckets": [{ "binding": "UGC", "bucket_name": "maal-staging-ugc" }],
 			"ratelimits": [
 				{
 					"name": "RECIPE_URL_RATE_LIMIT",
@@ -88,6 +90,7 @@
 					"migrations_dir": "drizzle"
 				}
 			],
+			"r2_buckets": [{ "binding": "UGC", "bucket_name": "maal-production-ugc" }],
 			"ratelimits": [
 				{
 					"name": "RECIPE_URL_RATE_LIMIT",

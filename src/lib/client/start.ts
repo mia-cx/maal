@@ -6,9 +6,11 @@ import {
 	markBrowserRecoveryRequired
 } from './local/browser.js';
 import { readRecoveryState } from './local/recovery.js';
+import { startPictureSync } from './pictures/sync.js';
 import { followProfileLanguage } from './profile-language.js';
 import { linkRecipeFoods } from './recipes/food-links.js';
 import { startForegroundRecipeRetention } from './recipes/retention.js';
+import { attachWaitingPhotos } from './recipes/save-with-picture.js';
 import { startDeviceSync } from './sync/device-coordinator.js';
 
 /**
@@ -31,8 +33,10 @@ export const startPlanner = async ({ personal }: { personal: boolean }): Promise
 		if (personal) await followProfileLanguage(database);
 		startForegroundRecipeRetention(database);
 		void linkRecipeFoods(database);
+		void attachWaitingPhotos(database);
 		void refreshBillingOnLoad(database, new URL(window.location.href));
 		startDeviceSync(database);
+		startPictureSync(database);
 	} catch {
 		clearBrowserDatabasePromises();
 		markBrowserRecoveryRequired();

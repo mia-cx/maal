@@ -55,6 +55,7 @@
 		recipeVersions: m.data_kind_recipe_version,
 		meals: m.data_kind_meal,
 		mealCheckIns: m.data_kind_check_in,
+		pictures: m.menu_picture,
 		userAttributions: m.data_kind_person,
 		foods: m.household_food,
 		foodAliases: m.data_kind_food_name,

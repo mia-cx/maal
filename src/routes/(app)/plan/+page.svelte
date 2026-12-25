@@ -27,6 +27,8 @@
 	import { dismissReinstatement, readReinstatedIds } from '$lib/client/sync/reinstatements.js';
 	import { executeLocalCommands, type LocalCommand } from '$lib/client/local/commands.js';
 	import { activeHouseholdKey } from '$lib/client/local/profiles.js';
+	import { lostPhotoMessage, savePicture } from '$lib/client/pictures/store.js';
+	import { saveWithPicture } from '$lib/client/recipes/save-with-picture.js';
 	import type { MaalDatabase } from '$lib/client/local/database.js';
 	import {
 		commitImportedCandidateAndPlanMeal,
@@ -50,6 +52,7 @@
 		hasCachedPermission,
 		householdWritePermission
 	} from '$lib/domain/household/permissions.js';
+	import type { PictureChoice } from '$lib/menu/menu-types.js';
 	import { recipeMenuItemToEditorPatch } from '$lib/menu/recipe-local-adapter.js';
 	import { bindIngredientCatalog } from '$lib/stores/ingredient-catalog.js';
 	import {
@@ -90,6 +93,7 @@
 	let reinstatedMealIds = $state.raw<ReadonlySet<string>>(new Set());
 	let renderedMealRange = $state<MealCalendarRange | null>(null);
 	let error = $state<string | null>(null);
+	let pictureError = $state<string | null>(null);
 	let pendingUiStateWrite: (() => Promise<void>) | null = null;
 	let uiStateWriteTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -228,15 +232,33 @@
 		return mealAggregateToScheduleMeal(result.meal, result.checkIn, view?.householdTimeZone);
 	};
 
-	const createRecipeAndMeal = async (recipe: RecipeMenuItem, date?: string): Promise<Meal> => {
+	const createRecipeAndMeal = async (
+		recipe: RecipeMenuItem,
+		picture: PictureChoice,
+		date?: string
+	): Promise<Meal> => {
 		if (!database || !view) throw new Error('Local recipe storage is still opening.');
-		const { meal } = await createRecipeAndPlanMeal(
-			database,
-			await commandContext(),
-			recipeMenuItemToEditorPatch(recipe),
-			{ date: date ?? null, sortOrder: null, plannedYield: view.defaultMealServings }
-		);
-		return mealAggregateToScheduleMeal(meal, undefined, view.householdTimeZone);
+		const { defaultMealServings, householdTimeZone } = view;
+		const opened = database;
+		const context = await commandContext();
+		pictureError = null;
+		const { meal } = await saveWithPicture(database, {
+			recipeId: recipe.id,
+			picture,
+			save: () =>
+				createRecipeAndPlanMeal(opened, context, recipeMenuItemToEditorPatch(recipe), {
+					date: date ?? null,
+					sortOrder: null,
+					plannedYield: defaultMealServings
+				}),
+			onfailed: (cause) => (pictureError = lostPhotoMessage(recipe.title, cause))
+		});
+		return mealAggregateToScheduleMeal(meal, undefined, householdTimeZone);
+	};
+
+	const uploadPicture = async (file: File): Promise<string> => {
+		if (!database || !view) throw new Error('Local recipe storage is still opening.');
+		return savePicture(database, file, view.userId);
 	};
 
 	const importRecipeAndMeal = async (url: string, date?: string): Promise<Meal> => {
@@ -431,6 +453,7 @@
 					initialUiState={uiState.state}
 					readOnly={view.readOnly}
 					{error}
+					{pictureError}
 					{unreadable}
 					onplanrecipe={planRecipe}
 					onmealchange={changeMeal}
@@ -442,6 +465,7 @@
 					}}
 					oncreaterecipe={createRecipeAndMeal}
 					onimporturl={importRecipeAndMeal}
+					onupload={uploadPicture}
 					onloadedrangechange={updateRenderedMealRange}
 					onuistatechange={saveUiState}
 				/>

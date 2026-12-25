@@ -129,6 +129,26 @@ const mockRefresh = (projection: () => HouseholdAdministrationProjection) => {
 	return refreshes;
 };
 
+/** Waits for `happened`, however slow the machine is. `signal` ends the wait with the test itself. */
+const until = async (
+	signal: AbortSignal,
+	happened: () => boolean | Promise<boolean>
+): Promise<void> => {
+	while (!(await happened())) {
+		signal.throwIfAborted();
+		await new Promise((resolve) => setTimeout(resolve, 10));
+	}
+};
+
+/** Returns focus to the window. Focus during a running refresh starts no other, so this repeats it. */
+const returnFocus = (signal: AbortSignal, refreshes: readonly string[]): Promise<void> => {
+	const before = refreshes.length;
+	return until(signal, () => {
+		if (refreshes.length === before) window.dispatchEvent(new FocusEvent('focus'));
+		return refreshes.length > before;
+	});
+};
+
 test('saves the prototype locale and timezone choices and preserves household section order', async () => {
 	const { database, profileId } = await seed({
 		household: household({ locale: 'en-US', timezone: 'UTC', localOnly: true })
@@ -162,7 +182,9 @@ test('saves the prototype locale and timezone choices and preserves household se
 	await expect.element(screen.getByRole('heading', { name: 'Billing' })).not.toBeInTheDocument();
 });
 
-test('refreshes members and invites from the server on open and when focus returns', async () => {
+test('refreshes members and invites from the server on open and when focus returns', async ({
+	signal
+}) => {
 	const { database, profileId } = await seed();
 	const alice = membership('user_alice', 'admin');
 	const bob = membership('user_bob', 'member');
@@ -175,17 +197,12 @@ test('refreshes members and invites from the server on open and when focus retur
 	}));
 
 	const screen = await render(HouseholdSettings, { database, profileId, householdId });
-	await expect.poll(() => refreshes.length).toBe(1);
+	await until(signal, () => refreshes.length > 0);
+	expect(refreshes).toHaveLength(1);
 
 	members = [...members, { membership: bob, user: identity('user_bob', 'Bob de Vries') }];
-	// A focus event during the in-flight open refresh is deduplicated, so keep returning focus.
-	await expect
-		.poll(() => {
-			window.dispatchEvent(new FocusEvent('focus'));
-			return screen.getByText('Bob de Vries').query() !== null;
-		})
-		.toBe(true);
-	expect(refreshes.length).toBeGreaterThanOrEqual(2);
+	await returnFocus(signal, refreshes);
+	await until(signal, () => screen.getByText('Bob de Vries').query() !== null);
 	await expect(database.memberships.get(bob.membershipId)).resolves.toMatchObject({
 		status: 'active'
 	});
@@ -210,7 +227,7 @@ test('lists only members whose membership is still active', async () => {
 	await expect.element(screen.getByText('Charlie de Vries')).not.toBeInTheDocument();
 });
 
-test('preserves appliance drafts across focus refreshes and saves them', async () => {
+test('preserves appliance drafts across focus refreshes and saves them', async ({ signal }) => {
 	const { database, profileId } = await seed();
 	const alice = membership('user_alice', 'admin');
 	const bob = membership('user_bob', 'member');
@@ -225,18 +242,13 @@ test('preserves appliance drafts across focus refreshes and saves them', async (
 		invites: []
 	}));
 	const screen = await render(HouseholdSettings, { database, profileId, householdId });
-	await expect.poll(() => database.remoteProjectionMeta.count()).toBe(1);
+	await until(signal, async () => (await database.remoteProjectionMeta.count()) === 1);
 	const oven = screen.getByRole('checkbox', { name: 'Oven', exact: true });
 	await screen.getByText('Oven', { exact: true }).click();
 	await expect.element(oven).toBeChecked();
 	focused = true;
-	await expect
-		.poll(() => {
-			window.dispatchEvent(new FocusEvent('focus'));
-			return screen.getByText('Bob de Vries').query() !== null;
-		})
-		.toBe(true);
-	expect(refreshes.length).toBeGreaterThanOrEqual(2);
+	await returnFocus(signal, refreshes);
+	await until(signal, () => screen.getByText('Bob de Vries').query() !== null);
 	await expect.element(oven).toBeChecked();
 	await screen.getByRole('button', { name: 'Save appliances' }).click();
 	await expect

@@ -1,5 +1,6 @@
 import { Schema } from 'effect';
 
+import { UtcInstantSchema } from '$lib/domain/contracts/primitives.js';
 import {
 	HouseholdApplianceSchema,
 	HouseholdSchema,
@@ -63,6 +64,11 @@ const recoveryDecoders = {
 	recipeVersions: RecipeVersionSchema,
 	meals: StoredMealSchema,
 	mealCheckIns: MealCheckInSchema,
+	pictures: Schema.Struct({
+		id: Schema.String,
+		blob: Schema.instanceOf(Blob),
+		createdAt: UtcInstantSchema
+	}),
 	foods: FoodSchema,
 	foodAliases: FoodAliasSchema,
 	foodWeights: FoodWeightSchema,
