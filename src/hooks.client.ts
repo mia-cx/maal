@@ -12,8 +12,15 @@ import { startForegroundRecipeRetention } from '$lib/client/recipes/retention.js
 import { startDeviceSync } from '$lib/client/sync/device-coordinator.js';
 import { deLocalizeUrl, localizeHref } from '$lib/paraglide/runtime';
 import { Locale } from '$lib/paraglide.svelte';
+import { withoutWww } from '$lib/www-redirect.js';
 
 export const init: ClientInit = async () => {
+	const canonical = withoutWww(window.location.href);
+	if (canonical) {
+		window.location.replace(canonical);
+		return;
+	}
+
 	new Locale();
 	if (deLocalizeUrl(new URL(window.location.href)).pathname === '/recovery') return;
 	if (isBrowserRecoveryRequired()) {

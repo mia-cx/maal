@@ -19,6 +19,7 @@ import { registerToolHandlers } from './registry.js';
 import { tools } from './tools.js';
 
 export const MCP_ALLOWED_HOSTNAMES = [
+	'maal.is',
 	'maal.mia.cx',
 	'staging.maal.is',
 	'maal.test',
@@ -60,7 +61,13 @@ export const createMaalMcpHandler = (input: {
 			responseMode: 'json',
 			corsOptions: false,
 			allowedHostnames: MCP_ALLOWED_HOSTNAMES,
-			allowedOriginHostnames: ['maal.mia.cx', 'staging.maal.is', 'maal.test', 'localhost']
+			allowedOriginHostnames: [
+				'maal.is',
+				'maal.mia.cx',
+				'staging.maal.is',
+				'maal.test',
+				'localhost'
+			]
 		}
 	);
 
