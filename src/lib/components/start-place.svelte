@@ -25,7 +25,7 @@
 </script>
 
 {#if hasProfile === false}
-	<SignInPlace title={signInTitle} />
+	<SignInPlace title={signInTitle} {database} />
 {:else if hasProfile}
 	<EmptyPlace title={m.household_set_up_your_household()}>
 		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- the route path is resolved before its query string is appended -->

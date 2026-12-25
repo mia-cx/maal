@@ -13,6 +13,7 @@
 	import { readPlanGrants } from '$lib/client/plan-grants.js';
 	import type { MaalDatabase } from '$lib/client/local/database.js';
 	import * as m from '$lib/paraglide/messages.js';
+	import { getLocale } from '$lib/paraglide/runtime.js';
 	import BillingPlanPicker from '$lib/components/billing/billing-plan-picker.svelte';
 	import { Button } from '$lib/components/ui/button/index.js';
 	import * as Select from '$lib/components/ui/select/index.js';
@@ -62,7 +63,9 @@
 					: m.billing_active()
 			: capability?.state === 'grace'
 				? m.billing_grace_through({
-						date: new Date(capability.graceUntil!).toLocaleDateString()
+						date: new Date(capability.graceUntil!).toLocaleDateString(getLocale(), {
+							dateStyle: 'long'
+						})
 					})
 				: planGrant
 					? m.billing_active()
@@ -246,7 +249,7 @@
 
 		{#if ownsBilling && transferCandidates.length > 0}
 			<div class="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
-				<label class="grid gap-1.5 text-sm font-semibold">
+				<label class="grid min-w-0 gap-1.5 text-sm font-semibold">
 					{m.billing_transfer_ownership()}
 					<Select.Root type="single" bind:value={selectedTransferUserId}>
 						<Select.Trigger>

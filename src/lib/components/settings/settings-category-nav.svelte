@@ -28,7 +28,7 @@
 <nav
 	bind:this={nav}
 	aria-label={m.settings_settings_categories()}
-	class="flex gap-1 overflow-x-auto px-3 py-1 [scrollbar-width:none] md:grid md:overflow-visible md:px-3"
+	class="flex overflow-x-auto px-2 py-1 [scrollbar-width:none] md:grid md:gap-1 md:overflow-visible md:px-3"
 >
 	{#each categories as category (category.id)}
 		<button
@@ -36,7 +36,7 @@
 			disabled={category.disabled}
 			data-category={category.id}
 			class={cn(
-				'flex h-11 shrink-0 cursor-pointer items-center gap-3 rounded-control px-4 text-left text-[0.9375rem] font-semibold whitespace-nowrap transition-colors',
+				'flex h-11 shrink-0 cursor-pointer items-center gap-3 rounded-control px-3 text-left md:px-4 text-[0.9375rem] font-semibold whitespace-nowrap transition-colors',
 				activeCategory === category.id ? 'bg-field' : 'hover:bg-field',
 				category.disabled &&
 					'cursor-not-allowed text-muted-foreground opacity-60 hover:bg-transparent max-md:hidden'

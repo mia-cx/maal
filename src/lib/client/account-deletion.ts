@@ -10,6 +10,7 @@ import {
 	AccountDeletionSchema,
 	type AccountDeletionBlockReason
 } from '$lib/domain/account-deletion.js';
+import { getLocale } from '$lib/paraglide/runtime.js';
 
 type Fetch = typeof globalThis.fetch;
 
@@ -88,4 +89,4 @@ export const accountRequestMessage = (cause: unknown): string => {
 };
 
 export const formatDeletionDate = (date: Date): string =>
-	date.toLocaleDateString(undefined, { dateStyle: 'long' });
+	date.toLocaleDateString(getLocale(), { dateStyle: 'long' });

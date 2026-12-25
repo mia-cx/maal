@@ -95,6 +95,7 @@
 				<SignInPlace
 					title={inviteCode ? m.household_sign_in_to_join() : m.household_sign_in_to_set_up()}
 					slotId={reauthSlotId}
+					{database}
 				/>
 			</div>
 		{:else if activeProfileId && (onboarding || !activeHouseholdId)}

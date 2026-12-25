@@ -88,6 +88,7 @@
 		transferCandidates: []
 	});
 	let viewLoaded = $state(false);
+	let categoryNav = $state<HTMLElement | null>(null);
 	let navigationError = $state<string | null>(null);
 	let lastSettingsUrlParam = $state<string | null>(null);
 	let categoryNavigationRequestId = 0;
@@ -494,9 +495,14 @@
 	<!-- One size for every category, so nothing jumps between them. A phone gives it the whole screen. -->
 	<Dialog.Content
 		class="flex h-dvh max-h-none max-w-none flex-col gap-0 overflow-hidden rounded-none p-0 sm:max-w-none md:h-[min(42rem,calc(100svh-3rem))] md:max-w-4xl md:flex-row md:rounded-surface"
+		onOpenAutoFocus={(event) => {
+			event.preventDefault();
+			categoryNav?.querySelector<HTMLElement>('[aria-current]')?.focus();
+		}}
 	>
-		<div class="shrink-0 md:w-60 md:overflow-y-auto">
-			<Dialog.Title class="flex h-16 items-center px-5 text-2xl md:h-20 md:px-7">
+		<div bind:this={categoryNav} class="shrink-0 md:w-60 md:overflow-y-auto">
+			<!-- As tall as the close button's place, so the two line up. -->
+			<Dialog.Title class="flex h-19 items-center px-5 text-2xl md:px-7">
 				{m.settings_settings()}
 			</Dialog.Title>
 			<SettingsCategoryNav
@@ -507,7 +513,7 @@
 		</div>
 		<section class="flex min-h-0 min-w-0 flex-1 flex-col">
 			<!-- On a phone the pill above already says it. -->
-			<h2 class="flex h-20 shrink-0 items-center px-6 pr-16 text-2xl tracking-tight max-md:sr-only">
+			<h2 class="flex h-19 shrink-0 items-center px-6 pr-16 text-2xl tracking-tight max-md:sr-only">
 				{activeCategoryDetails.label()}
 			</h2>
 			<div
@@ -520,7 +526,7 @@
 				{#if !viewLoaded}
 					<!-- Reading this device takes a moment. Nothing is said about it. -->
 				{:else if !view.activeProfile && (activeCategory !== 'account' || view.profiles.length === 0)}
-					<SignInPlace title={m.settings_sign_in_first()} class="self-center" />
+					<SignInPlace title={m.settings_sign_in_first()} {database} class="self-center" />
 				{:else if activeCategory === 'account'}
 					<AccountSettingsSection
 						profiles={view.profiles}

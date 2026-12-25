@@ -33,6 +33,7 @@
 	import PortableDataDialog from '$lib/components/portable-data-dialog.svelte';
 	import ProfileAvatar from '$lib/components/profile-avatar.svelte';
 	import ProfileUnlockForm from '$lib/components/profile-unlock-form.svelte';
+	import TestProfile from '$lib/components/test-profile.svelte';
 	import { Button } from '$lib/components/ui/button/index.js';
 	import * as Dialog from '$lib/components/ui/dialog/index.js';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
@@ -378,6 +379,7 @@
 						Eight profiles are already signed in on this device. Sign out of one to add another.
 					</p>
 				{/if}
+				<TestProfile {database} as="menu" />
 				<DropdownMenu.Separator />
 				{@render linkItem('/settings/account', Settings2Icon, 'Settings')}
 				{#if activeProfile}

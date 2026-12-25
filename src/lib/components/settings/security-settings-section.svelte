@@ -117,7 +117,7 @@
 				<Button variant="secondary" disabled={busy} onclick={() => onremovepin()}>
 					{m.settings_remove_pin()}
 				</Button>
-				<Button variant="ghost" disabled={busy} onclick={() => onlock()}>
+				<Button variant="secondary" disabled={busy} onclick={() => onlock()}>
 					{m.settings_lock_now()}
 				</Button>
 			{/if}

@@ -97,7 +97,7 @@
 </section>
 
 <Dialog.Root bind:open={confirmOpen}>
-	<Dialog.Content class="sm:max-w-md">
+	<Dialog.Content class="sm:max-w-lg">
 		<Dialog.Header>
 			<Dialog.Title>Delete the account of {profile.displayName}?</Dialog.Title>
 			<Dialog.Description>

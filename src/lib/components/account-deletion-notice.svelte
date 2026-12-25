@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { liveQuery } from 'dexie';
 	import type { Snippet } from 'svelte';
 
@@ -28,6 +29,8 @@
 		slot?.accountRecoverableUntil ? new Date(slot.accountRecoverableUntil) : null
 	);
 	const restorable = $derived(recoverableUntil !== null && recoverableUntil > new Date());
+	/** The account settings say the same, with the same button. */
+	const saidInSettings = $derived(page.url.searchParams.get('settings') === 'account');
 
 	$effect(() => {
 		const opened = database;
@@ -64,7 +67,9 @@
 	};
 </script>
 
-{#if slot && recoverableUntil}
+{#if slot && recoverableUntil && saidInSettings}
+	<!-- Nothing: see above. -->
+{:else if slot && recoverableUntil}
 	{@const current = slot}
 	<NoticeCard
 		title={restorable
