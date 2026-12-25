@@ -136,13 +136,16 @@ const prepareDatabase = async (
 			})
 		)
 		.toBe(true);
+	// Seed from a page without the app. A planner that is still open can open the seeded profile
+	// itself, and then reads its slot before the page under test does.
+	await page.goto('/robots.txt');
 	await page.evaluate(seedProfiles, { includeBob, aliceNeedsReauth, bobFeatureFlags });
 };
 
 test('opens the original previews for the active flagged profile', async ({ page }) => {
 	await holdSlotReads(page);
 	await prepareDatabase(page, true, false, ['pantry', 'grocery-rollup']);
-	await page.reload();
+	await page.goto('/plan');
 	const sidebar = page.getByTestId('app-sidebar');
 	for (const [path, label, message] of [
 		['/pantry', 'Pantry', 'Pantry is enabled for your account'],
@@ -241,9 +244,12 @@ test('adds Bob from the callback once and keeps Alice retained independently', a
 	);
 	expect(projection.recipes).toHaveLength(1);
 
-	await page.reload();
-	await page.waitForTimeout(100);
+	// The sign-in read Bob's slot once. Each time the open profile loads again, it is read once more.
 	expect(authRequests).toHaveLength(1);
+	await page.reload();
+	await expect.poll(() => authRequests.length).toBe(2);
+	await page.waitForTimeout(100);
+	expect(authRequests).toHaveLength(2);
 	expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('sealedSession');
 });
 
