@@ -103,6 +103,85 @@ const monthlyPrice = {
 	intervalCount: 1
 } as const;
 
+test.each([
+	{ trialConfigured: false, action: 'Start subscription', endpoint: 'checkout' },
+	{ trialConfigured: true, action: 'Start trial', endpoint: 'trial' }
+])(
+	'offers $action on a monthly price with trial configured: $trialConfigured',
+	async ({ trialConfigured, action, endpoint }) => {
+		const capability: BillingCapability = {
+			...paidCapability,
+			state: 'disabled',
+			stripeStatus: null,
+			subscriberUserId: null,
+			validUntil: null
+		};
+		const fetcher = vi.fn<typeof fetch>(async (input) =>
+			String(input).includes('/billing/status')
+				? Response.json({
+						schemaVersion: 1,
+						capability,
+						prices: [{ ...monthlyPrice, trialConfigured }],
+						trialAvailable: true,
+						trialUnavailableReason: null,
+						refreshedAt: timestamp
+					})
+				: Response.json({ error: { _tag: 'BillingUnavailable' } }, { status: 503 })
+		);
+		vi.stubGlobal('fetch', fetcher);
+		const screen = await renderForBob(['households:write', 'meals:read'], capability);
+		await screen.getByRole('button', { name: 'See plans' }).click();
+		await screen.getByRole('button', { name: action }).click();
+		await expect
+			.poll(() => String(fetcher.mock.calls.at(-1)?.[0]))
+			.toContain(`/billing/${endpoint}`);
+	}
+);
+
+test.each([
+	{ cached: 'says there is no trial', price: { ...monthlyPrice, trialConfigured: false } },
+	{ cached: 'predates trial settings', price: monthlyPrice }
+])(
+	'offers the trial instead of paid checkout when the cached price $cached',
+	async ({ price: cachedPrice }) => {
+		const capability: BillingCapability = {
+			...paidCapability,
+			state: 'disabled',
+			stripeStatus: null,
+			subscriberUserId: null,
+			validUntil: null
+		};
+		const fetcher = vi.fn<typeof fetch>(async (input) =>
+			String(input).endsWith('/billing/checkout')
+				? Response.json(
+						{ error: { _tag: 'BillingConflictError', reason: 'trial_available' } },
+						{ status: 409 }
+					)
+				: Response.json({
+						schemaVersion: 1,
+						capability,
+						prices: [{ ...monthlyPrice, trialConfigured: true }],
+						trialAvailable: true,
+						trialUnavailableReason: null,
+						refreshedAt: timestamp
+					})
+		);
+		vi.stubGlobal('fetch', fetcher);
+		const screen = await renderForBob(['households:write', 'meals:read'], capability, (database) =>
+			database.remoteProjectionMeta.put({
+				key: 'billing:org_kitchen',
+				refreshedAt: timestamp,
+				decodeVersion: 1,
+				value: { prices: [cachedPrice], trialAvailable: true, trialUnavailableReason: null }
+			})
+		);
+
+		await screen.getByRole('button', { name: 'Start subscription' }).click();
+
+		await expect.element(screen.getByRole('button', { name: 'Start trial' })).toBeEnabled();
+	}
+);
+
 /** Stripe still retries the old subscription, so the Worker refuses a second checkout. */
 const stubOpenSubscription = () => {
 	const fetcher = vi.fn<typeof fetch>(async (input) =>

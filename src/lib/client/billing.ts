@@ -203,21 +203,35 @@ export const refreshBillingOnLoad = async (
 	}
 };
 
-export const beginCheckout = (
+/**
+ * Opens paid Checkout. When the Worker finds the household can start a trial of this price instead,
+ * the cached plans were out of date: they are read again, so the picker offers the trial, and `url`
+ * is null.
+ */
+export const beginCheckout = async (
 	database: MaalDatabase,
 	profileId: string,
 	householdId: string,
 	priceId: string,
 	fetcher?: Fetch
-): Promise<{ url: string }> =>
-	post(
-		database,
-		profileId,
-		'checkout',
-		{ householdId, priceId, idempotencyKey: crypto.randomUUID() },
-		'POST',
-		fetcher
-	);
+): Promise<{ url: string | null }> => {
+	try {
+		return await post<{ url: string }>(
+			database,
+			profileId,
+			'checkout',
+			{ householdId, priceId, idempotencyKey: crypto.randomUUID() },
+			'POST',
+			fetcher
+		);
+	} catch (cause) {
+		const trialAvailable =
+			cause instanceof LocalBillingRequestFailed && cause.safeMessage.includes('trial_available');
+		if (!trialAvailable) throw cause;
+		await refreshBillingProjection(database, profileId, householdId, fetcher);
+		return { url: null };
+	}
+};
 
 export const beginTrial = (
 	database: MaalDatabase,
