@@ -12,6 +12,7 @@
 	import ProfileAvatar from '$lib/components/profile-avatar.svelte';
 	import ProfileUnlockForm from '$lib/components/profile-unlock-form.svelte';
 	import { Button } from '$lib/components/ui/button/index.js';
+	import * as m from '$lib/paraglide/messages.js';
 
 	type ProfileView = { profile: Profile; slot: AuthSlotRecord | null; locked: boolean };
 
@@ -20,6 +21,8 @@
 
 	let views = $state<ProfileView[]>([]);
 	let targetId = $state<string | null>(null);
+	/** The other profile that was pressed but could not be opened. */
+	let notOpenedId = $state<string | null>(null);
 	let removeProfile = $state<ProfileView | null>(null);
 	let removeOpen = $state(false);
 	let pending = $state(false);
@@ -50,11 +53,16 @@
 	});
 
 	const choose = async (view: ProfileView) => {
+		notOpenedId = null;
 		if (view.locked) {
 			targetId = view.profile.profileId;
 			return;
 		}
-		await switchActiveProfile(database, view.profile.profileId);
+		try {
+			await switchActiveProfile(database, view.profile.profileId);
+		} catch {
+			notOpenedId = view.profile.profileId;
+		}
 	};
 
 	const confirmRemoval = async () => {
@@ -84,7 +92,7 @@
 />
 
 <main
-	class="grid h-svh justify-items-center overflow-y-auto bg-background px-6 py-10 text-foreground"
+	class="grid h-above-notice justify-items-center overflow-y-auto bg-background px-6 py-10 text-foreground"
 >
 	{#if target}
 		<div class="my-auto grid w-full max-w-xs gap-7">
@@ -129,9 +137,14 @@
 								src={view.profile.profilePictureUrl}
 								class="size-9"
 							/>
-							<span class="truncate">{view.profile.displayName}</span>
+							<span class="min-w-0">{view.profile.displayName}</span>
 							{#if view.locked}<LockKeyholeIcon class="ms-auto text-muted-foreground" />{/if}
 						</Button>
+						{#if notOpenedId === view.profile.profileId}
+							<p class="px-2 text-sm text-destructive" role="alert">
+								{m.app_profile_could_not_open()}
+							</p>
+						{/if}
 					{/each}
 				</div>
 			{/if}

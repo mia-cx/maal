@@ -16,6 +16,7 @@
 		type ProfileHouseholdView
 	} from '$lib/client/local/index.js';
 	import { HomeIcon } from '$lib/components/icons/solar-outline';
+	import { intoView } from '$lib/components/into-view.js';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
 	import * as Sidebar from '$lib/components/ui/sidebar/index.js';
 	import { useSidebar } from '$lib/components/ui/sidebar/index.js';
@@ -25,7 +26,8 @@
 	let households = $state<readonly ProfileHouseholdView[]>([]);
 	let activeProfileId = $state<string | null>(null);
 	let activeHouseholdId = $state<string | null>(null);
-	let switchError = $state<string | null>(null);
+	let menuOpen = $state(false);
+	let failedHouseholdId = $state<string | null>(null);
 
 	const activeView = $derived(
 		households.find(({ household }) => household.householdId === activeHouseholdId) ??
@@ -57,67 +59,72 @@
 		return () => subscription.unsubscribe();
 	});
 
+	/** The menu stays open until this worked, so a failure shows at the household someone just chose. */
 	const switchHousehold = async (householdId: string) => {
 		if (!activeProfileId || householdId === activeHouseholdId) return;
-		switchError = null;
+		failedHouseholdId = null;
 		try {
 			await setActiveHousehold(database, activeProfileId, householdId);
+			menuOpen = false;
 		} catch {
-			switchError = 'Could not switch households.';
+			failedHouseholdId = householdId;
 		}
 	};
 </script>
 
 <Sidebar.Menu>
 	<Sidebar.MenuItem>
-		<DropdownMenu.Root>
+		<DropdownMenu.Root bind:open={menuOpen} onOpenChange={() => (failedHouseholdId = null)}>
 			<DropdownMenu.Trigger>
 				{#snippet child({ props })}
 					<Sidebar.MenuButton
 						{...props}
 						aria-label={sidebar.state === 'collapsed' ? householdName : undefined}
-						class="h-11 gap-2.5 rounded-full p-1 pe-3 group-data-[collapsible=icon]:size-9! group-data-[collapsible=icon]:p-0! data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
+						class="h-auto min-h-11 gap-2.5 rounded-control p-1 pe-3 group-data-[collapsible=icon]:size-9! group-data-[collapsible=icon]:p-0! data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
 					>
 						<span
-							class="flex size-9 shrink-0 items-center justify-center rounded-full bg-field text-foreground"
+							class="flex size-[min(2.25rem,12vw)] shrink-0 items-center justify-center rounded-full bg-field text-foreground"
 						>
 							<HomeIcon class="size-4" />
 						</span>
-						<div class="grid flex-1 text-start text-sm leading-tight">
-							<span class="truncate font-medium">{householdName}</span>
-							<span class="truncate text-xs">{householdMeta}</span>
+						<div class="grid flex-1 text-start text-sm leading-tight wrap-anywhere">
+							<span class="font-medium">{householdName}</span>
+							<span class="text-xs">{householdMeta}</span>
 						</div>
 						<ChevronsUpDownIcon class="ms-auto" />
 					</Sidebar.MenuButton>
 				{/snippet}
 			</DropdownMenu.Trigger>
 			<DropdownMenu.Content
-				class="w-(--bits-dropdown-menu-anchor-width) min-w-64"
+				class="w-(--bits-dropdown-menu-anchor-width) min-w-[min(16rem,calc(100vw-1rem))]"
 				align="end"
 				side={sidebar.isMobile ? 'top' : 'right'}
 				sideOffset={8}
 			>
 				<DropdownMenu.Label>{label}</DropdownMenu.Label>
-				{#if switchError}
-					<p role="alert" class="px-4 py-2 text-sm text-destructive">{switchError}</p>
-				{/if}
 				{#each households as view (view.household.householdId)}
 					{@const active = view.household.householdId === activeHouseholdId}
 					<DropdownMenu.Item
 						class="data-disabled:opacity-100"
 						disabled={active}
+						closeOnSelect={false}
 						onclick={() => void switchHousehold(view.household.householdId)}
 					>
 						<div class="grid min-w-0 flex-1 leading-tight">
-							<span class="truncate font-medium">{view.household.name}</span>
+							<span class="font-medium">{view.household.name}</span>
 							{#if view.detached}
-								<span class="truncate text-sm text-muted-foreground">
+								<span class="text-sm text-muted-foreground">
 									{m.app_household_copy()}
 								</span>
 							{/if}
 						</div>
 						{#if active}<CheckIcon />{/if}
 					</DropdownMenu.Item>
+					{#if view.household.householdId === failedHouseholdId}
+						<p role="alert" class="px-4 py-2 text-sm text-destructive" {@attach intoView}>
+							Could not switch households.
+						</p>
+					{/if}
 				{/each}
 				{#if households.length > 0}<DropdownMenu.Separator />{/if}
 				<DropdownMenu.Item onclick={() => goto(resolve('/household?create=1'))}>

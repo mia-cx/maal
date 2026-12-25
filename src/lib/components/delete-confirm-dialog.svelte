@@ -2,6 +2,7 @@
 	import type { Snippet } from 'svelte';
 
 	import * as m from '$lib/paraglide/messages';
+	import { intoView } from '$lib/components/into-view.js';
 	import { Button } from '$lib/components/ui/button';
 	import * as Dialog from '$lib/components/ui/dialog';
 
@@ -83,7 +84,7 @@
 		</Dialog.Header>
 
 		{#if displayError}
-			<p role="alert" class="text-sm text-destructive">{displayError}</p>
+			<p role="alert" class="text-sm text-destructive" {@attach intoView}>{displayError}</p>
 		{/if}
 		{#if status}<p role="status" class="text-sm">{status}</p>{/if}
 

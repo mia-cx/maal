@@ -17,6 +17,7 @@
 		resetRecoveredDatabase
 	} from '$lib/client/local/recovery.js';
 	import { downloadBlob, portableArchiveFileName } from '$lib/client/portability/download.js';
+	import { intoView } from '$lib/components/into-view.js';
 	import { Button } from '$lib/components/ui/button/index.js';
 	import { Input } from '$lib/components/ui/input/index.js';
 	import WordmarkLogo from '$lib/components/wordmark-logo.svelte';
@@ -26,6 +27,7 @@
 	let pending = $state(false);
 	let message = $state('Checking which local records can be read…');
 	let failed = $state(false);
+	let resetError = $state<string | null>(null);
 	const requiredConfirmation = $derived(database ? getRecoveryResetConfirmation(database) : '');
 
 	onMount(() => {
@@ -34,10 +36,10 @@
 				database = opened;
 				message = 'Your local data is ready for a read-only recovery export.';
 			})
-			.catch((error: unknown) => {
+			.catch(() => {
 				failed = true;
 				message =
-					error instanceof Error ? error.message : 'The local database could not be opened.';
+					'Your browser can’t open the data on this device, so there is nothing to download yet. Close every other Maal tab, or restart your browser, and try again.';
 			});
 	});
 
@@ -85,9 +87,9 @@
 			}
 			failed = recovery.unreadable.length > 0;
 			message = recoveryMessage(recovery);
-		} catch (error) {
+		} catch {
 			failed = true;
-			message = error instanceof Error ? error.message : 'Recovery export failed.';
+			message = 'The archive could not be made. Try again.';
 		} finally {
 			pending = false;
 		}
@@ -96,15 +98,14 @@
 	const resetDatabase = async () => {
 		if (!database) return;
 		pending = true;
-		failed = false;
+		resetError = null;
 		try {
 			await resetRecoveredDatabase(database, confirmation);
 			clearBrowserDatabasePromises();
 			clearBrowserRecoveryRequired();
 			window.location.assign('/plan');
-		} catch (error) {
-			failed = true;
-			message = error instanceof Error ? error.message : 'The local database was not reset.';
+		} catch {
+			resetError = 'The data was not deleted. Close every other Maal tab and try again.';
 			pending = false;
 		}
 	};
@@ -174,6 +175,9 @@
 			>
 				Reset local database
 			</Button>
+			{#if resetError}
+				<p role="alert" class="text-base text-destructive" {@attach intoView}>{resetError}</p>
+			{/if}
 		</section>
 	</div>
 </main>

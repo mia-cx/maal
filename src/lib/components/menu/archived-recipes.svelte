@@ -8,6 +8,7 @@
 	import * as m from '$lib/paraglide/messages';
 	import { getLocale } from '$lib/paraglide/runtime';
 	import MealPlate from '$lib/components/dashboard/meal-plate.svelte';
+	import { intoView } from '$lib/components/into-view.js';
 	import DeleteConfirmDialog from '$lib/components/delete-confirm-dialog.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Checkbox } from '$lib/components/ui/checkbox';
@@ -113,7 +114,9 @@
 			<ChevronDownIcon class={['size-4 transition-transform', open && 'rotate-180']} />
 		</button>
 	</h2>
-	{#if error && !deleteOpen}<p role="alert" class="mt-2 text-sm text-destructive">{error}</p>{/if}
+	{#if error && !deleteOpen}
+		<p role="alert" class="mt-2 text-sm text-destructive" {@attach intoView}>{error}</p>
+	{/if}
 	{#if open}
 		<ul
 			id={listId}
@@ -121,7 +124,7 @@
 			transition:slide={{ duration: prefersReducedMotion.current ? 0 : 200 }}
 		>
 			{#each recipes as recipe (recipe.id)}
-				<li class="flex min-w-0 items-center gap-3 py-2 sm:gap-4">
+				<li class="flex min-w-0 flex-wrap items-center gap-3 py-2 sm:gap-4">
 					<Checkbox
 						class="ml-1"
 						checked={pickedIds.includes(recipe.id)}
@@ -141,8 +144,8 @@
 						state="skipped"
 						class="w-14 shrink-0"
 					/>
-					<div class="min-w-0 flex-1">
-						<p class="line-clamp-2 font-display leading-tight font-medium">{recipe.title}</p>
+					<div class="min-w-0 flex-[1_1_7.5rem] wrap-anywhere">
+						<p class="font-display leading-tight font-medium">{recipe.title}</p>
 						<p class="mt-0.5 text-sm text-muted-foreground">
 							{archivedLabel(recipe.archivedAt)}
 							{#if recipe.plannedCount}
@@ -153,28 +156,30 @@
 							{/if}
 						</p>
 					</div>
-					<Button
-						variant="secondary"
-						size="sm"
-						class="max-sm:w-9 max-sm:px-0"
-						disabled={busy}
-						aria-label={m.menu_restore()}
-						title={m.menu_restore()}
-						onclick={() => void restore([recipe])}
-					>
-						<Undo2Icon class="sm:hidden" />
-						<span class="max-sm:hidden">{m.menu_restore()}</span>
-					</Button>
-					<Button
-						variant="ghost"
-						size="icon-sm"
-						disabled={busy}
-						aria-label={m.menu_delete_forever()}
-						title={m.menu_delete_forever()}
-						onclick={() => askDelete([recipe])}
-					>
-						<Trash2Icon />
-					</Button>
+					<div class="ml-auto flex items-center gap-3 sm:gap-4">
+						<Button
+							variant="secondary"
+							size="sm"
+							class="max-sm:w-9 max-sm:px-0"
+							disabled={busy}
+							aria-label={m.menu_restore()}
+							title={m.menu_restore()}
+							onclick={() => void restore([recipe])}
+						>
+							<Undo2Icon class="sm:hidden" />
+							<span class="max-sm:hidden">{m.menu_restore()}</span>
+						</Button>
+						<Button
+							variant="ghost"
+							size="icon-sm"
+							disabled={busy}
+							aria-label={m.menu_delete_forever()}
+							title={m.menu_delete_forever()}
+							onclick={() => askDelete([recipe])}
+						>
+							<Trash2Icon />
+						</Button>
+					</div>
 				</li>
 			{/each}
 		</ul>

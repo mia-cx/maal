@@ -9,6 +9,7 @@
 	import type { AuthSlotRecord } from '$lib/client/local/records.js';
 	import { downloadPortableArchive, exportedMessage } from '$lib/client/portability/download.js';
 	import DeleteConfirmDialog from '$lib/components/delete-confirm-dialog.svelte';
+	import { intoView } from '$lib/components/into-view.js';
 	import { Button } from '$lib/components/ui/button/index.js';
 	import type { Profile } from '$lib/domain/household/contracts.js';
 
@@ -89,7 +90,7 @@
 		</Button>
 	{/if}
 	{#if error && !confirmOpen}
-		<p class="text-sm text-destructive" role="alert">{error}</p>
+		<p class="text-sm text-destructive" role="alert" {@attach intoView}>{error}</p>
 		{#if signInHref}
 			<Button variant="secondary" href={signInHref}>Sign in</Button>
 		{/if}

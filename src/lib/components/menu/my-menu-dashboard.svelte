@@ -131,6 +131,7 @@
 
 	const clearSelection = () => {
 		selecting = false;
+		archiveError = null;
 		selectedRecipeIds = [];
 		lastSelectedRecipeId = null;
 	};
@@ -168,13 +169,15 @@
 	};
 </script>
 
-<section class="relative flex h-svh min-w-0 flex-col overflow-hidden bg-background text-foreground">
+<section
+	class="relative flex h-full min-w-0 flex-col overflow-hidden bg-background text-foreground"
+>
 	<PageHeader title={m.app_my_menu()}>
 		{#if recipes.length}
 			<div
-				class="order-last flex w-full items-center gap-2 @min-[52rem]/dashboard-main:order-none @min-[52rem]/dashboard-main:w-auto"
+				class="order-last flex w-full flex-wrap items-center gap-2 @min-[52rem]/dashboard-main:order-none @min-[52rem]/dashboard-main:w-auto"
 			>
-				<label class="relative min-w-0 flex-1 @min-[52rem]/dashboard-main:w-72">
+				<label class="relative min-w-0 flex-[1_1_9rem] @min-[52rem]/dashboard-main:w-72">
 					<span class="sr-only">{m.menu_search_recipes()}</span>
 					<SearchIcon
 						class="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground"
@@ -211,9 +214,6 @@
 		bind:this={recipeScrollElement}
 		class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-4 pt-4 pb-28 @min-[52rem]/dashboard-main:px-8"
 	>
-		{#if archiveError}
-			<p role="alert" class="mb-4 text-sm text-destructive">{archiveError}</p>
-		{/if}
 		{#if !recipes.length}
 			<EmptyPlace title={m.menu_empty()} class="min-h-[60svh] content-center">
 				<Button onclick={openAddRecipe}>{m.menu_add_recipe()}</Button>
@@ -224,7 +224,7 @@
 			</p>
 		{:else}
 			<div
-				class="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-x-4 gap-y-9 sm:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] sm:gap-x-8 sm:gap-y-12"
+				class="grid grid-cols-[repeat(auto-fill,minmax(min(9rem,100%),1fr))] gap-x-4 gap-y-9 sm:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] sm:gap-x-8 sm:gap-y-12"
 			>
 				{#each displayedRecipes as recipe (recipe.id)}
 					<RecipeMenuCard
@@ -250,7 +250,7 @@
 		{/if}
 	</div>
 
-	<SelectionBar count={selectedRecipes.length} onclear={clearSelection}>
+	<SelectionBar count={selectedRecipes.length} error={archiveError} onclear={clearSelection}>
 		<Button
 			variant="ghost"
 			size="sm"

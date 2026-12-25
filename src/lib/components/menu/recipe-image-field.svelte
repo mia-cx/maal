@@ -1,6 +1,7 @@
 <script lang="ts">
 	import * as m from '$lib/paraglide/messages';
 	import UploadIcon from '@lucide/svelte/icons/upload';
+	import { intoView } from '$lib/components/into-view.js';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import { drawings, isLinkImage, recipeImageSrc } from '$lib/menu/recipe-image';
@@ -59,7 +60,7 @@
 		{/each}
 	</div>
 	<div class="flex flex-wrap items-end gap-2">
-		<label class="grid min-w-48 flex-1 gap-1.5 text-sm font-semibold">
+		<label class="grid min-w-0 flex-[1_1_12rem] gap-1.5 text-sm font-semibold">
 			{m.menu_image_url()}
 			<Input
 				type="url"
@@ -87,5 +88,7 @@
 			{m.menu_remove_picture()}
 		</Button>
 	</div>
-	{#if uploadError}<p role="alert" class="text-sm text-destructive">{uploadError}</p>{/if}
+	{#if uploadError}
+		<p role="alert" class="text-sm text-destructive" {@attach intoView}>{uploadError}</p>
+	{/if}
 </div>

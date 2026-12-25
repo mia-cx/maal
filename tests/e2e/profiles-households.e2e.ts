@@ -359,6 +359,37 @@ test('keeps the approved household layout usable at kitchen-tablet and phone wid
 	await expect(page.getByRole('button', { name: 'Save household' })).toBeVisible();
 });
 
+test('signing out while offline says so in the menu that is still open', async ({ page }) => {
+	await seedProfilesAndHousehold(page);
+	await page.route('**/api/auth-slots/*/', (route) => route.abort());
+	await page.getByRole('button', { name: 'Alice de Vries' }).click();
+	await page.getByRole('menuitem', { name: 'Sign out', exact: true }).click();
+
+	await expect(page.getByRole('menu').getByRole('alert')).toContainText('needs a connection');
+	await expect(page.getByRole('menuitem', { name: 'Sign out', exact: true })).toBeVisible();
+});
+
+test('on a phone the drawer closes when someone goes to a page, and on Escape', async ({
+	page
+}) => {
+	await seedProfilesAndHousehold(page);
+	await page.setViewportSize({ width: 390, height: 844 });
+	const open = page.getByRole('button', { name: 'Toggle Sidebar' });
+	const drawer = page.getByRole('dialog', { name: 'Sidebar' });
+
+	await open.press('Enter');
+	await expect(drawer).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(drawer).toHaveCount(0);
+	await expect(open).toBeFocused();
+
+	await open.press('Enter');
+	await drawer.getByRole('link', { name: 'My Menu' }).press('Enter');
+	await expect(page).toHaveURL(/\/menu$/);
+	await expect(drawer).toHaveCount(0);
+	await expect(page.getByRole('main')).toBeFocused();
+});
+
 test('leaves through the auth-slot client path while preserving both local profiles and the snapshot', async ({
 	page
 }) => {

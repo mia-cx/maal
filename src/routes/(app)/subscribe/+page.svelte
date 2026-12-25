@@ -16,6 +16,7 @@
 	import * as m from '$lib/paraglide/messages.js';
 	import BillingPlanPicker from '$lib/components/billing/billing-plan-picker.svelte';
 	import EmptyPlace from '$lib/components/empty-place.svelte';
+	import { intoView } from '$lib/components/into-view.js';
 	import PageHeader from '$lib/components/page-header.svelte';
 	import StartPlace from '$lib/components/start-place.svelte';
 	import { Button } from '$lib/components/ui/button/index.js';
@@ -199,7 +200,7 @@
 
 <svelte:head><title>{m.billing_start_subscription_maal()}</title></svelte:head>
 
-<section class="flex h-svh flex-col bg-background text-foreground">
+<section class="flex h-full flex-col bg-background text-foreground">
 	<PageHeader />
 	<div class="grid min-h-0 flex-1 justify-items-center overflow-y-auto px-6 pt-4 pb-20">
 		{#if database && !loading && !view}
@@ -284,5 +285,7 @@
 </section>
 
 {#snippet problem()}
-	{#if error}<p class="text-center text-base text-destructive" role="alert">{error}</p>{/if}
+	{#if error}
+		<p class="text-center text-base text-destructive" role="alert" {@attach intoView}>{error}</p>
+	{/if}
 {/snippet}

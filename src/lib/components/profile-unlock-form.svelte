@@ -1,11 +1,17 @@
 <script lang="ts">
 	import { createAuthSlotId } from '$lib/auth-slots/contracts.js';
 	import type { MaalDatabase } from '$lib/client/local/database.js';
-	import { requestProfilePinReset, switchActiveProfile } from '$lib/client/local/profiles.js';
+	import {
+		ProfilePinInvalid,
+		ProfilePinRequired,
+		requestProfilePinReset,
+		switchActiveProfile
+	} from '$lib/client/local/profiles.js';
 	import type { AuthSlotRecord } from '$lib/client/local/records.js';
 	import type { Profile } from '$lib/domain/household/contracts.js';
 	import { Button } from '$lib/components/ui/button/index.js';
 	import { Input } from '$lib/components/ui/input/index.js';
+	import * as m from '$lib/paraglide/messages.js';
 
 	/** PIN entry for a locked profile, with the online "Forgot PIN?" sign-in that clears the PIN. */
 	let {
@@ -39,8 +45,11 @@
 			await switchActiveProfile(database, profile.profileId, pin);
 			pin = '';
 			onopen?.();
-		} catch {
-			message = 'That PIN did not match.';
+		} catch (cause) {
+			message =
+				cause instanceof ProfilePinInvalid || cause instanceof ProfilePinRequired
+					? 'That PIN did not match.'
+					: m.app_profile_could_not_open();
 		} finally {
 			pending = false;
 		}

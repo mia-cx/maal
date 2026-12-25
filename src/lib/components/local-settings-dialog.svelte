@@ -19,8 +19,6 @@
 		activeHouseholdKey,
 		clearProfilePin,
 		lockProfile,
-		ProfilePinFormatInvalid,
-		ProfilePinRequired,
 		setProfilePin,
 		switchActiveProfile
 	} from '$lib/client/local/profiles.js';
@@ -30,6 +28,7 @@
 	import BillingSettingsSection from '$lib/components/settings/billing-settings-section.svelte';
 	import { mcpKeyErrorMessage, mcpKeyLabelError } from '$lib/components/settings/mcp-key-errors.js';
 	import McpSettingsSection from '$lib/components/settings/mcp-settings-section.svelte';
+	import { pinChangeErrorMessage } from '$lib/components/settings/pin-errors.js';
 	import SecuritySettingsSection from '$lib/components/settings/security-settings-section.svelte';
 	import SettingsCategoryNav from '$lib/components/settings/settings-category-nav.svelte';
 	import DeleteConfirmDialog from '$lib/components/delete-confirm-dialog.svelte';
@@ -324,7 +323,7 @@
 			profileError =
 				profile.lockPolicy === 'pin'
 					? 'Open this locked profile from the sidebar and enter its PIN.'
-					: 'This profile could not be opened.';
+					: m.app_profile_could_not_open();
 		} finally {
 			switchingProfileId = null;
 		}
@@ -341,12 +340,7 @@
 			currentPin = '';
 			securityMessage = done;
 		} catch (cause) {
-			securityError =
-				cause instanceof ProfilePinFormatInvalid
-					? 'Use four to eight numbers for the profile PIN.'
-					: cause instanceof ProfilePinRequired
-						? 'Enter the current PIN.'
-						: 'The current PIN did not match.';
+			securityError = pinChangeErrorMessage(cause);
 		} finally {
 			securityBusy = false;
 		}
@@ -364,8 +358,14 @@
 
 	const lockActiveProfile = async () => {
 		if (!view.activeProfile) return;
-		await lockProfile(database, view.activeProfile.profileId);
-		open = false;
+		securityMessage = null;
+		securityError = null;
+		try {
+			await lockProfile(database, view.activeProfile.profileId);
+			open = false;
+		} catch (cause) {
+			securityError = pinChangeErrorMessage(cause);
+		}
 	};
 
 	const loadMcpKeys = async (force = false) => {
@@ -464,10 +464,12 @@
 
 	const copyCreatedMcpKey = async () => {
 		if (!createdMcpKey) return;
+		mcpError = null;
 		try {
 			await navigator.clipboard.writeText(createdMcpKey);
 			mcpMessage = 'Copied MCP key.';
 		} catch {
+			mcpMessage = null;
 			mcpError = 'Could not copy the MCP key. Select and copy it manually.';
 		}
 	};

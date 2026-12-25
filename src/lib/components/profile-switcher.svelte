@@ -18,8 +18,6 @@
 	import {
 		clearProfilePin,
 		lockProfile,
-		ProfilePinFormatInvalid,
-		ProfilePinRequired,
 		setProfilePin,
 		switchActiveProfile
 	} from '$lib/client/local/profiles.js';
@@ -30,9 +28,11 @@
 	import type { AuthSlotRecord } from '$lib/client/local/records.js';
 	import type { Profile } from '$lib/domain/household/contracts.js';
 	import DeleteConfirmDialog from '$lib/components/delete-confirm-dialog.svelte';
+	import { intoView } from '$lib/components/into-view.js';
 	import PortableDataDialog from '$lib/components/portable-data-dialog.svelte';
 	import ProfileAvatar from '$lib/components/profile-avatar.svelte';
 	import ProfileUnlockForm from '$lib/components/profile-unlock-form.svelte';
+	import { pinChangeErrorMessage } from '$lib/components/settings/pin-errors.js';
 	import TestProfile from '$lib/components/test-profile.svelte';
 	import { Button } from '$lib/components/ui/button/index.js';
 	import * as Dialog from '$lib/components/ui/dialog/index.js';
@@ -66,6 +66,9 @@
 	let currentPin = $state('');
 	let newPin = $state('');
 	let message = $state('');
+	let menuOpen = $state(false);
+	/** What went wrong in the menu, and at which of its items. */
+	let menuError = $state<{ at: string; text: string } | null>(null);
 	let pending = $state(false);
 	let addSlotId = $state(createAuthSlotId());
 
@@ -114,22 +117,34 @@
 		return () => subscription.unsubscribe();
 	});
 
+	/** The menu stays open until this worked, so a failure shows at the item someone just pressed. */
+	const runInMenu = async (at: string, action: () => Promise<unknown>, failure: string) => {
+		if (pending) return;
+		pending = true;
+		menuError = null;
+		try {
+			await action();
+			menuOpen = false;
+		} catch {
+			menuError = { at, text: failure };
+		} finally {
+			pending = false;
+		}
+	};
+
 	const chooseProfile = async (view: ProfileView) => {
-		message = '';
 		if (view.locked) {
+			menuOpen = false;
 			unlockProfile = view;
 			unlockOpen = true;
 			return;
 		}
-		await switchActiveProfile(database, view.profile.profileId);
+		await runInMenu(
+			view.profile.profileId,
+			() => switchActiveProfile(database, view.profile.profileId),
+			m.app_profile_could_not_open()
+		);
 	};
-
-	const pinError = (cause: unknown): string =>
-		cause instanceof ProfilePinFormatInvalid
-			? 'Use four to eight numbers for the profile PIN.'
-			: cause instanceof ProfilePinRequired
-				? 'Enter the current PIN.'
-				: 'The current PIN did not match.';
 
 	const changePin = async (change: (profileId: string) => Promise<void>) => {
 		if (!manageProfile) return;
@@ -141,7 +156,7 @@
 			newPin = '';
 			manageOpen = false;
 		} catch (cause) {
-			message = pinError(cause);
+			message = pinChangeErrorMessage(cause);
 		} finally {
 			pending = false;
 		}
@@ -151,17 +166,12 @@
 	const removePin = () =>
 		changePin((profileId) => clearProfilePin(database, profileId, currentPin));
 
-	const signOut = async (view: ProfileView) => {
-		pending = true;
-		message = '';
-		try {
-			await signOutLocalProfile(database, view.profile.profileId);
-		} catch {
-			message = 'Sign-out needs a connection. Your local profile is still available.';
-		} finally {
-			pending = false;
-		}
-	};
+	const signOut = (view: ProfileView) =>
+		runInMenu(
+			'sign-out',
+			() => signOutLocalProfile(database, view.profile.profileId),
+			'Sign-out needs a connection. Your local profile is still available.'
+		);
 
 	const confirmRemoval = async () => {
 		if (!removeProfile) return;
@@ -194,6 +204,14 @@
 			<a {...props} {href}><Icon /> {label}</a>
 		{/snippet}
 	</DropdownMenu.Item>
+{/snippet}
+
+{#snippet problemAt(item: string)}
+	{#if menuError?.at === item}
+		<p role="alert" class="px-4 py-2 text-sm text-destructive" {@attach intoView}>
+			{menuError.text}
+		</p>
+	{/if}
 {/snippet}
 
 <PortableDataDialog
@@ -269,7 +287,9 @@
 				autocomplete="new-password"
 				aria-label="New PIN"
 			/>
-			{#if message}<p class="text-sm text-destructive" role="alert">{message}</p>{/if}
+			{#if message}
+				<p class="text-sm text-destructive" role="alert" {@attach intoView}>{message}</p>
+			{/if}
 			<Dialog.Footer>
 				{#if manageProfile?.profile.lockPolicy === 'pin'}
 					<Button
@@ -309,11 +329,11 @@
 
 <Sidebar.Menu>
 	<Sidebar.MenuItem>
-		<DropdownMenu.Root>
+		<DropdownMenu.Root bind:open={menuOpen} onOpenChange={() => (menuError = null)}>
 			<DropdownMenu.Trigger>
 				{#snippet child({ props })}
 					<Sidebar.MenuButton
-						class="h-11 gap-2.5 rounded-full p-1 pe-3 group-data-[collapsible=icon]:size-9! group-data-[collapsible=icon]:p-0! data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
+						class="h-auto min-h-11 gap-2.5 rounded-control p-1 pe-3 group-data-[collapsible=icon]:size-9! group-data-[collapsible=icon]:p-0! data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
 						{...props}
 						data-profile-menu
 						aria-label={sidebar.state === 'collapsed'
@@ -324,45 +344,44 @@
 							<ProfileAvatar
 								name={activeView.profile.displayName}
 								src={activeView.profile.profilePictureUrl}
-								class="size-9"
+								class="size-[min(2.25rem,12vw)]"
 							/>
-							<div class="grid flex-1 text-start text-sm leading-tight">
-								<span class="truncate font-medium">{activeView.profile.displayName}</span>
-								<span class="truncate text-xs">{activeView.profile.email ?? 'Offline profile'}</span
-								>
+							<div class="grid flex-1 text-start text-sm leading-tight wrap-anywhere">
+								<span class="font-medium">{activeView.profile.displayName}</span>
+								<span class="text-xs">{activeView.profile.email ?? 'Offline profile'}</span>
 							</div>
 						{:else}
 							<span class="grid size-9 shrink-0 place-items-center rounded-full bg-field"
 								><PlusIcon class="size-4" /></span
 							>
-							<span class="truncate">Add a profile</span>
+							<span>Add a profile</span>
 						{/if}
 						<ChevronsUpDownIcon class="ms-auto size-4" />
 					</Sidebar.MenuButton>
 				{/snippet}
 			</DropdownMenu.Trigger>
 			<DropdownMenu.Content
-				class="w-(--bits-dropdown-menu-anchor-width) min-w-72"
+				class="w-(--bits-dropdown-menu-anchor-width) min-w-[min(18rem,calc(100vw-1rem))]"
 				side={sidebar.isMobile ? 'top' : 'right'}
 				align="end"
 				sideOffset={8}
 			>
-				{#if message}<p role="alert" class="px-4 py-2 text-sm text-destructive">{message}</p>{/if}
 				{#each views as view (view.profile.profileId)}
 					{@const active = view.profile.profileId === activeProfileId}
 					<DropdownMenu.Item
 						class="min-h-13 pl-2 data-disabled:opacity-100"
 						disabled={active}
+						closeOnSelect={false}
 						onclick={() => void chooseProfile(view)}
 					>
 						<ProfileAvatar
 							name={view.profile.displayName}
 							src={view.profile.profilePictureUrl}
-							class="size-9"
+							class="size-[min(2.25rem,12vw)]"
 						/>
 						<div class="grid min-w-0 flex-1 leading-tight">
-							<span class="truncate font-medium">{view.profile.displayName}</span>
-							<span class="truncate text-sm text-muted-foreground">
+							<span class="font-medium">{view.profile.displayName}</span>
+							<span class="text-sm text-muted-foreground">
 								{view.profile.authState === 'reauthRequired'
 									? 'Reauthentication needed'
 									: view.profile.authState === 'stale'
@@ -376,6 +395,7 @@
 							<LockKeyholeIcon class="text-muted-foreground" />
 						{/if}
 					</DropdownMenu.Item>
+					{@render problemAt(view.profile.profileId)}
 				{/each}
 				{#if retainedSlotCount < MAX_AUTHENTICATED_SLOTS}
 					{@render linkItem(addProfileHref, PlusIcon, 'Add profile')}
@@ -405,17 +425,27 @@
 						{view.profile.lockPolicy === 'pin' ? 'Change profile PIN' : 'Set profile PIN'}
 					</DropdownMenu.Item>
 					{#if view.profile.lockPolicy === 'pin'}
-						<DropdownMenu.Item onclick={() => void lockProfile(database, view.profile.profileId)}>
+						<DropdownMenu.Item
+							closeOnSelect={false}
+							onclick={() =>
+								void runInMenu(
+									'lock',
+									() => lockProfile(database, view.profile.profileId),
+									m.notice_change_not_saved()
+								)}
+						>
 							<LockKeyholeIcon /> Lock profile
 						</DropdownMenu.Item>
+						{@render problemAt('lock')}
 					{/if}
 					{#if (view.profile.authState === 'reauthRequired' || view.profile.authState === 'stale') && reauthHref(view)}
 						{@render linkItem(reauthHref(view)!, RefreshCwIcon, 'Reauthenticate')}
 					{/if}
 					{#if view.profile.authState !== 'signedOut'}
-						<DropdownMenu.Item onclick={() => void signOut(view)}
+						<DropdownMenu.Item closeOnSelect={false} onclick={() => void signOut(view)}
 							><LogOutIcon /> Sign out</DropdownMenu.Item
 						>
+						{@render problemAt('sign-out')}
 					{/if}
 					<DropdownMenu.Item
 						variant="destructive"

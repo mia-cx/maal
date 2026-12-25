@@ -5,23 +5,38 @@
 	import * as m from '$lib/paraglide/messages';
 
 	/** What to do with the ticked recipes. It floats, so nothing moves when the first one is ticked. */
-	let { count, onclear, children }: { count: number; onclear: () => void; children: Snippet } =
-		$props();
+	let {
+		count,
+		error = null,
+		onclear,
+		children
+	}: {
+		count: number;
+		/** Why the last action didn't work. */
+		error?: string | null;
+		onclear: () => void;
+		children: Snippet;
+	} = $props();
 </script>
 
 {#if count > 0}
 	<div
-		class="pointer-events-none absolute inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+1rem)] z-30 flex justify-center px-3"
+		class="pointer-events-none absolute inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+1rem)] z-30 flex flex-col items-center gap-2 px-3"
 	>
+		{#if error}
+			<p
+				role="alert"
+				class="pointer-events-auto max-w-full rounded-control bg-popover px-5 py-2.5 text-sm text-destructive shadow-float dark:ring-1 dark:ring-border"
+			>
+				{error}
+			</p>
+		{/if}
 		<div
 			role="group"
 			aria-label={m.menu_selected_count({ count })}
-			class="pointer-events-auto flex max-w-full items-center gap-1 rounded-full bg-foreground p-1.5 text-background shadow-float [&_button]:text-background max-sm:[&_[data-slot=button]]:px-3 [&_button:hover]:bg-background/15"
+			class="pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-1 rounded-surface bg-foreground p-1.5 text-background shadow-float [&_button]:text-background max-sm:[&_[data-slot=button]]:px-3 [&_button:hover]:bg-background/15"
 		>
-			<p
-				class="min-w-0 truncate pr-1 pl-3 text-sm font-semibold tabular-nums sm:px-4"
-				aria-live="polite"
-			>
+			<p class="pr-1 pl-3 text-sm font-semibold tabular-nums sm:px-4" aria-live="polite">
 				{m.menu_selected_count({ count })}
 			</p>
 			{@render children()}

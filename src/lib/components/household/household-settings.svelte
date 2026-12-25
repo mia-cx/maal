@@ -29,6 +29,7 @@
 	import { hasCachedPermission } from '$lib/domain/household/permissions.js';
 	import { DEFAULT_STALENESS_THRESHOLD_MINUTES } from '$lib/domain/household/staleness.js';
 	import DeleteConfirmDialog from '$lib/components/delete-confirm-dialog.svelte';
+	import { intoView } from '$lib/components/into-view.js';
 	import EmptyPlace from '$lib/components/empty-place.svelte';
 	import HouseholdMembers, {
 		type MemberView
@@ -445,6 +446,7 @@
 		<p
 			role={result.failed ? 'alert' : 'status'}
 			class={['text-sm', result.failed ? 'text-destructive' : 'text-muted-foreground']}
+			{@attach intoView}
 		>
 			{result.text}
 		</p>

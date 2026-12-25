@@ -1,5 +1,6 @@
 <script lang="ts">
 	import * as m from '$lib/paraglide/messages';
+	import { intoView } from '$lib/components/into-view.js';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import { Textarea } from '$lib/components/ui/textarea';
@@ -82,12 +83,12 @@
 		image={meal.image}
 		state={cooked ? 'eaten' : 'skipped'}
 		{verdict}
-		class="mx-auto w-36"
+		class="mx-auto w-36 max-w-full"
 	/>
 
 	<div class="grid gap-1.5">
 		<p class="text-sm font-semibold">{m.plan_was_this_meal_cooked_and_eaten()}</p>
-		<div class="grid grid-cols-2 gap-1.5">
+		<div class="grid grid-cols-[repeat(auto-fit,minmax(min(7rem,100%),1fr))] gap-1.5">
 			{@render choice(m.plan_cooked_eaten(), cooked, () => (cooked = true))}
 			{@render choice(m.plan_skipped(), !cooked, () => (cooked = false))}
 		</div>
@@ -95,7 +96,7 @@
 
 	<div class="grid gap-1.5">
 		<p class="text-sm font-semibold">{m.plan_verdict()}</p>
-		<div class="grid grid-cols-3 gap-1.5">
+		<div class="grid grid-cols-[repeat(auto-fit,minmax(min(5rem,100%),1fr))] gap-1.5">
 			{#each verdicts as option (option)}
 				{@render choice(
 					mealFeedbackVerdictLabels[option](),
@@ -124,9 +125,11 @@
 		<Textarea bind:value={reason} class="min-h-16" />
 	</label>
 
-	{#if error}<p role="alert" class="text-sm text-destructive">{error}</p>{/if}
+	{#if error}
+		<p role="alert" class="text-sm text-destructive" {@attach intoView}>{error}</p>
+	{/if}
 
-	<div class="flex justify-end gap-2">
+	<div class="flex flex-wrap justify-end gap-2">
 		{@render actions?.({ busy })}
 		<Button type="submit" disabled={busy}>
 			{busy ? m.plan_saving() : m.plan_save_check_in()}

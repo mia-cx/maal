@@ -14,6 +14,7 @@
 	} from '$lib/client/portability/import.js';
 	import type { MaalDatabase } from '$lib/client/local/database.js';
 	import type { PortableArchive } from '$lib/domain/portability/schema.js';
+	import { intoView } from '$lib/components/into-view.js';
 	import { Button, buttonVariants } from '$lib/components/ui/button/index.js';
 	import * as Dialog from '$lib/components/ui/dialog/index.js';
 	import * as NativeSelect from '$lib/components/ui/native-select/index.js';
@@ -110,15 +111,18 @@
 		}
 	};
 
-	const resolveCollision = async (collisionId: string, resolution: ImportResolution) => {
+	/** Plans again with these choices. When that fails, the choices of the plan on screen come back. */
+	const resolveCollisions = async (chosen: Record<string, ImportResolution>) => {
 		if (!archive) return;
-		resolutions = { ...resolutions, [collisionId]: resolution };
+		const before = resolutions;
+		resolutions = { ...resolutions, ...chosen };
 		pending = true;
 		message = '';
 		failed = false;
 		try {
 			await buildPlan(archive);
 		} catch (error) {
+			resolutions = before;
 			failed = true;
 			message = errorMessage(error);
 		} finally {
@@ -127,19 +131,7 @@
 	};
 
 	const resolveAll = async (resolution: ImportResolution) => {
-		if (!archive || !plan) return;
-		resolutions = { ...resolutions, ...bulkResolutions(plan.collisions, resolution) };
-		pending = true;
-		message = '';
-		failed = false;
-		try {
-			await buildPlan(archive);
-		} catch (error) {
-			failed = true;
-			message = errorMessage(error);
-		} finally {
-			pending = false;
-		}
+		if (plan) await resolveCollisions(bulkResolutions(plan.collisions, resolution));
 	};
 
 	const importData = async () => {
@@ -238,26 +230,26 @@
 							{/if}
 						</div>
 						{#each plan.collisions as collision (collision.collisionId)}
-							<div class="flex items-center justify-between gap-3">
-								<div class="grid min-w-0 leading-snug">
-									<p class="truncate font-medium">
+							<div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+								<div class="grid min-w-0 flex-[1_1_7rem] leading-snug">
+									<p class="font-medium">
 										{collision.label || recordKind[collision.store]}
 									</p>
-									<p class="truncate text-sm text-muted-foreground">
+									<p class="text-sm text-muted-foreground">
 										{recordKind[collision.store]} · {collision.kind === 'primary-id'
 											? 'same ID'
 											: 'same name'}
 									</p>
 								</div>
 								<NativeSelect.Root
-									class="w-44 shrink-0"
+									class="w-44 max-w-full"
 									aria-label={`What to do with ${collision.label || recordKind[collision.store]}`}
 									value={resolutions[collision.collisionId] ?? ''}
 									onchange={(event) =>
-										void resolveCollision(
-											collision.collisionId,
-											(event.currentTarget as HTMLSelectElement).value as ImportResolution
-										)}
+										void resolveCollisions({
+											[collision.collisionId]: (event.currentTarget as HTMLSelectElement)
+												.value as ImportResolution
+										})}
 								>
 									<option value="" disabled>Choose…</option>
 									{#if collision.allowedResolutions.includes('keep-local')}
@@ -286,7 +278,9 @@
 		</section>
 
 		{#if message}
-			<p class={['break-words', failed && 'text-destructive']} role="status">{message}</p>
+			<p class={['break-words', failed && 'text-destructive']} role="status" {@attach intoView}>
+				{message}
+			</p>
 		{/if}
 	</Dialog.Content>
 </Dialog.Root>

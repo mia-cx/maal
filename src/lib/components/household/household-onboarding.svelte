@@ -10,6 +10,7 @@
 		joinRemoteHousehold
 	} from '$lib/client/household-administration.js';
 	import type { MaalDatabase } from '$lib/client/local/database.js';
+	import { intoView } from '$lib/components/into-view.js';
 	import { Button } from '$lib/components/ui/button/index.js';
 	import { Input } from '$lib/components/ui/input/index.js';
 	import WordmarkLogo from '$lib/components/wordmark-logo.svelte';
@@ -159,7 +160,7 @@
 <section
 	class={[
 		'grid justify-items-center overflow-y-auto bg-background px-6 py-10 text-foreground',
-		standalone ? 'h-svh' : 'min-h-full'
+		standalone ? 'h-above-notice' : 'min-h-full'
 	]}
 >
 	<div class="my-auto grid w-full max-w-sm gap-9">
@@ -183,7 +184,7 @@
 		{/if}
 
 		{#if error}
-			<p class="text-center text-sm text-destructive" role="alert">{error}</p>
+			<p class="text-center text-sm text-destructive" role="alert" {@attach intoView}>{error}</p>
 		{/if}
 		{#if hasHouseholds}
 			<Button href={resolve('/plan')} variant="ghost" class="justify-self-center">

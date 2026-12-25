@@ -328,6 +328,23 @@ test('deletes a local-only household on this device without contacting the serve
 	expect(fetch).not.toHaveBeenCalled();
 });
 
+test('a role that could not be saved goes back, and says so in that row', async () => {
+	const { database, profileId } = await seed({
+		members: [membership('user_alice', 'admin'), membership('user_noor', 'child')]
+	});
+	vi.spyOn(window, 'fetch').mockResolvedValue(new Response(null, { status: 503 }));
+	const screen = await render(HouseholdSettings, { database, profileId, householdId });
+	const role = screen.getByRole('combobox', { name: /^Role for/ });
+	await expect.element(role).toHaveValue('child');
+
+	await role.selectOptions('admin');
+
+	const row = screen.getByRole('listitem').nth(1);
+	await expect.element(row.getByRole('alert')).toBeVisible();
+	await expect.element(role).toHaveValue('child');
+	await expect.element(role).toBeEnabled();
+});
+
 test('holding Enter on Delete household only opens the question, on Cancel', async () => {
 	const localHousehold = household({ householdId: uuidv7(), localOnly: true });
 	const { database, profileId } = await seed({

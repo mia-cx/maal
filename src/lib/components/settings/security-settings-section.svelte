@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { AuthSlotRecord } from '$lib/client/local/records.js';
 	import type { Profile } from '$lib/domain/household/contracts.js';
+	import { intoView } from '$lib/components/into-view.js';
 	import ProfileAvatar from '$lib/components/profile-avatar.svelte';
 	import SettingsGroup from '$lib/components/settings-group.svelte';
 	import { Button } from '$lib/components/ui/button/index.js';
@@ -108,7 +109,9 @@
 			})}
 		</div>
 		{#if message}<p class="text-sm text-muted-foreground" role="status">{message}</p>{/if}
-		{#if error}<p class="text-sm text-destructive" role="alert">{error}</p>{/if}
+		{#if error}
+			<p class="text-sm text-destructive" role="alert" {@attach intoView}>{error}</p>
+		{/if}
 		<div class="flex flex-wrap gap-2">
 			<Button type="submit" disabled={busy || pin.length < 4}>
 				{busy ? m.settings_saving() : hasPin ? m.settings_change_pin() : m.settings_set_pin()}

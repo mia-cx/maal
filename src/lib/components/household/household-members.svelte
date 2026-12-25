@@ -5,6 +5,7 @@
 </script>
 
 <script lang="ts">
+	import { tick } from 'svelte';
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import LinkIcon from '@lucide/svelte/icons/link';
 
@@ -18,6 +19,7 @@
 	import type { MaalDatabase } from '$lib/client/local/database.js';
 	import type { HouseholdInviteRecord } from '$lib/client/local/records.js';
 	import DeleteConfirmDialog from '$lib/components/delete-confirm-dialog.svelte';
+	import { intoView } from '$lib/components/into-view.js';
 	import ProfileAvatar from '$lib/components/profile-avatar.svelte';
 	import SettingsGroup from '$lib/components/settings-group.svelte';
 	import { Button } from '$lib/components/ui/button/index.js';
@@ -48,7 +50,12 @@
 		canManage: boolean;
 	} = $props();
 
+	/** What went wrong in the open dialog. */
 	let error = $state<string | null>(null);
+	/** What went wrong in the list, and at whose row. It stays until the next change to a row. */
+	let rowError = $state<{ id: string; text: string } | null>(null);
+	/** A role that is being saved. Until then, and after a failure, the list shows the saved one. */
+	let newRole = $state<{ id: string; roleSlug: HouseholdRole } | null>(null);
 	let pending = $state(false);
 	let inviteOpen = $state(false);
 	let inviteRole = $state<HouseholdRole>('member');
@@ -79,6 +86,11 @@
 		})
 	}));
 	const dateFormat = new Intl.DateTimeFormat(getLocale(), { day: 'numeric', month: 'long' });
+	const isExpired = (invite: HouseholdInviteRecord): boolean =>
+		new Date(invite.expiresAt) <= new Date();
+	/** Nobody can use it anymore. */
+	const isOver = (invite: HouseholdInviteRecord): boolean =>
+		Boolean(invite.revokedAt) || isExpired(invite);
 	const inviteFacts = (invite: HouseholdInviteRecord): string =>
 		[
 			invite.maxUses === null
@@ -86,7 +98,9 @@
 				: m.household_invite_uses_limit({ count: invite.usesCount, max: invite.maxUses }),
 			invite.revokedAt
 				? m.household_revoked()
-				: m.household_invite_until({ date: dateFormat.format(new Date(invite.expiresAt)) })
+				: isExpired(invite)
+					? m.household_invite_expired()
+					: m.household_invite_until({ date: dateFormat.format(new Date(invite.expiresAt)) })
 		].join(' · ');
 
 	const run = async (action: () => Promise<unknown>, failure: () => string) => {
@@ -118,16 +132,37 @@
 			inviteCopied = true;
 		}, m.household_invite_url_copy_failed);
 
-	const changeRole = (member: MemberView, roleSlug: HouseholdRole) =>
-		run(
+	const runInRow = async (id: string, action: () => Promise<unknown>, failure: () => string) => {
+		pending = true;
+		rowError = null;
+		try {
+			await action();
+		} catch {
+			rowError = { id, text: failure() };
+		} finally {
+			pending = false;
+		}
+	};
+
+	const changeRole = async (member: MemberView, roleSlug: HouseholdRole) => {
+		const id = member.membershipId;
+		const field = document.activeElement;
+		newRole = { id, roleSlug };
+		await runInRow(
+			id,
 			() =>
 				updateHouseholdMemberRole(database, profile.profileId, {
 					householdId: household.householdId,
-					membershipId: member.membershipId,
+					membershipId: id,
 					roleSlug
 				}),
 			m.household_could_not_update_member_role
 		);
+		newRole = null;
+		// The field was off while it saved, which takes the focus away.
+		await tick();
+		if (field instanceof HTMLElement && document.activeElement === document.body) field.focus();
+	};
 
 	const removeMember = () =>
 		run(async () => {
@@ -142,100 +177,118 @@
 		}, m.household_could_not_remove_member);
 
 	const revokeInvite = (inviteId: string) =>
-		run(
+		runInRow(
+			inviteId,
 			() => revokeHouseholdInvite(database, profile.profileId, household.householdId, inviteId),
 			m.household_could_not_revoke_invite
 		);
 </script>
 
+{#snippet problemAt(id: string)}
+	{#if rowError?.id === id}
+		<p role="alert" class="basis-full pb-2 text-sm text-destructive" {@attach intoView}>
+			{rowError.text}
+		</p>
+	{/if}
+{/snippet}
+
 <SettingsGroup title={m.household_members()}>
-	<ul class="grid gap-1">
+	<!-- With large text, what someone can do goes below who it is about. -->
+	<ul class="grid grid-cols-1 gap-1">
 		{#each members as member (member.membershipId)}
-			<li class="flex min-h-14 min-w-0 items-center gap-3">
-				<ProfileAvatar name={member.name} />
-				<div class="min-w-0 flex-1 leading-snug">
-					<p class="truncate font-medium">
-						{member.name}
-						{#if isSelf(member)}
-							<span class="font-normal text-muted-foreground">({m.household_you()})</span>
+			<li class="flex min-h-14 flex-wrap items-center gap-x-3">
+				<div class="flex min-w-0 flex-[1_1_11rem] items-center gap-3 py-1">
+					<ProfileAvatar name={member.name} />
+					<div class="min-w-0 flex-1 leading-snug wrap-anywhere">
+						<p class="font-medium">
+							{member.name}
+							{#if isSelf(member)}
+								<span class="font-normal text-muted-foreground">({m.household_you()})</span>
+							{/if}
+						</p>
+						{#if member.email}
+							<p class="text-sm text-muted-foreground">{member.email}</p>
 						{/if}
-					</p>
-					{#if member.email}
-						<p class="truncate text-sm text-muted-foreground">{member.email}</p>
-					{/if}
+					</div>
 				</div>
 				{#if canChange(member)}
-					<NativeSelect.Root
-						size="sm"
-						aria-label={`Role for ${member.name}`}
-						value={member.roleSlug}
-						onchange={(event) =>
-							void changeRole(member, event.currentTarget.value as HouseholdRole)}
-					>
-						{#each roleOptions as role (role.value)}
-							<NativeSelect.Option value={role.value}>{role.label}</NativeSelect.Option>
-						{/each}
-					</NativeSelect.Root>
-					<DropdownMenu.Root>
-						<DropdownMenu.Trigger>
-							{#snippet child({ props })}
-								<Button
-									{...props}
-									variant="ghost"
-									size="icon-sm"
-									class="text-muted-foreground"
-									aria-label={`Actions for ${member.name}`}
+					<div class="ml-auto flex items-center gap-3">
+						<NativeSelect.Root
+							size="sm"
+							aria-label={`Role for ${member.name}`}
+							disabled={pending}
+							bind:value={
+								() => (newRole?.id === member.membershipId ? newRole.roleSlug : member.roleSlug),
+								(roleSlug) => void changeRole(member, roleSlug as HouseholdRole)
+							}
+						>
+							{#each roleOptions as role (role.value)}
+								<NativeSelect.Option value={role.value}>{role.label}</NativeSelect.Option>
+							{/each}
+						</NativeSelect.Root>
+						<DropdownMenu.Root>
+							<DropdownMenu.Trigger>
+								{#snippet child({ props })}
+									<Button
+										{...props}
+										variant="ghost"
+										size="icon-sm"
+										class="text-muted-foreground"
+										aria-label={`Actions for ${member.name}`}
+									>
+										<EllipsisIcon />
+									</Button>
+								{/snippet}
+							</DropdownMenu.Trigger>
+							<DropdownMenu.Content align="end">
+								<DropdownMenu.Item
+									variant="destructive"
+									onclick={() => {
+										error = null;
+										memberToRemove = member;
+										removeMemberOpen = true;
+									}}>{m.menu_remove()}</DropdownMenu.Item
 								>
-									<EllipsisIcon />
-								</Button>
-							{/snippet}
-						</DropdownMenu.Trigger>
-						<DropdownMenu.Content align="end">
-							<DropdownMenu.Item
-								variant="destructive"
-								onclick={() => {
-									error = null;
-									memberToRemove = member;
-									removeMemberOpen = true;
-								}}>{m.menu_remove()}</DropdownMenu.Item
-							>
-						</DropdownMenu.Content>
-					</DropdownMenu.Root>
+							</DropdownMenu.Content>
+						</DropdownMenu.Root>
+					</div>
 				{:else}
-					<p class="shrink-0 text-right text-sm leading-snug text-muted-foreground">
+					<p class="ml-auto text-right text-sm leading-snug text-muted-foreground">
 						{roleLabel(member.roleSlug)}
 						{#if member.directoryManaged}<br />{m.household_managed_elsewhere()}{/if}
 					</p>
 				{/if}
+				{@render problemAt(member.membershipId)}
 			</li>
 		{/each}
 		{#each invites as invite (invite.id)}
-			<li class="flex min-h-14 min-w-0 items-center gap-3">
-				<span
-					class="grid size-10 shrink-0 place-items-center rounded-full border-2 border-dashed border-border text-muted-foreground"
-				>
-					<LinkIcon class="size-4" />
-				</span>
-				<div class="min-w-0 flex-1 leading-snug">
-					<p class={['truncate font-medium', invite.revokedAt && 'text-muted-foreground']}>
-						{m.household_invite()} · {roleLabel(invite.roleSlug)}
-					</p>
-					<p class="truncate text-sm text-muted-foreground">{inviteFacts(invite)}</p>
+			<li class="flex min-h-14 flex-wrap items-center gap-x-3">
+				<div class="flex min-w-0 flex-[1_1_11rem] items-center gap-3 py-1">
+					<span
+						class="grid size-10 shrink-0 place-items-center rounded-full border-2 border-dashed border-border text-muted-foreground"
+					>
+						<LinkIcon class="size-4" />
+					</span>
+					<div class="min-w-0 flex-1 leading-snug wrap-anywhere">
+						<p class={['font-medium', isOver(invite) && 'text-muted-foreground']}>
+							{m.household_invite()} · {roleLabel(invite.roleSlug)}
+						</p>
+						<p class="text-sm text-muted-foreground">{inviteFacts(invite)}</p>
+					</div>
 				</div>
-				{#if canManage && !invite.revokedAt}
+				{#if canManage && !isOver(invite)}
 					<Button
 						variant="ghost"
 						size="sm"
+						class="ml-auto"
 						disabled={pending}
 						onclick={() => void revokeInvite(invite.id)}>{m.household_revoke()}</Button
 					>
 				{/if}
+				{@render problemAt(invite.id)}
 			</li>
 		{/each}
 	</ul>
-	{#if error && !inviteOpen && !removeMemberOpen}
-		<p role="alert" class="text-sm text-destructive">{error}</p>
-	{/if}
 	{#if canInvite}
 		<Button
 			variant="secondary"
@@ -289,7 +342,7 @@
 						</Select.Content>
 					</Select.Root>
 				</label>
-				<div class="grid grid-cols-2 gap-3">
+				<div class="grid grid-cols-[repeat(auto-fit,minmax(min(8rem,100%),1fr))] gap-3">
 					<label class="grid content-end gap-1.5 text-sm font-semibold">
 						{m.household_max_uses()}
 						<Input
@@ -321,7 +374,9 @@
 				</Dialog.Footer>
 			</form>
 		{/if}
-		{#if error}<p role="alert" class="text-sm text-destructive">{error}</p>{/if}
+		{#if error}
+			<p role="alert" class="text-sm text-destructive" {@attach intoView}>{error}</p>
+		{/if}
 	</Dialog.Content>
 </Dialog.Root>
 

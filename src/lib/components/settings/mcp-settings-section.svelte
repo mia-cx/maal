@@ -1,5 +1,6 @@
 <script lang="ts">
 	import * as m from '$lib/paraglide/messages';
+	import { intoView } from '$lib/components/into-view.js';
 	import McpCreatedKeyPanel from '$lib/components/settings/mcp-created-key-panel.svelte';
 	import McpKeyForm from '$lib/components/settings/mcp-key-form.svelte';
 	import McpKeyList from '$lib/components/settings/mcp-key-list.svelte';
@@ -93,7 +94,9 @@
 </script>
 
 {#snippet problem()}
-	{#if mcpError}<p class="text-sm text-destructive" role="alert">{mcpError}</p>{/if}
+	{#if mcpError}
+		<p class="text-sm text-destructive" role="alert" {@attach intoView}>{mcpError}</p>
+	{/if}
 {/snippet}
 
 {#if mcpKeyFormOpen}
@@ -126,12 +129,12 @@
 	{/if}
 	<SettingsGroup title={m.settings_mcp_server_address()}>
 		<p class="max-w-prose text-pretty text-muted-foreground">{m.settings_mcp_address_hint()}</p>
-		<div class="flex items-center gap-2">
+		<div class="flex flex-wrap items-center gap-2">
 			<Input
 				readonly
 				value={mcpServerUrl}
 				aria-label={m.settings_mcp_server_address()}
-				class="min-w-0 flex-1 font-mono text-sm"
+				class="min-w-0 flex-[1_1_12rem] font-mono text-[length:min(0.875rem,4.5vw)]"
 				onfocus={(event) => event.currentTarget.select()}
 			/>
 			<Button variant="secondary" onclick={copyMcpServerUrl}>
@@ -139,7 +142,7 @@
 			</Button>
 		</div>
 		{#if mcpServerCopyError}
-			<p class="text-sm text-destructive" role="alert">{mcpServerCopyError}</p>
+			<p class="text-sm text-destructive" role="alert" {@attach intoView}>{mcpServerCopyError}</p>
 		{/if}
 	</SettingsGroup>
 	<SettingsGroup title={m.settings_connected_agents()}>
