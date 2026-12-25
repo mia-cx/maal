@@ -58,7 +58,7 @@ export const it: FoodNames = {
 	brussels_sprout:
 		'cavoletto di Bruxelles/cavoletti di Bruxelles | cavolino di Bruxelles/cavolini di Bruxelles',
 	kale: 'cavolo nero | cavolo riccio | cavolo riccio kale',
-	spinach: 'spinaci | spinaci freschi | spinacini | spinaci lessati',
+	spinach: 'spinaci | spinaci freschi | spinacini',
 	chard: 'bietola/bietole | bieta/biete | coste | erbette',
 	lettuce:
 		'lattuga/lattughe | insalata | foglia di lattuga/foglie di lattuga | insalata verde | cespo di lattuga',
@@ -206,11 +206,11 @@ export const it: FoodNames = {
 	rolled_oats: "fiocchi d'avena | fiocchi di avena | avena",
 	wheat_bran: 'crusca | crusca di grano',
 	muesli: 'muesli | granola',
-	rice: 'riso | riso bianco | riso lesso | riso a chicco lungo',
+	rice: 'riso | riso bianco | riso a chicco lungo',
 	basmati_rice: 'riso basmati',
 	jasmine_rice: 'riso jasmine | riso thai',
 	brown_rice: 'riso integrale',
-	risotto_rice: 'riso Carnaroli | riso arborio |riso per risotti | riso vialone nano',
+	risotto_rice: 'riso Carnaroli | riso arborio | riso per risotti | riso vialone nano',
 	pudding_rice: 'riso originario',
 	sushi_rice: 'riso per sushi',
 	wild_rice: 'riso selvaggio | riso venere',
@@ -442,7 +442,7 @@ export const it: FoodNames = {
 		'concentrato di pomodoro | doppio concentrato di pomodoro | conserva di pomodoro | triplo concentrato di pomodoro',
 	passata: 'passata di pomodoro | passata | passato di pomodoro',
 	canned_tomato:
-		'pomodoro pelato/pomodori pelati | polpa di pomodoro | pelati |pomodori a pezzetti',
+		'pomodoro pelato/pomodori pelati | polpa di pomodoro | pelati | pomodori a pezzetti',
 	tomato_sauce: 'salsa di pomodoro | sugo di pomodoro | sugo | salsa',
 	ketchup: 'ketchup',
 	mayonnaise: 'maionese',
@@ -474,7 +474,7 @@ export const it: FoodNames = {
 	// Beans, lentils and soy
 	lentil: 'lenticchia/lenticchie | lenticchie secche | lenticchie verdi',
 	red_lentil: 'lenticchia rossa/lenticchie rosse',
-	chickpea: 'cece/ceci | ceci lessati | ceci secchi | ceci precotti',
+	chickpea: 'cece/ceci | ceci secchi',
 	kidney_bean: 'fagiolo rosso/fagioli rossi | fagioli rossi messicani',
 	black_bean: 'fagiolo nero/fagioli neri',
 	white_bean:

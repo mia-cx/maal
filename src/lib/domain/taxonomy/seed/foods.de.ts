@@ -39,7 +39,7 @@ export const de: FoodNames = {
 	bell_pepper:
 		'Paprika/Paprikas | Paprikaschote/Paprikaschoten | rote Paprika | grüne Paprika | gelbe Paprika | Peperoni | rote Paprikaschote/rote Paprikaschoten | grüne Paprikaschote/grüne Paprikaschoten',
 	chilli:
-		'Chilischote/Chilischoten | Chili/Chilis | rote Chilischote/rote Chilischoten | Chili-Schote/Chili-Schoten |Pfefferoni | Peperoncino/Peperoncini',
+		'Chilischote/Chilischoten | Chili/Chilis | rote Chilischote/rote Chilischoten | Chili-Schote/Chili-Schoten | Pfefferoni | Peperoncino/Peperoncini',
 	jalapeno: 'Jalapeño/Jalapeños | Jalapeno/Jalapenos',
 	sweetcorn: 'Mais | Zuckermais | Gemüsemais | Maiskörner | Kukuruz',
 	corn_on_the_cob: 'Maiskolben',
@@ -205,7 +205,7 @@ export const de: FoodNames = {
 	rolled_oats: 'Haferflocken | zarte Haferflocken | kernige Haferflocken',
 	wheat_bran: 'Weizenkleie | Kleie',
 	muesli: 'Müsli | Granola',
-	rice: 'Reis | Langkornreis | weißer Reis | gekochter Reis',
+	rice: 'Reis | Langkornreis | weißer Reis',
 	basmati_rice: 'Basmatireis | Basmati-Reis',
 	jasmine_rice: 'Jasminreis | Duftreis',
 	brown_rice: 'Naturreis | Vollkornreis | brauner Reis',

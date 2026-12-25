@@ -150,8 +150,8 @@ export const pt: FoodNames = {
 	orange_juice: 'suco de laranja | sumo de laranja | suco de 1 laranja',
 	apple_juice: 'suco de maçã | sumo de maçã',
 	lemon_zest:
-		'raspa de limão/raspas de limão | casca de limão |casca ralada de limão | casca de limão ralada',
-	orange_zest: 'raspa de laranja/raspas de laranja | casca de laranja |casca ralada de laranja',
+		'raspa de limão/raspas de limão | casca de limão | casca ralada de limão | casca de limão ralada',
+	orange_zest: 'raspa de laranja/raspas de laranja | casca de laranja | casca ralada de laranja',
 	candied_peel:
 		'frutas cristalizadas | casca de laranja cristalizada | frutas cristalizadas picadas | laranja cristalizada',
 	apple_sauce: 'purê de maçã | puré de maçã | compota de maçã',
@@ -204,7 +204,7 @@ export const pt: FoodNames = {
 	rolled_oats: 'aveia em flocos | flocos de aveia | aveia | farinha de aveia',
 	wheat_bran: 'farelo de trigo',
 	muesli: 'granola | muesli',
-	rice: 'arroz | arroz branco | arroz agulhinha | arroz agulha | arroz cozido | arroz de grão longo',
+	rice: 'arroz | arroz branco | arroz agulhinha | arroz agulha | arroz de grão longo',
 	basmati_rice: 'arroz basmati',
 	jasmine_rice: 'arroz jasmim',
 	brown_rice: 'arroz integral',
@@ -488,7 +488,7 @@ export const pt: FoodNames = {
 	black_bean: 'feijão-preto | feijão preto',
 	white_bean: 'feijão-branco | feijão branco | feijão-manteiga | feijão manteiga',
 	brown_bean:
-		'feijão-carioca | feijão carioca | feijão/feijões | feijão-catarino | feijão cozido | feijão-fradinho | feijão fradinho | feijão-frade | feijão mulatinho',
+		'feijão-carioca | feijão carioca | feijão/feijões | feijão-catarino | feijão-fradinho | feijão fradinho | feijão-frade | feijão mulatinho',
 	split_pea: 'ervilha partida | ervilha seca | ervilhas secas',
 	edamame: 'edamame | soja verde',
 	tofu: 'tofu | tofu firme',

@@ -191,7 +191,7 @@ export const sv: FoodNames = {
 	rolled_oats: 'havregryn',
 	wheat_bran: 'vetekli',
 	muesli: 'müsli | granola | musli',
-	rice: 'ris | långkornigt ris | kokt ris | vitt ris',
+	rice: 'ris | långkornigt ris | vitt ris',
 	basmati_rice: 'basmatiris',
 	jasmine_rice: 'jasminris',
 	brown_rice: 'råris | fullkornsris',
@@ -443,7 +443,7 @@ export const sv: FoodNames = {
 	// Beans, lentils and soy
 	lentil: 'linser | gröna linser | belugalinser | bruna linser',
 	red_lentil: 'röda linser',
-	chickpea: 'kikärta/kikärtor | kikärter | kokta kikärtor',
+	chickpea: 'kikärta/kikärtor | kikärter',
 	kidney_bean: 'kidneyböna/kidneybönor | röda kidneybönor',
 	black_bean: 'svart böna/svarta bönor',
 	white_bean: 'vit böna/vita bönor | stora vita bönor | cannellinibönor',

@@ -545,6 +545,8 @@ export type FoodId = keyof typeof foodSeed;
  * Names per locale. `'Zwiebel/Zwiebeln | Bolle'` holds two names, best one first, and a `/` puts the
  * plural after the singular. A name's place in the list is part of its ID, so add names at the end
  * and correct them where they stand.
+ *
+ * Leave out a name the food's weight is wrong for: a cup of "cooked rice" weighs less than dry rice.
  */
 export type FoodNames = Readonly<Record<FoodId, string>>;
 /** Words one region uses instead of the language's first name, such as "cilantro" in en-US. */

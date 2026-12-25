@@ -1,4 +1,4 @@
-import type { MaalDatabase } from '$lib/client/local/database.js';
+import { catalogReady, type MaalDatabase } from '$lib/client/local/database.js';
 import { regionalUnitsFor } from '$lib/domain/taxonomy/regional-units.js';
 import type { FoodWeight, UnitAlias } from '$lib/domain/taxonomy/schema.js';
 import type { RecipeCatalog } from '$lib/recipes/source-normalization.js';
@@ -215,6 +215,7 @@ export const loadRecipeCatalog = async (
 	database: MaalDatabase,
 	workosUserId: string
 ): Promise<RecipeCatalog> => {
+	await catalogReady(database);
 	const [memberships, units, unitAliases, foods, foodAliases] = await Promise.all([
 		database.memberships.toArray(),
 		database.units.toArray(),

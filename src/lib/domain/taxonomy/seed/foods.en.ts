@@ -207,7 +207,7 @@ export const en: FoodNames = {
 	rolled_oats: 'rolled oats | oats | porridge oats | oatmeal | quick oats',
 	wheat_bran: 'wheat bran | bran',
 	muesli: 'muesli | granola',
-	rice: 'rice | white rice | long-grain rice | long grain rice | cooked rice',
+	rice: 'rice | white rice | long-grain rice | long grain rice',
 	basmati_rice: 'basmati rice',
 	jasmine_rice: 'jasmine rice | Thai fragrant rice',
 	brown_rice: 'brown rice | wholegrain rice',
@@ -470,7 +470,7 @@ export const en: FoodNames = {
 	// Beans, lentils and soy
 	lentil: 'lentil/lentils | green lentils | brown lentils | Puy lentils',
 	red_lentil: 'red lentil/red lentils | split red lentils',
-	chickpea: 'chickpea/chickpeas | garbanzo bean/garbanzo beans | tinned chickpeas | chick peas',
+	chickpea: 'chickpea/chickpeas | garbanzo bean/garbanzo beans | chick peas',
 	kidney_bean: 'kidney bean/kidney beans | red kidney beans',
 	black_bean: 'black bean/black beans | black turtle beans',
 	white_bean:

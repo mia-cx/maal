@@ -199,7 +199,7 @@ export const es: FoodNames = {
 	rolled_oats: 'copos de avena | avena | avena en hojuelas | hojuelas de avena',
 	wheat_bran: 'salvado de trigo | salvado',
 	muesli: 'muesli | granola',
-	rice: 'arroz | arroz blanco | arroz largo | arroz de grano largo | arroz cocido',
+	rice: 'arroz | arroz blanco | arroz largo | arroz de grano largo',
 	basmati_rice: 'arroz basmati',
 	jasmine_rice: 'arroz jazmín',
 	brown_rice: 'arroz integral',
@@ -472,7 +472,7 @@ export const es: FoodNames = {
 	// Beans, lentils and soy
 	lentil: 'lenteja/lentejas | lentejas pardinas | lentejas verdes',
 	red_lentil: 'lenteja roja/lentejas rojas',
-	chickpea: 'garbanzo/garbanzos | garbanzos cocidos',
+	chickpea: 'garbanzo/garbanzos',
 	kidney_bean:
 		'alubia roja/alubias rojas | frijol rojo/frijoles rojos | judías rojas | poroto rojo/porotos rojos | frijoles colorados',
 	black_bean:

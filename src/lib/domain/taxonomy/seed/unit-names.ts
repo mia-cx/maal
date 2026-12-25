@@ -469,7 +469,7 @@ const pt: UnitNames = {
 	centiliters: 'cl | centilitro/centilitros',
 	deciliters: 'dl | decilitro/decilitros',
 	teaspoons:
-		'colher de chá/colheres de chá | c. de chá | cc | c. chá | colherinha/colherinhas | colher chá/colheres chá |colherzinha/colherzinhas | col. de chá',
+		'colher de chá/colheres de chá | c. de chá | cc | c. chá | colherinha/colherinhas | colher chá/colheres chá | colherzinha/colherzinhas | col. de chá',
 	tablespoons:
 		'colher de sopa/colheres de sopa | c. de sopa | cs | c. sopa | colherada/colheradas | colher sopa/colheres sopa | col. de sopa',
 	australian_tablespoons: 'colher de sopa australiana/colheres de sopa australianas',
@@ -528,7 +528,7 @@ const en: SomeUnitNames = {
 	uk_fluid_ounces: 'UK fl oz | imperial fluid ounce/imperial fluid ounces',
 	uk_pints: 'UK pint/UK pints | imperial pint/imperial pints',
 	pinches: 'pinch/pinches',
-	dashes: 'dash/dashes | splash/splashes | glug/glugs | drizzle | squirt/squirts',
+	dashes: 'dash/dashes | splash/splashes | drizzle | squirt/squirts',
 	drops: 'drop/drops',
 	pieces: 'piece/pieces | pc/pcs | chunk/chunks',
 	slices: 'slice/slices | rasher/rashers',
@@ -578,7 +578,8 @@ export const unitNames = (): Readonly<Record<string, SomeUnitNames>> => ({
 	'en-AU': {
 		...metricCup,
 		...imperialPint,
-		australian_tablespoons: 'tbsp | tablespoon/tablespoons | tbs | tbsps',
+		australian_tablespoons:
+			'tbsp | tablespoon/tablespoons | tbs | tbsps | tbl | tbls | tblsp | tablespoonful/tablespoonfuls',
 		tablespoons: 'US tbsp | US tablespoon/US tablespoons',
 		cans: 'can/cans | tin/tins'
 	},

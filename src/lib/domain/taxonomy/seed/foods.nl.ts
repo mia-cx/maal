@@ -202,7 +202,7 @@ export const nl: FoodNames = {
 	rolled_oats: 'havermout | havervlokken',
 	wheat_bran: 'tarwezemelen | zemelen',
 	muesli: 'muesli | granola | cruesli',
-	rice: 'rijst | witte rijst | langkorrelige rijst | gekookte rijst',
+	rice: 'rijst | witte rijst | langkorrelige rijst',
 	basmati_rice: 'basmatirijst | basmati rijst',
 	jasmine_rice: 'jasmijnrijst | pandanrijst | Thaise rijst',
 	brown_rice: 'zilvervliesrijst | bruine rijst | volkoren rijst',

@@ -192,7 +192,7 @@ export const da: FoodNames = {
 	rolled_oats: 'havregryn | finvalsede havregryn | grovvalsede havregryn',
 	wheat_bran: 'hvedeklid | klid',
 	muesli: 'müsli | granola | mysli',
-	rice: 'ris | hvide ris | løse ris | kogte ris | langkornet ris',
+	rice: 'ris | hvide ris | løse ris | langkornet ris',
 	basmati_rice: 'basmatiris',
 	jasmine_rice: 'jasminris',
 	brown_rice: 'brune ris | fuldkornsris',
@@ -449,7 +449,7 @@ export const da: FoodNames = {
 	// Beans, lentils and soy
 	lentil: 'linse/linser | grønne linser | belugalinser | brune linser',
 	red_lentil: 'røde linser',
-	chickpea: 'kikært/kikærter | kogte kikærter',
+	chickpea: 'kikært/kikærter',
 	kidney_bean: 'kidneybønne/kidneybønner | røde kidneybønner',
 	black_bean: 'sort bønne/sorte bønner',
 	white_bean: 'hvid bønne/hvide bønner | cannellinibønner | smørbønner',
@@ -489,7 +489,7 @@ export const da: FoodNames = {
 	chicken:
 		'kylling/kyllinger | hel kylling/hele kyllinger | høne/høner | kyllingekød | suppehøne/suppehøns | kyllingelår og bryst | stegt kylling',
 	chicken_breast:
-		'kyllingebryst/kyllingebryster | kyllingebrystfilet/kyllingebrystfileter | kyllingefilet/kyllingefileter |kyllingeinderfilet/kyllingeinderfileter',
+		'kyllingebryst/kyllingebryster | kyllingebrystfilet/kyllingebrystfileter | kyllingefilet/kyllingefileter | kyllingeinderfilet/kyllingeinderfileter',
 	chicken_thigh: 'kyllingelår | kyllingeoverlår | kyllingelårkød',
 	chicken_drumstick: 'kyllingeunderlår | kyllingelår underlår',
 	chicken_wing: 'kyllingevinge/kyllingevinger',

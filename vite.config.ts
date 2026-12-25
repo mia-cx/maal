@@ -1,3 +1,5 @@
+import { fileURLToPath } from 'node:url';
+
 import { paraglideVitePlugin } from '@inlang/paraglide-js';
 import tailwindcss from '@tailwindcss/vite';
 import { playwright } from '@vitest/browser-playwright';
@@ -20,6 +22,14 @@ const d1TestFiles = [
 	'tests/unit/mcp-key-routes.spec.ts',
 	'tests/unit/mcp-authorization.spec.ts',
 	'tests/unit/recipe-url-import.spec.ts'
+];
+
+/** Keeps opening a test database cheap. See the replacement file for why that is enough. */
+const fewerFoodNames = [
+	{
+		find: /^\.\/foods\.(?:da|de|es|fr|it|no|pt|sv)\.js$/,
+		replacement: fileURLToPath(new URL('tests/fixtures/no-food-names.ts', import.meta.url))
+	}
 ];
 
 export default defineConfig({
@@ -78,7 +88,8 @@ export default defineConfig({
 					name: 'server',
 					environment: 'node',
 					include: ['src/**/*.{test,spec}.{js,ts}', 'tests/unit/**/*.{test,spec}.{js,ts}'],
-					exclude: ['src/**/*.svelte.{test,spec}.{js,ts}', ...d1TestFiles]
+					exclude: ['src/**/*.svelte.{test,spec}.{js,ts}', ...d1TestFiles],
+					alias: fewerFoodNames
 				}
 			},
 			{
@@ -99,6 +110,7 @@ export default defineConfig({
 				test: {
 					name: 'browser',
 					include: ['tests/browser/**/*.{test,spec}.{js,ts}'],
+					alias: fewerFoodNames,
 					browser: {
 						enabled: true,
 						headless: true,

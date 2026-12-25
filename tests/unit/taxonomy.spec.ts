@@ -172,8 +172,8 @@ describe('global taxonomy seed', () => {
 			defaultMeasureUnitId: 'cloves'
 		});
 		await expect(
-			updated.foodAliases.where('id').equals('food_alias_seed_de_garlic_0').first()
-		).resolves.toMatchObject({ alias: 'Knoblauch', foodId: 'garlic' });
+			updated.foodAliases.where('id').equals('food_alias_seed_nl_garlic_0').first()
+		).resolves.toMatchObject({ alias: 'knoflook', foodId: 'garlic' });
 		await expect(updated.foods.get(own.id)).resolves.toEqual(own);
 	});
 });

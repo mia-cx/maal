@@ -211,13 +211,8 @@ export const openMaalDatabase = async (
 			}
 			if (records.length > 0) await database.meta.bulkPut(records);
 		});
-		const installing = installGlobalTaxonomySeed(database);
-		if (waitForCatalog) await installing;
-		else {
-			installing.catch((error: unknown) => {
-				console.warn('The foods and units are not installed yet. The next start retries.', error);
-			});
-		}
+		if (waitForCatalog) await installGlobalTaxonomySeed(database);
+		else void catalogReady(database);
 		return database;
 	} catch {
 		database.close();
@@ -256,4 +251,23 @@ export const installGlobalTaxonomySeed = async (database: MaalDatabase): Promise
 		value: GLOBAL_TAXONOMY_SEED_VERSION,
 		updatedAt: nowUtc()
 	});
+};
+
+const runningInstalls = new WeakMap<MaalDatabase, Promise<void>>();
+
+/**
+ * Waits until the foods and units are on this device. Call it before anything that stores what it
+ * found in the catalog: a recipe read too early would keep missing its foods. It joins an install
+ * that is running and retries one that failed. Offline, it goes on with what is there.
+ */
+export const catalogReady = (database: MaalDatabase): Promise<void> => {
+	const running = runningInstalls.get(database);
+	if (running) return running;
+	const installing = installGlobalTaxonomySeed(database)
+		.catch((error: unknown) => {
+			console.warn('The foods and units are not installed yet.', error);
+		})
+		.finally(() => runningInstalls.delete(database));
+	runningInstalls.set(database, installing);
+	return installing;
 };

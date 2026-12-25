@@ -212,8 +212,8 @@ describe('fetchRecipeUrlCandidate', () => {
 			submittedByUserId,
 			unitId: unit.id,
 			baseUnitId: 'milliliters',
-			alias: 'ladle',
-			pluralAlias: 'ladles',
+			alias: 'glug',
+			pluralAlias: 'glugs',
 			locale: 'en-US',
 			sourceDomain: null,
 			defaultForLocale: false
@@ -237,10 +237,10 @@ describe('fetchRecipeUrlCandidate', () => {
 		});
 		const line = {
 			...candidate().ingredients[0]!,
-			originalText: '2 ladles nettle oil',
+			originalText: '2 glugs nettle oil',
 			sourceAmountText: '2',
 			sourceUnitLabel: null,
-			sourceFoodLabel: 'ladles nettle oil',
+			sourceFoodLabel: 'glugs nettle oil',
 			foodId: null,
 			quantity: 2,
 			unitId: null,
@@ -253,8 +253,8 @@ describe('fetchRecipeUrlCandidate', () => {
 
 		const imported = await fetchRecipeUrlCandidate(database, 'https://example.com/oil', fetcher);
 		expect(imported.ingredients[0]).toMatchObject({
-			originalText: '2 ladles nettle oil',
-			sourceUnitLabel: 'ladles',
+			originalText: '2 glugs nettle oil',
+			sourceUnitLabel: 'glugs',
 			sourceFoodLabel: 'nettle oil',
 			quantity: 2,
 			unitId: unit.id,

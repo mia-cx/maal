@@ -1057,9 +1057,8 @@ SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '202
 ('unit_alias_seed_en_pinches_0', 'pinches', 'pinches', 'pinch', 'pinches', 'en', 1),
 ('unit_alias_seed_en_dashes_0', 'dashes', 'dashes', 'dash', 'dashes', 'en', 1),
 ('unit_alias_seed_en_dashes_1', 'dashes', 'dashes', 'splash', 'splashes', 'en', 0),
-('unit_alias_seed_en_dashes_2', 'dashes', 'dashes', 'glug', 'glugs', 'en', 0),
-('unit_alias_seed_en_dashes_3', 'dashes', 'dashes', 'drizzle', NULL, 'en', 0),
-('unit_alias_seed_en_dashes_4', 'dashes', 'dashes', 'squirt', 'squirts', 'en', 0),
+('unit_alias_seed_en_dashes_2', 'dashes', 'dashes', 'drizzle', NULL, 'en', 0),
+('unit_alias_seed_en_dashes_3', 'dashes', 'dashes', 'squirt', 'squirts', 'en', 0),
 ('unit_alias_seed_en_drops_0', 'drops', 'drops', 'drop', 'drops', 'en', 1),
 ('unit_alias_seed_en_pieces_0', 'pieces', 'pieces', 'piece', 'pieces', 'en', 1),
 ('unit_alias_seed_en_pieces_1', 'pieces', 'pieces', 'pc', 'pcs', 'en', 0),
@@ -1130,6 +1129,10 @@ SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '202
 ('unit_alias_seed_en_au_australian_tablespoons_1', 'australian_tablespoons', 'milliliters', 'tablespoon', 'tablespoons', 'en-AU', 0),
 ('unit_alias_seed_en_au_australian_tablespoons_2', 'australian_tablespoons', 'milliliters', 'tbs', NULL, 'en-AU', 0),
 ('unit_alias_seed_en_au_australian_tablespoons_3', 'australian_tablespoons', 'milliliters', 'tbsps', NULL, 'en-AU', 0),
+('unit_alias_seed_en_au_australian_tablespoons_4', 'australian_tablespoons', 'milliliters', 'tbl', NULL, 'en-AU', 0),
+('unit_alias_seed_en_au_australian_tablespoons_5', 'australian_tablespoons', 'milliliters', 'tbls', NULL, 'en-AU', 0),
+('unit_alias_seed_en_au_australian_tablespoons_6', 'australian_tablespoons', 'milliliters', 'tblsp', NULL, 'en-AU', 0),
+('unit_alias_seed_en_au_australian_tablespoons_7', 'australian_tablespoons', 'milliliters', 'tablespoonful', 'tablespoonfuls', 'en-AU', 0),
 ('unit_alias_seed_en_au_tablespoons_0', 'tablespoons', 'milliliters', 'US tbsp', NULL, 'en-AU', 0),
 ('unit_alias_seed_en_au_tablespoons_1', 'tablespoons', 'milliliters', 'US tablespoon', 'US tablespoons', 'en-AU', 0),
 ('unit_alias_seed_en_au_cans_0', 'cans', 'cans', 'can', 'cans', 'en-AU', 1),
@@ -2075,7 +2078,6 @@ SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '202
 ('food_alias_seed_en_rice_1', 'rice', 'white rice', NULL, 'en', 0),
 ('food_alias_seed_en_rice_2', 'rice', 'long-grain rice', NULL, 'en', 0),
 ('food_alias_seed_en_rice_3', 'rice', 'long grain rice', NULL, 'en', 0),
-('food_alias_seed_en_rice_4', 'rice', 'cooked rice', NULL, 'en', 0),
 ('food_alias_seed_en_basmati_rice_0', 'basmati_rice', 'basmati rice', NULL, 'en', 1),
 ('food_alias_seed_en_jasmine_rice_0', 'jasmine_rice', 'jasmine rice', NULL, 'en', 1),
 ('food_alias_seed_en_jasmine_rice_1', 'jasmine_rice', 'Thai fragrant rice', NULL, 'en', 0),
@@ -2366,12 +2368,12 @@ SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '202
 ('food_alias_seed_en_cheddar_1', 'cheddar', 'cheddar cheese', NULL, 'en', 0),
 ('food_alias_seed_en_cheddar_2', 'cheddar', 'mature cheddar', NULL, 'en', 0),
 ('food_alias_seed_en_cheddar_3', 'cheddar', 'sharp cheddar cheese', NULL, 'en', 0),
-('food_alias_seed_en_cheddar_4', 'cheddar', 'sharp cheddar', NULL, 'en', 0)
+('food_alias_seed_en_cheddar_4', 'cheddar', 'sharp cheddar', NULL, 'en', 0),
+('food_alias_seed_en_parmesan_0', 'parmesan', 'Parmesan', NULL, 'en', 1)
 ) WHERE true ON CONFLICT (`id`) DO UPDATE SET `status` = excluded.`status`, `source` = excluded.`source`, `submitted_by_user_id` = excluded.`submitted_by_user_id`, `corrects_id` = excluded.`corrects_id`, `schema_version` = excluded.`schema_version`, `revision` = excluded.`revision`, `created_at` = excluded.`created_at`, `updated_at` = excluded.`updated_at`, `deleted_at` = excluded.`deleted_at`, `food_id` = excluded.`food_id`, `alias` = excluded.`alias`, `plural_alias` = excluded.`plural_alias`, `locale` = excluded.`locale`, `source_domain` = excluded.`source_domain`, `default_for_locale` = excluded.`default_for_locale`, `default_measure_unit_id` = excluded.`default_measure_unit_id`, `default_measure_base_unit_id` = excluded.`default_measure_base_unit_id`;
 --> statement-breakpoint
 INSERT INTO `food_aliases` (`status`, `source`, `submitted_by_user_id`, `corrects_id`, `schema_version`, `revision`, `created_at`, `updated_at`, `deleted_at`, `id`, `food_id`, `alias`, `plural_alias`, `locale`, `source_domain`, `default_for_locale`, `default_measure_unit_id`, `default_measure_base_unit_id`)
 SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '2026-12-25T00:00:00.000Z', NULL, column1, column2, column3, column4, column5, NULL, column6, NULL, NULL FROM (VALUES
-('food_alias_seed_en_parmesan_0', 'parmesan', 'Parmesan', NULL, 'en', 1),
 ('food_alias_seed_en_parmesan_1', 'parmesan', 'Parmesan cheese', NULL, 'en', 0),
 ('food_alias_seed_en_parmesan_2', 'parmesan', 'grated Parmesan', NULL, 'en', 0),
 ('food_alias_seed_en_parmesan_3', 'parmesan', 'Parmigiano-Reggiano', NULL, 'en', 0),
@@ -2713,8 +2715,7 @@ SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '202
 ('food_alias_seed_en_red_lentil_1', 'red_lentil', 'split red lentils', NULL, 'en', 0),
 ('food_alias_seed_en_chickpea_0', 'chickpea', 'chickpea', 'chickpeas', 'en', 1),
 ('food_alias_seed_en_chickpea_1', 'chickpea', 'garbanzo bean', 'garbanzo beans', 'en', 0),
-('food_alias_seed_en_chickpea_2', 'chickpea', 'tinned chickpeas', NULL, 'en', 0),
-('food_alias_seed_en_chickpea_3', 'chickpea', 'chick peas', NULL, 'en', 0),
+('food_alias_seed_en_chickpea_2', 'chickpea', 'chick peas', NULL, 'en', 0),
 ('food_alias_seed_en_kidney_bean_0', 'kidney_bean', 'kidney bean', 'kidney beans', 'en', 1),
 ('food_alias_seed_en_kidney_bean_1', 'kidney_bean', 'red kidney beans', NULL, 'en', 0),
 ('food_alias_seed_en_black_bean_0', 'black_bean', 'black bean', 'black beans', 'en', 1),
@@ -3107,13 +3108,13 @@ SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '202
 ('food_alias_seed_nl_mixed_salad_leaves_1', 'mixed_salad_leaves', 'slamix', NULL, 'nl', 0),
 ('food_alias_seed_nl_mixed_salad_leaves_2', 'mixed_salad_leaves', 'gemengde salade', NULL, 'nl', 0),
 ('food_alias_seed_nl_rocket_0', 'rocket', 'rucola', NULL, 'nl', 1),
-('food_alias_seed_nl_rocket_1', 'rocket', 'raketsla', NULL, 'nl', 0)
+('food_alias_seed_nl_rocket_1', 'rocket', 'raketsla', NULL, 'nl', 0),
+('food_alias_seed_nl_watercress_0', 'watercress', 'waterkers', NULL, 'nl', 1),
+('food_alias_seed_nl_watercress_1', 'watercress', 'tuinkers', NULL, 'nl', 0)
 ) WHERE true ON CONFLICT (`id`) DO UPDATE SET `status` = excluded.`status`, `source` = excluded.`source`, `submitted_by_user_id` = excluded.`submitted_by_user_id`, `corrects_id` = excluded.`corrects_id`, `schema_version` = excluded.`schema_version`, `revision` = excluded.`revision`, `created_at` = excluded.`created_at`, `updated_at` = excluded.`updated_at`, `deleted_at` = excluded.`deleted_at`, `food_id` = excluded.`food_id`, `alias` = excluded.`alias`, `plural_alias` = excluded.`plural_alias`, `locale` = excluded.`locale`, `source_domain` = excluded.`source_domain`, `default_for_locale` = excluded.`default_for_locale`, `default_measure_unit_id` = excluded.`default_measure_unit_id`, `default_measure_base_unit_id` = excluded.`default_measure_base_unit_id`;
 --> statement-breakpoint
 INSERT INTO `food_aliases` (`status`, `source`, `submitted_by_user_id`, `corrects_id`, `schema_version`, `revision`, `created_at`, `updated_at`, `deleted_at`, `id`, `food_id`, `alias`, `plural_alias`, `locale`, `source_domain`, `default_for_locale`, `default_measure_unit_id`, `default_measure_base_unit_id`)
 SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '2026-12-25T00:00:00.000Z', NULL, column1, column2, column3, column4, column5, NULL, column6, NULL, NULL FROM (VALUES
-('food_alias_seed_nl_watercress_0', 'watercress', 'waterkers', NULL, 'nl', 1),
-('food_alias_seed_nl_watercress_1', 'watercress', 'tuinkers', NULL, 'nl', 0),
 ('food_alias_seed_nl_chicory_0', 'chicory', 'witlof', NULL, 'nl', 1),
 ('food_alias_seed_nl_chicory_1', 'chicory', 'stronk witlof', 'stronken witlof', 'nl', 0),
 ('food_alias_seed_nl_chicory_2', 'chicory', 'witloof', NULL, 'nl', 0),
@@ -3372,7 +3373,6 @@ SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '202
 ('food_alias_seed_nl_rice_0', 'rice', 'rijst', NULL, 'nl', 1),
 ('food_alias_seed_nl_rice_1', 'rice', 'witte rijst', NULL, 'nl', 0),
 ('food_alias_seed_nl_rice_2', 'rice', 'langkorrelige rijst', NULL, 'nl', 0),
-('food_alias_seed_nl_rice_3', 'rice', 'gekookte rijst', NULL, 'nl', 0),
 ('food_alias_seed_nl_basmati_rice_0', 'basmati_rice', 'basmatirijst', NULL, 'nl', 1),
 ('food_alias_seed_nl_basmati_rice_1', 'basmati_rice', 'basmati rijst', NULL, 'nl', 0),
 ('food_alias_seed_nl_jasmine_rice_0', 'jasmine_rice', 'jasmijnrijst', NULL, 'nl', 1),
@@ -3840,14 +3840,14 @@ SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '202
 ('food_alias_seed_nl_saffron_1', 'saffron', 'saffraandraadjes', NULL, 'nl', 0),
 ('food_alias_seed_nl_cayenne_pepper_0', 'cayenne_pepper', 'cayennepeper', NULL, 'nl', 1),
 ('food_alias_seed_nl_cayenne_pepper_1', 'cayenne_pepper', 'cayenne', NULL, 'nl', 0),
-('food_alias_seed_nl_chilli_flakes_0', 'chilli_flakes', 'chilivlokken', NULL, 'nl', 1)
+('food_alias_seed_nl_chilli_flakes_0', 'chilli_flakes', 'chilivlokken', NULL, 'nl', 1),
+('food_alias_seed_nl_chilli_flakes_1', 'chilli_flakes', 'gedroogde chilivlokken', NULL, 'nl', 0),
+('food_alias_seed_nl_chilli_flakes_2', 'chilli_flakes', 'chilivlokjes', NULL, 'nl', 0),
+('food_alias_seed_nl_chilli_powder_0', 'chilli_powder', 'chilipoeder', NULL, 'nl', 1)
 ) WHERE true ON CONFLICT (`id`) DO UPDATE SET `status` = excluded.`status`, `source` = excluded.`source`, `submitted_by_user_id` = excluded.`submitted_by_user_id`, `corrects_id` = excluded.`corrects_id`, `schema_version` = excluded.`schema_version`, `revision` = excluded.`revision`, `created_at` = excluded.`created_at`, `updated_at` = excluded.`updated_at`, `deleted_at` = excluded.`deleted_at`, `food_id` = excluded.`food_id`, `alias` = excluded.`alias`, `plural_alias` = excluded.`plural_alias`, `locale` = excluded.`locale`, `source_domain` = excluded.`source_domain`, `default_for_locale` = excluded.`default_for_locale`, `default_measure_unit_id` = excluded.`default_measure_unit_id`, `default_measure_base_unit_id` = excluded.`default_measure_base_unit_id`;
 --> statement-breakpoint
 INSERT INTO `food_aliases` (`status`, `source`, `submitted_by_user_id`, `corrects_id`, `schema_version`, `revision`, `created_at`, `updated_at`, `deleted_at`, `id`, `food_id`, `alias`, `plural_alias`, `locale`, `source_domain`, `default_for_locale`, `default_measure_unit_id`, `default_measure_base_unit_id`)
 SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '2026-12-25T00:00:00.000Z', NULL, column1, column2, column3, column4, column5, NULL, column6, NULL, NULL FROM (VALUES
-('food_alias_seed_nl_chilli_flakes_1', 'chilli_flakes', 'gedroogde chilivlokken', NULL, 'nl', 0),
-('food_alias_seed_nl_chilli_flakes_2', 'chilli_flakes', 'chilivlokjes', NULL, 'nl', 0),
-('food_alias_seed_nl_chilli_powder_0', 'chilli_powder', 'chilipoeder', NULL, 'nl', 1),
 ('food_alias_seed_nl_curry_powder_0', 'curry_powder', 'kerriepoeder', NULL, 'nl', 1),
 ('food_alias_seed_nl_curry_powder_1', 'curry_powder', 'kerrie', NULL, 'nl', 0),
 ('food_alias_seed_nl_curry_powder_2', 'curry_powder', 'currypoeder', NULL, 'nl', 0),
@@ -4572,14 +4572,14 @@ SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '202
 ('food_alias_seed_de_mixed_nut_2', 'mixed_nut', 'gemahlene Nüsse', NULL, 'de', 0),
 ('food_alias_seed_de_mixed_nut_3', 'mixed_nut', 'geriebene Nüsse', NULL, 'de', 0),
 ('food_alias_seed_de_sesame_seed_0', 'sesame_seed', 'Sesam', NULL, 'de', 1),
-('food_alias_seed_de_sesame_seed_1', 'sesame_seed', 'Sesamsamen', NULL, 'de', 0)
+('food_alias_seed_de_sesame_seed_1', 'sesame_seed', 'Sesamsamen', NULL, 'de', 0),
+('food_alias_seed_de_sesame_seed_2', 'sesame_seed', 'Sesamkörner', NULL, 'de', 0),
+('food_alias_seed_de_sunflower_seed_0', 'sunflower_seed', 'Sonnenblumenkern', 'Sonnenblumenkerne', 'de', 1),
+('food_alias_seed_de_pumpkin_seed_0', 'pumpkin_seed', 'Kürbiskern', 'Kürbiskerne', 'de', 1)
 ) WHERE true ON CONFLICT (`id`) DO UPDATE SET `status` = excluded.`status`, `source` = excluded.`source`, `submitted_by_user_id` = excluded.`submitted_by_user_id`, `corrects_id` = excluded.`corrects_id`, `schema_version` = excluded.`schema_version`, `revision` = excluded.`revision`, `created_at` = excluded.`created_at`, `updated_at` = excluded.`updated_at`, `deleted_at` = excluded.`deleted_at`, `food_id` = excluded.`food_id`, `alias` = excluded.`alias`, `plural_alias` = excluded.`plural_alias`, `locale` = excluded.`locale`, `source_domain` = excluded.`source_domain`, `default_for_locale` = excluded.`default_for_locale`, `default_measure_unit_id` = excluded.`default_measure_unit_id`, `default_measure_base_unit_id` = excluded.`default_measure_base_unit_id`;
 --> statement-breakpoint
 INSERT INTO `food_aliases` (`status`, `source`, `submitted_by_user_id`, `corrects_id`, `schema_version`, `revision`, `created_at`, `updated_at`, `deleted_at`, `id`, `food_id`, `alias`, `plural_alias`, `locale`, `source_domain`, `default_for_locale`, `default_measure_unit_id`, `default_measure_base_unit_id`)
 SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '2026-12-25T00:00:00.000Z', NULL, column1, column2, column3, column4, column5, NULL, column6, NULL, NULL FROM (VALUES
-('food_alias_seed_de_sesame_seed_2', 'sesame_seed', 'Sesamkörner', NULL, 'de', 0),
-('food_alias_seed_de_sunflower_seed_0', 'sunflower_seed', 'Sonnenblumenkern', 'Sonnenblumenkerne', 'de', 1),
-('food_alias_seed_de_pumpkin_seed_0', 'pumpkin_seed', 'Kürbiskern', 'Kürbiskerne', 'de', 1),
 ('food_alias_seed_de_poppy_seed_0', 'poppy_seed', 'Mohn', NULL, 'de', 1),
 ('food_alias_seed_de_poppy_seed_1', 'poppy_seed', 'Mohnsamen', NULL, 'de', 0),
 ('food_alias_seed_de_poppy_seed_2', 'poppy_seed', 'gemahlener Mohn', NULL, 'de', 0),
@@ -4646,7 +4646,6 @@ SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '202
 ('food_alias_seed_de_rice_0', 'rice', 'Reis', NULL, 'de', 1),
 ('food_alias_seed_de_rice_1', 'rice', 'Langkornreis', NULL, 'de', 0),
 ('food_alias_seed_de_rice_2', 'rice', 'weißer Reis', NULL, 'de', 0),
-('food_alias_seed_de_rice_3', 'rice', 'gekochter Reis', NULL, 'de', 0),
 ('food_alias_seed_de_basmati_rice_0', 'basmati_rice', 'Basmatireis', NULL, 'de', 1),
 ('food_alias_seed_de_basmati_rice_1', 'basmati_rice', 'Basmati-Reis', NULL, 'de', 0),
 ('food_alias_seed_de_jasmine_rice_0', 'jasmine_rice', 'Jasminreis', NULL, 'de', 1),
@@ -5309,16 +5308,16 @@ SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '202
 ('food_alias_seed_de_pork_shoulder_0', 'pork_shoulder', 'Schweineschulter', NULL, 'de', 1),
 ('food_alias_seed_de_pork_shoulder_1', 'pork_shoulder', 'Schweinenacken', NULL, 'de', 0),
 ('food_alias_seed_de_pork_shoulder_2', 'pork_shoulder', 'Schweinekamm', NULL, 'de', 0),
-('food_alias_seed_de_spare_rib_0', 'spare_rib', 'Spareribs', NULL, 'de', 1)
-) WHERE true ON CONFLICT (`id`) DO UPDATE SET `status` = excluded.`status`, `source` = excluded.`source`, `submitted_by_user_id` = excluded.`submitted_by_user_id`, `corrects_id` = excluded.`corrects_id`, `schema_version` = excluded.`schema_version`, `revision` = excluded.`revision`, `created_at` = excluded.`created_at`, `updated_at` = excluded.`updated_at`, `deleted_at` = excluded.`deleted_at`, `food_id` = excluded.`food_id`, `alias` = excluded.`alias`, `plural_alias` = excluded.`plural_alias`, `locale` = excluded.`locale`, `source_domain` = excluded.`source_domain`, `default_for_locale` = excluded.`default_for_locale`, `default_measure_unit_id` = excluded.`default_measure_unit_id`, `default_measure_base_unit_id` = excluded.`default_measure_base_unit_id`;
---> statement-breakpoint
-INSERT INTO `food_aliases` (`status`, `source`, `submitted_by_user_id`, `corrects_id`, `schema_version`, `revision`, `created_at`, `updated_at`, `deleted_at`, `id`, `food_id`, `alias`, `plural_alias`, `locale`, `source_domain`, `default_for_locale`, `default_measure_unit_id`, `default_measure_base_unit_id`)
-SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '2026-12-25T00:00:00.000Z', NULL, column1, column2, column3, column4, column5, NULL, column6, NULL, NULL FROM (VALUES
+('food_alias_seed_de_spare_rib_0', 'spare_rib', 'Spareribs', NULL, 'de', 1),
 ('food_alias_seed_de_spare_rib_1', 'spare_rib', 'Schweinerippchen', NULL, 'de', 0),
 ('food_alias_seed_de_spare_rib_2', 'spare_rib', 'Rippchen', NULL, 'de', 0),
 ('food_alias_seed_de_lamb_0', 'lamb', 'Lammfleisch', NULL, 'de', 1),
 ('food_alias_seed_de_lamb_1', 'lamb', 'Lammkeule', 'Lammkeulen', 'de', 0),
-('food_alias_seed_de_lamb_2', 'lamb', 'Lammschulter', NULL, 'de', 0),
+('food_alias_seed_de_lamb_2', 'lamb', 'Lammschulter', NULL, 'de', 0)
+) WHERE true ON CONFLICT (`id`) DO UPDATE SET `status` = excluded.`status`, `source` = excluded.`source`, `submitted_by_user_id` = excluded.`submitted_by_user_id`, `corrects_id` = excluded.`corrects_id`, `schema_version` = excluded.`schema_version`, `revision` = excluded.`revision`, `created_at` = excluded.`created_at`, `updated_at` = excluded.`updated_at`, `deleted_at` = excluded.`deleted_at`, `food_id` = excluded.`food_id`, `alias` = excluded.`alias`, `plural_alias` = excluded.`plural_alias`, `locale` = excluded.`locale`, `source_domain` = excluded.`source_domain`, `default_for_locale` = excluded.`default_for_locale`, `default_measure_unit_id` = excluded.`default_measure_unit_id`, `default_measure_base_unit_id` = excluded.`default_measure_base_unit_id`;
+--> statement-breakpoint
+INSERT INTO `food_aliases` (`status`, `source`, `submitted_by_user_id`, `corrects_id`, `schema_version`, `revision`, `created_at`, `updated_at`, `deleted_at`, `id`, `food_id`, `alias`, `plural_alias`, `locale`, `source_domain`, `default_for_locale`, `default_measure_unit_id`, `default_measure_base_unit_id`)
+SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '2026-12-25T00:00:00.000Z', NULL, column1, column2, column3, column4, column5, NULL, column6, NULL, NULL FROM (VALUES
 ('food_alias_seed_de_lamb_3', 'lamb', 'Lammkotelett', 'Lammkoteletts', 'de', 0),
 ('food_alias_seed_de_lamb_4', 'lamb', 'Lamm', NULL, 'de', 0),
 ('food_alias_seed_de_bacon_0', 'bacon', 'Speck', NULL, 'de', 1),
@@ -5867,8 +5866,7 @@ SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '202
 ('food_alias_seed_sv_muesli_2', 'muesli', 'musli', NULL, 'sv', 0),
 ('food_alias_seed_sv_rice_0', 'rice', 'ris', NULL, 'sv', 1),
 ('food_alias_seed_sv_rice_1', 'rice', 'långkornigt ris', NULL, 'sv', 0),
-('food_alias_seed_sv_rice_2', 'rice', 'kokt ris', NULL, 'sv', 0),
-('food_alias_seed_sv_rice_3', 'rice', 'vitt ris', NULL, 'sv', 0),
+('food_alias_seed_sv_rice_2', 'rice', 'vitt ris', NULL, 'sv', 0),
 ('food_alias_seed_sv_basmati_rice_0', 'basmati_rice', 'basmatiris', NULL, 'sv', 1),
 ('food_alias_seed_sv_jasmine_rice_0', 'jasmine_rice', 'jasminris', NULL, 'sv', 1),
 ('food_alias_seed_sv_brown_rice_0', 'brown_rice', 'råris', NULL, 'sv', 1),
@@ -6054,16 +6052,16 @@ SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '202
 ('food_alias_seed_sv_greek_yogurt_1', 'greek_yogurt', 'turkisk yoghurt', NULL, 'sv', 0),
 ('food_alias_seed_sv_greek_yogurt_2', 'greek_yogurt', 'skyr', NULL, 'sv', 0),
 ('food_alias_seed_sv_greek_yogurt_3', 'greek_yogurt', 'matlagningsyoghurt', NULL, 'sv', 0),
-('food_alias_seed_sv_quark_0', 'quark', 'kvarg', NULL, 'sv', 1)
-) WHERE true ON CONFLICT (`id`) DO UPDATE SET `status` = excluded.`status`, `source` = excluded.`source`, `submitted_by_user_id` = excluded.`submitted_by_user_id`, `corrects_id` = excluded.`corrects_id`, `schema_version` = excluded.`schema_version`, `revision` = excluded.`revision`, `created_at` = excluded.`created_at`, `updated_at` = excluded.`updated_at`, `deleted_at` = excluded.`deleted_at`, `food_id` = excluded.`food_id`, `alias` = excluded.`alias`, `plural_alias` = excluded.`plural_alias`, `locale` = excluded.`locale`, `source_domain` = excluded.`source_domain`, `default_for_locale` = excluded.`default_for_locale`, `default_measure_unit_id` = excluded.`default_measure_unit_id`, `default_measure_base_unit_id` = excluded.`default_measure_base_unit_id`;
---> statement-breakpoint
-INSERT INTO `food_aliases` (`status`, `source`, `submitted_by_user_id`, `corrects_id`, `schema_version`, `revision`, `created_at`, `updated_at`, `deleted_at`, `id`, `food_id`, `alias`, `plural_alias`, `locale`, `source_domain`, `default_for_locale`, `default_measure_unit_id`, `default_measure_base_unit_id`)
-SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '2026-12-25T00:00:00.000Z', NULL, column1, column2, column3, column4, column5, NULL, column6, NULL, NULL FROM (VALUES
+('food_alias_seed_sv_quark_0', 'quark', 'kvarg', NULL, 'sv', 1),
 ('food_alias_seed_sv_quark_1', 'quark', 'kesella', NULL, 'sv', 0),
 ('food_alias_seed_sv_condensed_milk_0', 'condensed_milk', 'kondenserad mjölk', NULL, 'sv', 1),
 ('food_alias_seed_sv_condensed_milk_1', 'condensed_milk', 'sötad kondenserad mjölk', NULL, 'sv', 0),
 ('food_alias_seed_sv_evaporated_milk_0', 'evaporated_milk', 'evaporerad mjölk', NULL, 'sv', 1),
-('food_alias_seed_sv_milk_powder_0', 'milk_powder', 'mjölkpulver', NULL, 'sv', 1),
+('food_alias_seed_sv_milk_powder_0', 'milk_powder', 'mjölkpulver', NULL, 'sv', 1)
+) WHERE true ON CONFLICT (`id`) DO UPDATE SET `status` = excluded.`status`, `source` = excluded.`source`, `submitted_by_user_id` = excluded.`submitted_by_user_id`, `corrects_id` = excluded.`corrects_id`, `schema_version` = excluded.`schema_version`, `revision` = excluded.`revision`, `created_at` = excluded.`created_at`, `updated_at` = excluded.`updated_at`, `deleted_at` = excluded.`deleted_at`, `food_id` = excluded.`food_id`, `alias` = excluded.`alias`, `plural_alias` = excluded.`plural_alias`, `locale` = excluded.`locale`, `source_domain` = excluded.`source_domain`, `default_for_locale` = excluded.`default_for_locale`, `default_measure_unit_id` = excluded.`default_measure_unit_id`, `default_measure_base_unit_id` = excluded.`default_measure_base_unit_id`;
+--> statement-breakpoint
+INSERT INTO `food_aliases` (`status`, `source`, `submitted_by_user_id`, `corrects_id`, `schema_version`, `revision`, `created_at`, `updated_at`, `deleted_at`, `id`, `food_id`, `alias`, `plural_alias`, `locale`, `source_domain`, `default_for_locale`, `default_measure_unit_id`, `default_measure_base_unit_id`)
+SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '2026-12-25T00:00:00.000Z', NULL, column1, column2, column3, column4, column5, NULL, column6, NULL, NULL FROM (VALUES
 ('food_alias_seed_sv_milk_powder_1', 'milk_powder', 'torrmjölk', NULL, 'sv', 0),
 ('food_alias_seed_sv_soy_milk_0', 'soy_milk', 'sojamjölk', NULL, 'sv', 1),
 ('food_alias_seed_sv_soy_milk_1', 'soy_milk', 'sojadryck', NULL, 'sv', 0),
@@ -6412,7 +6410,6 @@ SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '202
 ('food_alias_seed_sv_red_lentil_0', 'red_lentil', 'röda linser', NULL, 'sv', 1),
 ('food_alias_seed_sv_chickpea_0', 'chickpea', 'kikärta', 'kikärtor', 'sv', 1),
 ('food_alias_seed_sv_chickpea_1', 'chickpea', 'kikärter', NULL, 'sv', 0),
-('food_alias_seed_sv_chickpea_2', 'chickpea', 'kokta kikärtor', NULL, 'sv', 0),
 ('food_alias_seed_sv_kidney_bean_0', 'kidney_bean', 'kidneyböna', 'kidneybönor', 'sv', 1),
 ('food_alias_seed_sv_kidney_bean_1', 'kidney_bean', 'röda kidneybönor', NULL, 'sv', 0),
 ('food_alias_seed_sv_black_bean_0', 'black_bean', 'svart böna', 'svarta bönor', 'sv', 1),
@@ -6808,17 +6805,17 @@ SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '202
 ('food_alias_seed_da_ginger_0', 'ginger', 'ingefær', NULL, 'da', 1),
 ('food_alias_seed_da_ginger_1', 'ginger', 'frisk ingefær', NULL, 'da', 0),
 ('food_alias_seed_da_ginger_2', 'ginger', 'revet ingefær', NULL, 'da', 0),
-('food_alias_seed_da_ginger_3', 'ginger', 'frisk revet ingefær', NULL, 'da', 0)
-) WHERE true ON CONFLICT (`id`) DO UPDATE SET `status` = excluded.`status`, `source` = excluded.`source`, `submitted_by_user_id` = excluded.`submitted_by_user_id`, `corrects_id` = excluded.`corrects_id`, `schema_version` = excluded.`schema_version`, `revision` = excluded.`revision`, `created_at` = excluded.`created_at`, `updated_at` = excluded.`updated_at`, `deleted_at` = excluded.`deleted_at`, `food_id` = excluded.`food_id`, `alias` = excluded.`alias`, `plural_alias` = excluded.`plural_alias`, `locale` = excluded.`locale`, `source_domain` = excluded.`source_domain`, `default_for_locale` = excluded.`default_for_locale`, `default_measure_unit_id` = excluded.`default_measure_unit_id`, `default_measure_base_unit_id` = excluded.`default_measure_base_unit_id`;
---> statement-breakpoint
-INSERT INTO `food_aliases` (`status`, `source`, `submitted_by_user_id`, `corrects_id`, `schema_version`, `revision`, `created_at`, `updated_at`, `deleted_at`, `id`, `food_id`, `alias`, `plural_alias`, `locale`, `source_domain`, `default_for_locale`, `default_measure_unit_id`, `default_measure_base_unit_id`)
-SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '2026-12-25T00:00:00.000Z', NULL, column1, column2, column3, column4, column5, NULL, column6, NULL, NULL FROM (VALUES
+('food_alias_seed_da_ginger_3', 'ginger', 'frisk revet ingefær', NULL, 'da', 0),
 ('food_alias_seed_da_lemongrass_0', 'lemongrass', 'citrongræs', NULL, 'da', 1),
 ('food_alias_seed_da_lemongrass_1', 'lemongrass', 'stængel citrongræs', 'stængler citrongræs', 'da', 0),
 ('food_alias_seed_da_galangal_0', 'galangal', 'galangarod', NULL, 'da', 1),
 ('food_alias_seed_da_galangal_1', 'galangal', 'galanga', NULL, 'da', 0),
 ('food_alias_seed_da_kohlrabi_0', 'kohlrabi', 'glaskål', NULL, 'da', 1),
-('food_alias_seed_da_salsify_0', 'salsify', 'skorzonerrod', 'skorzonerrødder', 'da', 1),
+('food_alias_seed_da_salsify_0', 'salsify', 'skorzonerrod', 'skorzonerrødder', 'da', 1)
+) WHERE true ON CONFLICT (`id`) DO UPDATE SET `status` = excluded.`status`, `source` = excluded.`source`, `submitted_by_user_id` = excluded.`submitted_by_user_id`, `corrects_id` = excluded.`corrects_id`, `schema_version` = excluded.`schema_version`, `revision` = excluded.`revision`, `created_at` = excluded.`created_at`, `updated_at` = excluded.`updated_at`, `deleted_at` = excluded.`deleted_at`, `food_id` = excluded.`food_id`, `alias` = excluded.`alias`, `plural_alias` = excluded.`plural_alias`, `locale` = excluded.`locale`, `source_domain` = excluded.`source_domain`, `default_for_locale` = excluded.`default_for_locale`, `default_measure_unit_id` = excluded.`default_measure_unit_id`, `default_measure_base_unit_id` = excluded.`default_measure_base_unit_id`;
+--> statement-breakpoint
+INSERT INTO `food_aliases` (`status`, `source`, `submitted_by_user_id`, `corrects_id`, `schema_version`, `revision`, `created_at`, `updated_at`, `deleted_at`, `id`, `food_id`, `alias`, `plural_alias`, `locale`, `source_domain`, `default_for_locale`, `default_measure_unit_id`, `default_measure_base_unit_id`)
+SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '2026-12-25T00:00:00.000Z', NULL, column1, column2, column3, column4, column5, NULL, column6, NULL, NULL FROM (VALUES
 ('food_alias_seed_da_jerusalem_artichoke_0', 'jerusalem_artichoke', 'jordskok', 'jordskokker', 'da', 1),
 ('food_alias_seed_da_bean_sprout_0', 'bean_sprout', 'bønnespire', 'bønnespirer', 'da', 1),
 ('food_alias_seed_da_bamboo_shoot_0', 'bamboo_shoot', 'bambusskud', NULL, 'da', 1),
@@ -7025,8 +7022,7 @@ SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '202
 ('food_alias_seed_da_rice_0', 'rice', 'ris', NULL, 'da', 1),
 ('food_alias_seed_da_rice_1', 'rice', 'hvide ris', NULL, 'da', 0),
 ('food_alias_seed_da_rice_2', 'rice', 'løse ris', NULL, 'da', 0),
-('food_alias_seed_da_rice_3', 'rice', 'kogte ris', NULL, 'da', 0),
-('food_alias_seed_da_rice_4', 'rice', 'langkornet ris', NULL, 'da', 0),
+('food_alias_seed_da_rice_3', 'rice', 'langkornet ris', NULL, 'da', 0),
 ('food_alias_seed_da_basmati_rice_0', 'basmati_rice', 'basmatiris', NULL, 'da', 1),
 ('food_alias_seed_da_jasmine_rice_0', 'jasmine_rice', 'jasminris', NULL, 'da', 1),
 ('food_alias_seed_da_brown_rice_0', 'brown_rice', 'brune ris', NULL, 'da', 1),
@@ -7551,11 +7547,7 @@ SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '202
 ('food_alias_seed_da_mustard_0', 'mustard', 'sennep', NULL, 'da', 1),
 ('food_alias_seed_da_mustard_1', 'mustard', 'grov sennep', NULL, 'da', 0),
 ('food_alias_seed_da_mustard_2', 'mustard', 'fiskesennep', NULL, 'da', 0),
-('food_alias_seed_da_mustard_3', 'mustard', 'stærk sennep', NULL, 'da', 0)
-) WHERE true ON CONFLICT (`id`) DO UPDATE SET `status` = excluded.`status`, `source` = excluded.`source`, `submitted_by_user_id` = excluded.`submitted_by_user_id`, `corrects_id` = excluded.`corrects_id`, `schema_version` = excluded.`schema_version`, `revision` = excluded.`revision`, `created_at` = excluded.`created_at`, `updated_at` = excluded.`updated_at`, `deleted_at` = excluded.`deleted_at`, `food_id` = excluded.`food_id`, `alias` = excluded.`alias`, `plural_alias` = excluded.`plural_alias`, `locale` = excluded.`locale`, `source_domain` = excluded.`source_domain`, `default_for_locale` = excluded.`default_for_locale`, `default_measure_unit_id` = excluded.`default_measure_unit_id`, `default_measure_base_unit_id` = excluded.`default_measure_base_unit_id`;
---> statement-breakpoint
-INSERT INTO `food_aliases` (`status`, `source`, `submitted_by_user_id`, `corrects_id`, `schema_version`, `revision`, `created_at`, `updated_at`, `deleted_at`, `id`, `food_id`, `alias`, `plural_alias`, `locale`, `source_domain`, `default_for_locale`, `default_measure_unit_id`, `default_measure_base_unit_id`)
-SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '2026-12-25T00:00:00.000Z', NULL, column1, column2, column3, column4, column5, NULL, column6, NULL, NULL FROM (VALUES
+('food_alias_seed_da_mustard_3', 'mustard', 'stærk sennep', NULL, 'da', 0),
 ('food_alias_seed_da_dijon_mustard_0', 'dijon_mustard', 'dijonsennep', NULL, 'da', 1),
 ('food_alias_seed_da_dijon_mustard_1', 'dijon_mustard', 'fransk sennep', NULL, 'da', 0),
 ('food_alias_seed_da_dijon_mustard_2', 'dijon_mustard', 'dijon sennep', NULL, 'da', 0),
@@ -7563,7 +7555,11 @@ SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '202
 ('food_alias_seed_da_vinegar_1', 'vinegar', 'lagereddike', NULL, 'da', 0),
 ('food_alias_seed_da_vinegar_2', 'vinegar', 'vineddike', NULL, 'da', 0),
 ('food_alias_seed_da_vinegar_3', 'vinegar', 'vineeddike', NULL, 'da', 0),
-('food_alias_seed_da_vinegar_4', 'vinegar', 'klar eddike', NULL, 'da', 0),
+('food_alias_seed_da_vinegar_4', 'vinegar', 'klar eddike', NULL, 'da', 0)
+) WHERE true ON CONFLICT (`id`) DO UPDATE SET `status` = excluded.`status`, `source` = excluded.`source`, `submitted_by_user_id` = excluded.`submitted_by_user_id`, `corrects_id` = excluded.`corrects_id`, `schema_version` = excluded.`schema_version`, `revision` = excluded.`revision`, `created_at` = excluded.`created_at`, `updated_at` = excluded.`updated_at`, `deleted_at` = excluded.`deleted_at`, `food_id` = excluded.`food_id`, `alias` = excluded.`alias`, `plural_alias` = excluded.`plural_alias`, `locale` = excluded.`locale`, `source_domain` = excluded.`source_domain`, `default_for_locale` = excluded.`default_for_locale`, `default_measure_unit_id` = excluded.`default_measure_unit_id`, `default_measure_base_unit_id` = excluded.`default_measure_base_unit_id`;
+--> statement-breakpoint
+INSERT INTO `food_aliases` (`status`, `source`, `submitted_by_user_id`, `corrects_id`, `schema_version`, `revision`, `created_at`, `updated_at`, `deleted_at`, `id`, `food_id`, `alias`, `plural_alias`, `locale`, `source_domain`, `default_for_locale`, `default_measure_unit_id`, `default_measure_base_unit_id`)
+SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '2026-12-25T00:00:00.000Z', NULL, column1, column2, column3, column4, column5, NULL, column6, NULL, NULL FROM (VALUES
 ('food_alias_seed_da_white_wine_vinegar_0', 'white_wine_vinegar', 'hvidvinseddike', NULL, 'da', 1),
 ('food_alias_seed_da_white_wine_vinegar_1', 'white_wine_vinegar', 'hvid vineddike', NULL, 'da', 0),
 ('food_alias_seed_da_red_wine_vinegar_0', 'red_wine_vinegar', 'rødvinseddike', NULL, 'da', 1),
@@ -7620,7 +7616,6 @@ SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '202
 ('food_alias_seed_da_lentil_3', 'lentil', 'brune linser', NULL, 'da', 0),
 ('food_alias_seed_da_red_lentil_0', 'red_lentil', 'røde linser', NULL, 'da', 1),
 ('food_alias_seed_da_chickpea_0', 'chickpea', 'kikært', 'kikærter', 'da', 1),
-('food_alias_seed_da_chickpea_1', 'chickpea', 'kogte kikærter', NULL, 'da', 0),
 ('food_alias_seed_da_kidney_bean_0', 'kidney_bean', 'kidneybønne', 'kidneybønner', 'da', 1),
 ('food_alias_seed_da_kidney_bean_1', 'kidney_bean', 'røde kidneybønner', NULL, 'da', 0),
 ('food_alias_seed_da_black_bean_0', 'black_bean', 'sort bønne', 'sorte bønner', 'da', 1),
@@ -8259,8 +8254,7 @@ SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '202
 ('food_alias_seed_no_muesli_2', 'muesli', 'musli', NULL, 'no', 0),
 ('food_alias_seed_no_rice_0', 'rice', 'ris', NULL, 'no', 1),
 ('food_alias_seed_no_rice_1', 'rice', 'langkornet ris', NULL, 'no', 0),
-('food_alias_seed_no_rice_2', 'rice', 'kokt ris', NULL, 'no', 0),
-('food_alias_seed_no_rice_3', 'rice', 'hvit ris', NULL, 'no', 0),
+('food_alias_seed_no_rice_2', 'rice', 'hvit ris', NULL, 'no', 0),
 ('food_alias_seed_no_basmati_rice_0', 'basmati_rice', 'basmatiris', NULL, 'no', 1),
 ('food_alias_seed_no_jasmine_rice_0', 'jasmine_rice', 'jasminris', NULL, 'no', 1),
 ('food_alias_seed_no_brown_rice_0', 'brown_rice', 'fullkornsris', NULL, 'no', 1),
@@ -8302,11 +8296,7 @@ SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '202
 ('food_alias_seed_no_egg_noodle_0', 'egg_noodle', 'eggnudler', NULL, 'no', 1),
 ('food_alias_seed_no_rice_noodle_0', 'rice_noodle', 'risnudler', NULL, 'no', 1),
 ('food_alias_seed_no_glass_noodle_0', 'glass_noodle', 'glassnudler', NULL, 'no', 1),
-('food_alias_seed_no_bread_0', 'bread', 'brød', NULL, 'no', 1)
-) WHERE true ON CONFLICT (`id`) DO UPDATE SET `status` = excluded.`status`, `source` = excluded.`source`, `submitted_by_user_id` = excluded.`submitted_by_user_id`, `corrects_id` = excluded.`corrects_id`, `schema_version` = excluded.`schema_version`, `revision` = excluded.`revision`, `created_at` = excluded.`created_at`, `updated_at` = excluded.`updated_at`, `deleted_at` = excluded.`deleted_at`, `food_id` = excluded.`food_id`, `alias` = excluded.`alias`, `plural_alias` = excluded.`plural_alias`, `locale` = excluded.`locale`, `source_domain` = excluded.`source_domain`, `default_for_locale` = excluded.`default_for_locale`, `default_measure_unit_id` = excluded.`default_measure_unit_id`, `default_measure_base_unit_id` = excluded.`default_measure_base_unit_id`;
---> statement-breakpoint
-INSERT INTO `food_aliases` (`status`, `source`, `submitted_by_user_id`, `corrects_id`, `schema_version`, `revision`, `created_at`, `updated_at`, `deleted_at`, `id`, `food_id`, `alias`, `plural_alias`, `locale`, `source_domain`, `default_for_locale`, `default_measure_unit_id`, `default_measure_base_unit_id`)
-SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '2026-12-25T00:00:00.000Z', NULL, column1, column2, column3, column4, column5, NULL, column6, NULL, NULL FROM (VALUES
+('food_alias_seed_no_bread_0', 'bread', 'brød', NULL, 'no', 1),
 ('food_alias_seed_no_bread_1', 'bread', 'loff', NULL, 'no', 0),
 ('food_alias_seed_no_bread_2', 'bread', 'brødskive', 'brødskiver', 'no', 0),
 ('food_alias_seed_no_bread_3', 'bread', 'skive brød', 'skiver brød', 'no', 0),
@@ -8316,7 +8306,11 @@ SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '202
 ('food_alias_seed_no_bread_7', 'bread', 'daggammelt brød', NULL, 'no', 0),
 ('food_alias_seed_no_baguette_0', 'baguette', 'baguette', 'baguetter', 'no', 1),
 ('food_alias_seed_no_bread_roll_0', 'bread_roll', 'rundstykke', 'rundstykker', 'no', 1),
-('food_alias_seed_no_bread_roll_1', 'bread_roll', 'bolle', 'boller', 'no', 0),
+('food_alias_seed_no_bread_roll_1', 'bread_roll', 'bolle', 'boller', 'no', 0)
+) WHERE true ON CONFLICT (`id`) DO UPDATE SET `status` = excluded.`status`, `source` = excluded.`source`, `submitted_by_user_id` = excluded.`submitted_by_user_id`, `corrects_id` = excluded.`corrects_id`, `schema_version` = excluded.`schema_version`, `revision` = excluded.`revision`, `created_at` = excluded.`created_at`, `updated_at` = excluded.`updated_at`, `deleted_at` = excluded.`deleted_at`, `food_id` = excluded.`food_id`, `alias` = excluded.`alias`, `plural_alias` = excluded.`plural_alias`, `locale` = excluded.`locale`, `source_domain` = excluded.`source_domain`, `default_for_locale` = excluded.`default_for_locale`, `default_measure_unit_id` = excluded.`default_measure_unit_id`, `default_measure_base_unit_id` = excluded.`default_measure_base_unit_id`;
+--> statement-breakpoint
+INSERT INTO `food_aliases` (`status`, `source`, `submitted_by_user_id`, `corrects_id`, `schema_version`, `revision`, `created_at`, `updated_at`, `deleted_at`, `id`, `food_id`, `alias`, `plural_alias`, `locale`, `source_domain`, `default_for_locale`, `default_measure_unit_id`, `default_measure_base_unit_id`)
+SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '2026-12-25T00:00:00.000Z', NULL, column1, column2, column3, column4, column5, NULL, column6, NULL, NULL FROM (VALUES
 ('food_alias_seed_no_burger_bun_0', 'burger_bun', 'hamburgerbrød', NULL, 'no', 1),
 ('food_alias_seed_no_burger_bun_1', 'burger_bun', 'burgerbrød', NULL, 'no', 0),
 ('food_alias_seed_no_burger_bun_2', 'burger_bun', 'briochebrød', NULL, 'no', 0),
@@ -8861,8 +8855,6 @@ SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '202
 ('food_alias_seed_no_lentil_3', 'lentil', 'brune linser', NULL, 'no', 0),
 ('food_alias_seed_no_red_lentil_0', 'red_lentil', 'røde linser', NULL, 'no', 1),
 ('food_alias_seed_no_chickpea_0', 'chickpea', 'kikert', 'kikerter', 'no', 1),
-('food_alias_seed_no_chickpea_1', 'chickpea', 'hermetiske kikerter', NULL, 'no', 0),
-('food_alias_seed_no_chickpea_2', 'chickpea', 'kokte kikerter', NULL, 'no', 0),
 ('food_alias_seed_no_kidney_bean_0', 'kidney_bean', 'kidneybønne', 'kidneybønner', 'no', 1),
 ('food_alias_seed_no_kidney_bean_1', 'kidney_bean', 'røde kidneybønner', NULL, 'no', 0),
 ('food_alias_seed_no_kidney_bean_2', 'kidney_bean', 'røde bønner', NULL, 'no', 0),
@@ -9048,11 +9040,7 @@ SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '202
 ('food_alias_seed_no_herring_4', 'herring', 'kryddersild', NULL, 'no', 0),
 ('food_alias_seed_no_mackerel_0', 'mackerel', 'makrell', NULL, 'no', 1),
 ('food_alias_seed_no_mackerel_1', 'mackerel', 'røkt makrell', NULL, 'no', 0),
-('food_alias_seed_no_mackerel_2', 'mackerel', 'makrellfilet', 'makrellfileter', 'no', 0)
-) WHERE true ON CONFLICT (`id`) DO UPDATE SET `status` = excluded.`status`, `source` = excluded.`source`, `submitted_by_user_id` = excluded.`submitted_by_user_id`, `corrects_id` = excluded.`corrects_id`, `schema_version` = excluded.`schema_version`, `revision` = excluded.`revision`, `created_at` = excluded.`created_at`, `updated_at` = excluded.`updated_at`, `deleted_at` = excluded.`deleted_at`, `food_id` = excluded.`food_id`, `alias` = excluded.`alias`, `plural_alias` = excluded.`plural_alias`, `locale` = excluded.`locale`, `source_domain` = excluded.`source_domain`, `default_for_locale` = excluded.`default_for_locale`, `default_measure_unit_id` = excluded.`default_measure_unit_id`, `default_measure_base_unit_id` = excluded.`default_measure_base_unit_id`;
---> statement-breakpoint
-INSERT INTO `food_aliases` (`status`, `source`, `submitted_by_user_id`, `corrects_id`, `schema_version`, `revision`, `created_at`, `updated_at`, `deleted_at`, `id`, `food_id`, `alias`, `plural_alias`, `locale`, `source_domain`, `default_for_locale`, `default_measure_unit_id`, `default_measure_base_unit_id`)
-SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '2026-12-25T00:00:00.000Z', NULL, column1, column2, column3, column4, column5, NULL, column6, NULL, NULL FROM (VALUES
+('food_alias_seed_no_mackerel_2', 'mackerel', 'makrellfilet', 'makrellfileter', 'no', 0),
 ('food_alias_seed_no_mackerel_3', 'mackerel', 'makrell i tomat', NULL, 'no', 0),
 ('food_alias_seed_no_sardine_0', 'sardine', 'sardin', 'sardiner', 'no', 1),
 ('food_alias_seed_no_trout_0', 'trout', 'ørret', 'ørreter', 'no', 1),
@@ -9065,7 +9053,11 @@ SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '202
 ('food_alias_seed_no_prawn_0', 'prawn', 'reke', 'reker', 'no', 1),
 ('food_alias_seed_no_prawn_1', 'prawn', 'rensede reker', NULL, 'no', 0),
 ('food_alias_seed_no_prawn_2', 'prawn', 'scampi', NULL, 'no', 0),
-('food_alias_seed_no_prawn_3', 'prawn', 'tigerreke', 'tigerreker', 'no', 0),
+('food_alias_seed_no_prawn_3', 'prawn', 'tigerreke', 'tigerreker', 'no', 0)
+) WHERE true ON CONFLICT (`id`) DO UPDATE SET `status` = excluded.`status`, `source` = excluded.`source`, `submitted_by_user_id` = excluded.`submitted_by_user_id`, `corrects_id` = excluded.`corrects_id`, `schema_version` = excluded.`schema_version`, `revision` = excluded.`revision`, `created_at` = excluded.`created_at`, `updated_at` = excluded.`updated_at`, `deleted_at` = excluded.`deleted_at`, `food_id` = excluded.`food_id`, `alias` = excluded.`alias`, `plural_alias` = excluded.`plural_alias`, `locale` = excluded.`locale`, `source_domain` = excluded.`source_domain`, `default_for_locale` = excluded.`default_for_locale`, `default_measure_unit_id` = excluded.`default_measure_unit_id`, `default_measure_base_unit_id` = excluded.`default_measure_base_unit_id`;
+--> statement-breakpoint
+INSERT INTO `food_aliases` (`status`, `source`, `submitted_by_user_id`, `corrects_id`, `schema_version`, `revision`, `created_at`, `updated_at`, `deleted_at`, `id`, `food_id`, `alias`, `plural_alias`, `locale`, `source_domain`, `default_for_locale`, `default_measure_unit_id`, `default_measure_base_unit_id`)
+SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '2026-12-25T00:00:00.000Z', NULL, column1, column2, column3, column4, column5, NULL, column6, NULL, NULL FROM (VALUES
 ('food_alias_seed_no_prawn_4', 'prawn', 'rå reker', NULL, 'no', 0),
 ('food_alias_seed_no_prawn_5', 'prawn', 'pillede reker', NULL, 'no', 0),
 ('food_alias_seed_no_prawn_6', 'prawn', 'kongereker', NULL, 'no', 0),
@@ -9549,7 +9541,6 @@ SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '202
 ('food_alias_seed_es_rice_1', 'rice', 'arroz blanco', NULL, 'es', 0),
 ('food_alias_seed_es_rice_2', 'rice', 'arroz largo', NULL, 'es', 0),
 ('food_alias_seed_es_rice_3', 'rice', 'arroz de grano largo', NULL, 'es', 0),
-('food_alias_seed_es_rice_4', 'rice', 'arroz cocido', NULL, 'es', 0),
 ('food_alias_seed_es_basmati_rice_0', 'basmati_rice', 'arroz basmati', NULL, 'es', 1),
 ('food_alias_seed_es_jasmine_rice_0', 'jasmine_rice', 'arroz jazmín', NULL, 'es', 1),
 ('food_alias_seed_es_brown_rice_0', 'brown_rice', 'arroz integral', NULL, 'es', 1),
@@ -9767,11 +9758,7 @@ SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '202
 ('food_alias_seed_es_biscuit_0', 'biscuit', 'galleta', 'galletas', 'es', 1),
 ('food_alias_seed_es_biscuit_1', 'biscuit', 'galleta maría', 'galletas maría', 'es', 0),
 ('food_alias_seed_es_biscuit_2', 'biscuit', 'galletas digestive', NULL, 'es', 0),
-('food_alias_seed_es_ladyfinger_0', 'ladyfinger', 'bizcocho de soletilla', 'bizcochos de soletilla', 'es', 1)
-) WHERE true ON CONFLICT (`id`) DO UPDATE SET `status` = excluded.`status`, `source` = excluded.`source`, `submitted_by_user_id` = excluded.`submitted_by_user_id`, `corrects_id` = excluded.`corrects_id`, `schema_version` = excluded.`schema_version`, `revision` = excluded.`revision`, `created_at` = excluded.`created_at`, `updated_at` = excluded.`updated_at`, `deleted_at` = excluded.`deleted_at`, `food_id` = excluded.`food_id`, `alias` = excluded.`alias`, `plural_alias` = excluded.`plural_alias`, `locale` = excluded.`locale`, `source_domain` = excluded.`source_domain`, `default_for_locale` = excluded.`default_for_locale`, `default_measure_unit_id` = excluded.`default_measure_unit_id`, `default_measure_base_unit_id` = excluded.`default_measure_base_unit_id`;
---> statement-breakpoint
-INSERT INTO `food_aliases` (`status`, `source`, `submitted_by_user_id`, `corrects_id`, `schema_version`, `revision`, `created_at`, `updated_at`, `deleted_at`, `id`, `food_id`, `alias`, `plural_alias`, `locale`, `source_domain`, `default_for_locale`, `default_measure_unit_id`, `default_measure_base_unit_id`)
-SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '2026-12-25T00:00:00.000Z', NULL, column1, column2, column3, column4, column5, NULL, column6, NULL, NULL FROM (VALUES
+('food_alias_seed_es_ladyfinger_0', 'ladyfinger', 'bizcocho de soletilla', 'bizcochos de soletilla', 'es', 1),
 ('food_alias_seed_es_ladyfinger_1', 'ladyfinger', 'soletilla', 'soletillas', 'es', 0),
 ('food_alias_seed_es_ladyfinger_2', 'ladyfinger', 'vainillas', NULL, 'es', 0),
 ('food_alias_seed_es_ladyfinger_3', 'ladyfinger', 'soletas', NULL, 'es', 0),
@@ -9784,7 +9771,11 @@ SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '202
 ('food_alias_seed_es_egg_0', 'egg', 'huevo', 'huevos', 'es', 1),
 ('food_alias_seed_es_egg_1', 'egg', 'huevo entero', 'huevos enteros', 'es', 0),
 ('food_alias_seed_es_egg_2', 'egg', 'huevo grande', 'huevos grandes', 'es', 0),
-('food_alias_seed_es_egg_3', 'egg', 'huevo duro', 'huevos duros', 'es', 0),
+('food_alias_seed_es_egg_3', 'egg', 'huevo duro', 'huevos duros', 'es', 0)
+) WHERE true ON CONFLICT (`id`) DO UPDATE SET `status` = excluded.`status`, `source` = excluded.`source`, `submitted_by_user_id` = excluded.`submitted_by_user_id`, `corrects_id` = excluded.`corrects_id`, `schema_version` = excluded.`schema_version`, `revision` = excluded.`revision`, `created_at` = excluded.`created_at`, `updated_at` = excluded.`updated_at`, `deleted_at` = excluded.`deleted_at`, `food_id` = excluded.`food_id`, `alias` = excluded.`alias`, `plural_alias` = excluded.`plural_alias`, `locale` = excluded.`locale`, `source_domain` = excluded.`source_domain`, `default_for_locale` = excluded.`default_for_locale`, `default_measure_unit_id` = excluded.`default_measure_unit_id`, `default_measure_base_unit_id` = excluded.`default_measure_base_unit_id`;
+--> statement-breakpoint
+INSERT INTO `food_aliases` (`status`, `source`, `submitted_by_user_id`, `corrects_id`, `schema_version`, `revision`, `created_at`, `updated_at`, `deleted_at`, `id`, `food_id`, `alias`, `plural_alias`, `locale`, `source_domain`, `default_for_locale`, `default_measure_unit_id`, `default_measure_base_unit_id`)
+SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '2026-12-25T00:00:00.000Z', NULL, column1, column2, column3, column4, column5, NULL, column6, NULL, NULL FROM (VALUES
 ('food_alias_seed_es_egg_4', 'egg', 'huevo cocido', 'huevos cocidos', 'es', 0),
 ('food_alias_seed_es_egg_5', 'egg', 'huevo batido', 'huevos batidos', 'es', 0),
 ('food_alias_seed_es_egg_white_0', 'egg_white', 'clara de huevo', 'claras de huevo', 'es', 1),
@@ -10222,7 +10213,6 @@ SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '202
 ('food_alias_seed_es_lentil_2', 'lentil', 'lentejas verdes', NULL, 'es', 0),
 ('food_alias_seed_es_red_lentil_0', 'red_lentil', 'lenteja roja', 'lentejas rojas', 'es', 1),
 ('food_alias_seed_es_chickpea_0', 'chickpea', 'garbanzo', 'garbanzos', 'es', 1),
-('food_alias_seed_es_chickpea_1', 'chickpea', 'garbanzos cocidos', NULL, 'es', 0),
 ('food_alias_seed_es_kidney_bean_0', 'kidney_bean', 'alubia roja', 'alubias rojas', 'es', 1),
 ('food_alias_seed_es_kidney_bean_1', 'kidney_bean', 'frijol rojo', 'frijoles rojos', 'es', 0),
 ('food_alias_seed_es_kidney_bean_2', 'kidney_bean', 'judías rojas', NULL, 'es', 0),
@@ -10499,11 +10489,7 @@ SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '202
 ('food_alias_seed_es_instant_coffee_0', 'instant_coffee', 'café soluble', NULL, 'es', 1),
 ('food_alias_seed_es_instant_coffee_1', 'instant_coffee', 'café instantáneo', NULL, 'es', 0),
 ('food_alias_seed_es_tea_0', 'tea', 'té', NULL, 'es', 1),
-('food_alias_seed_es_tea_1', 'tea', 'té negro', NULL, 'es', 0)
-) WHERE true ON CONFLICT (`id`) DO UPDATE SET `status` = excluded.`status`, `source` = excluded.`source`, `submitted_by_user_id` = excluded.`submitted_by_user_id`, `corrects_id` = excluded.`corrects_id`, `schema_version` = excluded.`schema_version`, `revision` = excluded.`revision`, `created_at` = excluded.`created_at`, `updated_at` = excluded.`updated_at`, `deleted_at` = excluded.`deleted_at`, `food_id` = excluded.`food_id`, `alias` = excluded.`alias`, `plural_alias` = excluded.`plural_alias`, `locale` = excluded.`locale`, `source_domain` = excluded.`source_domain`, `default_for_locale` = excluded.`default_for_locale`, `default_measure_unit_id` = excluded.`default_measure_unit_id`, `default_measure_base_unit_id` = excluded.`default_measure_base_unit_id`;
---> statement-breakpoint
-INSERT INTO `food_aliases` (`status`, `source`, `submitted_by_user_id`, `corrects_id`, `schema_version`, `revision`, `created_at`, `updated_at`, `deleted_at`, `id`, `food_id`, `alias`, `plural_alias`, `locale`, `source_domain`, `default_for_locale`, `default_measure_unit_id`, `default_measure_base_unit_id`)
-SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '2026-12-25T00:00:00.000Z', NULL, column1, column2, column3, column4, column5, NULL, column6, NULL, NULL FROM (VALUES
+('food_alias_seed_es_tea_1', 'tea', 'té negro', NULL, 'es', 0),
 ('food_alias_seed_es_tea_2', 'tea', 'bolsita de té', 'bolsitas de té', 'es', 0),
 ('food_alias_seed_es_sparkling_water_0', 'sparkling_water', 'agua con gas', NULL, 'es', 1),
 ('food_alias_seed_es_sparkling_water_1', 'sparkling_water', 'soda', NULL, 'es', 0),
@@ -10516,7 +10502,11 @@ SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '202
 ('food_alias_seed_fr_onion_3', 'onion', 'ognon', 'ognons', 'fr', 0),
 ('food_alias_seed_fr_red_onion_0', 'red_onion', 'oignon rouge', 'oignons rouges', 'fr', 1),
 ('food_alias_seed_fr_shallot_0', 'shallot', 'échalote', 'échalotes', 'fr', 1),
-('food_alias_seed_fr_spring_onion_0', 'spring_onion', 'oignon nouveau', 'oignons nouveaux', 'fr', 1),
+('food_alias_seed_fr_spring_onion_0', 'spring_onion', 'oignon nouveau', 'oignons nouveaux', 'fr', 1)
+) WHERE true ON CONFLICT (`id`) DO UPDATE SET `status` = excluded.`status`, `source` = excluded.`source`, `submitted_by_user_id` = excluded.`submitted_by_user_id`, `corrects_id` = excluded.`corrects_id`, `schema_version` = excluded.`schema_version`, `revision` = excluded.`revision`, `created_at` = excluded.`created_at`, `updated_at` = excluded.`updated_at`, `deleted_at` = excluded.`deleted_at`, `food_id` = excluded.`food_id`, `alias` = excluded.`alias`, `plural_alias` = excluded.`plural_alias`, `locale` = excluded.`locale`, `source_domain` = excluded.`source_domain`, `default_for_locale` = excluded.`default_for_locale`, `default_measure_unit_id` = excluded.`default_measure_unit_id`, `default_measure_base_unit_id` = excluded.`default_measure_base_unit_id`;
+--> statement-breakpoint
+INSERT INTO `food_aliases` (`status`, `source`, `submitted_by_user_id`, `corrects_id`, `schema_version`, `revision`, `created_at`, `updated_at`, `deleted_at`, `id`, `food_id`, `alias`, `plural_alias`, `locale`, `source_domain`, `default_for_locale`, `default_measure_unit_id`, `default_measure_base_unit_id`)
+SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '2026-12-25T00:00:00.000Z', NULL, column1, column2, column3, column4, column5, NULL, column6, NULL, NULL FROM (VALUES
 ('food_alias_seed_fr_spring_onion_1', 'spring_onion', 'cébette', 'cébettes', 'fr', 0),
 ('food_alias_seed_fr_spring_onion_2', 'spring_onion', 'ciboule', 'ciboules', 'fr', 0),
 ('food_alias_seed_fr_spring_onion_3', 'spring_onion', 'oignon vert', 'oignons verts', 'fr', 0),
@@ -10923,7 +10913,6 @@ SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '202
 ('food_alias_seed_fr_rice_1', 'rice', 'riz blanc', NULL, 'fr', 0),
 ('food_alias_seed_fr_rice_2', 'rice', 'riz long', NULL, 'fr', 0),
 ('food_alias_seed_fr_rice_3', 'rice', 'riz long grain', NULL, 'fr', 0),
-('food_alias_seed_fr_rice_4', 'rice', 'riz cuit', NULL, 'fr', 0),
 ('food_alias_seed_fr_basmati_rice_0', 'basmati_rice', 'riz basmati', NULL, 'fr', 1),
 ('food_alias_seed_fr_jasmine_rice_0', 'jasmine_rice', 'riz thaï', NULL, 'fr', 1),
 ('food_alias_seed_fr_jasmine_rice_1', 'jasmine_rice', 'riz au jasmin', NULL, 'fr', 0),
@@ -11203,11 +11192,7 @@ SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '202
 ('food_alias_seed_fr_milk_powder_1', 'milk_powder', 'poudre de lait', NULL, 'fr', 0),
 ('food_alias_seed_fr_soy_milk_0', 'soy_milk', 'lait de soja', NULL, 'fr', 1),
 ('food_alias_seed_fr_soy_milk_1', 'soy_milk', 'boisson au soja', NULL, 'fr', 0),
-('food_alias_seed_fr_soy_milk_2', 'soy_milk', 'boisson soja', NULL, 'fr', 0)
-) WHERE true ON CONFLICT (`id`) DO UPDATE SET `status` = excluded.`status`, `source` = excluded.`source`, `submitted_by_user_id` = excluded.`submitted_by_user_id`, `corrects_id` = excluded.`corrects_id`, `schema_version` = excluded.`schema_version`, `revision` = excluded.`revision`, `created_at` = excluded.`created_at`, `updated_at` = excluded.`updated_at`, `deleted_at` = excluded.`deleted_at`, `food_id` = excluded.`food_id`, `alias` = excluded.`alias`, `plural_alias` = excluded.`plural_alias`, `locale` = excluded.`locale`, `source_domain` = excluded.`source_domain`, `default_for_locale` = excluded.`default_for_locale`, `default_measure_unit_id` = excluded.`default_measure_unit_id`, `default_measure_base_unit_id` = excluded.`default_measure_base_unit_id`;
---> statement-breakpoint
-INSERT INTO `food_aliases` (`status`, `source`, `submitted_by_user_id`, `corrects_id`, `schema_version`, `revision`, `created_at`, `updated_at`, `deleted_at`, `id`, `food_id`, `alias`, `plural_alias`, `locale`, `source_domain`, `default_for_locale`, `default_measure_unit_id`, `default_measure_base_unit_id`)
-SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '2026-12-25T00:00:00.000Z', NULL, column1, column2, column3, column4, column5, NULL, column6, NULL, NULL FROM (VALUES
+('food_alias_seed_fr_soy_milk_2', 'soy_milk', 'boisson soja', NULL, 'fr', 0),
 ('food_alias_seed_fr_almond_milk_0', 'almond_milk', 'lait d''amande', NULL, 'fr', 1),
 ('food_alias_seed_fr_almond_milk_1', 'almond_milk', 'boisson aux amandes', NULL, 'fr', 0),
 ('food_alias_seed_fr_almond_milk_2', 'almond_milk', 'lait d''amandes', NULL, 'fr', 0),
@@ -11222,7 +11207,11 @@ SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '202
 ('food_alias_seed_fr_butter_0', 'butter', 'beurre', NULL, 'fr', 1),
 ('food_alias_seed_fr_butter_1', 'butter', 'beurre doux', NULL, 'fr', 0),
 ('food_alias_seed_fr_butter_2', 'butter', 'beurre demi-sel', NULL, 'fr', 0),
-('food_alias_seed_fr_butter_3', 'butter', 'beurre fondu', NULL, 'fr', 0),
+('food_alias_seed_fr_butter_3', 'butter', 'beurre fondu', NULL, 'fr', 0)
+) WHERE true ON CONFLICT (`id`) DO UPDATE SET `status` = excluded.`status`, `source` = excluded.`source`, `submitted_by_user_id` = excluded.`submitted_by_user_id`, `corrects_id` = excluded.`corrects_id`, `schema_version` = excluded.`schema_version`, `revision` = excluded.`revision`, `created_at` = excluded.`created_at`, `updated_at` = excluded.`updated_at`, `deleted_at` = excluded.`deleted_at`, `food_id` = excluded.`food_id`, `alias` = excluded.`alias`, `plural_alias` = excluded.`plural_alias`, `locale` = excluded.`locale`, `source_domain` = excluded.`source_domain`, `default_for_locale` = excluded.`default_for_locale`, `default_measure_unit_id` = excluded.`default_measure_unit_id`, `default_measure_base_unit_id` = excluded.`default_measure_base_unit_id`;
+--> statement-breakpoint
+INSERT INTO `food_aliases` (`status`, `source`, `submitted_by_user_id`, `corrects_id`, `schema_version`, `revision`, `created_at`, `updated_at`, `deleted_at`, `id`, `food_id`, `alias`, `plural_alias`, `locale`, `source_domain`, `default_for_locale`, `default_measure_unit_id`, `default_measure_base_unit_id`)
+SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '2026-12-25T00:00:00.000Z', NULL, column1, column2, column3, column4, column5, NULL, column6, NULL, NULL FROM (VALUES
 ('food_alias_seed_fr_butter_4', 'butter', 'beurre mou', NULL, 'fr', 0),
 ('food_alias_seed_fr_butter_5', 'butter', 'beurre salé', NULL, 'fr', 0),
 ('food_alias_seed_fr_butter_6', 'butter', 'beurre pommade', NULL, 'fr', 0),
@@ -11932,11 +11921,7 @@ SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '202
 ('food_alias_seed_it_tomato_1', 'tomato', 'pomodoro maturo', 'pomodori maturi', 'it', 0),
 ('food_alias_seed_it_tomato_2', 'tomato', 'pomodoro San Marzano', 'pomodori San Marzano', 'it', 0),
 ('food_alias_seed_it_tomato_3', 'tomato', 'pomodoro ramato', 'pomodori ramati', 'it', 0),
-('food_alias_seed_it_tomato_4', 'tomato', 'pomodori freschi', NULL, 'it', 0)
-) WHERE true ON CONFLICT (`id`) DO UPDATE SET `status` = excluded.`status`, `source` = excluded.`source`, `submitted_by_user_id` = excluded.`submitted_by_user_id`, `corrects_id` = excluded.`corrects_id`, `schema_version` = excluded.`schema_version`, `revision` = excluded.`revision`, `created_at` = excluded.`created_at`, `updated_at` = excluded.`updated_at`, `deleted_at` = excluded.`deleted_at`, `food_id` = excluded.`food_id`, `alias` = excluded.`alias`, `plural_alias` = excluded.`plural_alias`, `locale` = excluded.`locale`, `source_domain` = excluded.`source_domain`, `default_for_locale` = excluded.`default_for_locale`, `default_measure_unit_id` = excluded.`default_measure_unit_id`, `default_measure_base_unit_id` = excluded.`default_measure_base_unit_id`;
---> statement-breakpoint
-INSERT INTO `food_aliases` (`status`, `source`, `submitted_by_user_id`, `corrects_id`, `schema_version`, `revision`, `created_at`, `updated_at`, `deleted_at`, `id`, `food_id`, `alias`, `plural_alias`, `locale`, `source_domain`, `default_for_locale`, `default_measure_unit_id`, `default_measure_base_unit_id`)
-SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '2026-12-25T00:00:00.000Z', NULL, column1, column2, column3, column4, column5, NULL, column6, NULL, NULL FROM (VALUES
+('food_alias_seed_it_tomato_4', 'tomato', 'pomodori freschi', NULL, 'it', 0),
 ('food_alias_seed_it_cherry_tomato_0', 'cherry_tomato', 'pomodorino', 'pomodorini', 'it', 1),
 ('food_alias_seed_it_cherry_tomato_1', 'cherry_tomato', 'pomodoro ciliegino', 'pomodori ciliegini', 'it', 0),
 ('food_alias_seed_it_cherry_tomato_2', 'cherry_tomato', 'ciliegino', 'ciliegini', 'it', 0),
@@ -11949,7 +11934,11 @@ SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '202
 ('food_alias_seed_it_gherkin_1', 'gherkin', 'cetriolini sott''aceto', NULL, 'it', 0),
 ('food_alias_seed_it_aubergine_0', 'aubergine', 'melanzana', 'melanzane', 'it', 1),
 ('food_alias_seed_it_courgette_0', 'courgette', 'zucchina', 'zucchine', 'it', 1),
-('food_alias_seed_it_courgette_1', 'courgette', 'zucchino', 'zucchini', 'it', 0),
+('food_alias_seed_it_courgette_1', 'courgette', 'zucchino', 'zucchini', 'it', 0)
+) WHERE true ON CONFLICT (`id`) DO UPDATE SET `status` = excluded.`status`, `source` = excluded.`source`, `submitted_by_user_id` = excluded.`submitted_by_user_id`, `corrects_id` = excluded.`corrects_id`, `schema_version` = excluded.`schema_version`, `revision` = excluded.`revision`, `created_at` = excluded.`created_at`, `updated_at` = excluded.`updated_at`, `deleted_at` = excluded.`deleted_at`, `food_id` = excluded.`food_id`, `alias` = excluded.`alias`, `plural_alias` = excluded.`plural_alias`, `locale` = excluded.`locale`, `source_domain` = excluded.`source_domain`, `default_for_locale` = excluded.`default_for_locale`, `default_measure_unit_id` = excluded.`default_measure_unit_id`, `default_measure_base_unit_id` = excluded.`default_measure_base_unit_id`;
+--> statement-breakpoint
+INSERT INTO `food_aliases` (`status`, `source`, `submitted_by_user_id`, `corrects_id`, `schema_version`, `revision`, `created_at`, `updated_at`, `deleted_at`, `id`, `food_id`, `alias`, `plural_alias`, `locale`, `source_domain`, `default_for_locale`, `default_measure_unit_id`, `default_measure_base_unit_id`)
+SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '2026-12-25T00:00:00.000Z', NULL, column1, column2, column3, column4, column5, NULL, column6, NULL, NULL FROM (VALUES
 ('food_alias_seed_it_butternut_squash_0', 'butternut_squash', 'zucca butternut', NULL, 'it', 1),
 ('food_alias_seed_it_butternut_squash_1', 'butternut_squash', 'zucca violina', NULL, 'it', 0),
 ('food_alias_seed_it_pumpkin_0', 'pumpkin', 'zucca', 'zucche', 'it', 1),
@@ -12007,7 +11996,6 @@ SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '202
 ('food_alias_seed_it_spinach_0', 'spinach', 'spinaci', NULL, 'it', 1),
 ('food_alias_seed_it_spinach_1', 'spinach', 'spinaci freschi', NULL, 'it', 0),
 ('food_alias_seed_it_spinach_2', 'spinach', 'spinacini', NULL, 'it', 0),
-('food_alias_seed_it_spinach_3', 'spinach', 'spinaci lessati', NULL, 'it', 0),
 ('food_alias_seed_it_chard_0', 'chard', 'bietola', 'bietole', 'it', 1),
 ('food_alias_seed_it_chard_1', 'chard', 'bieta', 'biete', 'it', 0),
 ('food_alias_seed_it_chard_2', 'chard', 'coste', NULL, 'it', 0),
@@ -12298,8 +12286,7 @@ SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '202
 ('food_alias_seed_it_muesli_1', 'muesli', 'granola', NULL, 'it', 0),
 ('food_alias_seed_it_rice_0', 'rice', 'riso', NULL, 'it', 1),
 ('food_alias_seed_it_rice_1', 'rice', 'riso bianco', NULL, 'it', 0),
-('food_alias_seed_it_rice_2', 'rice', 'riso lesso', NULL, 'it', 0),
-('food_alias_seed_it_rice_3', 'rice', 'riso a chicco lungo', NULL, 'it', 0),
+('food_alias_seed_it_rice_2', 'rice', 'riso a chicco lungo', NULL, 'it', 0),
 ('food_alias_seed_it_basmati_rice_0', 'basmati_rice', 'riso basmati', NULL, 'it', 1),
 ('food_alias_seed_it_jasmine_rice_0', 'jasmine_rice', 'riso jasmine', NULL, 'it', 1),
 ('food_alias_seed_it_jasmine_rice_1', 'jasmine_rice', 'riso thai', NULL, 'it', 0),
@@ -12652,11 +12639,7 @@ SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '202
 ('food_alias_seed_it_lard_0', 'lard', 'strutto', NULL, 'it', 1),
 ('food_alias_seed_it_lard_1', 'lard', 'sugna', NULL, 'it', 0),
 ('food_alias_seed_it_parsley_0', 'parsley', 'prezzemolo', NULL, 'it', 1),
-('food_alias_seed_it_parsley_1', 'parsley', 'prezzemolo tritato', NULL, 'it', 0)
-) WHERE true ON CONFLICT (`id`) DO UPDATE SET `status` = excluded.`status`, `source` = excluded.`source`, `submitted_by_user_id` = excluded.`submitted_by_user_id`, `corrects_id` = excluded.`corrects_id`, `schema_version` = excluded.`schema_version`, `revision` = excluded.`revision`, `created_at` = excluded.`created_at`, `updated_at` = excluded.`updated_at`, `deleted_at` = excluded.`deleted_at`, `food_id` = excluded.`food_id`, `alias` = excluded.`alias`, `plural_alias` = excluded.`plural_alias`, `locale` = excluded.`locale`, `source_domain` = excluded.`source_domain`, `default_for_locale` = excluded.`default_for_locale`, `default_measure_unit_id` = excluded.`default_measure_unit_id`, `default_measure_base_unit_id` = excluded.`default_measure_base_unit_id`;
---> statement-breakpoint
-INSERT INTO `food_aliases` (`status`, `source`, `submitted_by_user_id`, `corrects_id`, `schema_version`, `revision`, `created_at`, `updated_at`, `deleted_at`, `id`, `food_id`, `alias`, `plural_alias`, `locale`, `source_domain`, `default_for_locale`, `default_measure_unit_id`, `default_measure_base_unit_id`)
-SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '2026-12-25T00:00:00.000Z', NULL, column1, column2, column3, column4, column5, NULL, column6, NULL, NULL FROM (VALUES
+('food_alias_seed_it_parsley_1', 'parsley', 'prezzemolo tritato', NULL, 'it', 0),
 ('food_alias_seed_it_parsley_2', 'parsley', 'prezzemolo fresco', NULL, 'it', 0),
 ('food_alias_seed_it_parsley_3', 'parsley', 'ciuffo di prezzemolo', 'ciuffi di prezzemolo', 'it', 0),
 ('food_alias_seed_it_parsley_4', 'parsley', 'mazzetto di prezzemolo', NULL, 'it', 0),
@@ -12673,7 +12656,11 @@ SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '202
 ('food_alias_seed_it_mint_1', 'mint', 'foglia di menta', 'foglie di menta', 'it', 0),
 ('food_alias_seed_it_mint_2', 'mint', 'menta fresca', NULL, 'it', 0),
 ('food_alias_seed_it_mint_3', 'mint', 'mentuccia', NULL, 'it', 0),
-('food_alias_seed_it_mint_4', 'mint', 'foglioline di menta', NULL, 'it', 0),
+('food_alias_seed_it_mint_4', 'mint', 'foglioline di menta', NULL, 'it', 0)
+) WHERE true ON CONFLICT (`id`) DO UPDATE SET `status` = excluded.`status`, `source` = excluded.`source`, `submitted_by_user_id` = excluded.`submitted_by_user_id`, `corrects_id` = excluded.`corrects_id`, `schema_version` = excluded.`schema_version`, `revision` = excluded.`revision`, `created_at` = excluded.`created_at`, `updated_at` = excluded.`updated_at`, `deleted_at` = excluded.`deleted_at`, `food_id` = excluded.`food_id`, `alias` = excluded.`alias`, `plural_alias` = excluded.`plural_alias`, `locale` = excluded.`locale`, `source_domain` = excluded.`source_domain`, `default_for_locale` = excluded.`default_for_locale`, `default_measure_unit_id` = excluded.`default_measure_unit_id`, `default_measure_base_unit_id` = excluded.`default_measure_base_unit_id`;
+--> statement-breakpoint
+INSERT INTO `food_aliases` (`status`, `source`, `submitted_by_user_id`, `corrects_id`, `schema_version`, `revision`, `created_at`, `updated_at`, `deleted_at`, `id`, `food_id`, `alias`, `plural_alias`, `locale`, `source_domain`, `default_for_locale`, `default_measure_unit_id`, `default_measure_base_unit_id`)
+SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '2026-12-25T00:00:00.000Z', NULL, column1, column2, column3, column4, column5, NULL, column6, NULL, NULL FROM (VALUES
 ('food_alias_seed_it_dill_0', 'dill', 'aneto', NULL, 'it', 1),
 ('food_alias_seed_it_chives_0', 'chives', 'erba cipollina', NULL, 'it', 1),
 ('food_alias_seed_it_thyme_0', 'thyme', 'timo', NULL, 'it', 1),
@@ -12903,9 +12890,7 @@ SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '202
 ('food_alias_seed_it_lentil_2', 'lentil', 'lenticchie verdi', NULL, 'it', 0),
 ('food_alias_seed_it_red_lentil_0', 'red_lentil', 'lenticchia rossa', 'lenticchie rosse', 'it', 1),
 ('food_alias_seed_it_chickpea_0', 'chickpea', 'cece', 'ceci', 'it', 1),
-('food_alias_seed_it_chickpea_1', 'chickpea', 'ceci lessati', NULL, 'it', 0),
-('food_alias_seed_it_chickpea_2', 'chickpea', 'ceci secchi', NULL, 'it', 0),
-('food_alias_seed_it_chickpea_3', 'chickpea', 'ceci precotti', NULL, 'it', 0),
+('food_alias_seed_it_chickpea_1', 'chickpea', 'ceci secchi', NULL, 'it', 0),
 ('food_alias_seed_it_kidney_bean_0', 'kidney_bean', 'fagiolo rosso', 'fagioli rossi', 'it', 1),
 ('food_alias_seed_it_kidney_bean_1', 'kidney_bean', 'fagioli rossi messicani', NULL, 'it', 0),
 ('food_alias_seed_it_black_bean_0', 'black_bean', 'fagiolo nero', 'fagioli neri', 'it', 1),
@@ -13377,11 +13362,7 @@ SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '202
 ('food_alias_seed_pt_lemongrass_1', 'lemongrass', 'erva-príncipe', NULL, 'pt', 0),
 ('food_alias_seed_pt_lemongrass_2', 'lemongrass', 'capim-santo', NULL, 'pt', 0),
 ('food_alias_seed_pt_lemongrass_3', 'lemongrass', 'capim limão', NULL, 'pt', 0),
-('food_alias_seed_pt_galangal_0', 'galangal', 'galanga', NULL, 'pt', 1)
-) WHERE true ON CONFLICT (`id`) DO UPDATE SET `status` = excluded.`status`, `source` = excluded.`source`, `submitted_by_user_id` = excluded.`submitted_by_user_id`, `corrects_id` = excluded.`corrects_id`, `schema_version` = excluded.`schema_version`, `revision` = excluded.`revision`, `created_at` = excluded.`created_at`, `updated_at` = excluded.`updated_at`, `deleted_at` = excluded.`deleted_at`, `food_id` = excluded.`food_id`, `alias` = excluded.`alias`, `plural_alias` = excluded.`plural_alias`, `locale` = excluded.`locale`, `source_domain` = excluded.`source_domain`, `default_for_locale` = excluded.`default_for_locale`, `default_measure_unit_id` = excluded.`default_measure_unit_id`, `default_measure_base_unit_id` = excluded.`default_measure_base_unit_id`;
---> statement-breakpoint
-INSERT INTO `food_aliases` (`status`, `source`, `submitted_by_user_id`, `corrects_id`, `schema_version`, `revision`, `created_at`, `updated_at`, `deleted_at`, `id`, `food_id`, `alias`, `plural_alias`, `locale`, `source_domain`, `default_for_locale`, `default_measure_unit_id`, `default_measure_base_unit_id`)
-SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '2026-12-25T00:00:00.000Z', NULL, column1, column2, column3, column4, column5, NULL, column6, NULL, NULL FROM (VALUES
+('food_alias_seed_pt_galangal_0', 'galangal', 'galanga', NULL, 'pt', 1),
 ('food_alias_seed_pt_kohlrabi_0', 'kohlrabi', 'couve-rábano', 'couves-rábano', 'pt', 1),
 ('food_alias_seed_pt_kohlrabi_1', 'kohlrabi', 'couve rábano', NULL, 'pt', 0),
 ('food_alias_seed_pt_salsify_0', 'salsify', 'salsifi', NULL, 'pt', 1),
@@ -13399,7 +13380,11 @@ SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '202
 ('food_alias_seed_pt_olive_0', 'olive', 'azeitona', 'azeitonas', 'pt', 1),
 ('food_alias_seed_pt_olive_1', 'olive', 'azeitona preta', 'azeitonas pretas', 'pt', 0),
 ('food_alias_seed_pt_olive_2', 'olive', 'azeitona verde', 'azeitonas verdes', 'pt', 0),
-('food_alias_seed_pt_caper_0', 'caper', 'alcaparra', 'alcaparras', 'pt', 1),
+('food_alias_seed_pt_caper_0', 'caper', 'alcaparra', 'alcaparras', 'pt', 1)
+) WHERE true ON CONFLICT (`id`) DO UPDATE SET `status` = excluded.`status`, `source` = excluded.`source`, `submitted_by_user_id` = excluded.`submitted_by_user_id`, `corrects_id` = excluded.`corrects_id`, `schema_version` = excluded.`schema_version`, `revision` = excluded.`revision`, `created_at` = excluded.`created_at`, `updated_at` = excluded.`updated_at`, `deleted_at` = excluded.`deleted_at`, `food_id` = excluded.`food_id`, `alias` = excluded.`alias`, `plural_alias` = excluded.`plural_alias`, `locale` = excluded.`locale`, `source_domain` = excluded.`source_domain`, `default_for_locale` = excluded.`default_for_locale`, `default_measure_unit_id` = excluded.`default_measure_unit_id`, `default_measure_base_unit_id` = excluded.`default_measure_base_unit_id`;
+--> statement-breakpoint
+INSERT INTO `food_aliases` (`status`, `source`, `submitted_by_user_id`, `corrects_id`, `schema_version`, `revision`, `created_at`, `updated_at`, `deleted_at`, `id`, `food_id`, `alias`, `plural_alias`, `locale`, `source_domain`, `default_for_locale`, `default_measure_unit_id`, `default_measure_base_unit_id`)
+SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '2026-12-25T00:00:00.000Z', NULL, column1, column2, column3, column4, column5, NULL, column6, NULL, NULL FROM (VALUES
 ('food_alias_seed_pt_avocado_0', 'avocado', 'abacate', 'abacates', 'pt', 1),
 ('food_alias_seed_pt_horseradish_0', 'horseradish', 'raiz-forte', NULL, 'pt', 1),
 ('food_alias_seed_pt_horseradish_1', 'horseradish', 'rábano picante', NULL, 'pt', 0),
@@ -13649,8 +13634,7 @@ SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '202
 ('food_alias_seed_pt_rice_1', 'rice', 'arroz branco', NULL, 'pt', 0),
 ('food_alias_seed_pt_rice_2', 'rice', 'arroz agulhinha', NULL, 'pt', 0),
 ('food_alias_seed_pt_rice_3', 'rice', 'arroz agulha', NULL, 'pt', 0),
-('food_alias_seed_pt_rice_4', 'rice', 'arroz cozido', NULL, 'pt', 0),
-('food_alias_seed_pt_rice_5', 'rice', 'arroz de grão longo', NULL, 'pt', 0),
+('food_alias_seed_pt_rice_4', 'rice', 'arroz de grão longo', NULL, 'pt', 0),
 ('food_alias_seed_pt_basmati_rice_0', 'basmati_rice', 'arroz basmati', NULL, 'pt', 1),
 ('food_alias_seed_pt_jasmine_rice_0', 'jasmine_rice', 'arroz jasmim', NULL, 'pt', 1),
 ('food_alias_seed_pt_brown_rice_0', 'brown_rice', 'arroz integral', NULL, 'pt', 1),
@@ -14093,11 +14077,7 @@ SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '202
 ('food_alias_seed_pt_rosemary_0', 'rosemary', 'alecrim', NULL, 'pt', 1),
 ('food_alias_seed_pt_rosemary_1', 'rosemary', 'ramo de alecrim', 'ramos de alecrim', 'pt', 0),
 ('food_alias_seed_pt_rosemary_2', 'rosemary', 'alecrim fresco', NULL, 'pt', 0),
-('food_alias_seed_pt_sage_0', 'sage', 'sálvia', NULL, 'pt', 1)
-) WHERE true ON CONFLICT (`id`) DO UPDATE SET `status` = excluded.`status`, `source` = excluded.`source`, `submitted_by_user_id` = excluded.`submitted_by_user_id`, `corrects_id` = excluded.`corrects_id`, `schema_version` = excluded.`schema_version`, `revision` = excluded.`revision`, `created_at` = excluded.`created_at`, `updated_at` = excluded.`updated_at`, `deleted_at` = excluded.`deleted_at`, `food_id` = excluded.`food_id`, `alias` = excluded.`alias`, `plural_alias` = excluded.`plural_alias`, `locale` = excluded.`locale`, `source_domain` = excluded.`source_domain`, `default_for_locale` = excluded.`default_for_locale`, `default_measure_unit_id` = excluded.`default_measure_unit_id`, `default_measure_base_unit_id` = excluded.`default_measure_base_unit_id`;
---> statement-breakpoint
-INSERT INTO `food_aliases` (`status`, `source`, `submitted_by_user_id`, `corrects_id`, `schema_version`, `revision`, `created_at`, `updated_at`, `deleted_at`, `id`, `food_id`, `alias`, `plural_alias`, `locale`, `source_domain`, `default_for_locale`, `default_measure_unit_id`, `default_measure_base_unit_id`)
-SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '2026-12-25T00:00:00.000Z', NULL, column1, column2, column3, column4, column5, NULL, column6, NULL, NULL FROM (VALUES
+('food_alias_seed_pt_sage_0', 'sage', 'sálvia', NULL, 'pt', 1),
 ('food_alias_seed_pt_sage_1', 'sage', 'folha de sálvia', 'folhas de sálvia', 'pt', 0),
 ('food_alias_seed_pt_sage_2', 'sage', 'salva', NULL, 'pt', 0),
 ('food_alias_seed_pt_oregano_0', 'oregano', 'orégano', NULL, 'pt', 1),
@@ -14117,7 +14097,11 @@ SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '202
 ('food_alias_seed_pt_italian_herbs_0', 'italian_herbs', 'ervas finas', NULL, 'pt', 1),
 ('food_alias_seed_pt_italian_herbs_1', 'italian_herbs', 'ervas italianas', NULL, 'pt', 0),
 ('food_alias_seed_pt_italian_herbs_2', 'italian_herbs', 'ervas aromáticas', NULL, 'pt', 0),
-('food_alias_seed_pt_italian_herbs_3', 'italian_herbs', 'ervas', NULL, 'pt', 0),
+('food_alias_seed_pt_italian_herbs_3', 'italian_herbs', 'ervas', NULL, 'pt', 0)
+) WHERE true ON CONFLICT (`id`) DO UPDATE SET `status` = excluded.`status`, `source` = excluded.`source`, `submitted_by_user_id` = excluded.`submitted_by_user_id`, `corrects_id` = excluded.`corrects_id`, `schema_version` = excluded.`schema_version`, `revision` = excluded.`revision`, `created_at` = excluded.`created_at`, `updated_at` = excluded.`updated_at`, `deleted_at` = excluded.`deleted_at`, `food_id` = excluded.`food_id`, `alias` = excluded.`alias`, `plural_alias` = excluded.`plural_alias`, `locale` = excluded.`locale`, `source_domain` = excluded.`source_domain`, `default_for_locale` = excluded.`default_for_locale`, `default_measure_unit_id` = excluded.`default_measure_unit_id`, `default_measure_base_unit_id` = excluded.`default_measure_base_unit_id`;
+--> statement-breakpoint
+INSERT INTO `food_aliases` (`status`, `source`, `submitted_by_user_id`, `corrects_id`, `schema_version`, `revision`, `created_at`, `updated_at`, `deleted_at`, `id`, `food_id`, `alias`, `plural_alias`, `locale`, `source_domain`, `default_for_locale`, `default_measure_unit_id`, `default_measure_base_unit_id`)
+SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '2026-12-25T00:00:00.000Z', NULL, column1, column2, column3, column4, column5, NULL, column6, NULL, NULL FROM (VALUES
 ('food_alias_seed_pt_herbes_de_provence_0', 'herbes_de_provence', 'ervas de Provença', NULL, 'pt', 1),
 ('food_alias_seed_pt_herbes_de_provence_1', 'herbes_de_provence', 'ervas de Provence', NULL, 'pt', 0),
 ('food_alias_seed_pt_herbes_de_provence_2', 'herbes_de_provence', 'ervas da Provença', NULL, 'pt', 0),
@@ -14371,11 +14355,10 @@ SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '202
 ('food_alias_seed_pt_brown_bean_1', 'brown_bean', 'feijão carioca', NULL, 'pt', 0),
 ('food_alias_seed_pt_brown_bean_2', 'brown_bean', 'feijão', 'feijões', 'pt', 0),
 ('food_alias_seed_pt_brown_bean_3', 'brown_bean', 'feijão-catarino', NULL, 'pt', 0),
-('food_alias_seed_pt_brown_bean_4', 'brown_bean', 'feijão cozido', NULL, 'pt', 0),
-('food_alias_seed_pt_brown_bean_5', 'brown_bean', 'feijão-fradinho', NULL, 'pt', 0),
-('food_alias_seed_pt_brown_bean_6', 'brown_bean', 'feijão fradinho', NULL, 'pt', 0),
-('food_alias_seed_pt_brown_bean_7', 'brown_bean', 'feijão-frade', NULL, 'pt', 0),
-('food_alias_seed_pt_brown_bean_8', 'brown_bean', 'feijão mulatinho', NULL, 'pt', 0),
+('food_alias_seed_pt_brown_bean_4', 'brown_bean', 'feijão-fradinho', NULL, 'pt', 0),
+('food_alias_seed_pt_brown_bean_5', 'brown_bean', 'feijão fradinho', NULL, 'pt', 0),
+('food_alias_seed_pt_brown_bean_6', 'brown_bean', 'feijão-frade', NULL, 'pt', 0),
+('food_alias_seed_pt_brown_bean_7', 'brown_bean', 'feijão mulatinho', NULL, 'pt', 0),
 ('food_alias_seed_pt_split_pea_0', 'split_pea', 'ervilha partida', NULL, 'pt', 1),
 ('food_alias_seed_pt_split_pea_1', 'split_pea', 'ervilha seca', NULL, 'pt', 0),
 ('food_alias_seed_pt_split_pea_2', 'split_pea', 'ervilhas secas', NULL, 'pt', 0),
@@ -14808,11 +14791,7 @@ SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '202
 ('food_alias_seed_nl_be_garlic_1', 'garlic', 'teentje look', 'teentjes look', 'nl-BE', 0),
 ('food_alias_seed_nl_be_chicory_0', 'chicory', 'witloof', NULL, 'nl-BE', 1),
 ('food_alias_seed_nl_be_chicory_1', 'chicory', 'stronk witloof', 'stronken witloof', 'nl-BE', 0),
-('food_alias_seed_nl_be_green_bean_0', 'green_bean', 'prinsessenboon', 'prinsessenbonen', 'nl-BE', 1)
-) WHERE true ON CONFLICT (`id`) DO UPDATE SET `status` = excluded.`status`, `source` = excluded.`source`, `submitted_by_user_id` = excluded.`submitted_by_user_id`, `corrects_id` = excluded.`corrects_id`, `schema_version` = excluded.`schema_version`, `revision` = excluded.`revision`, `created_at` = excluded.`created_at`, `updated_at` = excluded.`updated_at`, `deleted_at` = excluded.`deleted_at`, `food_id` = excluded.`food_id`, `alias` = excluded.`alias`, `plural_alias` = excluded.`plural_alias`, `locale` = excluded.`locale`, `source_domain` = excluded.`source_domain`, `default_for_locale` = excluded.`default_for_locale`, `default_measure_unit_id` = excluded.`default_measure_unit_id`, `default_measure_base_unit_id` = excluded.`default_measure_base_unit_id`;
---> statement-breakpoint
-INSERT INTO `food_aliases` (`status`, `source`, `submitted_by_user_id`, `corrects_id`, `schema_version`, `revision`, `created_at`, `updated_at`, `deleted_at`, `id`, `food_id`, `alias`, `plural_alias`, `locale`, `source_domain`, `default_for_locale`, `default_measure_unit_id`, `default_measure_base_unit_id`)
-SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '2026-12-25T00:00:00.000Z', NULL, column1, column2, column3, column4, column5, NULL, column6, NULL, NULL FROM (VALUES
+('food_alias_seed_nl_be_green_bean_0', 'green_bean', 'prinsessenboon', 'prinsessenbonen', 'nl-BE', 1),
 ('food_alias_seed_nl_be_green_bean_1', 'green_bean', 'boontje', 'boontjes', 'nl-BE', 0),
 ('food_alias_seed_nl_be_lettuce_0', 'lettuce', 'kropsla', NULL, 'nl-BE', 1),
 ('food_alias_seed_nl_be_lettuce_1', 'lettuce', 'sla', NULL, 'nl-BE', 0),
@@ -14834,7 +14813,11 @@ SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '202
 ('food_alias_seed_nl_be_beef_0', 'beef', 'stoofvlees', NULL, 'nl-BE', 1),
 ('food_alias_seed_nl_be_beef_1', 'beef', 'rundvlees', NULL, 'nl-BE', 0),
 ('food_alias_seed_nl_be_bacon_0', 'bacon', 'spek', NULL, 'nl-BE', 1),
-('food_alias_seed_nl_be_bacon_1', 'bacon', 'ontbijtspek', NULL, 'nl-BE', 0),
+('food_alias_seed_nl_be_bacon_1', 'bacon', 'ontbijtspek', NULL, 'nl-BE', 0)
+) WHERE true ON CONFLICT (`id`) DO UPDATE SET `status` = excluded.`status`, `source` = excluded.`source`, `submitted_by_user_id` = excluded.`submitted_by_user_id`, `corrects_id` = excluded.`corrects_id`, `schema_version` = excluded.`schema_version`, `revision` = excluded.`revision`, `created_at` = excluded.`created_at`, `updated_at` = excluded.`updated_at`, `deleted_at` = excluded.`deleted_at`, `food_id` = excluded.`food_id`, `alias` = excluded.`alias`, `plural_alias` = excluded.`plural_alias`, `locale` = excluded.`locale`, `source_domain` = excluded.`source_domain`, `default_for_locale` = excluded.`default_for_locale`, `default_measure_unit_id` = excluded.`default_measure_unit_id`, `default_measure_base_unit_id` = excluded.`default_measure_base_unit_id`;
+--> statement-breakpoint
+INSERT INTO `food_aliases` (`status`, `source`, `submitted_by_user_id`, `corrects_id`, `schema_version`, `revision`, `created_at`, `updated_at`, `deleted_at`, `id`, `food_id`, `alias`, `plural_alias`, `locale`, `source_domain`, `default_for_locale`, `default_measure_unit_id`, `default_measure_base_unit_id`)
+SELECT 'in_production', 'ai', NULL, NULL, 1, 1, '2026-12-25T00:00:00.000Z', '2026-12-25T00:00:00.000Z', NULL, column1, column2, column3, column4, column5, NULL, column6, NULL, NULL FROM (VALUES
 ('food_alias_seed_nl_be_hazelnut_spread_0', 'hazelnut_spread', 'choco', NULL, 'nl-BE', 1),
 ('food_alias_seed_nl_be_hazelnut_spread_1', 'hazelnut_spread', 'chocopasta', NULL, 'nl-BE', 0),
 ('food_alias_seed_nl_be_sparkling_water_0', 'sparkling_water', 'spuitwater', NULL, 'nl-BE', 1),

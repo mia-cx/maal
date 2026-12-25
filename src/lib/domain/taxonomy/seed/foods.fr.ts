@@ -207,7 +207,7 @@ export const fr: FoodNames = {
 	rolled_oats: "flocons d'avoine",
 	wheat_bran: 'son de blé',
 	muesli: 'muesli | granola',
-	rice: 'riz | riz blanc | riz long | riz long grain | riz cuit',
+	rice: 'riz | riz blanc | riz long | riz long grain',
 	basmati_rice: 'riz basmati',
 	jasmine_rice: 'riz thaï | riz au jasmin | riz parfumé',
 	brown_rice: 'riz complet | riz brun',
