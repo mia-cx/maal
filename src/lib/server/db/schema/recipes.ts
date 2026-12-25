@@ -74,6 +74,9 @@ export const recipes = sqliteTable(
 	(table) => [
 		index('recipes_owner_visible_idx').on(table.ownerUserId, table.deletedAt),
 		index('recipes_saved_from_household_idx').on(table.savedFromHouseholdId),
+		index('recipes_image_idx')
+			.on(table.imageUrl)
+			.where(sql`${table.imageUrl} IS NOT NULL`),
 		check('recipes_revision_positive', sql`${table.revision} > 0`),
 		check('recipes_parse_confidence_range', confidenceRange(table.parseConfidence)),
 		check('recipes_ingredient_confidence_range', confidenceRange(table.ingredientConfidence)),
@@ -85,7 +88,8 @@ export const recipes = sqliteTable(
 /**
  * Immutable recipe versions (spec §5.2). `recipe_id` has no foreign key, so a version outlives the
  * purge of its recipe while a meal needs it. `recipe` is the complete recipe aggregate as JSON, or
- * null for a deletion marker: a version is always read whole and never queried by field.
+ * null for a deletion marker: a version is always read whole. Only its picture is looked up by field,
+ * to tell who may see an upload and when nothing uses it any more (spec §7.6).
  */
 export const recipeVersions = sqliteTable(
 	'recipe_versions',
@@ -101,7 +105,9 @@ export const recipeVersions = sqliteTable(
 	},
 	(table) => [
 		index('recipe_versions_recipe_idx').on(table.recipeId, table.effectiveAt),
-		index('recipe_versions_owner_idx').on(table.ownerUserId)
+		index('recipe_versions_owner_idx').on(table.ownerUserId),
+		// Queries repeat this exact expression. drizzle-kit splits `json_extract(…)` at its comma.
+		index('recipe_versions_image_idx').on(sql`${table.recipe} ->> '$.imageUrl'`)
 	]
 );
 

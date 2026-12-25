@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "5c6e2aab-2d1b-4536-a30e-67bb423c058c",
+  "id": "2c17fb38-57b4-4e34-b08f-cb93235ef4a1",
   "prevId": "ffaf538e-0e10-4d37-9bb5-be59b3936aac",
   "tables": {
     "household_appliances": {
@@ -1244,6 +1244,34 @@
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
+        },
+        "meal_ingredients_food_id_foods_id_fk": {
+          "name": "meal_ingredients_food_id_foods_id_fk",
+          "tableFrom": "meal_ingredients",
+          "tableTo": "foods",
+          "columnsFrom": [
+            "food_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "meal_ingredients_unit_base_fk": {
+          "name": "meal_ingredients_unit_base_fk",
+          "tableFrom": "meal_ingredients",
+          "tableTo": "units",
+          "columnsFrom": [
+            "unit_id",
+            "base_unit_id"
+          ],
+          "columnsTo": [
+            "id",
+            "base_unit_id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1363,6 +1391,21 @@
             "id"
           ],
           "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "meal_instruction_events_unit_base_fk": {
+          "name": "meal_instruction_events_unit_base_fk",
+          "tableFrom": "meal_instruction_events",
+          "tableTo": "units",
+          "columnsFrom": [
+            "unit_id",
+            "base_unit_id"
+          ],
+          "columnsTo": [
+            "id",
+            "base_unit_id"
+          ],
+          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
@@ -1745,6 +1788,21 @@
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
+        },
+        "meal_nutrition_facts_unit_base_fk": {
+          "name": "meal_nutrition_facts_unit_base_fk",
+          "tableFrom": "meal_nutrition_facts",
+          "tableTo": "units",
+          "columnsFrom": [
+            "unit_id",
+            "base_unit_id"
+          ],
+          "columnsTo": [
+            "id",
+            "base_unit_id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -2105,6 +2163,14 @@
             "planned_cook_user_id"
           ],
           "isUnique": false
+        },
+        "meals_image_idx": {
+          "name": "meals_image_idx",
+          "columns": [
+            "image_url"
+          ],
+          "isUnique": false,
+          "where": "\"meals\".\"image_url\" IS NOT NULL"
         }
       },
       "foreignKeys": {
@@ -2188,6 +2254,156 @@
           "value": "\"meals\".\"nutrition_confidence\" IS NULL OR (\"meals\".\"nutrition_confidence\" >= 0 AND \"meals\".\"nutrition_confidence\" <= 1)"
         }
       }
+    },
+    "household_pictures": {
+      "name": "household_pictures",
+      "columns": {
+        "household_id": {
+          "name": "household_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "picture_id": {
+          "name": "picture_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "owner_user_id": {
+          "name": "owner_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "household_pictures_picture_idx": {
+          "name": "household_pictures_picture_idx",
+          "columns": [
+            "picture_id"
+          ],
+          "isUnique": false
+        },
+        "household_pictures_owner_idx": {
+          "name": "household_pictures_owner_idx",
+          "columns": [
+            "owner_user_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "household_pictures_household_id_households_household_id_fk": {
+          "name": "household_pictures_household_id_households_household_id_fk",
+          "tableFrom": "household_pictures",
+          "tableTo": "households",
+          "columnsFrom": [
+            "household_id"
+          ],
+          "columnsTo": [
+            "household_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "household_pictures_owner_user_id_users_workos_user_id_fk": {
+          "name": "household_pictures_owner_user_id_users_workos_user_id_fk",
+          "tableFrom": "household_pictures",
+          "tableTo": "users",
+          "columnsFrom": [
+            "owner_user_id"
+          ],
+          "columnsTo": [
+            "workos_user_id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "household_pictures_household_id_picture_id_owner_user_id_pk": {
+          "columns": [
+            "household_id",
+            "picture_id",
+            "owner_user_id"
+          ],
+          "name": "household_pictures_household_id_picture_id_owner_user_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "pictures": {
+      "name": "pictures",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "owner_user_id": {
+          "name": "owner_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "uploaded_at": {
+          "name": "uploaded_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "deleting_since": {
+          "name": "deleting_since",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "pictures_owner_idx": {
+          "name": "pictures_owner_idx",
+          "columns": [
+            "owner_user_id"
+          ],
+          "isUnique": false
+        },
+        "pictures_deleting_idx": {
+          "name": "pictures_deleting_idx",
+          "columns": [
+            "deleting_since"
+          ],
+          "isUnique": false,
+          "where": "\"pictures\".\"deleting_since\" IS NOT NULL"
+        }
+      },
+      "foreignKeys": {
+        "pictures_owner_user_id_users_workos_user_id_fk": {
+          "name": "pictures_owner_user_id_users_workos_user_id_fk",
+          "tableFrom": "pictures",
+          "tableTo": "users",
+          "columnsFrom": [
+            "owner_user_id"
+          ],
+          "columnsTo": [
+            "workos_user_id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
     },
     "account_deletion_requests": {
       "name": "account_deletion_requests",
@@ -4265,6 +4481,34 @@
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
+        },
+        "recipe_ingredients_food_id_foods_id_fk": {
+          "name": "recipe_ingredients_food_id_foods_id_fk",
+          "tableFrom": "recipe_ingredients",
+          "tableTo": "foods",
+          "columnsFrom": [
+            "food_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "recipe_ingredients_unit_base_fk": {
+          "name": "recipe_ingredients_unit_base_fk",
+          "tableFrom": "recipe_ingredients",
+          "tableTo": "units",
+          "columnsFrom": [
+            "unit_id",
+            "base_unit_id"
+          ],
+          "columnsTo": [
+            "id",
+            "base_unit_id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -4392,6 +4636,21 @@
             "id"
           ],
           "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "recipe_instruction_events_unit_base_fk": {
+          "name": "recipe_instruction_events_unit_base_fk",
+          "tableFrom": "recipe_instruction_events",
+          "tableTo": "units",
+          "columnsFrom": [
+            "unit_id",
+            "base_unit_id"
+          ],
+          "columnsTo": [
+            "id",
+            "base_unit_id"
+          ],
+          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
@@ -4781,6 +5040,21 @@
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
+        },
+        "recipe_nutrition_facts_unit_base_fk": {
+          "name": "recipe_nutrition_facts_unit_base_fk",
+          "tableFrom": "recipe_nutrition_facts",
+          "tableTo": "units",
+          "columnsFrom": [
+            "unit_id",
+            "base_unit_id"
+          ],
+          "columnsTo": [
+            "id",
+            "base_unit_id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -4891,6 +5165,13 @@
           "name": "recipe_versions_owner_idx",
           "columns": [
             "owner_user_id"
+          ],
+          "isUnique": false
+        },
+        "recipe_versions_image_idx": {
+          "name": "recipe_versions_image_idx",
+          "columns": [
+            "\"recipe\" ->> '$.imageUrl'"
           ],
           "isUnique": false
         }
@@ -5183,6 +5464,14 @@
             "saved_from_household_id"
           ],
           "isUnique": false
+        },
+        "recipes_image_idx": {
+          "name": "recipes_image_idx",
+          "columns": [
+            "image_url"
+          ],
+          "isUnique": false,
+          "where": "\"recipes\".\"image_url\" IS NOT NULL"
         }
       },
       "foreignKeys": {
@@ -6083,6 +6372,47 @@
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
+        },
+        "household_food_display_overrides_food_id_foods_id_fk": {
+          "name": "household_food_display_overrides_food_id_foods_id_fk",
+          "tableFrom": "household_food_display_overrides",
+          "tableTo": "foods",
+          "columnsFrom": [
+            "food_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "household_food_display_overrides_preferred_food_alias_id_food_aliases_id_fk": {
+          "name": "household_food_display_overrides_preferred_food_alias_id_food_aliases_id_fk",
+          "tableFrom": "household_food_display_overrides",
+          "tableTo": "food_aliases",
+          "columnsFrom": [
+            "preferred_food_alias_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "household_food_display_preferences_measure_fk": {
+          "name": "household_food_display_preferences_measure_fk",
+          "tableFrom": "household_food_display_overrides",
+          "tableTo": "units",
+          "columnsFrom": [
+            "preferred_measure_unit_id",
+            "preferred_measure_base_unit_id"
+          ],
+          "columnsTo": [
+            "id",
+            "base_unit_id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -6200,6 +6530,34 @@
           ],
           "columnsTo": [
             "household_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "household_unit_display_overrides_preferred_unit_alias_id_unit_aliases_id_fk": {
+          "name": "household_unit_display_overrides_preferred_unit_alias_id_unit_aliases_id_fk",
+          "tableFrom": "household_unit_display_overrides",
+          "tableTo": "unit_aliases",
+          "columnsFrom": [
+            "preferred_unit_alias_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "household_unit_display_preferences_preferred_unit_fk": {
+          "name": "household_unit_display_preferences_preferred_unit_fk",
+          "tableFrom": "household_unit_display_overrides",
+          "tableTo": "units",
+          "columnsFrom": [
+            "preferred_unit_id",
+            "base_unit_id"
+          ],
+          "columnsTo": [
+            "id",
+            "base_unit_id"
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
@@ -6787,6 +7145,47 @@
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
+        },
+        "user_food_display_overrides_food_id_foods_id_fk": {
+          "name": "user_food_display_overrides_food_id_foods_id_fk",
+          "tableFrom": "user_food_display_overrides",
+          "tableTo": "foods",
+          "columnsFrom": [
+            "food_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "user_food_display_overrides_preferred_food_alias_id_food_aliases_id_fk": {
+          "name": "user_food_display_overrides_preferred_food_alias_id_food_aliases_id_fk",
+          "tableFrom": "user_food_display_overrides",
+          "tableTo": "food_aliases",
+          "columnsFrom": [
+            "preferred_food_alias_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "user_food_display_preferences_measure_fk": {
+          "name": "user_food_display_preferences_measure_fk",
+          "tableFrom": "user_food_display_overrides",
+          "tableTo": "units",
+          "columnsFrom": [
+            "preferred_measure_unit_id",
+            "preferred_measure_base_unit_id"
+          ],
+          "columnsTo": [
+            "id",
+            "base_unit_id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -6824,13 +7223,6 @@
         },
         "food_name": {
           "name": "food_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "food_household_id": {
-          "name": "food_household_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
@@ -6910,6 +7302,19 @@
           ],
           "columnsTo": [
             "workos_user_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "user_food_preferences_food_id_foods_id_fk": {
+          "name": "user_food_preferences_food_id_foods_id_fk",
+          "tableFrom": "user_food_preferences",
+          "tableTo": "foods",
+          "columnsFrom": [
+            "food_id"
+          ],
+          "columnsTo": [
+            "id"
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
@@ -7033,6 +7438,34 @@
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
+        },
+        "user_unit_display_overrides_preferred_unit_alias_id_unit_aliases_id_fk": {
+          "name": "user_unit_display_overrides_preferred_unit_alias_id_unit_aliases_id_fk",
+          "tableFrom": "user_unit_display_overrides",
+          "tableTo": "unit_aliases",
+          "columnsFrom": [
+            "preferred_unit_alias_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "user_unit_display_preferences_preferred_unit_fk": {
+          "name": "user_unit_display_preferences_preferred_unit_fk",
+          "tableFrom": "user_unit_display_overrides",
+          "tableTo": "units",
+          "columnsFrom": [
+            "preferred_unit_id",
+            "base_unit_id"
+          ],
+          "columnsTo": [
+            "id",
+            "base_unit_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -7048,6 +7481,14 @@
     "columns": {}
   },
   "internal": {
-    "indexes": {}
+    "indexes": {
+      "recipe_versions_image_idx": {
+        "columns": {
+          "\"recipe\" ->> '$.imageUrl'": {
+            "isExpression": true
+          }
+        }
+      }
+    }
   }
 }

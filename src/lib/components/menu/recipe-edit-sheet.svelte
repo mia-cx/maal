@@ -23,21 +23,49 @@
 	import RecipeInstructionsEditor from '$lib/components/menu/recipe-instructions-editor.svelte';
 	import RecipeLinkField from '$lib/components/menu/recipe-link-field.svelte';
 	import { Input } from '$lib/components/ui/input';
-	import type { RecipeInstructionItem, RecipeMenuItem } from '$lib/menu/menu-types';
+	import type { PictureChoice, RecipeInstructionItem, RecipeMenuItem } from '$lib/menu/menu-types';
 
 	let {
 		open = $bindable(false),
 		recipe,
 		onsaved,
 		ondeleted,
-		onimporturl
+		onimporturl,
+		onupload
 	}: {
 		open?: boolean;
 		recipe: RecipeMenuItem | null;
-		onsaved?: (recipe: RecipeMenuItem) => void | Promise<void>;
+		/** Stores the recipe. A photo that is still being prepared follows the save (`picture`). */
+		onsaved?: (recipe: RecipeMenuItem, picture: PictureChoice) => void | Promise<void>;
 		ondeleted?: (recipe: RecipeMenuItem) => void | Promise<void>;
 		onimporturl?: (url: string) => Promise<RecipeMenuItem>;
+		/** Stores a photo and returns the value a recipe keeps for it. */
+		onupload?: (file: File) => Promise<string>;
 	} = $props();
+
+	let picture = $state.raw<PictureChoice>('unchanged');
+	const chooseImage = (next: string) => {
+		image = next;
+		picture = 'chosen';
+	};
+
+	/** Stores a photo for the recipe being edited. Undefined when it is no longer the picture chosen. */
+	const uploadPicture = $derived(
+		onupload &&
+			(async (file: File): Promise<string | undefined> => {
+				const before = picture;
+				const photo = { file, address: onupload(file) };
+				picture = photo;
+				try {
+					const address = await photo.address;
+					return picture === photo ? address : undefined;
+				} catch (error) {
+					if (picture !== photo) return;
+					picture = before;
+					throw error;
+				}
+			})
+	);
 
 	let editingRecipeId = $state<string | null>(null);
 	let importedCandidate = $state<RecipeMenuItem['importedCandidate']>();
@@ -123,14 +151,23 @@
 			: sortedInstructions;
 	});
 
+	const startEditing = () => {
+		picture = 'unchanged';
+		syncRecipe(recipe);
+	};
+
 	$effect(() => {
-		if (recipe?.id !== editingRecipeId) syncRecipe(recipe);
+		if (recipe?.id !== editingRecipeId) startEditing();
 	});
 
 	$effect(() => {
-		if (open && !wasOpen) syncRecipe(recipe);
-		if (!open && wasOpen) syncRecipe(recipe);
+		if (open !== wasOpen) startEditing();
 		wasOpen = open;
+	});
+
+	// A photo from an earlier save can reach the recipe while it is open again.
+	$effect(() => {
+		if (picture === 'unchanged') image = recipe?.image ?? '';
 	});
 
 	$effect(() => {
@@ -358,6 +395,8 @@
 		try {
 			const importedRecipe = await onimporturl(sourceUrl.trim());
 			syncRecipe({ ...recipe, ...importedRecipe, id: recipe.id });
+			// An import without a picture leaves a photo that is still being prepared.
+			if (importedRecipe.image || picture === 'unchanged') picture = 'chosen';
 		} catch (error) {
 			importError = errorText(error, m.menu_recipe_not_imported());
 		} finally {
@@ -382,25 +421,28 @@
 		saveBusy = true;
 		saveError = null;
 		try {
-			await onsaved?.({
-				...recipe,
-				importedCandidate,
-				title: title.trim() || recipe.title,
-				sourceUrl: sourceUrl.trim() || undefined,
-				sourceSiteName: sourceSiteName.trim() || undefined,
-				sourceAuthorName: sourceAuthorName.trim() || undefined,
-				sourcePublisherName: sourcePublisherName.trim() || undefined,
-				sourceIsBasedOnUrl: sourceIsBasedOnUrl.trim() || undefined,
-				description: description.trim(),
-				image: image.trim() || undefined,
-				prepTimeMinutes: optionalNumber(prepTimeMinutes),
-				cookTimeMinutes: optionalNumber(cookTimeMinutes),
-				totalTimeMinutes: undefined,
-				yield: optionalWholeNumber(recipeYield),
-				ingredients: savedIngredients,
-				ingredientCount: savedIngredients.length,
-				instructions: savedInstructions()
-			});
+			await onsaved?.(
+				{
+					...recipe,
+					importedCandidate,
+					title: title.trim() || recipe.title,
+					sourceUrl: sourceUrl.trim() || undefined,
+					sourceSiteName: sourceSiteName.trim() || undefined,
+					sourceAuthorName: sourceAuthorName.trim() || undefined,
+					sourcePublisherName: sourcePublisherName.trim() || undefined,
+					sourceIsBasedOnUrl: sourceIsBasedOnUrl.trim() || undefined,
+					description: description.trim(),
+					image: image.trim() || undefined,
+					prepTimeMinutes: optionalNumber(prepTimeMinutes),
+					cookTimeMinutes: optionalNumber(cookTimeMinutes),
+					totalTimeMinutes: undefined,
+					yield: optionalWholeNumber(recipeYield),
+					ingredients: savedIngredients,
+					ingredientCount: savedIngredients.length,
+					instructions: savedInstructions()
+				},
+				picture
+			);
 			open = false;
 		} catch (error) {
 			saveError = errorText(error, m.menu_recipe_not_saved());
@@ -485,10 +527,11 @@
 								<RecipeIdentityFields
 									bind:title
 									bind:description
-									bind:image
+									bind:image={() => image, chooseImage}
 									bind:prepTimeMinutes
 									bind:cookTimeMinutes
 									bind:recipeYield
+									onupload={uploadPicture}
 								/>
 
 								<RecipeIngredientsEditor

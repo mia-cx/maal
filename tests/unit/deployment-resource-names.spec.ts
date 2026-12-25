@@ -78,6 +78,15 @@ describe('Cloudflare deployment resource names', () => {
 				migrations_dir: 'drizzle'
 			}
 		});
+		expect(
+			[config, config.env?.staging, config.env?.production].map(
+				(environment) => environment?.r2_buckets
+			)
+		).toEqual([
+			[{ binding: 'IMAGES', bucket_name: 'maal-local-images' }],
+			[{ binding: 'IMAGES', bucket_name: 'maal-staging-images' }],
+			[{ binding: 'IMAGES', bucket_name: 'maal-images' }]
+		]);
 	});
 
 	test('keeps the rewrite runtime settings while changing resource identity', async () => {

@@ -170,4 +170,6 @@ export interface PortableArchive {
 	readonly detachedHouseholds?: PortableDetachedHouseholdsFile;
 	/** Absent from archives written before recipe versions existed. */
 	readonly recipeVersions?: PortableRecipeVersionsFile;
+	/** The uploaded pictures its recipes and meals show, by ID. Each one is a file of its own. */
+	readonly pictures?: ReadonlyMap<string, Blob>;
 }

@@ -74,6 +74,15 @@ export interface LocalAggregateRecord extends LocalStoreRecord {
 	searchTokens?: string[];
 }
 
+/** An uploaded picture, already made smaller. Recipes and meals refer to it by address. */
+export interface PictureRecord {
+	readonly id: string;
+	readonly blob: Blob;
+	readonly createdAt: UtcInstant;
+	/** Whose upload to the server is still to come. Absent once the server has the picture. */
+	readonly uploadUserId?: string;
+}
+
 export type BillingCapabilityRecord = BillingCapability;
 
 export interface McpKeySummaryRecord extends LocalStoreRecord {

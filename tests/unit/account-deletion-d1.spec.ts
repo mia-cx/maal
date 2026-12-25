@@ -29,7 +29,9 @@ import {
 	createRecipeAggregate,
 	followRecipeAsMeal
 } from '$lib/server/domain/remote-port.js';
+import { newPictureId, pictureAddress } from '$lib/domain/pictures.js';
 import { runScheduledMaintenance } from '$lib/server/maintenance/index.js';
+import { storePicture } from '$lib/server/pictures/store.js';
 import { McpKeyRepository, authorizeMcpRequest } from '$lib/server/mcp/index.js';
 import { candidateFromToolRecipe, makeCheckIn } from '$lib/server/mcp/builders.js';
 import {
@@ -339,6 +341,11 @@ const providers = (afterEffect: (step: string) => void = () => undefined) => {
 	return { identity, stripe, members, users, customers, subscriptionMetadata };
 };
 
+const images = async () => (await miniflare.getR2Bucket('IMAGES')) as unknown as R2Bucket;
+
+const maintain = async ({ identity, stripe }: ReturnType<typeof providers>) =>
+	runScheduledMaintenance(database, identity, stripe, await images());
+
 const pullShared = (after: number) =>
 	pullHouseholdSync(new D1HouseholdSyncRepository(database), shared, {
 		protocolVersion: 1,
@@ -370,7 +377,7 @@ describe('purging a deleted account', () => {
 		await requestAccountDeletion(database, alice, requestedAt);
 		const fakes = providers();
 
-		const result = await runScheduledMaintenance(database, fakes.identity, fakes.stripe);
+		const result = await maintain(fakes);
 
 		expect(result).toMatchObject({ accountsPurged: 1, accountsFailed: 0, householdsPurged: 1 });
 		expect(await tablesNaming(alice)).toEqual(['billing_trial_claims']);
@@ -394,6 +401,48 @@ describe('purging a deleted account', () => {
 			entityId: meal.id,
 			aggregate: { title: 'Sunday soup', plannedCookUserId: null }
 		});
+	});
+
+	test('deletes the person’s pictures, except one that a household still shows', async () => {
+		await addHousehold(shared, [alice, bob]);
+		const port = new D1RemoteDomainPort(database, MCP_TEST_DEVICE);
+		const saveWithPicture = async (title: string) => {
+			const bytes = new TextEncoder().encode(title).buffer;
+			const picture = await newPictureId(alice, bytes);
+			await storePicture(
+				{ database, bucket: await images() },
+				{ id: picture, ownerUserId: alice, contentType: 'image/webp', bytes, now: requestedAt }
+			);
+			const candidate = candidateFromToolRecipe({ title });
+			const recipe = await port.writeUserRecipe({
+				actorUserId: alice,
+				aggregate: createRecipeAggregate({
+					ownerUserId: alice,
+					candidate: { ...candidate, imageUrl: pictureAddress(picture) }
+				}),
+				conflictGroups: allRecipeConflictGroups,
+				operation: 'upsert'
+			});
+			return { picture, recipe };
+		};
+		await saveWithPicture('Private stew');
+		const { picture, recipe } = await saveWithPicture('Sunday soup');
+		await port.writeHouseholdMeal({
+			actorUserId: alice,
+			householdId: shared,
+			aggregate: followRecipeAsMeal({ recipe, householdId: shared, date: '2099-01-01' }),
+			conflictGroups: allMealConflictGroups,
+			operation: 'upsert'
+		});
+		await requestAccountDeletion(database, alice, requestedAt);
+
+		const result = await maintain(providers());
+
+		expect(result).toMatchObject({ accountsPurged: 1, picturesDeleted: 1 });
+		const { objects } = await (await images()).list();
+		expect(objects.map(({ key }) => key)).toEqual([`pictures/${picture}`]);
+		expect((await dump()).pictures).toMatchObject([{ id: picture, owner_user_id: null }]);
+		expect(await tablesNaming(alice)).toEqual([]);
 	});
 
 	test('finishes after an interruption behind every write it makes', async () => {

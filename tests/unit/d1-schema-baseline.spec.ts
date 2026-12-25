@@ -17,7 +17,7 @@ import {
 	schemaFingerprint
 } from './d1-test-migrations.js';
 
-const SCHEMA_FINGERPRINT = '3e14a27c963d05e237f778acb5316ba327d484d9ee8f4c15d4ec3c43f336902b';
+const SCHEMA_FINGERPRINT = '299db50dda02c7e387a639976b1a27ca6034a082bcf878ad8f774891a0ee0623';
 
 const instances: Miniflare[] = [];
 
@@ -43,16 +43,17 @@ describe('rewrite D1 migration baseline', () => {
 			'0005_mcp_oauth.sql',
 			'0006_membership_revision.sql',
 			'0007_food_preference_name.sql',
-			'0008_catalog_ids_without_keys.sql'
+			'0008_pictures.sql',
+			'0009_catalog_ids_without_keys.sql'
 		]);
 
 		const database = await createDatabase();
 		await applyD1Migrations(database, migrations);
 
 		await expect(schemaFingerprint(database)).resolves.toEqual({
-			objects: 135,
-			tables: 51,
-			indexes: 84,
+			objects: 144,
+			tables: 53,
+			indexes: 91,
 			sha256: SCHEMA_FINGERPRINT
 		});
 	});
@@ -229,8 +230,12 @@ describe('rewrite D1 migration baseline', () => {
 					 VALUES ('unit', '${owner[1]}', 'mug', 'en', 'mug', 'mug-name', 4)`
 				];
 			}),
-			"INSERT INTO recipes (id, owner_user_id, title) VALUES ('soup', 'alice', 'Soup'), ('stew', 'bob', 'Stew')",
-			"INSERT INTO meals (id, household_id, title) VALUES ('soup', 'home', 'Soup')",
+			`INSERT INTO recipes (id, owner_user_id, title, image_url)
+			 VALUES ('soup', 'alice', 'Soup', 'maal-picture:one'), ('stew', 'bob', 'Stew', NULL)`,
+			`INSERT INTO meals (id, household_id, title, image_url)
+			 VALUES ('soup', 'home', 'Soup', 'maal-picture:one')`,
+			"INSERT INTO pictures (id, owner_user_id, uploaded_at) VALUES ('one', 'alice', '2026-01-01')",
+			"INSERT INTO household_pictures (household_id, picture_id, owner_user_id) VALUES ('home', 'one', 'alice')",
 			...['recipe', 'meal'].flatMap((owner) => [
 				`INSERT INTO ${owner}_ingredients
 				 (id, ${owner}_id, line_index, original_text, source_food_label, food_id, quantity,
