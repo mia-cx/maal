@@ -67,9 +67,7 @@
 	};
 </script>
 
-{#if slot && recoverableUntil && saidInSettings}
-	<!-- Nothing: see above. -->
-{:else if slot && recoverableUntil}
+{#if slot && recoverableUntil && !saidInSettings}
 	{@const current = slot}
 	<NoticeCard
 		title={restorable
