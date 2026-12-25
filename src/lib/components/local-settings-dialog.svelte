@@ -294,9 +294,16 @@
 		lastSettingsUrlParam = raw;
 	});
 
+	// However the settings close, a new key and the words about it go. That includes a key that only
+	// arrives after they closed: nobody would expect it on the screen later.
+	$effect(() => {
+		if (open || !createdMcpKey) return;
+		createdMcpKey = null;
+		mcpMessage = null;
+	});
+
 	$effect(() => {
 		if (open || !lastSettingsUrlParam) return;
-		createdMcpKey = null;
 		const nextUrl = new URL(page.url);
 		nextUrl.searchParams.delete('settings');
 		lastSettingsUrlParam = null;

@@ -259,6 +259,34 @@ test('manages a paid MCP key while keeping its raw secret out of IndexedDB', asy
 	expect(methods).toEqual(['GET', 'POST']);
 });
 
+test('forgets a new MCP key when Back closes the settings', async ({ page }) => {
+	await page.route('**/api/auth-slots/*/mcp-keys', (route) =>
+		route.request().method() === 'POST'
+			? route.fulfill({ status: 201, json: { key: 'mk_secret_once', record: keyRecord } })
+			: route.fulfill({ json: { keys: [] } })
+	);
+	await seed(page, true);
+	const openMcpSettings = async () => {
+		await page.getByRole('button', { name: 'Alice de Vries' }).click();
+		await page.getByRole('menuitem', { name: 'Settings' }).click();
+		await page.getByRole('button', { name: 'MCP keys' }).click();
+		await expect(page.getByText('MCP server address')).toBeVisible();
+	};
+	await openMcpSettings();
+	await page.getByRole('button', { name: 'Create MCP key' }).click();
+	await page.getByLabel('Label').fill('Kitchen agent');
+	await page.getByRole('button', { name: 'Create MCP key' }).last().click();
+	await expect(page.getByText('mk_secret_once')).toBeVisible();
+
+	await page.goBack();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+
+	await openMcpSettings();
+	await expect(page.getByText('Kitchen agent')).toBeVisible();
+	await expect(page.getByText('mk_secret_once')).toHaveCount(0);
+	await expect(page.getByText(/Copy it now/)).toHaveCount(0);
+});
+
 test('keeps the approved settings and subscribe composition at desktop and phone widths', async ({
 	page
 }) => {
