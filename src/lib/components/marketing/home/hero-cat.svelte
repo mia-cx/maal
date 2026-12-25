@@ -65,6 +65,13 @@ motion she keeps both paws on the table and watches the dish.
 		};
 	});
 
+	// The page hides the real pointer over the whole hero while the paw holds the drawn one.
+	$effect(() => {
+		const hero = drawing.closest('.hero')!;
+		hero.toggleAttribute('data-under-paw', underPaw);
+		return () => hero.removeAttribute('data-under-paw');
+	});
+
 	function blink(sleepy: boolean) {
 		blinkAt = performance.now();
 		slow = sleepy;
@@ -240,7 +247,6 @@ motion she keeps both paws on the table and watches the dish.
 />
 
 <svg
-	data-under-paw={underPaw || undefined}
 	bind:this={drawing}
 	class="cat"
 	viewBox="0 0 240 140"

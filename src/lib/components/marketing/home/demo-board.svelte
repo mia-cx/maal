@@ -24,6 +24,9 @@
 		mealFromRecipe
 	} from './sample-week';
 
+	/** `oncarry` hears when a plate is picked up and put down, so the whole page can show that pointer. */
+	let { oncarry }: { oncarry?: (carrying: boolean) => void } = $props();
+
 	/** One week of the real calendar. It lives in memory and never opens the visitor's Maal data. */
 	let meals = $state(boardMeals());
 	const recipes = demoRecipes();
@@ -42,6 +45,7 @@
 		() => meals,
 		(meal, target) => (meals = moveMealToDropTarget(meals, meal, target))
 	);
+	$effect(() => oncarry?.(drag.meal !== null));
 	setScheduleContext({
 		now: demoNow,
 		inPage: true,

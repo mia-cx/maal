@@ -61,11 +61,12 @@ const assertNoTestProfiles = async () => {
 };
 
 /**
- * Selectors like `.group:has(.badge) *`, which Tailwind makes from a `group-has-` class. With one of
- * them on a page, the browser styles the whole page again each time any element comes or goes.
+ * Selectors like `.group:has(.badge) *`, which Tailwind makes from a `group-has-` class, and
+ * `.home:has(.badge) .hero *`. With one of them on a page, the browser styles the whole page again
+ * each time any element comes or goes.
  */
 export const findPageWideHasSelectors = (css) =>
-	[...css.matchAll(/[^{}]*:has\([^{}]*\)\s+\*[^{}]*(?=\{)/g)].map(([selector]) => selector.trim());
+	[...css.matchAll(/[^{}]*:has\([^{}]*\s\*[^{}]*(?=\{)/g)].map(([selector]) => selector.trim());
 
 const assertNoPageWideHasSelectors = async () => {
 	const entries = await readdir(clientDirectory, { recursive: true });
