@@ -5,6 +5,7 @@ import { catalogIdsInUse } from '$lib/client/local/catalog-usage.js';
 import { runTrackedLocalCommit } from '$lib/client/local/commit-activity.js';
 import type { LocalStoreName, MaalDatabase } from '$lib/client/local/database.js';
 import { activeHouseholdKey } from '$lib/client/local/profiles.js';
+import { readRecipeVersions } from '$lib/client/recipes/versions.js';
 import { requestLocalSync, type SyncRequestedScope } from '$lib/client/sync/requests.js';
 import { derivedId } from '$lib/domain/contracts/derived-id.js';
 import { PortableArchiveError } from '$lib/domain/contracts/errors.js';
@@ -847,11 +848,14 @@ const planRecipeVersions = async (
 			...recipe,
 			conflictClocks: {}
 		});
-		const versions = [
-			...planned.filter(({ recipeId }) => recipeId === content.id),
-			...(await database.recipeVersions.where('recipeId').equals(content.id).toArray())
-		].map((row) => Schema.decodeUnknownSync(RecipeVersionSchema)({ ...row, conflictClocks: {} }));
-		const newest = newestContentVersion(versions);
+		const newest = newestContentVersion([
+			...planned
+				.filter(({ recipeId }) => recipeId === content.id)
+				.map((row) =>
+					Schema.decodeUnknownSync(RecipeVersionSchema)({ ...row, conflictClocks: {} })
+				),
+			...(await readRecipeVersions(database, [content.id])).decoded
+		]);
 		if (newest !== undefined && sameRecipeContent(newest.recipe, content)) continue;
 		const effectiveAt = newest === undefined ? content.updatedAt : now;
 		addWrite(state, 'recipeVersions', {

@@ -22,6 +22,7 @@
 	let reauthSlotId = $state<string | null>(null);
 	let error = $state<string | null>(null);
 	let exportOpen = $state(false);
+	let mealsMissingFromCopy = $state(0);
 
 	// `?create=1` (team switcher) and `?join=<code>` (shared invite link) open onboarding even when
 	// the profile already has a household.
@@ -120,6 +121,16 @@
 			{/key}
 		{:else if activeProfileId && activeHouseholdId}
 			<PortableDataDialog {database} profileId={activeProfileId} bind:open={exportOpen} />
+			{#if mealsMissingFromCopy > 0}
+				<p
+					class="border-b border-border bg-secondary px-4 py-2 text-sm text-muted-foreground"
+					role="status"
+				>
+					{mealsMissingFromCopy === 1
+						? '1 meal is left out of the copy because of damage.'
+						: `${mealsMissingFromCopy} meals are left out of the copy because of damage.`}
+				</p>
+			{/if}
 			{#key `${activeProfileId}:${activeHouseholdId}`}
 				<HouseholdSettings
 					{database}
@@ -127,6 +138,9 @@
 					householdId={activeHouseholdId}
 					onexport={() => {
 						exportOpen = true;
+					}}
+					oncopy={(leftOutMealCount) => {
+						mealsMissingFromCopy = leftOutMealCount;
 					}}
 				/>
 			{/key}

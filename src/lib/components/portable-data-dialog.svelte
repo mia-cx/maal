@@ -74,8 +74,14 @@
 		message = '';
 		failed = false;
 		try {
-			await downloadPortableArchive(database, profileId);
-			message = 'Your local archive is ready.';
+			const leftOut = await downloadPortableArchive(database, profileId);
+			message = [
+				'Your local archive is ready.',
+				leftOut === 1 ? '1 record is left out because of damage.' : '',
+				leftOut > 1 ? `${leftOut} records are left out because of damage.` : ''
+			]
+				.filter(Boolean)
+				.join(' ');
 		} catch (error) {
 			failed = true;
 			message = errorMessage(error);

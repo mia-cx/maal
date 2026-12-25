@@ -504,5 +504,12 @@
 	"billing_pricing_unavailable": "Pricing is temporarily unavailable.",
 	"billing_plans_load_failed": "Plans could not be loaded. Check the connection and try again.",
 	"billing_local_details_unreadable": "Local billing details could not be read.",
-	"billing_local_data_unavailable": "Local data could not be opened."
+	"billing_local_data_unavailable": "Local data could not be opened.",
+	"unreadable_recipe_singular": "1 recipe couldn't be read.",
+	"unreadable_recipe_plural": "{count} recipes couldn't be read.",
+	"unreadable_meal_singular": "1 meal couldn't be read.",
+	"unreadable_meal_plural": "{count} meals couldn't be read.",
+	"unreadable_check_in_singular": "1 check-in couldn't be read.",
+	"unreadable_check_in_plural": "{count} check-ins couldn't be read.",
+	"unreadable_open_recovery": "Open local recovery"
 }
