@@ -1030,6 +1030,8 @@ describe('prototype display compatibility', () => {
 			Dexie.Promise.resolve(new Promise(() => {}))
 		);
 		const params = { workosUserId: 'user_alice', householdId: 'household_one', locale: 'en-US' };
+		await signIn(database);
+		await joinHousehold(database, params.householdId);
 		await database.householdFoodDisplayPreferences.put({
 			id: uuidv7(),
 			householdId: params.householdId,
