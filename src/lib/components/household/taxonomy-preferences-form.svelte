@@ -350,7 +350,7 @@
 				</Button>
 				{#if saveFailed}
 					<p role="alert" class="text-sm text-destructive" {@attach intoView}>
-						Household preferences could not be saved.
+						{m.app_request_failed()}
 					</p>
 				{/if}
 			</div>

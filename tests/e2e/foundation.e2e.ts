@@ -17,7 +17,7 @@ test('enters the local-first meal plan through the shared shell', async ({ page 
 		'aria-disabled',
 		'true'
 	);
-	await expect(sidebar.getByText('Grocery rollup', { exact: true }).locator('..')).toHaveAttribute(
+	await expect(sidebar.getByText('Grocery list', { exact: true }).locator('..')).toHaveAttribute(
 		'aria-disabled',
 		'true'
 	);
