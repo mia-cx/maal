@@ -108,6 +108,17 @@ const readUsedRows = async (
 	return held.map(({ household_id }) => household_id);
 };
 
+/**
+ * SQL for the name that a household gave a food it keeps to itself, or null. Only for someone with a
+ * membership there that `membership` accepts: others can meet the food's ID in a recipe, and may not
+ * learn its name.
+ */
+export const keptFoodNameSql = (foodId: string, userId: string, membership = '1 = 1'): string =>
+	`(SELECT a.alias FROM food_aliases a JOIN foods f ON f.id = a.food_id
+	  JOIN household_memberships m ON m.household_id = f.household_id
+	  WHERE f.id = ${foodId} AND a.deleted_at IS NULL AND m.workos_user_id = ${userId}
+	  AND ${membership} ORDER BY a.default_for_locale DESC, a.created_at, a.id LIMIT 1)`;
+
 /** The foods and units a catalog row says something about, or is based on. */
 const describedRows = (kind: CatalogEntityKind, row: CatalogRow) => {
 	const fields = row as CatalogRow & Record<string, unknown>;

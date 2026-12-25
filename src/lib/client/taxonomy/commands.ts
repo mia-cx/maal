@@ -194,6 +194,16 @@ const requireEditable = async (
 	}
 };
 
+/** The name of a food that a household keeps to itself, or null. The server may lose it before a sync. */
+const keptFoodName = async (database: MaalDatabase, foodId: string): Promise<string | null> => {
+	const food = await database.foods.get(foodId);
+	if (typeof food?.householdId !== 'string') return null;
+	const names = await database.foodAliases
+		.filter((alias) => alias.foodId === foodId && alias.deletedAt === null)
+		.toArray();
+	return (names.find(({ defaultForLocale }) => defaultForLocale) ?? names[0])?.alias ?? null;
+};
+
 export const upsertTaxonomyRecord = async <K extends TaxonomyEditableEntityKind>(
 	context: TaxonomyCommandContext,
 	kind: K,
@@ -214,6 +224,9 @@ export const upsertTaxonomyRecord = async <K extends TaxonomyEditableEntityKind>
 	}
 	await validateDraft(context.database, kind, row);
 	await requireOwnHousehold(context.database, kind, row);
+	if (kind === 'userFoodPreference') {
+		row.foodName ??= await keptFoodName(context.database, row.foodId as string);
+	}
 
 	const result = await executeLocalCommand(context.database, {
 		authSlotId: context.authSlotId,

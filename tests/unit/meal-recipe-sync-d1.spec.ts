@@ -41,6 +41,7 @@ import {
 	type UserSyncTransport
 } from '$lib/client/sync/index.js';
 import { readUnseenRejections } from '$lib/client/sync/rejections.js';
+import { upsertTaxonomyRecord } from '$lib/client/taxonomy/commands.js';
 import { CURRENT_SCHEMA_VERSION } from '$lib/domain/contracts/versions.js';
 import { copyRecipeIntoMeal, planRecipeFollowingMeal } from '$lib/domain/meals/recipe-following.js';
 import { MEAL_CONFLICT_GROUPS } from '$lib/domain/meals/schema.js';
@@ -64,6 +65,7 @@ import {
 	pushHouseholdSync,
 	pushUserSync
 } from '$lib/server/sync/index.js';
+import { newMemberCatalogStatements } from '$lib/server/sync/catalog.js';
 import { ServerSyncBootstrapRequired } from '$lib/server/sync/errors.js';
 import { readRecipeVersions } from '$lib/server/sync/recipe-versions.js';
 import { SyncBootstrapRequired } from '$lib/sync/contracts.js';
@@ -1879,93 +1881,190 @@ describe('what outlives a purged household whose unit it used', () => {
 		});
 	});
 
-	test('a household waits while someone notes that they can’t eat its food', async () => {
-		await storeExpiredHousehold(
-			"INSERT INTO foods (id, source, household_id) VALUES ('crisp', 'community', 'org_gone')",
-			`INSERT INTO food_aliases (id, food_id, alias, locale, source, household_id)
-			 VALUES ('crisp-name', 'crisp', 'Peanut crisp', 'en', 'community', 'org_gone')`
-		);
-		const id = uuidv7();
-		const avoid = (reason: string, deletedAt: `${string}Z` | null = null) => {
-			const now = new Date().toISOString() as `${string}Z`;
-			const mutation = {
-				schemaVersion: CURRENT_SCHEMA_VERSION,
-				mutationId: uuidv7(),
-				originDeviceId: MCP_TEST_DEVICE,
-				entityKind: 'userFoodPreference' as const,
-				entityId: id,
-				conflictGroups: ['row'] as [string],
-				operation: deletedAt === null ? ('upsert' as const) : ('delete' as const),
-				occurredAt: now,
-				aggregate: {
-					id,
-					workosUserId: alice.userId,
-					foodId: 'crisp',
-					preference: 'disallowed',
-					reason,
-					schemaVersion: 1,
-					revision: 0,
-					createdAt: now,
-					updatedAt: now,
-					deletedAt,
-					conflictClocks: {}
-				}
-			};
-			return new D1UserSyncRepository(d1).commit({
-				actorUserId: alice.userId,
-				deviceId: MCP_TEST_DEVICE,
-				mutation,
-				mode: 'live',
-				receivedAt: now
+	describe('a food someone can’t eat', () => {
+		const crispRow = {
+			status: 'in_review',
+			source: 'community',
+			submittedByUserId: null,
+			householdId: 'org_gone',
+			correctsId: null,
+			defaultMeasureUnitId: null,
+			defaultMeasureBaseUnitId: null,
+			schemaVersion: 1,
+			revision: 1,
+			createdAt: joinedAt,
+			updatedAt: joinedAt,
+			deletedAt: null,
+			conflictClocks: {}
+		} as const;
+		/** The household’s own food, on a device of a member. */
+		const holdCrisp = async ({ database }: Device) => {
+			await database.foods.put({ ...crispRow, id: 'crisp', mergedIntoId: null });
+			await database.foodAliases.put({
+				...crispRow,
+				id: 'crisp-name',
+				foodId: 'crisp',
+				alias: 'Peanut crisp',
+				pluralAlias: null,
+				locale: 'en',
+				sourceDomain: null,
+				defaultForLocale: true
 			});
 		};
-		const noted = async () =>
-			(
-				await d1
-					.prepare(
-						`SELECT a.alias, p.reason FROM user_food_preferences p
-						 JOIN food_aliases a ON a.food_id = p.food_id`
+		const storeCrisp = (...members: string[]) =>
+			storeExpiredHousehold(
+				"INSERT INTO foods (id, source, household_id) VALUES ('crisp', 'community', 'org_gone')",
+				`INSERT INTO food_aliases (id, food_id, alias, locale, source, household_id)
+				 VALUES ('crisp-name', 'crisp', 'Peanut crisp', 'en', 'community', 'org_gone')`,
+				...members.map(
+					(userId) =>
+						`INSERT INTO household_memberships (membership_id, household_id, workos_user_id,
+						  role_slug, permissions, status, workos_created_at, last_verified_at)
+						 VALUES ('gone_${userId}', 'org_gone', '${userId}', 'member', '[]', 'active',
+						  '${joinedAt}', '${joinedAt}')`
+				)
+			);
+		const avoid = (device: Device, member: typeof alice, reason: string, id = uuidv7()) =>
+			upsertTaxonomyRecord(
+				{
+					database: device.database,
+					authSlotId: member.slot,
+					originDeviceId: device.context.originDeviceId
+				},
+				'userFoodPreference',
+				{ id, workosUserId: member.userId, foodId: 'crisp', preference: 'disallowed', reason }
+			);
+		const avoided = async (userId: string) =>
+			(await port().getUserFoodProfile(userId)).userFoodPreferences;
+		/** Everything D1 would ever tell a household, now or when someone joins it. */
+		const toldToHouseholds = async () => {
+			const { results } = await d1
+				.prepare("SELECT payload FROM sync_changes WHERE audience_kind = 'household'")
+				.all();
+			const pages = await Promise.all(
+				[alice, bob].map(({ userId }) =>
+					bootstrapHouseholdSync(
+						new D1HouseholdSyncRepository(d1),
+						householdId,
+						{
+							protocolVersion: 1,
+							deviceId: uuidv7(),
+							audience: { kind: 'household', id: householdId },
+							afterEntityKey: null,
+							limit: 100,
+							manifest: []
+						},
+						userId
 					)
-					.all()
-			).results;
-		await avoid('Allergy');
+				)
+			);
+			return JSON.stringify([results, pages]);
+		};
 
-		await expect(purge()).resolves.toMatchObject({ purged: [], pending: ['org_gone'] });
-		// Made offline before the purge, and sent after it.
-		await expect(avoid('Severe allergy')).resolves.toMatchObject({ status: 'accepted' });
-		await expect(purge()).resolves.toMatchObject({ purged: [], pending: ['org_gone'] });
-		await expect(noted()).resolves.toEqual([{ alias: 'Peanut crisp', reason: 'Severe allergy' }]);
+		test('stays known to that person alone, also when they changed it offline before', async () => {
+			const phone = await openDevice(alice);
+			const laptop = await openDevice(alice);
+			await storeCrisp(alice.userId);
+			await holdCrisp(phone);
+			const { id } = await avoid(phone, alice, 'Allergy');
+			await phone.sync();
+			await laptop.sync();
+			// An older app sends no name, and doesn’t know the food any more.
+			await holdCrisp(laptop);
+			await avoid(laptop, alice, 'Severe allergy', id);
+			await laptop.database.userFoodPreferences.update(id, { foodName: undefined });
 
-		await avoid('Severe allergy', new Date().toISOString() as `${string}Z`);
-		await expect(purge()).resolves.toMatchObject({ purged: ['org_gone'] });
+			await expect(purge()).resolves.toMatchObject({ purged: ['org_gone'] });
+			await laptop.sync();
+			await phone.sync();
+			const fresh = await openDevice(alice);
+			await fresh.sync();
+
+			const known = { id, foodId: 'crisp', foodName: 'Peanut crisp', reason: 'Severe allergy' };
+			await expect(avoided(alice.userId)).resolves.toMatchObject([known]);
+			for (const { database } of [phone, laptop, fresh]) {
+				await expect(database.userFoodPreferences.toArray()).resolves.toMatchObject([known]);
+			}
+			await expect(
+				d1
+					.prepare('SELECT COUNT(*) AS n FROM food_aliases a WHERE a.alias = ?')
+					.bind('Peanut crisp')
+					.first('n')
+			).resolves.toBe(0);
+			await expect(toldToHouseholds()).resolves.not.toContain('Peanut crisp');
+			// What she would bring to a household she joins later.
+			const joining = [{ membershipId: `membership_${alice.userId}`, householdId }];
+			await expect(
+				newMemberCatalogStatements(d1, alice.userId, joining, new Date().toISOString())
+			).resolves.toEqual([]);
+		});
+
+		test('reaches D1 when it was first noted offline before the purge', async () => {
+			const phone = await openDevice(alice);
+			await storeCrisp(alice.userId);
+			await holdCrisp(phone);
+			await avoid(phone, alice, 'Allergy');
+
+			await expect(purge()).resolves.toMatchObject({ purged: ['org_gone'] });
+			await phone.sync();
+
+			await expect(avoided(alice.userId)).resolves.toMatchObject([
+				{ foodId: 'crisp', foodName: 'Peanut crisp', reason: 'Allergy' }
+			]);
+		});
+
+		test('gets its name before the purge when it was noted without one', async () => {
+			const phone = await openDevice(alice);
+			await storeCrisp(alice.userId);
+			await holdCrisp(phone);
+			await avoid(phone, alice, 'Allergy');
+			await phone.sync();
+			await d1.prepare('UPDATE user_food_preferences SET food_name = NULL').run();
+			await d1
+				.prepare(
+					"UPDATE household_memberships SET status = 'inactive' WHERE membership_id LIKE 'gone_%'"
+				)
+				.run();
+			await phone.database.userFoodPreferences.toCollection().modify({ foodName: null });
+
+			await expect(purge()).resolves.toMatchObject({ purged: ['org_gone'] });
+			await phone.sync();
+
+			await expect(phone.database.userFoodPreferences.toArray()).resolves.toMatchObject([
+				{ foodName: 'Peanut crisp', reason: 'Allergy' }
+			]);
+		});
+
+		test('tells its name to nobody from outside the household', async () => {
+			const phone = await openDevice(bob);
+			await storeCrisp(alice.userId);
+			// Bob knows only the ID, from a recipe.
+			await phone.database.foods.put({ ...crispRow, id: 'crisp', mergedIntoId: null });
+			await avoid(phone, bob, 'Allergy');
+			await phone.sync();
+			await expect(avoided(bob.userId)).resolves.toMatchObject([{ foodName: null }]);
+
+			await expect(purge()).resolves.toMatchObject({ purged: ['org_gone'] });
+
+			await expect(avoided(bob.userId)).resolves.toMatchObject([
+				{ foodId: 'crisp', foodName: null, reason: 'Allergy' }
+			]);
+		});
 	});
 
 	test('a household that waits says why, and lets the others go first', async () => {
-		await storeExpiredHousehold(
-			"INSERT INTO foods (id, source, household_id) VALUES ('crisp', 'community', 'org_gone')",
-			"INSERT INTO households (household_id, name) VALUES ('org_free', 'Free')",
-			`INSERT INTO household_deletion_requests
-			 (household_id, requester_user_id, state, refunded_amount_minor, requested_at, recoverable_until)
-			 VALUES ('org_free', '${alice.userId}', 'recoverable', 0, '2000-01-02T00:00:00.000Z',
-			  '2000-02-02T00:00:00.000Z')`
+		await recipeWithMug();
+		await d1.batch(
+			[
+				"INSERT INTO households (household_id, name) VALUES ('org_free', 'Free')",
+				`INSERT INTO household_deletion_requests
+				 (household_id, requester_user_id, state, refunded_amount_minor, requested_at, recoverable_until)
+				 VALUES ('org_free', '${alice.userId}', 'recoverable', 0, '2000-01-02T00:00:00.000Z',
+				  '2000-02-02T00:00:00.000Z')`,
+				`CREATE TRIGGER broken BEFORE UPDATE ON recipes
+				 BEGIN SELECT RAISE(ABORT, 'broken'); END`
+			].map((statement) => d1.prepare(statement))
 		);
-		const now = new Date().toISOString() as `${string}Z`;
-		await port().writeUserFoodPreference({
-			actorUserId: alice.userId,
-			aggregate: {
-				id: uuidv7(),
-				workosUserId: alice.userId,
-				foodId: 'crisp',
-				preference: 'disallowed',
-				reason: 'Allergy',
-				schemaVersion: 1,
-				revision: 0,
-				createdAt: now,
-				updatedAt: now,
-				deletedAt: null,
-				conflictClocks: {}
-			}
-		});
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
 		// One household a night, and the one that waits is the oldest.
@@ -1975,9 +2074,9 @@ describe('what outlives a purged household whose unit it used', () => {
 				event: 'household_purge_waits',
 				householdId: 'org_gone',
 				since: '2000-02-01T00:00:00.000Z',
-				recipes: 0,
+				recipes: 1,
 				meals: 0,
-				foodPreferences: 1
+				foodPreferences: 0
 			}
 		]);
 		await expect(purge(d1, 1)).resolves.toMatchObject({ purged: ['org_free'], pending: [] });

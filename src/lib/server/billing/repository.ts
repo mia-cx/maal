@@ -109,15 +109,20 @@ const HOUSEHOLD_PURGE_STATEMENTS = [
 				AND NOT ${isSynced(owner)} ORDER BY event.rowid LIMIT ?2
 			)`
 	),
-	// Deleting these clears them wherever they are used, which no device would hear of. A food goes
-	// before its names, because a food that has to wait still needs them. A unit goes before the unit
-	// it is based on.
-	...['foods', 'food_aliases'].map(
-		(table) =>
-			`DELETE FROM ${table} WHERE rowid IN (
-				SELECT rowid FROM ${table} WHERE household_id = ?1 ORDER BY rowid LIMIT ?2
-			) AND NOT ${STILL_REFERENCED_SQL}`
-	),
+	// The ID of a food stays, without anything the household said about it: a person's preference can
+	// still name it, also one that a device sends later. Its names go after it, because a food that has
+	// to wait still needs them.
+	`UPDATE foods SET household_id = NULL, status = 'in_review', merged_into_id = NULL,
+	  default_measure_unit_id = NULL, default_measure_base_unit_id = NULL,
+	  deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+	 WHERE rowid IN (
+		SELECT rowid FROM foods WHERE household_id = ?1 ORDER BY rowid LIMIT ?2
+	) AND NOT ${STILL_REFERENCED_SQL}`,
+	`DELETE FROM food_aliases WHERE rowid IN (
+		SELECT rowid FROM food_aliases WHERE household_id = ?1 ORDER BY rowid LIMIT ?2
+	) AND NOT ${STILL_REFERENCED_SQL}`,
+	// Deleting these clears them wherever they are used, which no device would hear of. A unit goes
+	// before the unit it is based on.
 	`DELETE FROM units WHERE rowid IN (
 		SELECT rowid FROM units WHERE household_id = ?1 ORDER BY id = base_unit_id, rowid LIMIT ?2
 	) AND NOT ${STILL_REFERENCED_SQL}`,

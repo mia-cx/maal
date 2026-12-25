@@ -412,8 +412,8 @@ export const buildPortableArchive = (
 	const portableCheckIns = checkIns.map(withoutConflictClocks);
 	const preferences = {
 		version: PORTABLE_FILE_VERSION,
-		userFoodPreferences: storedPreferences.userFoodPreferences.filter(({ foodId }) =>
-			isKnown(foodId)
+		userFoodPreferences: storedPreferences.userFoodPreferences.filter(
+			({ foodId, foodName }) => isKnown(foodId) || typeof foodName === 'string'
 		),
 		userFoodDisplayPreferences: storedPreferences.userFoodDisplayPreferences.flatMap(
 			(row) => knownFoodDisplay(row, isKnown) ?? []

@@ -135,7 +135,8 @@ const portableValue = (value: unknown): unknown => {
 	return Object.fromEntries(
 		Object.entries(value)
 			.filter(
-				([key]) => !['conflictClocks', 'revision', 'schemaVersion', 'searchTokens'].includes(key)
+				([key]) =>
+					!['conflictClocks', 'revision', 'schemaVersion', 'searchTokens', 'foodName'].includes(key)
 			)
 			.toSorted(([left], [right]) => left.localeCompare(right))
 			.map(([key, field]) => [key, portableValue(field)])
@@ -406,7 +407,7 @@ const recordLabel = (
 	if (typeof own === 'string') {
 		return store === 'meals' && typeof row.date === 'string' ? `${own} · ${row.date}` : own;
 	}
-	return names.get(text(row.foodId ?? row.baseUnitId ?? row.mealId)) ?? '';
+	return names.get(text(row.foodId ?? row.baseUnitId ?? row.mealId)) ?? text(row.foodName);
 };
 
 const addWrite = (
@@ -787,7 +788,8 @@ const validatePlannedReferences = async (
 		requireReference(row.recipeVersionId, versionIds, 'pinned recipe version');
 	}
 	for (const row of state.writes.get('userFoodPreferences') ?? []) {
-		requireReference(row.foodId, foodIds, 'food preference');
+		// A food whose household is gone is known by the name the preference carries.
+		if (typeof row.foodName !== 'string') requireReference(row.foodId, foodIds, 'food preference');
 	}
 	for (const store of ['userFoodDisplayPreferences', 'householdFoodDisplayPreferences'] as const) {
 		for (const row of state.writes.get(store) ?? []) {

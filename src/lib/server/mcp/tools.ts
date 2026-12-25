@@ -602,7 +602,7 @@ export const tools: readonly ToolDefinition[] = [
 	{
 		name: 'get_food_profile',
 		description:
-			'Read the key owner’s active food preferences, custom foods and units, aliases, and display overrides. User-owned profile data is available through any granted paid household.',
+			'Read the key owner’s active food preferences, custom foods and units, aliases, and display overrides. A preference for a food that only a household knows carries its name as foodName. User-owned profile data is available through any granted paid household.',
 		inputSchema: Schema.Struct({ ...optionalHouseholdInput }),
 		annotations: { readOnlyHint: true },
 		handler: async (context, args) => {
