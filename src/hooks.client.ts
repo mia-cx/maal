@@ -8,6 +8,7 @@ import {
 } from '$lib/client/local/browser.js';
 import { refreshBillingOnLoad } from '$lib/client/billing.js';
 import { readRecoveryState } from '$lib/client/local/recovery.js';
+import { linkRecipeFoods } from '$lib/client/recipes/food-links.js';
 import { startForegroundRecipeRetention } from '$lib/client/recipes/retention.js';
 import { startDeviceSync } from '$lib/client/sync/device-coordinator.js';
 import { deLocalizeUrl, localizeHref } from '$lib/paraglide/runtime';
@@ -37,6 +38,7 @@ export const init: ClientInit = async () => {
 			throw new TypeError('Local recovery is required.');
 		}
 		startForegroundRecipeRetention(database);
+		void linkRecipeFoods(database);
 		void refreshBillingOnLoad(database, new URL(window.location.href));
 		startDeviceSync(database);
 	} catch {

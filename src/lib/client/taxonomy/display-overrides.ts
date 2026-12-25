@@ -381,9 +381,8 @@ export const saveHouseholdDisplayOverrides = async (
 	params: HouseholdTaxonomyEditorParams,
 	input: SaveHouseholdDisplayOverridesInput
 ): Promise<void> => {
-	// Only a food override needs the foods, so choosing units does not wait for them to install.
-	const ready = input.ingredientOverrides.length > 0 ? catalogReady : unitsReady;
-	await ready(context.database);
+	await unitsReady(context.database);
+	const shown = await loadDisplayOverrideRows(context.database, params.householdId, params.locale);
 	const presetRows = [
 		{ baseUnit: WEIGHT_FAMILY, preferredUnitAlias: input.preferredMassUnit.trim() },
 		{ baseUnit: VOLUME_FAMILY, preferredUnitAlias: input.preferredVolumeUnit.trim() },
@@ -399,11 +398,22 @@ export const saveHouseholdDisplayOverrides = async (
 	if (unitRows.some((row) => !row.baseUnit || !row.preferredUnitAlias)) {
 		invalid('Unit override rows must be complete.');
 	}
-	const ingredientRows = input.ingredientOverrides.map((row) => ({
+	const enteredFoods = input.ingredientOverrides.map((row) => ({
 		baseFood: row.baseFood.trim(),
 		preferredFoodAlias: row.preferredFoodAlias.trim(),
 		preferredMeasureUnit: row.preferredMeasureUnit.trim()
 	}));
+	const ingredientRows = enteredFoods.filter(
+		(row) =>
+			!shown.ingredientOverrides.some(
+				(saved) =>
+					saved.baseFood === row.baseFood &&
+					saved.preferredFoodAlias === row.preferredFoodAlias &&
+					saved.preferredMeasureUnit === row.preferredMeasureUnit
+			)
+	);
+	// Only a changed food needs the foods, so choosing units does not wait for them to install.
+	if (ingredientRows.length > 0) await catalogReady(context.database);
 	if (
 		ingredientRows.some(
 			(row) => !row.baseFood || !row.preferredFoodAlias || !row.preferredMeasureUnit
@@ -433,7 +443,6 @@ export const saveHouseholdDisplayOverrides = async (
 		})
 	);
 
-	const shown = await loadDisplayOverrideRows(context.database, params.householdId, params.locale);
 	const shownUnits = Map.groupBy(
 		[
 			{ baseUnit: WEIGHT_FAMILY, preferredUnitAlias: shown.preferredMassUnit },
@@ -467,7 +476,7 @@ export const saveHouseholdDisplayOverrides = async (
 	for (const row of ingredientRows) {
 		await saveFoodDisplayOverride(context, { ...params, row });
 	}
-	const desiredFoodIds = new Set(ingredientRows.map((row) => row.baseFood));
+	const desiredFoodIds = new Set(enteredFoods.map((row) => row.baseFood));
 	const obsoleteFoodRows = active(
 		await context.database.householdFoodDisplayPreferences
 			.where('householdId')
