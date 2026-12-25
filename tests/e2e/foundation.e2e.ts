@@ -84,7 +84,10 @@ test('links all legal policies from the homepage footer', async ({ page }) => {
 
 test('keeps the public legal policy index and privacy page available', async ({ page }) => {
 	await page.goto('/legal');
-	await page.getByRole('listitem').getByRole('link', { name: 'Privacy Policy' }).click();
+	await page
+		.getByRole('listitem')
+		.getByRole('link', { name: 'Privacy Policy', exact: true })
+		.click();
 	await expect(page).toHaveURL(/\/legal\/privacy$/);
 	await expect(page.getByRole('heading', { name: 'Privacy Policy' })).toBeVisible();
 });
