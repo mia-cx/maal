@@ -289,6 +289,22 @@ describe('someone who only knows the ID of another person’s picture', () => {
 		await expectUntouched();
 	});
 
+	test('a member of two households cannot carry it from one to the other', async () => {
+		await put(as('alice', ['org_home'], picture));
+		await addHousehold('org_second', ['alice', 'bob', 'dave']);
+		await followRecipe('alice', 'org_home', await addRecipe('alice', picture));
+		expect(await get(as('bob', ['org_home', 'org_second'], picture))).toBe(200);
+
+		// Its owner is a member there too, and shared it only at home.
+		await nameEverywhere('bob', 'org_second');
+		expect(await get(as('dave', ['org_second'], picture))).toBe(404);
+		await leave('org_home', 'bob');
+		expect(await get(as('bob', ['org_second'], picture))).toBe(404);
+
+		await addMeal('alice', 'org_second', picture);
+		expect(await get(as('dave', ['org_second'], picture))).toBe(200);
+	});
+
 	test.each(attackers)(
 		'%s cannot take it before its owner uploads it',
 		async (_who, attacker, home) => {
