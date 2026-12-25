@@ -23,3 +23,24 @@ They are in the chat, and the plan is in the [planning map](https://github.com/m
 - **Q10 Prices:** start with "On offer this week" for food you already plan to buy, plus the prices you pay yourself.
 - **Q11 Label:** "Advertentie · betaald door [brand]" instead of "sponsored default", with one switch to turn paid defaults
   off.
+
+## 3. Does the homepage with the playing cat go to staging?
+
+The cat swats at the pointer, and the homepage has its own hand and arrow pointers. The
+[pull request](https://github.com/mia-cx/maal/pull/232) is finished. Answer "ship it", or say what still looks off. I have
+not seen it in Safari on a Mac.
+
+## 4. Homepage: the week first?
+
+The order would become: week board, a week that goes off plan, cooking timer, check-in, servings, month, offline, connecting
+an AI assistant, prices. The timer now comes first. Answer "yes", or give your order.
+
+## 5. May GitHub block merges into `main` until all tests pass?
+
+GitHub now allows a merge with failing tests. Answer "yes" to turn the rule on.
+
+## 6. May a script put finished translations into the 10 language files?
+
+Your rule is that files are edited with the edit tools, never with a script. The planner has about 500 texts in 10
+languages. A script would only copy translations an agent already wrote into `messages/*.json`. Answer "yes", or the rule
+stays as it is.
