@@ -47,8 +47,15 @@
     {
       "idx": 6,
       "version": "6",
-      "when": 1798183851556,
-      "tag": "0006_pictures",
+      "when": 1798191807469,
+      "tag": "0006_membership_revision",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1798194267273,
+      "tag": "0007_pictures",
       "breakpoints": true
     }
   ]

@@ -32,3 +32,19 @@ export const RECIPE_VERSION_PENDING = 'recipe_version_pending' as const;
 export class ServerSyncUnavailable extends Data.TaggedError(
 	'SyncUnavailable'
 )<ServerSyncErrorFields> {}
+
+/**
+ * Refuses a commit made from a record that has changed since. `basedOn` is the sequence of its last
+ * change when it was read, and `versions` are what D1 holds of it now.
+ */
+export const requireBasis = (
+	basedOn: number | undefined,
+	versions: readonly { readonly last_sequence: number }[]
+): void => {
+	if (basedOn === undefined) return;
+	if (basedOn === Math.max(0, ...versions.map(({ last_sequence }) => last_sequence))) return;
+	throw new ServerSyncUnavailable({
+		code: 'record_changed',
+		message: 'The record changed after it was read.'
+	});
+};

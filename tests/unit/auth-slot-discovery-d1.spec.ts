@@ -3,8 +3,14 @@ import { Miniflare } from 'miniflare';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
 import { HouseholdDiscoveryEntrySchema } from '$lib/domain/household/administration.js';
-import { discoverActiveHouseholds } from '$lib/server/auth-slots/discovery.js';
+import { discoverActiveHouseholds as discover } from '$lib/server/auth-slots/discovery.js';
+import { readStoredMemberships } from '$lib/server/household-administration/memberships.js';
+import { commitBeforeBatch } from './d1-interleave.js';
 import { applyD1Migrations, readD1MigrationFiles } from './d1-test-migrations.js';
+
+/** A sign-in that nothing happens during. */
+const discoverActiveHouseholds = async (input: Omit<Parameters<typeof discover>[0], 'asked'>) =>
+	discover({ ...input, asked: await readStoredMemberships(input.database, input) });
 
 let miniflare: Miniflare;
 let database: D1Database;
@@ -79,6 +85,35 @@ describe('authenticated household discovery', () => {
 			membership_id: 'membership_alice',
 			role_slug: 'admin',
 			permissions: JSON.stringify(['households:write', 'meals:read'])
+		});
+	});
+
+	test('sends the role D1 has when a role change wins at the same time', async () => {
+		const answered = (roleSlug: string) => ({
+			database,
+			workosUserId: 'user_alice',
+			liveMemberships: [
+				{
+					membershipId: 'membership_alice',
+					householdId: 'org_family',
+					householdName: 'Family kitchen',
+					roleSlug,
+					permissions: roleSlug === 'admin' ? (['households:write'] as const) : [],
+					workosCreatedAt: now
+				}
+			],
+			now
+		});
+		await discoverActiveHouseholds(answered('member'));
+
+		const [entry] = await discoverActiveHouseholds({
+			...answered('member'),
+			database: commitBeforeBatch(database, () => discoverActiveHouseholds(answered('admin')))
+		});
+
+		expect(entry?.membership).toMatchObject({
+			roleSlug: 'admin',
+			permissions: ['households:write']
 		});
 	});
 

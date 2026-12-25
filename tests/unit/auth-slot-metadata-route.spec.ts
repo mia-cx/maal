@@ -55,7 +55,10 @@ const eventFor = (sealedSession?: string, completionProof?: string, query = '') 
 			env: {
 				DB: {
 					prepare: () => ({
-						bind: () => ({ first: async () => pendingDeletion })
+						bind: () => ({
+							first: async () => pendingDeletion,
+							all: async () => ({ results: [] })
+						})
 					})
 				}
 			}

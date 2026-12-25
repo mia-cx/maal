@@ -125,16 +125,17 @@ export const readPicture = (bucket: R2Bucket, id: string): Promise<R2ObjectBody 
 
 /**
  * Shares the picture of a meal's own content with its household. That takes the picture's owner: they
- * write the meal, or a meal there already follows their recipe with that picture. Run it before the
- * meal is written, in the same batch, because that meal may be the one that follows the recipe. A
- * share by anyone else is left out. Before the upload nobody can tell, so `storePicture` removes the
- * false ones then.
+ * put it in the meal (`sharedBy`), or a meal there already follows their recipe with that picture. Run
+ * it before the meal is written, in the same batch, because that meal may be the one that follows the
+ * recipe. A share by anyone else is left out. Before the upload nobody can tell, so `storePicture`
+ * removes the false ones then.
  */
 export const shareMealPictureStatements = (
 	database: D1Database,
 	input: {
 		readonly householdId: string;
-		readonly actorUserId: string;
+		/** Who put the picture in the meal, or null for a change that leaves the picture as it was. */
+		readonly sharedBy: string | null;
 		readonly imageUrl: unknown;
 	}
 ): D1PreparedStatement[] => {
@@ -145,7 +146,7 @@ export const shareMealPictureStatements = (
 			.prepare(
 				`INSERT INTO household_pictures (household_id, picture_id, owner_user_id)
 				 SELECT ?1, picture_id, owner_user_id FROM (
-				  SELECT ?2 AS picture_id, ?3 AS owner_user_id
+				  SELECT ?2 AS picture_id, ?3 AS owner_user_id WHERE ?3 IS NOT NULL
 				  UNION SELECT ?2, v.owner_user_id FROM recipe_versions v
 				   JOIN meals m ON m.followed_recipe_id = v.recipe_id
 				   WHERE v.recipe ->> '$.imageUrl' = '${PICTURE_SCHEME}' || ?2
@@ -154,7 +155,7 @@ export const shareMealPictureStatements = (
 				  WHERE p.id = shares.picture_id AND p.owner_user_id IS NOT shares.owner_user_id)
 				 ON CONFLICT DO NOTHING`
 			)
-			.bind(input.householdId, id, input.actorUserId)
+			.bind(input.householdId, id, input.sharedBy)
 	];
 };
 

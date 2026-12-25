@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import type { LiveMeal } from '$lib/domain/meals/schema.js';
 import { newPictureId, pictureAddress } from '$lib/domain/pictures.js';
 import type { RecipeAggregate } from '$lib/domain/recipes/schema.js';
+import { releasePurgedReferences } from '$lib/server/billing/purge-references.js';
 import {
 	D1RemoteDomainPort,
 	allMealConflictGroups,
@@ -137,14 +138,34 @@ const addRecipe = async (ownerUserId: string, picture: string): Promise<RecipeAg
 		operation: 'upsert'
 	});
 
-const writeMeal = (actorUserId: string, householdId: string, aggregate: LiveMeal) =>
+const writeMeal = (
+	actorUserId: string,
+	householdId: string,
+	aggregate: LiveMeal,
+	operation: 'upsert' | 'delete' = 'upsert'
+) =>
 	port.writeHouseholdMeal({
 		actorUserId,
 		householdId,
 		aggregate,
 		conflictGroups: allMealConflictGroups,
-		operation: 'upsert'
+		operation
 	});
+
+/** Gives a recipe or meal a line with a food that a household about to be purged owns. */
+const useFoodOf = async (householdId: string, kind: 'recipe' | 'meal', id: string) => {
+	await run('INSERT OR IGNORE INTO households (household_id) VALUES (?)', householdId);
+	await run(
+		"INSERT OR IGNORE INTO foods (id, source, household_id) VALUES ('crisp', 'community', ?)",
+		householdId
+	);
+	await run(
+		`INSERT INTO ${kind}_ingredients (id, ${kind}_id, line_index, original_text, source_food_label,
+		 food_id) VALUES (?, ?, 0, 'chili crisp', 'chili crisp', 'crisp')`,
+		uuidv7(),
+		id
+	);
+};
 
 /** Saves a meal with content of its own that names the picture. */
 const addMeal = (actorUserId: string, householdId: string, picture: string) =>
@@ -230,6 +251,55 @@ describe('who can fetch an uploaded picture', () => {
 		expect(await get(as('bob', ['org_home'], late))).toBe(200);
 	});
 
+	test('a household keeps it when its owner joins again under a new membership', async () => {
+		await followRecipe('alice', 'org_home', recipe);
+		const administration = new HouseholdAdministrationRepository(database);
+		await administration.projectMembership(
+			{
+				id: 'org_home:alice again',
+				householdId: 'org_home',
+				workosUserId: 'alice',
+				roleSlug: 'member',
+				permissions: PERMISSIONS,
+				directoryManaged: false,
+				createdAt: NOW,
+				updatedAt: NOW
+			},
+			await administration.storedMemberships('org_home'),
+			NOW
+		);
+		expect(
+			await database.prepare('SELECT followed_recipe_id, image_url FROM meals').first()
+		).toEqual({ followed_recipe_id: null, image_url: pictureAddress(picture) });
+		expect(await get(as('bob', ['org_home'], picture))).toBe(200);
+		await run('DELETE FROM recipes');
+		await run('DELETE FROM recipe_versions');
+		expect(await cleanUp()).toBe(0);
+	});
+
+	test('recipes and meals keep it when a purged household’s food leaves them', async () => {
+		const meal = await addMeal('alice', 'org_home', picture);
+		await followRecipe('alice', 'org_home', recipe);
+		await useFoodOf('org_gone', 'recipe', recipe.id);
+		await useFoodOf('org_gone', 'meal', meal!.id);
+		await expect(releasePurgedReferences(database, 'org_gone')).resolves.toBe(true);
+		for (const kind of ['recipe', 'meal']) {
+			expect(await database.prepare(`SELECT food_id FROM ${kind}_ingredients`).first()).toEqual({
+				food_id: null
+			});
+		}
+		expect(await get(as('alice', ['org_home'], picture))).toBe(200);
+		expect(await get(as('bob', ['org_home'], picture))).toBe(200);
+
+		// Both uses hold it, and nothing the purge wrote holds it after they are gone.
+		await run('DELETE FROM recipes');
+		await run('DELETE FROM recipe_versions');
+		expect(await cleanUp()).toBe(0);
+		await run('DELETE FROM meals');
+		expect(await cleanUp()).toBe(1);
+		expect(await leftInStorage()).toEqual({ rows: 0, objects: 0 });
+	});
+
 	test('a member who edits a meal that shows it keeps it there', async () => {
 		const following = await followRecipe('alice', 'org_home', recipe);
 		await writeMeal('bob', 'org_home', {
@@ -295,6 +365,32 @@ describe('someone who only knows the ID of another person’s picture', () => {
 		expect(await put(request, PICTURE)).toBe(409);
 		expect(await put(request, OTHER_PICTURE)).toBe(409);
 		await expectUntouched();
+	});
+
+	test.each([
+		[
+			'its owner moves the meal',
+			(meal: LiveMeal) => writeMeal('alice', 'org_home', { ...meal, date: '2099-01-01' as const })
+		],
+		[
+			'its owner brings the deleted meal back',
+			async (meal: LiveMeal) => {
+				await writeMeal('bob', 'org_home', meal, 'delete');
+				await writeMeal('alice', 'org_home', meal);
+			}
+		],
+		[
+			'the server takes a purged household’s food out of the meal',
+			async (meal: LiveMeal) => {
+				await useFoodOf('org_gone', 'meal', meal.id);
+				await expect(releasePurgedReferences(database, 'org_gone')).resolves.toBe(true);
+			}
+		]
+	])('gets nothing by putting it in a meal, also when %s', async (_what, change) => {
+		await put(as('alice', ['org_home'], picture));
+		const meal = await addMeal('bob', 'org_home', picture);
+		await change(meal!);
+		expect(await get(as('bob', ['org_home'], picture))).toBe(404);
 	});
 
 	test('a member of two households cannot carry it from one to the other', async () => {

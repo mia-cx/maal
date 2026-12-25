@@ -63,6 +63,21 @@ const upsertWhere = (
 		.bind(...columns.map((column) => row[column]!), ...binds);
 };
 
+/** Writes a row that never changes. One that is stored already stays as it is. */
+export const insertOnce = (
+	database: D1Database,
+	table: string,
+	row: Record<string, SqlValue>
+): D1PreparedStatement => {
+	const columns = Object.keys(row);
+	return database
+		.prepare(
+			`INSERT INTO ${assertIdentifier(table)} (${columns.map(assertIdentifier).join(', ')})
+			 VALUES (${columns.map(() => '?').join(', ')}) ON CONFLICT (id) DO NOTHING`
+		)
+		.bind(...columns.map((column) => row[column]!));
+};
+
 /** Writes `row`. A stored row with its ID changes only while its `ownerColumns` hold the same. */
 export const upsertOwned = (
 	database: D1Database,

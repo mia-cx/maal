@@ -181,9 +181,12 @@ units, whatever their role there. Without a plan or grant, nothing syncs.
   copy is whole. Someone who joined again has a new membership, which an older departure leaves alone. A
   member refresh changes nobody who joined or left after it asked WorkOS for the list.
   A departure never waits for content. The copy shows, in this order, the version the meal resolves to without
-  the check-ins whose version D1 lacks, the newest version there is, or the recipe itself. A meal is deleted
-  only when D1 has none of these. When someone had already left, only what D1 had by then counts, because
-  later edits were never shared.
+  the check-ins whose version D1 lacks, the newest version there is, or the recipe itself. When D1 has none of
+  these, the meal keeps its place in the plan without a recipe, with the last title it had itself, or “Meal”.
+  An answer from WorkOS can arrive after the membership changed. Every write to a membership raises its
+  `revision`. The Worker reads the stored ones before it asks WorkOS, and leaves alone what changed since. An
+  answer with a new membership ID means that the person left and joined again, so the stored membership ends
+  first, with its copies.
 - **Membership revoked on this device:** retain a read-only detached snapshot. It can be exported or
   explicitly forked with new IDs; it never uploads under the former household identity. When a local
   profile's membership ends, the device copies that household's meals of the profile's recipes, locally
@@ -199,7 +202,13 @@ units, whatever their role there. Without a plan or grant, nothing syncs.
   again, their frozen copy is deleted and they see the live household.
 - **Delete household:** cancel and refund billing first, then enter 30-day recoverable deletion. Remote access
   stops immediately. Recovery does not recreate a subscription. Final purge removes household content and
-  the WorkOS organization while retaining only required financial/idempotency audit identifiers.
+  the WorkOS organization while retaining only required financial/idempotency audit identifiers. A recipe, or
+  another household's meal, that used its foods or units first gets an ordinary server change that takes them
+  out and keeps the words, so its history, its devices, and its row agree. The change starts from the record as
+  it is, and when it can't be written the purge goes on the next night. A recipe line that loses its food or
+  unit gets a new ID, so a device keeps its own links only on the other lines. The foods and units are deleted
+  only when nothing that syncs uses them any more, checked in the same batch. Otherwise that also waits for
+  the next night.
 - **Delete account:** someone who pays for a household cancels or transfers billing first, and the only admin
   of other members appoints another. The account then enters 30-day recoverable deletion. Only its
   `account_deletion_requests` row changes, so a restore brings back everything. Every authenticated route
@@ -719,10 +728,11 @@ An upload is accepted only when its ID matches the sender and the file (§5.2). 
 or changes hands, and sending it again is harmless.
 
 **Sharing.** Only a picture's owner shares it with a household. The batch that stores a meal with content of its
-own shares the meal's picture when its owner writes the meal, or when a meal there already follows their recipe
-with that picture. A departure does the same for the meals it turns into copies (§4.3). A meal can arrive before
-its picture, so such a row names who claims to be the owner, and the upload removes the rows that name anyone
-else. The nightly job removes a row once no meal in the household names its picture.
+own shares the meal's picture when its owner puts it there, or when a meal there already follows their recipe
+with that picture. A change that leaves the picture as it was shares nothing, whoever makes it. A departure
+shares the leaver's pictures that its copies show (§4.3). A meal can arrive before its picture, so such a row
+names who claims to be the owner, and the upload removes the rows that name anyone else. The nightly job removes
+a row once no meal in the household names its picture.
 
 **Who may see one.** The Worker decides on every request, and naming a picture never gives access to it:
 
@@ -774,6 +784,7 @@ one kind the same ID is rejected as `part_id_repeated`, because D1 can hold only
 ### 8.2 Ordering and reconciliation
 
 - Routine live mutations resolve latest-wins by committed D1 sequence within their named conflict group.
+- A recipe version is only ever inserted. The same version from another device gets a `duplicate` receipt.
 - Bootstrap/backfill compare the original UTC event `occurredAt`. If contenders differ by more than the
   staleness threshold (§8.5), later event time wins regardless of upload order. Within the threshold, D1
   commit order resolves possible skew.
