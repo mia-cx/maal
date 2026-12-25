@@ -8,7 +8,7 @@
  * from someone outside any of the importer's households: that person may have changed it since the
  * archive was made, and only they can sync it.
  */
-import { catalogIdsInUse, visibleSubmitters } from '$lib/client/local/catalog-usage.js';
+import { catalogIdsInUse, catalogViewer } from '$lib/client/local/catalog-usage.js';
 import type { MaalDatabase } from '$lib/client/local/database.js';
 import type { CatalogRow } from '$lib/domain/taxonomy/schema.js';
 
@@ -30,19 +30,21 @@ const BOOKKEEPING = new Set([
 	'conflictClocks'
 ]);
 
-/** What a row says, whatever its revision. */
+/** What a row says, whatever its revision. A shared row can lack `householdId`, which says the same. */
 export const contentOf = (row: object): string =>
 	JSON.stringify(
 		Object.entries(row)
-			.filter(([field]) => !BOOKKEEPING.has(field))
+			.filter(
+				([field, value]) => !BOOKKEEPING.has(field) && !(field === 'householdId' && value === null)
+			)
 			.toSorted(([left], [right]) => (left < right ? -1 : 1))
 	);
 
 export interface CatalogReuse {
 	/** Whether a restored record may point at the row this device holds under this ID. */
 	readonly mayReuse: (store: CatalogStore, id: string) => boolean;
-	/** Whether the importer can already pick this person's rows, in at least one household. */
-	readonly canPick: (userId: unknown) => boolean;
+	/** Whether the importer can already pick this row, in at least one household. */
+	readonly canPick: ReturnType<typeof catalogViewer>;
 }
 
 export const catalogReuse = async (
@@ -57,16 +59,19 @@ export const catalogReuse = async (
 		memberships.filter(({ status }) => status === 'active'),
 		({ householdId }) => householdId
 	);
-	const hasMember = (userId: unknown) => (householdId: string) =>
+	const hasMember = (userId: string | null) => (householdId: string) =>
 		activeMembers.get(householdId)?.some(({ workosUserId }) => workosUserId === userId) ?? false;
-	const pickable: ReadonlySet<unknown> = visibleSubmitters(importerId, memberships);
-	const canPick = (userId: unknown) => pickable.has(userId);
+	const canPick = catalogViewer(importerId, memberships);
 	/**
-	 * Someone the importer shares a household with now, and whose rows each of the importer's
-	 * households sees, detached ones included, so it does not matter which one a record is for.
+	 * A row from someone the importer shares a household with now, and that each of the importer's
+	 * households sees, detached ones included, so it does not matter which one a record is for. A
+	 * row that a household keeps never travels with a record, so it only has to be the importer's.
 	 */
-	const isEverywhere = (userId: unknown) =>
-		userId === importerId || (canPick(userId) && householdIds.every(hasMember(userId)));
+	const isSafe = (row: CatalogRow) =>
+		canPick(row) &&
+		(typeof row.householdId === 'string' ||
+			row.submittedByUserId === importerId ||
+			householdIds.every(hasMember(row.submittedByUserId)));
 
 	const ids = new Map<CatalogStore, ReadonlySet<string>>();
 	const catalog: CatalogRow[] = [];
@@ -75,9 +80,7 @@ export const catalogReuse = async (
 		ids.set(store, new Set(rows.map(({ id }) => id)));
 		catalog.push(...rows);
 	}
-	const barred = catalog.filter(
-		(row) => row.status === 'in_review' && !isEverywhere(row.submittedByUserId)
-	);
+	const barred = catalog.filter((row) => row.status === 'in_review' && !isSafe(row));
 	return {
 		canPick,
 		mayReuse: (store, id) => {

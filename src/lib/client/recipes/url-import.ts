@@ -147,7 +147,7 @@ export const confirmUrlImport = async (
 	const edited = mergeEditorIntoImportedCandidate(
 		candidate,
 		recipe,
-		await loadUnitCatalog(database, context.ownerUserId)
+		await loadUnitCatalog(database, context.ownerUserId, recipe.ingredients)
 	);
 	return recipe.id.startsWith('draft-recipe-')
 		? commitImportedRecipeCandidate(database, context, edited)

@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import { uuidv7 } from 'uuidv7';
 
@@ -27,7 +27,9 @@ test('preserves the approved recipe library and editor interactions', async () =
 	await screen.getByRole('button', { name: 'Add recipe' }).click();
 	await expect.element(page.getByRole('heading', { name: 'Add recipe' })).toBeVisible();
 	await page.getByLabelText('Title').fill('Freezer tomato soup');
-	await page.getByRole('textbox', { name: 'Ingredient 1', exact: true }).fill('tomatoes');
+	await page.getByRole('button', { name: 'Ingredient 1', exact: true }).click();
+	await page.getByPlaceholder('Search foods').fill('tomatoes');
+	await userEvent.keyboard('{Escape}');
 	await page.getByRole('button', { name: 'Save recipe' }).click();
 
 	await expect.poll(() => onsave.mock.calls.length).toBe(1);

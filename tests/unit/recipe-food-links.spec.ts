@@ -13,6 +13,7 @@ import {
 	updateRecipeFromEditor,
 	type RecipeEditorPatch
 } from '$lib/client/recipes/index.js';
+import { addFood } from '$lib/client/taxonomy/index.js';
 import type { RecipeAggregate } from '$lib/domain/recipes/schema.js';
 import type { RecipeVersion } from '$lib/domain/recipes/versions.js';
 
@@ -42,7 +43,9 @@ const context = {
 	originDeviceId: uuidv7()
 } as const;
 
-const bread = (...lines: { id?: string; item: string }[]): RecipeEditorPatch => ({
+const bread = (
+	...lines: { id?: string; amount?: string; item: string; foodId?: string }[]
+): RecipeEditorPatch => ({
 	title: 'Bread',
 	description: null,
 	imageUrl: null,
@@ -54,7 +57,13 @@ const bread = (...lines: { id?: string; item: string }[]): RecipeEditorPatch => 
 	prepTimeMinutes: null,
 	cookTimeMinutes: null,
 	yield: null,
-	ingredients: lines.map(({ id = null, item }) => ({ id, amount: '2', unit: 'cups', item })),
+	ingredients: lines.map(({ id = null, amount = '2', item, foodId }) => ({
+		id,
+		amount,
+		unit: 'cups',
+		item,
+		foodId
+	})),
 	instructions: []
 });
 
@@ -109,6 +118,83 @@ test('links the words a person changed a line to, not the ones they replaced', a
 	const after = await stored(database, saved.id);
 	expect(foodsOf(after)).toEqual([['sugar', 'sugar']]);
 	expect(after.conflictClocks).toEqual(edited.conflictClocks);
+});
+
+test('an earlier version gets the food of its own words, also when the line changed since', async () => {
+	const { database, letFoodsArrive } = await newDevice();
+	const saved = await createRecipeFromEditor(database, context, bread({ item: 'flour' }));
+	const id = saved.ingredients[0]!.id;
+	await updateRecipeFromEditor(database, context, saved.id, bread({ id, item: 'sugar' }));
+
+	letFoodsArrive();
+	await linkRecipeFoods(database);
+
+	const versions = (await database.recipeVersions.toArray()) as unknown as RecipeVersion[];
+	expect(versions.map(({ recipe }) => foodsOf(recipe)).toSorted()).toEqual([
+		[['flour', 'flour']],
+		[['sugar', 'sugar']]
+	]);
+});
+
+test('a line without a food is looked up again when its amount changes', async () => {
+	const { database, letFoodsArrive } = await newDevice();
+	letFoodsArrive();
+	const saved = await createRecipeFromEditor(database, context, bread({ item: 'love' }));
+	await linkRecipeFoods(database);
+	expect(foodsOf(await stored(database, saved.id))).toEqual([['love', null]]);
+	const love = await addFood(
+		{ database, authSlotId: context.authSlotId, originDeviceId: context.originDeviceId },
+		{ name: 'love', locale: 'en-US', submittedByUserId: context.ownerUserId, keptBy: null }
+	);
+
+	await updateRecipeFromEditor(
+		database,
+		context,
+		saved.id,
+		bread({ id: saved.ingredients[0]!.id, amount: '3', item: 'love' })
+	);
+	await linkRecipeFoods(database);
+
+	expect(foodsOf(await stored(database, saved.id))).toEqual([['love', love]]);
+});
+
+test('a food someone picked is saved with the recipe, and linking the other lines leaves it', async () => {
+	const { database, letFoodsArrive } = await newDevice();
+	const own = await addFood(
+		{ database, authSlotId: context.authSlotId, originDeviceId: context.originDeviceId },
+		{ name: 'flour', locale: 'en-US', submittedByUserId: context.ownerUserId, keptBy: null }
+	);
+	const picked = { item: 'flour', foodId: own };
+
+	const saved = await createRecipeFromEditor(database, context, bread(picked, { item: 'sugar' }));
+	expect(foodsOf(saved)).toEqual([
+		['flour', own],
+		['sugar', null]
+	]);
+	// Picking it for a line that is already saved counts too.
+	const edited = await updateRecipeFromEditor(
+		database,
+		context,
+		saved.id,
+		bread({ ...picked, id: saved.ingredients[0]!.id }, { ...picked, id: saved.ingredients[1]!.id })
+	);
+	expect(foodsOf(edited)).toEqual([
+		['flour', own],
+		['flour', own]
+	]);
+	const other = await createRecipeFromEditor(database, context, bread(picked, { item: 'sugar' }));
+
+	letFoodsArrive();
+	await linkRecipeFoods(database);
+
+	expect(foodsOf(await stored(database, saved.id))).toEqual([
+		['flour', own],
+		['flour', own]
+	]);
+	expect(foodsOf(await stored(database, other.id))).toEqual([
+		['flour', own],
+		['sugar', 'sugar']
+	]);
 });
 
 test('a backup restores on a new device whose foods are still installing', async () => {

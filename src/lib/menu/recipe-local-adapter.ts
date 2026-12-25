@@ -65,7 +65,9 @@ export const recipeMenuItemToEditorPatch = (recipe: RecipeMenuItem): RecipeEdito
 		id: ingredient.id ?? null,
 		amount: ingredient.amount,
 		unit: ingredient.unit ?? '',
-		item: ingredient.item
+		item: ingredient.item,
+		unitId: ingredient.unitId,
+		foodId: ingredient.foodId
 	})),
 	instructions: (recipe.instructions ?? []).map((instruction) => ({
 		id: instruction.id ?? null,

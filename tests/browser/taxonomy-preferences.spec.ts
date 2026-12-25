@@ -42,11 +42,12 @@ test('names a gram in the weight field, and still shows it after a reload', asyn
 	const { database, props, screen } = await openSettings();
 
 	await screen.getByTestId('weight-unit').getByRole('button').click();
-	// Saving "lb." picks pounds, so the option must not promise to rename grams.
+	// "lb." already names pounds, so there is nothing to add.
 	await page.getByPlaceholder('Search units').fill('lb.');
-	await expect.element(page.getByText('Use “lb”')).toBeVisible();
+	await expect.element(page.getByRole('option', { name: 'lb', exact: true })).toBeVisible();
+	await expect.element(page.getByText('Add “lb.”')).not.toBeInTheDocument();
 	await page.getByPlaceholder('Search units').fill('house gram');
-	await page.getByText('Call grams “house gram”').click();
+	await page.getByRole('option', { name: 'Add “house gram”' }).click();
 	await screen.getByRole('button', { name: 'Save overrides' }).click();
 	await expect.poll(async () => database.householdUnitDisplayPreferences.count()).toBe(3);
 
@@ -57,7 +58,31 @@ test('names a gram in the weight field, and still shows it after a reload', asyn
 		.toHaveTextContent('house gram');
 	await expect(
 		database.unitAliases.filter((row) => row.alias === 'house gram').toArray()
-	).resolves.toMatchObject([{ unitId: 'grams', status: 'in_review' }]);
+	).resolves.toMatchObject([
+		{ unitId: 'grams', status: 'in_review', submittedByUserId: 'user_alice', householdId: null }
+	]);
+});
+
+test('a name can stay in the household, and is shared unless someone says so', async () => {
+	const { database, screen } = await openSettings();
+
+	await screen.getByTestId('weight-unit').getByRole('button').click();
+	await page.getByPlaceholder('Search units').fill('house gram');
+	const keep = page.getByRole('checkbox', { name: 'Add this name for this household only' });
+	await expect.element(keep).not.toBeChecked();
+	await page.getByRole('button', { name: 'What happens otherwise' }).click();
+	await expect
+		.poll(() => document.querySelector('[data-slot="tooltip-content"]')?.textContent)
+		.toContain('Otherwise it goes into review for Maal’s global database');
+	await keep.click();
+	await page.getByRole('option', { name: 'Add “house gram”' }).click();
+
+	await expect
+		.poll(() => database.unitAliases.filter((row) => row.alias === 'house gram').toArray())
+		.toMatchObject([{ householdId: 'household_one', submittedByUserId: null }]);
+	await expect(database.outbox.toArray()).resolves.toMatchObject([
+		{ scopeKind: 'household', scopeId: 'household_one', entityKind: 'unitAlias' }
+	]);
 });
 
 test('offers and saves units while the foods are still installing', async () => {
