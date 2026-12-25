@@ -5,8 +5,15 @@
  * WorkOS, and hand them over with the answer: one that changed in between stays as it is.
  */
 import { activeHouseholdIds, newMemberCatalogStatements } from '$lib/server/sync/catalog.js';
-import { queryAll } from '$lib/server/sync/d1-snapshot.js';
-import { endLeftoverLinks } from '$lib/server/sync/household-d1-repository.js';
+import {
+	MAX_COMMIT_ATTEMPTS,
+	assertStatement,
+	queryAll,
+	type CommitGuard
+} from '$lib/server/sync/d1-snapshot.js';
+import { departureCopies } from '$lib/server/sync/household-d1-repository.js';
+
+import { asHouseholdAdministrationError } from './errors.js';
 
 /** A membership as D1 held it when WorkOS was asked. */
 export interface StoredMembership {
@@ -57,34 +64,79 @@ export const readStoredMemberships = async (
 };
 
 /**
- * Prepares someone to become active in the households where they aren't yet. First, the links to
- * their recipes that an earlier departure left behind end, so nothing they edited while away is
- * shared (spec §4.3). The statements it returns share what they have in review.
+ * Ends exactly this active membership and, in the same batch, turns the household's meals that
+ * follow the leaver's recipes into meal copies (spec §4.3). The batch writes nothing unless the
+ * membership is still the one that was read, its household is still there, and nothing the copies
+ * were planned from changed. Then everything is read again. A membership that already ended, or that
+ * changed after `revision`, stays as it is.
  */
-const prepareToJoin = async (
+export const endMembership = async (
+	database: D1Database,
+	membershipId: string,
+	now: string,
+	revision?: number
+): Promise<void> => {
+	for (let attempt = 1; ; attempt += 1) {
+		const membership = await database
+			.prepare(
+				`SELECT household_id, workos_user_id, status, revision
+				 FROM household_memberships WHERE membership_id = ?`
+			)
+			.bind(membershipId)
+			.first<{ household_id: string; workos_user_id: string; status: string; revision: number }>();
+		if (membership?.status !== 'active') return;
+		if (revision !== undefined && membership.revision !== revision) return;
+		const { household_id: householdId, workos_user_id: leaverUserId } = membership;
+		const copies = await departureCopies(database, { householdId, leaverUserId, receivedAt: now });
+		const sameMembership: CommitGuard = {
+			sql: `(SELECT COUNT(*) FROM household_memberships m
+				JOIN households h ON h.household_id = m.household_id
+				WHERE m.membership_id = ? AND m.household_id = ? AND m.workos_user_id = ?
+				AND m.status = 'active' AND m.revision = ?)`,
+			binds: [membershipId, householdId, leaverUserId, membership.revision],
+			value: 1
+		};
+		try {
+			await database.batch([
+				assertStatement(database, [sameMembership, copies.guard]),
+				database
+					.prepare(
+						`UPDATE household_memberships SET status = 'revoked', last_verified_at = ?,
+						  updated_at = ?, revision = revision + 1 WHERE membership_id = ?`
+					)
+					.bind(now, now, membershipId),
+				...copies.statements
+			]);
+			return;
+		} catch (cause) {
+			if (attempt === MAX_COMMIT_ATTEMPTS) {
+				throw asHouseholdAdministrationError(cause, 'projection_write_failed');
+			}
+		}
+	}
+};
+
+/** Statements that share what someone has in review with the households where they aren't active yet. */
+const joinStatements = async (
 	database: D1Database,
 	workosUserId: string,
 	memberships: readonly AnsweredMembership[],
 	now: string
 ): Promise<D1PreparedStatement[]> => {
 	const current = new Set(await activeHouseholdIds(database, workosUserId));
-	const joining = memberships.filter(({ householdId }) => !current.has(householdId));
-	for (const { householdId } of joining) {
-		await endLeftoverLinks(database, { householdId, ownerUserId: workosUserId, receivedAt: now });
-	}
-	return newMemberCatalogStatements(
-		database,
-		workosUserId,
-		joining.map(({ id, householdId }) => ({ membershipId: id, householdId })),
-		now
-	);
+	const joining = memberships
+		.filter(({ householdId }) => !current.has(householdId))
+		.map(({ id, householdId }) => ({ membershipId: id, householdId }));
+	return newMemberCatalogStatements(database, workosUserId, joining, now);
 };
 
 /**
  * Statements that store the memberships WorkOS answered with, where `asked` is what D1 held before it
- * was asked. A membership that changed since, for example because the person left, stays as it is.
- * Only a newer role still reaches one that is active under the same ID. Run them in one batch, after
- * the households they name exist.
+ * was asked. One that changed since, for example because the person left, stays as it is. Run them in
+ * one batch, after the households they name exist.
+ *
+ * A new membership ID means that the person left and joined again. So the membership D1 still has
+ * ends first, like any departure, while its recipes still count as shared.
  */
 export const membershipStatements = async (
 	database: D1Database,
@@ -94,15 +146,23 @@ export const membershipStatements = async (
 ): Promise<D1PreparedStatement[]> => {
 	const statements: D1PreparedStatement[] = [];
 	for (const [workosUserId, theirs] of Map.groupBy(answered, (one) => one.workosUserId)) {
+		/** The revision each stored membership has by the time the answer is stored. */
+		const expected = new Map<string, number>();
+		for (const { id, householdId } of theirs) {
+			const before = asked.find(
+				(stored) => stored.householdId === householdId && stored.workosUserId === workosUserId
+			);
+			if (before === undefined) continue;
+			const { membershipId, active, revision } = before;
+			const rejoined = active && membershipId !== id;
+			if (rejoined) await endMembership(database, membershipId, now, revision);
+			expected.set(householdId, rejoined ? revision + 1 : revision);
+		}
 		statements.push(
 			database
 				.prepare('INSERT INTO users (workos_user_id) VALUES (?) ON CONFLICT DO NOTHING')
 				.bind(workosUserId),
 			...theirs.map((membership) => {
-				const before = asked.find(
-					(stored) =>
-						stored.householdId === membership.householdId && stored.workosUserId === workosUserId
-				);
 				return database
 					.prepare(
 						`INSERT INTO household_memberships AS stored
@@ -120,9 +180,7 @@ export const membershipStatements = async (
 						  last_verified_at = excluded.last_verified_at,
 						  updated_at = excluded.updated_at,
 						  revision = stored.revision + 1
-						 WHERE stored.revision = ? OR (stored.status = 'active'
-						  AND stored.membership_id = excluded.membership_id
-						  AND stored.last_verified_at <= excluded.last_verified_at)`
+						 WHERE stored.revision = ?`
 					)
 					.bind(
 						membership.id,
@@ -135,10 +193,10 @@ export const membershipStatements = async (
 						now,
 						now,
 						// No revision is 0, so a row that appeared since is left alone.
-						before?.revision ?? 0
+						expected.get(membership.householdId) ?? 0
 					);
 			}),
-			...(await prepareToJoin(database, workosUserId, theirs, now))
+			...(await joinStatements(database, workosUserId, theirs, now))
 		);
 	}
 	return statements;

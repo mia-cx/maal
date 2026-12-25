@@ -44,8 +44,8 @@ import { MEAL_CONFLICT_GROUPS } from '$lib/domain/meals/schema.js';
 import type { RecipeAggregate } from '$lib/domain/recipes/schema.js';
 import { newestContentVersion, recipeVersion } from '$lib/domain/recipes/versions.js';
 import { discoverActiveHouseholds } from '$lib/server/auth-slots/discovery.js';
-import { D1RemoteDomainPort } from '$lib/server/domain/remote-port.js';
 import { BillingRepository, purgeExpiredHouseholds } from '$lib/server/billing/index.js';
+import { D1RemoteDomainPort } from '$lib/server/domain/remote-port.js';
 import { readStoredMemberships } from '$lib/server/household-administration/memberships.js';
 import { HouseholdAdministrationRepository } from '$lib/server/household-administration/repository.js';
 import { candidateFromToolRecipe } from '$lib/server/mcp/builders.js';
@@ -56,14 +56,16 @@ import {
 	backfillUserSync,
 	bootstrapHouseholdSync,
 	bootstrapUserSync,
-	endAllLeftoverLinks,
 	pullHouseholdSync,
 	pullUserSync,
 	pushHouseholdSync,
 	pushUserSync
 } from '$lib/server/sync/index.js';
+import { ServerSyncBootstrapRequired } from '$lib/server/sync/errors.js';
 import { readRecipeVersions } from '$lib/server/sync/recipe-versions.js';
+import { SyncBootstrapRequired } from '$lib/sync/contracts.js';
 
+import { applyD1Migration, readD1MigrationFiles } from './d1-test-migrations.js';
 import { MCP_TEST_DEVICE, createMcpTestDatabase } from './mcp-test-helpers.js';
 
 const householdId = 'org_family';
@@ -196,7 +198,15 @@ const openDevice = async (
 	};
 	const households = new D1HouseholdSyncRepository(database);
 	const householdTransport: HouseholdSyncTransport = {
-		pull: async (_slot, request) => pullHouseholdSync(households, householdId, request),
+		pull: async (_slot, request) => {
+			try {
+				return await pullHouseholdSync(households, householdId, request);
+			} catch (error) {
+				// Over HTTP, the device gets its own error for this.
+				if (error instanceof ServerSyncBootstrapRequired) throw new SyncBootstrapRequired(error);
+				throw error;
+			}
+		},
 		push: async (_slot, request) =>
 			pushHouseholdSync(households, householdId, member.userId, request),
 		bootstrap: async (_slot, request) => bootstrapHouseholdSync(households, householdId, request),
@@ -278,6 +288,16 @@ const editRecipe = (device: Device, recipeId: string, title: string, occurredAt?
 		ingredients: [{ id: null, amount: '1', unit: 'kg', item: 'tomatoes' }],
 		instructions: [{ id: null, position: 1, text: 'Simmer.' }]
 	});
+
+/** Runs what a migration does to the data again. Its schema change is already in place. */
+const rerunMigration = async (name: string) => {
+	const migration = (await readD1MigrationFiles()).find((file) => file.name === name)!;
+	const source = migration.source
+		.split('--> statement-breakpoint')
+		.filter((statement) => !statement.trimStart().startsWith('ALTER TABLE'))
+		.join('--> statement-breakpoint');
+	await applyD1Migration(d1, { name, source });
+};
 
 /** Pushes one check-in straight to the household sync service. */
 const pushCheckIn = (actorUserId: string, checkIn: unknown, database: D1Database = d1) =>
@@ -1146,6 +1166,65 @@ describe('a member leaving the household', () => {
 		await expect(membershipOf(alice.userId)).resolves.toMatchObject({ status: 'active' });
 	});
 
+	test.each([
+		[
+			'an answer about one member',
+			async () =>
+				administration().projectMembership(
+					identityOf(alice.userId, 'membership_again'),
+					await storedNow(),
+					new Date().toISOString()
+				)
+		],
+		[
+			'a refresh',
+			async () =>
+				administration().projectMemberships(
+					[identityOf(alice.userId, 'membership_again'), identityOf(bob.userId)],
+					await storedNow(),
+					new Date().toISOString()
+				)
+		],
+		[
+			'a sign-in',
+			async () =>
+				discoverActiveHouseholds({
+					database: d1,
+					workosUserId: alice.userId,
+					asked: await storedNow(),
+					liveMemberships: [
+						{
+							membershipId: 'membership_again',
+							householdId,
+							householdName: 'Family',
+							roleSlug: 'member',
+							permissions: [...permissions]
+						}
+					],
+					now: new Date().toISOString()
+				})
+		]
+	] as const)(
+		'someone %s shows under a new membership left first, and then joined',
+		async (_name, answer) => {
+			const { device, recipe, meal } = await planned();
+
+			await answer();
+
+			await expect(membershipOf(alice.userId)).resolves.toEqual({
+				id: 'membership_again',
+				status: 'active'
+			});
+			await expect(storedMeal(meal.id)).resolves.toEqual({ title: 'Sunday soup', follows: null });
+			await editRecipe(device, recipe.id, 'Not planned here any more');
+			await device.syncUser();
+			const { results } = await d1
+				.prepare("SELECT payload FROM sync_changes WHERE audience_kind = 'household'")
+				.all();
+			expect(JSON.stringify(results)).not.toContain('Not planned here any more');
+		}
+	);
+
 	test('a departure whose answer got lost leaves a rejoined member alone', async () => {
 		const { recipe } = await planned();
 		let meal: { readonly id: string } | undefined;
@@ -1193,265 +1272,86 @@ describe('a member leaving the household', () => {
 		).resolves.toBe(0);
 	});
 
-	/**
-	 * Alice leaves without her links ending, as departures once did. The clock that wrote down when is
-	 * far ahead, so only the order in which D1 stored things tells what came after.
-	 */
-	const leaveUnnoticed = () =>
-		d1
-			.prepare(
-				`UPDATE household_memberships SET status = 'revoked', updated_at = '2999-01-01T00:00:00.000Z'
-				 WHERE workos_user_id = ?`
+	/** Everything D1 holds of the household, to see that nothing changed. */
+	const everything = async () =>
+		Promise.all(
+			['household_memberships', 'meals', 'sync_changes', 'sync_entity_versions'].map(
+				async (table) => (await d1.prepare(`SELECT * FROM ${table}`).all()).results
 			)
-			.bind(alice.userId)
-			.run();
-	const leaveLinkBehind = async () => {
-		const setup = await planned();
-		await leaveUnnoticed();
-		return setup;
-	};
-	const editInPrivate = async (device: Device, recipeId: string) => {
-		await editRecipe(device, recipeId, 'Private after leaving');
-		await device.syncUser();
-	};
-	const householdLog = async () =>
-		JSON.stringify(
-			(await d1.prepare("SELECT payload FROM sync_changes WHERE audience_kind = 'household'").all())
-				.results
 		);
 
-	test.each([
-		['the departure is repeated', () => revoke(alice.userId)],
-		['the nightly cleanup runs', () => endAllLeftoverLinks(d1, new Date().toISOString())],
-		[
-			'its owner joins again',
-			async () =>
-				administration().projectMembership(
-					identityOf(alice.userId, 'membership_again'),
-					await storedNow(),
-					new Date().toISOString()
-				)
-		],
-		[
-			'a refresh finds its owner back',
-			async () =>
-				administration().projectMemberships(
-					[identityOf(alice.userId, 'membership_again'), identityOf(bob.userId)],
-					await storedNow(),
-					new Date().toISOString()
-				)
-		],
-		[
-			'its owner signs in as a member again',
-			async () =>
-				discoverActiveHouseholds({
-					database: d1,
-					workosUserId: alice.userId,
-					asked: await storedNow(),
-					liveMemberships: [
-						{
-							membershipId: 'membership_again',
-							householdId,
-							householdName: 'Family',
-							roleSlug: 'member',
-							permissions: [...permissions]
-						}
-					],
-					now: new Date().toISOString()
-				})
-		]
-	] as const)('a leftover link ends with what was shared when %s', async (_name, end) => {
-		const { device, recipe, meal } = await leaveLinkBehind();
-		await editInPrivate(device, recipe.id);
-
-		await end();
-
-		await expect(storedMeal(meal.id)).resolves.toEqual({ title: 'Sunday soup', follows: null });
-		// Nor does a later edit reach the household, whether or not she is back.
-		await editRecipe(device, recipe.id, 'Private and later');
-		await device.syncUser();
-		const bobDevice = await openDevice(bob);
-		await bobDevice.sync();
-		expect(await titles(bobDevice.database)).toEqual(new Map([[meal.id, 'Sunday soup']]));
-		expect(await householdLog()).not.toContain('Private');
-	});
-
-	test('a leftover link ends with the change from before the departure when no version is left', async () => {
-		const { device, recipe, meal } = await leaveLinkBehind();
-		await editInPrivate(device, recipe.id);
-		await d1.prepare('UPDATE recipe_versions SET recipe = NULL').run();
+	test('ending a membership that already ended does nothing at all', async () => {
+		await planned();
+		await revoke(alice.userId);
+		const before = await everything();
 
 		await revoke(alice.userId);
 
-		await expect(storedMeal(meal.id)).resolves.toEqual({ title: 'Sunday soup', follows: null });
-	});
-
-	test('a leftover link ends with an edit its owner still shared', async () => {
-		const { device, recipe, meal } = await planned();
-		await editRecipe(device, recipe.id, 'Shared before leaving');
-		await device.syncUser();
-		await leaveUnnoticed();
-		await editInPrivate(device, recipe.id);
-
-		await revoke(alice.userId);
-
-		await expect(storedMeal(meal.id)).resolves.toEqual({
-			title: 'Shared before leaving',
-			follows: null
-		});
+		await expect(everything()).resolves.toEqual(before);
 	});
 
 	test.each([
-		['as it was before its owner left', false, 'Sunday soup'],
-		['but not once its owner edited it after leaving', true, 'Meal']
+		['a plain title', null],
+		['the last title it had itself', 'Our own name']
 	] as const)(
-		'a leftover link ends with the recipe’s own row when nothing else is left, %s',
-		async (_name, edited, title) => {
-			const { device, recipe, meal } = await leaveLinkBehind();
-			if (edited) await editInPrivate(device, recipe.id);
-			await d1.batch([
-				d1.prepare('DELETE FROM recipe_versions WHERE recipe IS NOT NULL'),
-				d1.prepare('DELETE FROM sync_changes')
-			]);
-
-			await endAllLeftoverLinks(d1, new Date().toISOString());
-
-			await expect(storedMeal(meal.id)).resolves.toEqual({ title, follows: null });
-		}
-	);
-
-	test('the nightly cleanup does a part of each household, and goes on where it stopped', async () => {
-		const { recipe, meal } = await leaveLinkBehind();
-		// The second household has more than one night does. The first one fails every night.
-		await d1.batch([
-			d1.prepare("INSERT INTO households (household_id) VALUES ('org_second')"),
-			...Array.from({ length: 11 }, () => uuidv7()).flatMap((id) => [
-				d1
-					.prepare(
-						"INSERT INTO meals (id, household_id, followed_recipe_id) VALUES (?, 'org_second', ?)"
-					)
-					.bind(id, recipe.id),
-				d1
-					.prepare(
-						`INSERT INTO sync_entity_versions
-							 (audience_kind, audience_id, entity_kind, entity_id, conflict_group, revision,
-							  last_sequence, winning_occurred_at, winning_origin_device_id, winning_mutation_id)
-							 VALUES ('household', 'org_second', 'meal', ?1, 'source', 1, 1, ?2, ?1, ?1)`
-					)
-					.bind(id, joinedAt)
-			]),
-			d1.prepare(
-				`CREATE TRIGGER broken BEFORE UPDATE ON meals WHEN OLD.household_id = '${householdId}'
-				 BEGIN SELECT RAISE(ABORT, 'broken'); END`
-			)
-		]);
-		const night = () => endAllLeftoverLinks(d1, new Date().toISOString(), 1);
-		const left = async () => {
-			const ids = await followers(recipe.id);
-			return [ids.includes(meal.id), ids.filter((id) => id !== meal.id).length];
-		};
-
-		await expect(night()).resolves.toEqual({ ended: 0, failed: 1 });
-		await expect(left()).resolves.toEqual([true, 11]);
-		await expect(night()).resolves.toEqual({ ended: 1, failed: 0 });
-		await expect(left()).resolves.toEqual([true, 1]);
-		await expect(night()).resolves.toEqual({ ended: 0, failed: 1 });
-		await expect(night()).resolves.toEqual({ ended: 1, failed: 0 });
-		await expect(left()).resolves.toEqual([true, 0]);
-	});
-
-	test('an edit while a leftover link ends stays private', async () => {
-		const { device, recipe, meal } = await leaveLinkBehind();
-		await d1.prepare('UPDATE recipe_versions SET recipe = NULL').run();
-		// The edit lands after the reads that started before the one of the recipe’s own row.
-		const started: Promise<unknown>[] = [];
-		let edited = false;
-		const editBeforeRecipeRow = new Proxy(d1, {
-			get(target, key) {
-				if (key !== 'prepare') {
-					const value = Reflect.get(target, key);
-					return typeof value === 'function' ? value.bind(target) : value;
-				}
-				return (sql: string) => {
-					const statement = target.prepare(sql);
-					if (!sql.trimStart().startsWith('SELECT')) return statement;
-					return {
-						bind: (...values: unknown[]) => {
-							const bound = statement.bind(...values);
-							return {
-								first: (column?: string) => (column ? bound.first(column) : bound.first()),
-								all: async () => {
-									if (!edited && sql.includes('SELECT * FROM "recipes"')) {
-										edited = true;
-										await Promise.all(started);
-										await editInPrivate(device, recipe.id);
-										return bound.all();
-									}
-									const reading = bound.all();
-									started.push(reading);
-									return reading;
-								}
-							};
-						}
-					};
-				};
-			}
-		});
-
-		await revoke(alice.userId, editBeforeRecipeRow);
-
-		await expect(storedMeal(meal.id)).resolves.toEqual({ title: 'Sunday soup', follows: null });
-	});
-
-	test.each([
-		['the last title it had itself', 'Our own name'],
-		['a plain title when it never had one', 'Meal']
-	] as const)(
-		'a leftover link to nothing keeps the meal in the plan, with %s',
+		'the migration ends the links that departures once left, with %s',
 		async (_name, title) => {
-			const { device, recipe, meal } = await leaveLinkBehind();
-			await editInPrivate(device, recipe.id);
-			await d1.batch([
-				d1.prepare('DELETE FROM recipe_versions WHERE recipe IS NOT NULL'),
-				d1.prepare("DELETE FROM sync_changes WHERE entity_kind IN ('recipe', 'recipeVersion')"),
-				...(title === 'Meal'
-					? []
-					: [
-							d1
-								.prepare(
-									`UPDATE sync_changes SET payload = json_set(payload, '$.payload.aggregate.title', ?)
-								 WHERE audience_kind = 'household' AND entity_id = ?`
-								)
-								.bind(title, meal.id)
-						])
-			]);
+			const bobDevice = await openDevice(bob);
+			const { device, recipe, meal } = await planned();
+			await bobDevice.sync();
+			expect(await titles(bobDevice.database)).toEqual(new Map([[meal.id, 'Sunday soup']]));
+			if (title !== null) {
+				await d1
+					.prepare(
+						`UPDATE sync_changes SET payload = json_set(payload, '$.payload.aggregate.title', ?)
+						 WHERE audience_kind = 'household' AND entity_id = ?`
+					)
+					.bind(title, meal.id)
+					.run();
+			}
+			await d1
+				.prepare("UPDATE household_memberships SET status = 'revoked' WHERE workos_user_id = ?")
+				.bind(alice.userId)
+				.run();
+			await editRecipe(device, recipe.id, 'Private after leaving');
+			await device.syncUser();
 
-			await endAllLeftoverLinks(d1, new Date().toISOString());
+			await rerunMigration('0006_membership_revision.sql');
 
 			await expect(
 				d1
 					.prepare(
 						`SELECT title, date, source_recipe_id AS source, followed_recipe_id AS follows
-					 FROM meals WHERE id = ?`
+						 FROM meals WHERE id = ?`
 					)
 					.bind(meal.id)
 					.first()
-			).resolves.toEqual({ title, date: '2099-01-01', source: null, follows: null });
-			const bobDevice = await openDevice(bob);
+			).resolves.toEqual({
+				title: title ?? 'Meal',
+				date: '2099-01-01',
+				source: null,
+				follows: null
+			});
+			// A device that has the meal gets it, and one that starts fresh.
+			for (const held of [bobDevice, await openDevice(bob)]) {
+				await held.sync();
+				expect(await titles(held.database)).toEqual(new Map([[meal.id, title ?? 'Meal']]));
+			}
+			await updateMealHeader(bobDevice.database, bobDevice.context, meal.id, {
+				title: 'Pasta',
+				description: null,
+				cookTimeMinutes: null
+			});
 			await bobDevice.sync();
-			expect(await titles(bobDevice.database)).toEqual(new Map([[meal.id, title]]));
+			await expect(storedMeal(meal.id)).resolves.toEqual({ title: 'Pasta', follows: null });
 		}
 	);
 
-	test('the nightly cleanup leaves the links of active members alone', async () => {
-		const { recipe, meal } = await planned();
-
-		await expect(endAllLeftoverLinks(d1, new Date().toISOString())).resolves.toEqual({
-			ended: 0,
-			failed: 0
-		});
-
-		await expect(followers(recipe.id)).resolves.toEqual([meal.id]);
+	test('the migration leaves the links of members alone', async () => {
+		await planned();
+		const before = await everything();
+		await rerunMigration('0006_membership_revision.sql');
+		await expect(everything()).resolves.toEqual(before);
 	});
 
 	test('a record with one ID for two lines is refused, and a copy of a stored one keeps both', async () => {
@@ -1726,9 +1626,30 @@ describe('a member leaving the household', () => {
 	});
 });
 
-test.each(['in use', 'in the bin'] as const)(
-	'a recipe and a meal %s outlive the household whose unit they used, on every device',
-	async (state) => {
+describe('what outlives a purged household whose unit it used', () => {
+	const mug = { unitId: 'mug', baseUnitId: 'mug' };
+	const port = () => new D1RemoteDomainPort(d1, MCP_TEST_DEVICE);
+	const writeRecipe = (recipe: RecipeAggregate, conflictGroups: [string, ...string[]]) =>
+		port().writeUserRecipe({
+			actorUserId: alice.userId,
+			aggregate: recipe,
+			conflictGroups,
+			operation: recipe.deletedAt === null ? 'upsert' : 'delete'
+		});
+	const moveToBin = async (id: string) => {
+		const recipe = (await port().getUserRecipe(alice.userId, id))!;
+		const deletedAt = new Date().toISOString() as `${string}Z`;
+		await writeRecipe({ ...recipe, deletedAt }, ['deletion']);
+	};
+	const purge = (database: D1Database = d1) =>
+		purgeExpiredHouseholds({
+			repository: new BillingRepository(database),
+			stripe: {} as never,
+			now: new Date().toISOString(),
+			deleteWorkOSOrganization: async () => undefined
+		});
+	/** Alice's recipe, saved from a household that is about to go, with its unit in a line and a step. */
+	const recipeWithMug = async () => {
 		const device = await openDevice(alice);
 		const { id } = await saveRecipe(device);
 		await device.sync();
@@ -1745,18 +1666,15 @@ test.each(['in use', 'in the bin'] as const)(
 				 VALUES ('mug', 'mug', 1, 'community', 'org_gone')`
 			)
 		]);
-		const port = new D1RemoteDomainPort(d1, MCP_TEST_DEVICE);
-		const stored = (await port.getUserRecipe(alice.userId, id))!;
-		const [line, step] = [stored.ingredients[0]!, stored.instructions[0]!];
-		const mug = { unitId: 'mug', baseUnitId: 'mug' };
-		const withMug: RecipeAggregate = {
+		const stored = (await port().getUserRecipe(alice.userId, id))!;
+		const recipe: RecipeAggregate = {
 			...stored,
 			savedFromHouseholdId: 'org_gone',
-			ingredients: [{ ...line, ...mug }],
+			ingredients: [{ ...stored.ingredients[0]!, ...mug }],
 			instructionEvents: [
 				{
 					id: uuidv7(),
-					recipeInstructionId: step.id,
+					recipeInstructionId: stored.instructions[0]!.id,
 					kind: 'duration',
 					appliance: null,
 					sourceText: 'a mug',
@@ -1768,73 +1686,132 @@ test.each(['in use', 'in the bin'] as const)(
 				}
 			]
 		};
-		const write = (recipe: RecipeAggregate, conflictGroups: [string, ...string[]]) =>
-			port.writeUserRecipe({
-				actorUserId: alice.userId,
-				aggregate: recipe,
-				conflictGroups,
-				operation: recipe.deletedAt === null ? 'upsert' : 'delete'
-			});
-		await write(withMug, ['header', 'ingredients', 'instructions']);
-		const bin = async () => {
-			const deletedAt = new Date().toISOString() as `${string}Z`;
-			const recipe = (await port.getUserRecipe(alice.userId, id))!;
-			await write({ ...recipe, deletedAt }, ['deletion']);
-		};
-		const meal = copyRecipeIntoMeal(
-			planRecipeFollowingMeal({
-				recipe: withMug,
-				householdId,
-				mealId: uuidv7(),
-				occurredAt: new Date().toISOString()
-			}),
-			withMug
-		);
-		await expect(pushMeal(alice.userId, meal)).resolves.toMatchObject({ status: 'accepted' });
-		if (state === 'in the bin') await bin();
-		await device.sync();
-		const here = async () => ({
-			recipe: (await device.database.recipes.get(id)) as unknown as RecipeAggregate,
-			meal: (await device.database.meals.get(meal.id)) as unknown as typeof meal
-		});
-		expect((await here()).recipe.instructionEvents).toHaveLength(1);
+		await writeRecipe(recipe, ['header', 'ingredients', 'instructions']);
+		return { device, recipe };
+	};
+	const heldRecipe = async (device: Device, id: string) =>
+		(await device.database.recipes.get(id)) as unknown as RecipeAggregate;
 
-		await expect(
-			purgeExpiredHouseholds({
-				repository: new BillingRepository(d1),
-				stripe: {} as never,
-				now: new Date().toISOString(),
-				deleteWorkOSOrganization: async () => undefined
-			})
-		).resolves.toMatchObject({ purged: ['org_gone'] });
-		await device.sync();
+	test.each(['in use', 'in the bin'] as const)(
+		'a recipe %s and a meal keep their words, on every device',
+		async (state) => {
+			const { device, recipe } = await recipeWithMug();
+			const meal = copyRecipeIntoMeal(
+				planRecipeFollowingMeal({
+					recipe,
+					householdId,
+					mealId: uuidv7(),
+					occurredAt: new Date().toISOString()
+				}),
+				recipe
+			);
+			await expect(pushMeal(alice.userId, meal)).resolves.toMatchObject({ status: 'accepted' });
+			if (state === 'in the bin') await moveToBin(recipe.id);
+			await device.sync();
+			expect((await heldRecipe(device, recipe.id)).instructionEvents).toHaveLength(1);
 
-		const after = await here();
-		const fresh = await openDevice(alice);
-		await fresh.sync();
-		const there = (await fresh.database.recipes.get(id)) as unknown as RecipeAggregate;
-		for (const record of [after.recipe, there, after.meal]) {
-			expect(record.ingredients).toMatchObject([
-				{ originalText: line.originalText, unitId: null, baseUnitId: null }
-			]);
-			expect(record.instructions).toMatchObject([{ text: step.text }]);
-			expect(record.instructionEvents).toEqual([]);
+			await expect(purge()).resolves.toMatchObject({ purged: ['org_gone'] });
+
+			const fresh = await openDevice(alice);
+			for (const held of [device, fresh]) {
+				await held.sync();
+				const after = await heldRecipe(held, recipe.id);
+				const planned = (await held.database.meals.get(meal.id)) as unknown as typeof meal;
+				for (const record of [after, planned]) {
+					expect(record.ingredients).toMatchObject([
+						{
+							originalText: recipe.ingredients[0]!.originalText,
+							unitId: null,
+							baseUnitId: null
+						}
+					]);
+					expect(record.instructions).toMatchObject([{ text: recipe.instructions[0]!.text }]);
+					expect(record.instructionEvents).toEqual([]);
+				}
+				expect(after.savedFromHouseholdId).toBeNull();
+				expect(after.deletedAt === null).toBe(state === 'in use');
+			}
+			// It can still go to the bin and come back, which writes the whole recipe again.
+			if (state === 'in use') await moveToBin(recipe.id);
+			else {
+				await writeRecipe({ ...(await heldRecipe(fresh, recipe.id)), deletedAt: null }, [
+					'deletion'
+				]);
+			}
+			await device.sync();
+			expect((await heldRecipe(device, recipe.id)).deletedAt === null).toBe(state !== 'in use');
 		}
-		expect(after.recipe.savedFromHouseholdId).toBeNull();
-		expect(after.recipe.deletedAt === null).toBe(state === 'in use');
-		// It can still go to the bin and come back, which writes the whole recipe again.
-		if (state === 'in use') await bin();
-		else await write({ ...after.recipe, deletedAt: null }, ['deletion']);
+	);
+
+	test('an edit that lands during the purge stays', async () => {
+		const { recipe } = await recipeWithMug();
+		const claimed = async () =>
+			(await d1
+				.prepare("SELECT 1 FROM household_deletion_requests WHERE state = 'requested'")
+				.first()) !== null;
+		const editing = beforeNextBatch(async () => {
+			const stored = (await port().getUserRecipe(alice.userId, recipe.id))!;
+			await writeRecipe(
+				{
+					...stored,
+					title: 'Tomato soup',
+					ingredients: [{ ...stored.ingredients[0]!, originalText: '2 mugs of tomatoes' }]
+				},
+				['header', 'ingredients']
+			);
+		}, claimed);
+
+		await expect(purge(editing)).resolves.toMatchObject({ purged: ['org_gone'] });
+
+		await expect(port().getUserRecipe(alice.userId, recipe.id)).resolves.toMatchObject({
+			title: 'Tomato soup',
+			savedFromHouseholdId: null,
+			ingredients: [{ originalText: '2 mugs of tomatoes', unitId: null }],
+			instructionEvents: []
+		});
+	});
+
+	test('a household waits for the next night when a recipe can’t be written', async () => {
+		const { recipe } = await recipeWithMug();
+		await d1
+			.prepare(
+				`CREATE TRIGGER broken BEFORE UPDATE ON recipes
+				 BEGIN SELECT RAISE(ABORT, 'broken'); END`
+			)
+			.run();
+
+		await expect(purge()).resolves.toMatchObject({ purged: [], pending: ['org_gone'] });
+		await expect(d1.prepare("SELECT id FROM units WHERE id = 'mug'").first('id')).resolves.toBe(
+			'mug'
+		);
+		await expect(port().getUserRecipe(alice.userId, recipe.id)).resolves.toMatchObject({
+			ingredients: [mug]
+		});
+
+		await d1.prepare('DROP TRIGGER broken').run();
+		await expect(purge()).resolves.toMatchObject({ purged: ['org_gone'] });
+	});
+
+	test('a device drops a link only when the purge took it, not when the server never had it', async () => {
+		const { device, recipe } = await recipeWithMug();
 		await device.sync();
-		expect((await here()).recipe.deletedAt === null).toBe(state !== 'in use');
-		if (state === 'in use') return;
-		await editRecipe(device, id, 'Still mine');
+		await expect(heldRecipe(device, recipe.id)).resolves.toMatchObject({ ingredients: [mug] });
+		// Another device rewrote the lines without a link that it couldn't send.
+		await writeRecipe(
+			{ ...recipe, ingredients: [{ ...recipe.ingredients[0]!, unitId: null, baseUnitId: null }] },
+			['ingredients']
+		);
 		await device.sync();
-		await expect(
-			d1.prepare('SELECT title FROM recipes WHERE id = ?').bind(id).first('title')
-		).resolves.toBe('Still mine');
-	}
-);
+		await expect(heldRecipe(device, recipe.id)).resolves.toMatchObject({ ingredients: [mug] });
+
+		await writeRecipe(recipe, ['ingredients']);
+		await purge();
+		await device.sync();
+		await expect(heldRecipe(device, recipe.id)).resolves.toMatchObject({
+			ingredients: [{ unitId: null, baseUnitId: null }]
+		});
+	});
+});
 
 describe('a recipe edit racing the first meal of it', () => {
 	test.each([

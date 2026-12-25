@@ -425,12 +425,6 @@ export const syncScopeState = sqliteTable(
 	]
 );
 
-/** Where a nightly job stopped, so the next night goes on from there. */
-export const maintenanceCursors = sqliteTable('maintenance_cursors', {
-	job: text('job').primaryKey(),
-	position: text('position').notNull()
-});
-
 export const syncTombstones = sqliteTable(
 	'sync_tombstones',
 	{

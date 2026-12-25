@@ -63,11 +63,7 @@ export const applyUserPullPage = async (
 	if (response.changes.some(({ sequence }) => sequence > response.throughSequence)) {
 		throw new TypeError('A sync page cannot advance behind one of its changes.');
 	}
-	const tables = [
-		...decoded.map(({ store }) => database.table(store)),
-		database.foods,
-		database.units
-	];
+	const tables = decoded.map(({ store }) => database.table(store));
 	await database.transaction(
 		'rw',
 		[...new Set(tables), database.outbox, database.syncScopes, database.reinstatements],
@@ -155,8 +151,6 @@ export const applyUserMutationReceipts = async (
 		...resolved.flatMap(({ authoritative }) =>
 			authoritative ? [database.table(authoritative.store)] : []
 		),
-		database.foods,
-		database.units,
 		database.outbox
 	]);
 	await database.transaction('rw', [...tables], async () => {
@@ -203,11 +197,7 @@ export const applyUserBootstrap = async (
 	const { workosUserId } = scope;
 	// Bootstrap pages use a stable entity-key order for pagination, not commit order.
 	const decoded = decodedChanges(workosUserId, response.aggregates, false);
-	const tables = [
-		...decoded.map(({ store }) => database.table(store)),
-		database.foods,
-		database.units
-	];
+	const tables = [...new Set(decoded.map(({ store }) => database.table(store)))];
 	for (const instruction of response.instructions) {
 		tables.push(database.table(USER_SYNC_ENTITY_DESCRIPTORS[instruction.entityKind].store));
 	}

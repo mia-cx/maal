@@ -65,7 +65,7 @@ import {
 	type CommitResult,
 	type EntityIdentity
 } from './d1-snapshot.js';
-import { ServerSyncUnavailable } from './errors.js';
+import { ServerSyncUnavailable, requireBasis } from './errors.js';
 import {
 	guardsHold,
 	insertOnce,
@@ -917,6 +917,8 @@ type UserCommitInput = Parameters<UserSyncRepository['commit']>[0] & {
 	 * writes the version of the recipe it leaves in the same batch (spec §5.2).
 	 */
 	readonly versionsRecipe?: boolean;
+	/** The sequence of the record's last change when the writer read it. See {@link requireBasis}. */
+	readonly basedOn?: number;
 };
 
 export class D1UserSyncRepository implements UserSyncRepository {
@@ -1141,6 +1143,7 @@ export class D1UserSyncRepository implements UserSyncRepository {
 			input.mutation.entityKind,
 			input.mutation.entityId
 		);
+		requireBasis(input.basedOn, versions);
 		// The same version from another device landed since it was found missing.
 		if (isVersion && versions.length > 0) return alreadyStored();
 		// A version is insert-only and never deleted by a device, so it has no tombstone to consult.

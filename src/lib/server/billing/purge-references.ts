@@ -1,121 +1,171 @@
 import { uuidv7 } from 'uuidv7';
 
-import { D1RemoteDomainPort } from '$lib/server/domain/remote-port.js';
+import { CURRENT_SCHEMA_VERSION } from '$lib/domain/contracts/versions.js';
+import { isMealAggregate, type StoredMeal } from '$lib/domain/meals/schema.js';
+import { isRecipeAggregate, type StoredRecipe } from '$lib/domain/recipes/schema.js';
 import { keepingCatalogRows } from '$lib/server/sync/catalog.js';
-import { queryAll } from '$lib/server/sync/d1-snapshot.js';
-import { ServerSyncUnavailable } from '$lib/server/sync/errors.js';
+import {
+	MAX_COMMIT_ATTEMPTS,
+	entityHeadSql,
+	queryAll,
+	readCommitGuard,
+	type AudienceKind
+} from '$lib/server/sync/d1-snapshot.js';
+import { D1UserSyncRepository } from '$lib/server/sync/d1-repository.js';
+import { D1HouseholdSyncRepository } from '$lib/server/sync/household-d1-repository.js';
+import { HOUSEHOLD_PURGE_DEVICE_ID, type MutationReceipt } from '$lib/sync/contracts.js';
 
 /** How many recipes and meals one purge run rewrites. Each takes a sync commit of its own. */
 const REWRITES_PER_RUN = 25;
 
+const deviceId = HOUSEHOLD_PURGE_DEVICE_ID;
+
+/** SQL that is true when `audienceId` holds the recipe or meal `a`, so a device can have it. */
+const isSynced = (kind: 'recipe' | 'meal', audience: AudienceKind, audienceId: string): string =>
+	`EXISTS (SELECT 1 FROM sync_entity_versions v WHERE v.audience_kind = '${audience}'
+	  AND v.audience_id = ${audienceId} AND v.entity_kind = '${kind}' AND v.entity_id = a.id)`;
+
 /** SQL that is true when the recipe or meal `a` uses a food or unit that household `?1` owns. */
-const usesOwned = (owner: 'recipe' | 'meal'): string => {
+const usesOwned = (kind: 'recipe' | 'meal'): string => {
 	const units = 'SELECT id FROM units WHERE household_id = ?1';
-	return `(EXISTS (SELECT 1 FROM ${owner}_ingredients p WHERE p.${owner}_id = a.id
+	return `(EXISTS (SELECT 1 FROM ${kind}_ingredients p WHERE p.${kind}_id = a.id
 	  AND (p.food_id IN (SELECT id FROM foods WHERE household_id = ?1) OR p.unit_id IN (${units})))
-	 OR EXISTS (SELECT 1 FROM ${owner}_nutrition_facts p WHERE p.${owner}_id = a.id
+	 OR EXISTS (SELECT 1 FROM ${kind}_nutrition_facts p WHERE p.${kind}_id = a.id
 	  AND p.unit_id IN (${units}))
-	 OR EXISTS (SELECT 1 FROM ${owner}_instruction_events p JOIN ${owner}_instructions s
-	  ON s.id = p.${owner}_instruction_id WHERE s.${owner}_id = a.id AND p.unit_id IN (${units})))`;
+	 OR EXISTS (SELECT 1 FROM ${kind}_instruction_events p JOIN ${kind}_instructions s
+	  ON s.id = p.${kind}_instruction_id WHERE s.${kind}_id = a.id AND p.unit_id IN (${units})))`;
 };
 
-/** SQL that is true when the audience holds the record `a`, so a device can have it. */
-const isSynced = (audience: 'user' | 'household', id: string, kind: 'recipe' | 'meal'): string =>
-	`EXISTS (SELECT 1 FROM sync_entity_versions v WHERE v.audience_kind = '${audience}'
-	  AND v.audience_id = ${id} AND v.entity_kind = '${kind}' AND v.entity_id = a.id)`;
+const GROUP_OF = {
+	savedFromHouseholdId: 'header',
+	ingredients: 'ingredients',
+	instructionEvents: 'instructions',
+	nutritionFacts: 'nutrition'
+} as const;
 
-const idsOf = async (database: D1Database, table: 'foods' | 'units', householdId: string) => {
-	const rows = await queryAll<{ id: string }>(
-		database,
-		`SELECT id FROM ${table} WHERE household_id = ?`,
-		householdId
+/** The mutation that turns `before` into `aggregate`, or null when they are the same. */
+const mutationTo = <
+	Kind extends 'recipe' | 'meal',
+	A extends { readonly id: string; readonly deletedAt: string | null }
+>(
+	entityKind: Kind,
+	before: A,
+	aggregate: A
+) => {
+	const changed = Object.entries(GROUP_OF).filter(
+		([field]) =>
+			JSON.stringify(Reflect.get(before, field)) !== JSON.stringify(Reflect.get(aggregate, field))
 	);
-	return new Set(rows.map(({ id }) => id));
+	const [group, ...groups] = changed.map(([, group]) => group);
+	if (group === undefined) return null;
+	return {
+		schemaVersion: CURRENT_SCHEMA_VERSION,
+		mutationId: uuidv7(),
+		originDeviceId: deviceId,
+		entityKind,
+		entityId: before.id,
+		conflictGroups: [group, ...groups] as [string, ...string[]],
+		// A recipe in the bin stays there.
+		operation: before.deletedAt === null ? ('upsert' as const) : ('delete' as const),
+		occurredAt: new Date().toISOString() as `${string}Z`,
+		aggregate
+	};
+};
+
+/** Tries a write a few times. It starts over from what D1 holds then. False when it never works. */
+const written = async (write: () => Promise<MutationReceipt | null>): Promise<boolean> => {
+	for (let attempt = 1; attempt <= MAX_COMMIT_ATTEMPTS; attempt += 1) {
+		try {
+			if ((await write())?.status !== 'rejected') return true;
+		} catch (cause) {
+			const error = cause instanceof Error ? cause.name : 'UnknownError';
+			console.error(JSON.stringify({ event: 'purge_reference_failed', error }));
+		}
+	}
+	return false;
 };
 
 /**
  * Takes a household that is being purged out of the records that outlive it: people's own recipes,
  * and other households' meals. They stop naming its foods and units and keep their words, and a
  * recipe forgets that it was saved from there. Each is an ordinary server change, so the change log,
- * the devices, and the rows agree. Returns whether that is done; otherwise the next run goes on.
+ * the devices, and the rows agree. It only lands on the record it was made from, so an edit that
+ * comes in between is read again instead of overwritten.
+ *
+ * Returns whether that is done. Otherwise the purge stops, and goes on the next night.
  */
 export const releasePurgedReferences = async (
 	database: D1Database,
 	householdId: string
 ): Promise<boolean> => {
-	const [foods, units] = await Promise.all([
-		idsOf(database, 'foods', householdId),
-		idsOf(database, 'units', householdId)
-	]);
-	const keeps = { food: (id: string) => !foods.has(id), unit: (id: string) => !units.has(id) };
-	const port = new D1RemoteDomainPort(database, uuidv7());
-	let written = 0;
-	let busy = false;
-	const attempt = async (write: () => Promise<unknown>) => {
-		try {
-			await write();
-			written += 1;
-		} catch (cause) {
-			// Another write kept winning, so this one waits for the next run.
-			if (cause instanceof ServerSyncUnavailable) busy = true;
-			console.error(
-				JSON.stringify({
-					event: 'purge_reference_failed',
-					error: cause instanceof Error ? cause.name : 'UnknownError'
-				})
-			);
-		}
+	const owned = async (table: 'foods' | 'units') => {
+		const sql = `SELECT id FROM ${table} WHERE household_id = ?`;
+		return new Set(
+			(await queryAll<{ id: string }>(database, sql, householdId)).map(({ id }) => id)
+		);
 	};
+	const [foods, units] = [await owned('foods'), await owned('units')];
+	const keeps = { food: (id: string) => !foods.has(id), unit: (id: string) => !units.has(id) };
+	/** The sequence of the record's last change. Read it before the record. */
+	const headOf = async (audience: AudienceKind, audienceId: string, kind: string, id: string) =>
+		(await readCommitGuard(database, entityHeadSql(audience), audienceId, kind, id)).value;
 
-	const recipes = await queryAll<{ id: string; owner_user_id: string }>(
+	const recipes = await queryAll<{ id: string; owner: string }>(
 		database,
-		`SELECT a.id, a.owner_user_id FROM recipes a
+		`SELECT a.id, a.owner_user_id AS owner FROM recipes a
 		 WHERE (a.saved_from_household_id = ?1 OR ${usesOwned('recipe')})
-		 AND ${isSynced('user', 'a.owner_user_id', 'recipe')} ORDER BY a.id LIMIT ?2`,
+		 AND ${isSynced('recipe', 'user', 'a.owner_user_id')} ORDER BY a.id LIMIT ?2`,
 		householdId,
 		REWRITES_PER_RUN
 	);
-	for (const { id, owner_user_id: actorUserId } of recipes) {
-		const recipe = await port.getUserRecipe(actorUserId, id);
-		if (recipe === null) continue;
-		const { savedFromHouseholdId } = recipe;
-		await attempt(() =>
-			port.writeUserRecipe({
-				actorUserId,
-				aggregate: {
-					...keepingCatalogRows(recipe, keeps),
-					savedFromHouseholdId: savedFromHouseholdId === householdId ? null : savedFromHouseholdId
-				},
-				conflictGroups: ['header', 'ingredients', 'instructions', 'nutrition'],
-				// A recipe in the bin stays there.
-				operation: recipe.deletedAt === null ? 'upsert' : 'delete'
-			})
-		);
+	const people = new D1UserSyncRepository(database);
+	for (const { id, owner: actorUserId } of recipes) {
+		const done = await written(async () => {
+			const basedOn = await headOf('user', actorUserId, 'recipe', id);
+			const [stored] = await people.readEntities(actorUserId, [
+				{ entityKind: 'recipe', entityId: id }
+			]);
+			const recipe = stored?.aggregate as StoredRecipe | undefined;
+			if (!recipe || !isRecipeAggregate(recipe)) return null;
+			const wasSavedHere = recipe.savedFromHouseholdId === householdId;
+			const mutation = mutationTo('recipe', recipe, {
+				...keepingCatalogRows(recipe, keeps),
+				...(wasSavedHere && { savedFromHouseholdId: null })
+			});
+			if (mutation === null) return null;
+			const receivedAt = mutation.occurredAt;
+			const input = { actorUserId, deviceId, mutation, mode: 'live' as const, receivedAt };
+			return people.commit({ ...input, basedOn, versionsRecipe: true });
+		});
+		if (!done) return false;
 	}
 
-	const meals = await queryAll<{ id: string; household_id: string; member: string | null }>(
+	const meals = await queryAll<{ id: string; household: string; member: string }>(
 		database,
-		`SELECT a.id, a.household_id, (SELECT m.workos_user_id FROM household_memberships m
-		  WHERE m.household_id = a.household_id AND m.status = 'active' LIMIT 1) AS member
-		 FROM meals a WHERE a.household_id <> ?1 AND ${usesOwned('meal')}
-		 AND ${isSynced('household', 'a.household_id', 'meal')} ORDER BY a.id LIMIT ?2`,
+		`SELECT a.id, a.household_id AS household, m.workos_user_id AS member FROM meals a
+		 JOIN household_memberships m ON m.membership_id = (SELECT membership_id
+		  FROM household_memberships WHERE household_id = a.household_id AND status = 'active' LIMIT 1)
+		 WHERE a.household_id <> ?1 AND ${usesOwned('meal')}
+		 AND ${isSynced('meal', 'household', 'a.household_id')} ORDER BY a.id LIMIT ?2`,
 		householdId,
 		REWRITES_PER_RUN
 	);
-	for (const { id, household_id, member } of meals) {
-		const meal = member === null ? null : await port.getHouseholdMeal(household_id, id);
-		if (member === null || meal === null) continue;
-		await attempt(() =>
-			port.writeHouseholdMeal({
-				actorUserId: member,
-				householdId: household_id,
-				aggregate: keepingCatalogRows(meal, keeps),
-				conflictGroups: ['ingredients', 'instructions', 'nutrition'],
-				operation: 'upsert'
-			})
-		);
+	const households = new D1HouseholdSyncRepository(database);
+	for (const { id, household, member: actorUserId } of meals) {
+		const done = await written(async () => {
+			const basedOn = await headOf('household', household, 'meal', id);
+			const [stored] = await households.readEntities(household, [
+				{ entityKind: 'meal', entityId: id }
+			]);
+			const meal = stored?.aggregate as StoredMeal | undefined;
+			if (!meal || !isMealAggregate(meal)) return null;
+			const mutation = mutationTo('meal', meal, keepingCatalogRows(meal, keeps));
+			if (mutation === null) return null;
+			const receivedAt = mutation.occurredAt;
+			const input = { actorUserId, deviceId, mutation, mode: 'live' as const, receivedAt };
+			return households.commit({ ...input, householdId: household, basedOn });
+		});
+		if (!done) return false;
 	}
-	// What no write could change doesn't hold up the purge, which clears the rows themselves.
-	const more = recipes.length === REWRITES_PER_RUN || meals.length === REWRITES_PER_RUN;
-	return !busy && !(more && written > 0);
+	return recipes.length < REWRITES_PER_RUN && meals.length < REWRITES_PER_RUN;
 };

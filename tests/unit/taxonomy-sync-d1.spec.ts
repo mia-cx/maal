@@ -533,10 +533,10 @@ test.each([
 		if (moment === 'before the answer is used') await joinThenLeave();
 		await pushFood('user_bob', submittedFood('user_bob'));
 
-		await signIn(
-			before,
-			moment === 'while it is stored' ? commitBeforeBatch(d1, joinThenLeave) : d1
-		);
+		// Nor does his device hear of the household again.
+		await expect(
+			signIn(before, moment === 'while it is stored' ? commitBeforeBatch(d1, joinThenLeave) : d1)
+		).resolves.toEqual([]);
 
 		// Joining for real shared it once, before he left.
 		const once = moment === 'while it is stored' ? 1 : 0;
@@ -544,7 +544,7 @@ test.each([
 		await expect(status()).resolves.toBe('revoked');
 
 		// An answer to a question asked after he left is newer, whatever the clocks say.
-		await signIn(await asked());
+		await expect(signIn(await asked())).resolves.toMatchObject([{ household: { householdId } }]);
 		await expect(status()).resolves.toBe('active');
 		await expect(shared()).resolves.toBe(once + 1);
 	}

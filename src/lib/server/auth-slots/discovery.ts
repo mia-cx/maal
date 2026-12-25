@@ -129,8 +129,8 @@ export const discoverActiveHouseholds = async (input: {
 		))
 	]);
 
-	return Promise.all(
-		memberships.map(async ({ live, roleSlug }): Promise<HouseholdDiscoveryEntry> => {
+	const entries = await Promise.all(
+		memberships.map(async ({ live, roleSlug }): Promise<HouseholdDiscoveryEntry | null> => {
 			const row = await input.database
 				.prepare(
 					`SELECT h.*,
@@ -139,13 +139,16 @@ export const discoverActiveHouseholds = async (input: {
 					 bs.current_period_end, bs.cancel_at_period_end, bs.interruption_started_at,
 						 bs.grace_until, hdr.state AS deletion_state, hdr.stripe_cancellation_id
 					 FROM households h
+					 JOIN household_memberships hm ON hm.household_id = h.household_id
+					  AND hm.workos_user_id = ? AND hm.membership_id = ? AND hm.status = 'active'
 					 LEFT JOIN billing_subscriptions bs ON bs.household_id = h.household_id
 					 LEFT JOIN household_deletion_requests hdr ON hdr.household_id = h.household_id
 					 WHERE h.household_id = ?`
 				)
-				.bind(live.householdId)
+				.bind(input.workosUserId, live.membershipId, live.householdId)
 				.first<DiscoveryRow>();
-			if (!row) throw new TypeError('The discovered household projection is missing.');
+			// The person left after WorkOS answered.
+			if (!row) return null;
 			const household: Household = {
 				householdId: row.household_id,
 				name: row.name,
@@ -188,4 +191,5 @@ export const discoverActiveHouseholds = async (input: {
 			};
 		})
 	);
+	return entries.filter((entry) => entry !== null);
 };

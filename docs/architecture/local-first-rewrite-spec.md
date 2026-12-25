@@ -178,14 +178,10 @@ units, whatever their role there. Without a plan or grant, nothing syncs.
   A departure never waits for content. The copy shows, in this order, the version the meal resolves to without
   the check-ins whose version D1 lacks, the newest version there is, or the recipe itself. When D1 has none of
   these, the meal keeps its place in the plan without a recipe, with the last title it had itself, or “Meal”.
-  A leftover link is a meal that still follows a recipe of someone who isn't an active member. It ends the
-  same way, with the latest content D1 stored before that person left, because later edits were never shared.
-  The order in D1 tells what came before, never a clock: only a member changes the household, so what has a
-  lower sequence than their last household change was stored while they were one. This happens before any join,
-  refresh, or sign-in makes the person an active member again, and at night. The nightly job does a part of
-  each household, and goes on after the one where it stopped the night before.
   An answer from WorkOS can arrive after the membership changed. Every write to a membership raises its
-  `revision`. The Worker reads the stored ones before it asks WorkOS, and leaves alone what changed since.
+  `revision`. The Worker reads the stored ones before it asks WorkOS, and leaves alone what changed since. An
+  answer with a new membership ID means that the person left and joined again, so the stored membership ends
+  first, with its copies.
 - **Membership revoked on this device:** retain a read-only detached snapshot. It can be exported or
   explicitly forked with new IDs; it never uploads under the former household identity. When a local
   profile's membership ends, the device copies that household's meals of the profile's recipes, locally
@@ -203,7 +199,9 @@ units, whatever their role there. Without a plan or grant, nothing syncs.
   stops immediately. Recovery does not recreate a subscription. Final purge removes household content and
   the WorkOS organization while retaining only required financial/idempotency audit identifiers. A recipe, or
   another household's meal, that used its foods or units first gets an ordinary server change that takes them
-  out and keeps the words, so its history, its devices, and its row agree.
+  out and keeps the words, so its history, its devices, and its row agree. The change starts from the record as
+  it is, and when it can't be written the purge goes on the next night. It names its own origin device, which
+  tells a device to drop its link too, instead of keeping one the server may not have yet.
 - **Delete account:** someone who pays for a household cancels or transfers billing first, and the only admin
   of other members appoints another. The account then enters 30-day recoverable deletion. Only its
   `account_deletion_requests` row changes, so a restore brings back everything. Every authenticated route

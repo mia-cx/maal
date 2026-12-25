@@ -84,9 +84,8 @@ const HOUSEHOLD_PURGE_STATEMENTS = [
 				SELECT rowid FROM ${table} WHERE household_id = ?1 ORDER BY rowid LIMIT ?2
 			)`
 	),
-	// `releasePurgedReferences` already took the units out of everything that syncs. This is for a row
-	// no sync commit could change, so the purge always finishes. An amount in a step can't lose its
-	// unit, so the step keeps only its text.
+	// `releasePurgedReferences` already took the units out of everything that synced. This is for a row
+	// that never did. An amount in a step can't lose its unit, so the step keeps only its text.
 	...['recipe', 'meal'].map(
 		(owner) =>
 			`DELETE FROM ${owner}_instruction_events WHERE rowid IN (

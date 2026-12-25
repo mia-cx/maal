@@ -9,16 +9,11 @@ import type { CreateRemoteHouseholdRequest } from '$lib/domain/household/adminis
 import { expandWorkOSPermissions } from '$lib/domain/household/permissions.js';
 import { BillingRepository } from '$lib/server/billing/repository.js';
 import { billingOwnerMayLeave } from '$lib/server/billing/transfer.js';
-import {
-	MAX_COMMIT_ATTEMPTS,
-	assertStatement,
-	type CommitGuard
-} from '$lib/server/sync/d1-snapshot.js';
-import { departureCopies, endLeftoverLinks } from '$lib/server/sync/household-d1-repository.js';
 
 import { HouseholdAdministrationError, asHouseholdAdministrationError } from './errors.js';
 import type { IdentityMembership } from './identity.js';
 import {
+	endMembership,
 	membershipStatements,
 	readStoredMemberships,
 	type StoredMembership
@@ -325,7 +320,7 @@ export class HouseholdAdministrationRepository {
 		const listed = new Set(memberships.map(({ workosUserId }) => workosUserId));
 		for (const { membershipId, workosUserId, active, revision } of asked) {
 			if (active && !listed.has(workosUserId)) {
-				await this.endMembership(membershipId, now, revision);
+				await endMembership(this.database, membershipId, now, revision);
 			}
 		}
 	}
@@ -351,72 +346,7 @@ export class HouseholdAdministrationRepository {
 	}
 
 	async markMembershipRevoked(membershipId: string, now: string): Promise<void> {
-		await this.endMembership(membershipId, now);
-	}
-
-	/**
-	 * Ends exactly this membership and, in the same batch, turns the household's meals that follow the
-	 * leaver's recipes into meal copies (spec §4.3). The batch writes nothing unless the membership is
-	 * still the one that was read, its household is still there, and nothing the copies were planned
-	 * from changed. Then everything is read again, and a membership that is gone needs nothing more:
-	 * someone who joined again has a new one. With `revision`, one that changed since then stays.
-	 */
-	private async endMembership(membershipId: string, now: string, revision?: number): Promise<void> {
-		for (let attempt = 1; ; attempt += 1) {
-			const membership = await this.database
-				.prepare(
-					`SELECT household_id, workos_user_id, status, revision
-					 FROM household_memberships WHERE membership_id = ?`
-				)
-				.bind(membershipId)
-				.first<{
-					household_id: string;
-					workos_user_id: string;
-					status: string;
-					revision: number;
-				}>();
-			if (!membership) return;
-			if (revision !== undefined && membership.revision !== revision) return;
-			const { household_id: householdId, workos_user_id: leaverUserId } = membership;
-			if (membership.status !== 'active') {
-				await endLeftoverLinks(this.database, {
-					householdId,
-					ownerUserId: leaverUserId,
-					receivedAt: now
-				});
-				return;
-			}
-			const copies = await departureCopies(this.database, {
-				householdId,
-				leaverUserId,
-				receivedAt: now
-			});
-			const sameMembership: CommitGuard = {
-				sql: `(SELECT COUNT(*) FROM household_memberships m
-					JOIN households h ON h.household_id = m.household_id
-					WHERE m.membership_id = ? AND m.household_id = ? AND m.workos_user_id = ?
-					AND m.status = 'active' AND m.revision = ?)`,
-				binds: [membershipId, householdId, leaverUserId, membership.revision],
-				value: 1
-			};
-			try {
-				await this.database.batch([
-					assertStatement(this.database, [sameMembership, copies.guard]),
-					this.database
-						.prepare(
-							`UPDATE household_memberships SET status = 'revoked', last_verified_at = ?,
-							  updated_at = ?, revision = revision + 1 WHERE membership_id = ?`
-						)
-						.bind(now, now, membershipId),
-					...copies.statements
-				]);
-				return;
-			} catch (cause) {
-				if (attempt === MAX_COMMIT_ATTEMPTS) {
-					throw asHouseholdAdministrationError(cause, 'projection_write_failed');
-				}
-			}
-		}
+		await endMembership(this.database, membershipId, now);
 	}
 
 	/** The billing owner who must transfer billing or schedule cancellation before leaving. */

@@ -563,6 +563,26 @@ describe('household administration Worker service', () => {
 		expect(projection.members.map(({ membership }) => membership.workosUserId)).toEqual([aliceId]);
 	});
 
+	test('a refresh from before a new role leaves that role alone', async () => {
+		const { bob } = await bootstrapHousehold();
+		const listMemberships = identity.listMemberships.bind(identity);
+		identity.listMemberships = async (householdId) => {
+			const members = await listMemberships(householdId);
+			await repository.projectMembership(
+				{ ...bob, roleSlug: 'admin' },
+				await repository.storedMemberships(householdId),
+				now
+			);
+			return members;
+		};
+
+		await service().refreshHousehold(actor(aliceId, ['org_family']), 'org_family');
+
+		await expect(repository.membership('org_family', bobId)).resolves.toMatchObject({
+			roleSlug: 'admin'
+		});
+	});
+
 	test('someone who leaves during their own refresh gets no household back', async () => {
 		const { bob } = await bootstrapHousehold();
 		leaveDuringNextList(bob.id);

@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "c4fb8e0a-c160-43ce-8007-60d6795862a1",
+  "id": "bd83467b-eca1-400b-b002-d002ed4d58ad",
   "prevId": "48c9ffc3-75db-4f27-b99c-36ae2bae09ea",
   "tables": {
     "household_appliances": {
@@ -2780,30 +2780,6 @@
           "value": "\"household_deletion_requests\".\"refunded_amount_minor\" IS NULL OR \"household_deletion_requests\".\"refunded_amount_minor\" >= 0"
         }
       }
-    },
-    "maintenance_cursors": {
-      "name": "maintenance_cursors",
-      "columns": {
-        "job": {
-          "name": "job",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "position": {
-          "name": "position",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
     },
     "mcp_key_households": {
       "name": "mcp_key_households",
