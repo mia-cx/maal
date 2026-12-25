@@ -1,9 +1,11 @@
 <script lang="ts">
+	import type { ComponentProps } from 'svelte';
 	import * as m from '$lib/paraglide/messages';
 	import * as Accordion from '$lib/components/ui/accordion';
 	import * as Card from '$lib/components/ui/card';
 	import * as Sidebar from '$lib/components/ui/sidebar';
 	import DeleteConfirmDialog from '$lib/components/delete-confirm-dialog.svelte';
+	import UnreadableRecordsNotice from '$lib/components/unreadable-records-notice.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Checkbox } from '$lib/components/ui/checkbox';
 	import { Input } from '$lib/components/ui/input';
@@ -19,6 +21,7 @@
 	let {
 		recipes = [],
 		archivedRecipes = [],
+		unreadable = {},
 		onsave,
 		ondelete,
 		onrestore,
@@ -30,6 +33,8 @@
 	}: {
 		recipes?: RecipeMenuItem[];
 		archivedRecipes?: RecipeMenuItem[];
+		/** How many damaged records the route left out of the lists and their counters. */
+		unreadable?: ComponentProps<typeof UnreadableRecordsNotice>;
 		onopen?: (recipe: RecipeMenuItem) => void;
 		onsave?: (recipe: RecipeMenuItem) => void | Promise<void>;
 		ondelete?: (recipe: RecipeMenuItem) => void | Promise<void>;
@@ -284,6 +289,7 @@
 			</div>
 		</div>
 	</header>
+	<UnreadableRecordsNotice {...unreadable} />
 
 	<div
 		bind:this={recipeScrollElement}

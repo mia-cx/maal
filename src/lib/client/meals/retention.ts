@@ -1,6 +1,7 @@
 import { Schema } from 'effect';
 
 import type { MaalDatabase } from '$lib/client/local/database.js';
+import { decodeRows } from '$lib/client/local/decode-rows.js';
 import type { OutboxStatus } from '$lib/client/local/records.js';
 import { UtcInstantSchema, type UtcInstant } from '$lib/domain/contracts/primitives.js';
 import {
@@ -34,6 +35,7 @@ export const mealTombstone = (meal: LiveMeal, purgedAt: UtcInstant): MealPurgeTo
  * Local meal retention. Removes the content of deleted meals whose deletion the server acknowledged,
  * and drops tombstones past `retainUntil` once no outbox row still needs them for upload.
  * Unsynced households never reach this path for content: `deleteMeal` tombstones them at once.
+ * Damaged meals stay as they are.
  */
 export const runMealRetention = async (
 	database: MaalDatabase,
@@ -45,8 +47,9 @@ export const runMealRetention = async (
 	}
 	return database.transaction('rw', database.meals, database.outbox, async () => {
 		// IndexedDB leaves null keys out of the index, so this reads deleted meals and tombstones only.
-		const deleted = (await database.meals.where('deletedAt').above('').toArray()).map((record) =>
-			Schema.decodeUnknownSync(StoredMealSchema)(record)
+		const { decoded: deleted } = decodeRows(
+			StoredMealSchema,
+			await database.meals.where('deletedAt').above('').toArray()
 		);
 		const outbox = await database.outbox
 			.where('aggregateId')

@@ -6,14 +6,13 @@
 	import {
 		createRecipeFromEditor,
 		deleteRecipe,
-		listRecoverableRecipes,
-		listRecipes,
 		permanentlyDeleteRecipe,
+		readRecipeLibrary,
 		restoreRecipe,
 		updateRecipeFromEditor,
 		type RecipeCommandContext
 	} from '$lib/client/recipes/index.js';
-	import { liveRecipeStatistics } from '$lib/client/recipes/statistics.js';
+	import { liveRecipeStatistics, type RecipeStatistics } from '$lib/client/recipes/statistics.js';
 	import { confirmUrlImport, fetchRecipeUrlCandidate } from '$lib/client/recipes/url-import.js';
 	import { getBrowserDatabase } from '$lib/client/local/browser.js';
 	import { dismissReinstatement, readReinstatedIds } from '$lib/client/sync/reinstatements.js';
@@ -21,7 +20,6 @@
 	import { DomainIdSchema } from '$lib/domain/contracts/primitives.js';
 	import type { RecipeAggregate } from '$lib/domain/recipes/schema.js';
 	import { MyMenuDashboard, type RecipeMenuItem } from '$lib/components/menu/index.js';
-	import type { RecipeMenuStats } from '$lib/menu/recipe-defaults.js';
 	import {
 		importedCandidateToMenuItem,
 		recipeAggregateToMenuItem,
@@ -32,13 +30,18 @@
 	let library = $state.raw<{
 		recipes: RecipeAggregate[];
 		archivedRecipes: RecipeAggregate[];
+		unreadableIds: string[];
 		reinstatedIds: ReadonlySet<string>;
 	}>({
 		recipes: [],
 		archivedRecipes: [],
+		unreadableIds: [],
 		reinstatedIds: new Set()
 	});
-	let statistics = $state.raw<ReadonlyMap<string, RecipeMenuStats>>(new Map());
+	let statistics = $state.raw<RecipeStatistics>({
+		byRecipeId: new Map(),
+		unreadable: { meals: [], checkIns: [], recipes: [] }
+	});
 	let activeOwnerUserId = $state<string | null>(null);
 	let loadError = $state<string | null>(null);
 	// Only a successful statistics emission may clear its error, not library updates.
@@ -46,11 +49,17 @@
 	const visibleError = $derived(loadError ?? statisticsError);
 
 	const toMenuItem = (recipe: RecipeAggregate) => ({
-		...recipeAggregateToMenuItem(recipe, statistics.get(recipe.id)),
+		...recipeAggregateToMenuItem(recipe, statistics.byRecipeId.get(recipe.id)),
 		reinstated: library.reinstatedIds.has(recipe.id)
 	});
 	const recipes = $derived(library.recipes.map(toMenuItem));
 	const archivedRecipes = $derived(library.archivedRecipes.map(toMenuItem));
+	// Damaged meals and check-ins are missing from the counters on the cards.
+	const unreadable = $derived({
+		recipes: new Set([...library.unreadableIds, ...statistics.unreadable.recipes]).size,
+		meals: statistics.unreadable.meals.length,
+		checkIns: statistics.unreadable.checkIns.length
+	});
 
 	const commandContext = async (): Promise<RecipeCommandContext> => {
 		if (!database || !activeOwnerUserId) throw new Error('Choose a local profile first.');
@@ -119,21 +128,22 @@
 						ownerUserId: null,
 						recipes: [],
 						archivedRecipes: [],
+						unreadableIds: [],
 						reinstatedIds: new Set<string>() as ReadonlySet<string>
 					};
 					const activeProfileId = (await opened.uiState.get('activeProfileId'))?.value;
 					if (typeof activeProfileId !== 'string') return empty;
 					const profile = await opened.profiles.get(activeProfileId);
 					if (!profile) return empty;
-					const [active, deleted, reinstatedIds] = await Promise.all([
-						listRecipes(opened, profile.workosUserId),
-						listRecoverableRecipes(opened, profile.workosUserId),
+					const [{ active, recoverable, unreadableIds }, reinstatedIds] = await Promise.all([
+						readRecipeLibrary(opened, profile.workosUserId),
 						readReinstatedIds(opened, 'recipe')
 					]);
 					return {
 						ownerUserId: profile.workosUserId,
 						recipes: active,
-						archivedRecipes: deleted,
+						archivedRecipes: recoverable,
+						unreadableIds,
 						reinstatedIds
 					};
 				}).subscribe({
@@ -180,6 +190,7 @@
 <MyMenuDashboard
 	{recipes}
 	{archivedRecipes}
+	{unreadable}
 	onsave={saveRecipe}
 	onimporturl={importRecipeFromUrl}
 	ondelete={deleteLocalRecipe}
