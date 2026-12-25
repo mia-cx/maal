@@ -17,6 +17,7 @@
 		'imperfect weeks',
 		'decision fatigue'
 	];
+	const separator = ', ';
 	const plates: DishName[] = [
 		'pasta',
 		'bowls',
@@ -40,7 +41,10 @@
 				<span class="slot">
 					<span class="reel">
 						{#each phrases as phrase, index (phrase)}
-							<span class="phrase" aria-hidden={index > 0 || undefined}>{phrase}</span>{' '}
+							<span class="phrase" aria-hidden={index > 0 || undefined}
+								>{phrase}{#if index < phrases.length - 1}<span class="comma">{separator}</span
+									>{/if}</span
+							>
 						{/each}
 					</span>
 				</span>
@@ -109,8 +113,11 @@
 	.phrase:not(:first-child) {
 		display: inline;
 	}
-	.phrase:not(:first-child, :last-child)::after {
-		content: ', ';
+	h1 .comma {
+		display: inline;
+	}
+	.phrase:first-child .comma {
+		display: none;
 	}
 	.intro {
 		max-width: 34rem;
@@ -179,8 +186,8 @@
 				letter-spacing: -0.045em;
 				line-height: 1.02;
 			}
-			.phrase:not(:first-child, :last-child)::after {
-				content: none;
+			h1 .comma {
+				display: none;
 			}
 			.reel {
 				animation: reel linear both;
