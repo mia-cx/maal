@@ -32,10 +32,13 @@ import { finalizeProfileSignOut } from '$lib/client/local/profiles.js';
 import { MealCheckInSchema, StoredMealSchema, isLiveMeal } from '$lib/domain/meals/schema.js';
 import { StoredRecipeSchema, isRecipeAggregate } from '$lib/domain/recipes/schema.js';
 
+import { joinHousehold, signIn } from '../fixtures/local-member.js';
+
 const databases: MaalDatabase[] = [];
 const openDatabase = async (): Promise<MaalDatabase> => {
 	const database = await openMaalDatabase(`deletion-${crypto.randomUUID()}`);
 	databases.push(database);
+	await signIn(database);
 	await database.memberships.put({
 		membershipId: 'membership_alice',
 		householdId: 'org_family',
@@ -182,6 +185,20 @@ describe('recipe deletion and meal provenance', () => {
 		]);
 	});
 
+	test('someone who may only read the household still deletes their own recipe for good', async () => {
+		const database = await openDatabase();
+		const recipe = await createRecipeFromEditor(database, recipeContext(), patch('Soup'));
+		const copy = await planMealCopy(database, recipe.id, '2026-08-22');
+		await database.memberships.update('membership_alice', { permissions: ['meals:read'] });
+
+		await permanentlyDeleteRecipe(database, recipeContext(at(24)), recipe.id);
+
+		expect(isRecipeAggregate(await storedRecipe(database, recipe.id))).toBe(false);
+		await expect(listHouseholdMeals(database, 'org_family')).resolves.toMatchObject([
+			{ id: copy.id, title: 'Soup' }
+		]);
+	});
+
 	test('permanent delete commits nothing when detaching a meal fails', async () => {
 		const database = await openDatabase();
 		const recipe = await createRecipeFromEditor(database, recipeContext(), patch('Dal'));
@@ -313,6 +330,8 @@ describe('deletion boundaries', () => {
 		const meal = await planRecipeAsMeal(database, mealContext(), recipe.id, { date: '2026-08-22' });
 		const verdict = { status: 'cooked', verdict: 'repeat' } as const;
 		const own = await saveMealCheckIn(database, mealContext(at(22)), meal.id, verdict);
+		await signIn(database, 'slot-bob', 'user_bob');
+		await joinHousehold(database, 'org_family', 'user_bob');
 		const bobs = await saveMealCheckIn(
 			database,
 			{ ...mealContext(at(22)), authSlotId: 'slot-bob', reporterUserId: 'user_bob' },

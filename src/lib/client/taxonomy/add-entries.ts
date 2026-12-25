@@ -1,6 +1,7 @@
 /** Adds a food, a unit, or a name for one, from wherever someone types a word the catalog lacks. */
 import { uuidv7 } from 'uuidv7';
 
+import { householdAccessTables } from '$lib/client/local/commands.js';
 import { TaxonomyInvariantError } from '$lib/domain/contracts/errors.js';
 
 import { submitCatalogRow, type TaxonomyCommandContext } from './commands.js';
@@ -19,7 +20,8 @@ export const addFood = (
 	{ name, locale, ...owner }: NewEntry
 ): Promise<string> => {
 	const { units, unitAliases, foods, foodAliases, outbox } = context.database;
-	const tables = [units, unitAliases, foods, foodAliases, outbox];
+	const access = householdAccessTables(context.database);
+	const tables = [units, unitAliases, foods, foodAliases, outbox, ...access];
 	return context.database.transaction('rw', tables, async () => {
 		const noMeasure = { defaultMeasureUnitId: null, defaultMeasureBaseUnitId: null };
 		const food = await submitCatalogRow(context, 'food', {
@@ -56,7 +58,8 @@ export const addUnit = (
 	{ name, locale, size, ...owner }: NewEntry & { readonly size: UnitSize | null }
 ): Promise<string> => {
 	const { units, unitAliases, outbox } = context.database;
-	return context.database.transaction('rw', [units, unitAliases, outbox], async () => {
+	const tables = [units, unitAliases, outbox, ...householdAccessTables(context.database)];
+	return context.database.transaction('rw', tables, async () => {
 		const id = uuidv7();
 		const measure = size === null ? undefined : await context.database.units.get(size.unitId);
 		if (size !== null && !measure) {

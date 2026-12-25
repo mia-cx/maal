@@ -12,7 +12,10 @@ import {
 	loadUnitOptions,
 	type TaxonomyOption
 } from '$lib/client/taxonomy/queries.js';
-import { hasCachedPermission } from '$lib/domain/household/permissions.js';
+import {
+	hasCachedPermission,
+	householdWritePermission
+} from '$lib/domain/household/permissions.js';
 
 interface NewEntry {
 	readonly name: string;
@@ -80,8 +83,8 @@ const readReader = async (database: MaalDatabase): Promise<Reader | null> => {
 		profileId,
 		workosUserId,
 		householdId: household?.householdId ?? '',
-		// Keeping an entry changes the household. Sync stops for someone who sends what they may not.
-		canKeep: hasCachedPermission(membership, 'meals:write'),
+		// Keeping an entry changes the household.
+		canKeep: hasCachedPermission(membership, householdWritePermission('food')),
 		locale: household?.locale ?? profile.locale
 	};
 };

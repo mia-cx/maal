@@ -13,6 +13,7 @@ import {
 import HouseholdTaxonomyPreferences from '$lib/components/household/household-taxonomy-preferences.svelte';
 import { GLOBAL_FOOD_ALIAS_SEED } from '$lib/domain/taxonomy/global-seed.js';
 import '../../src/routes/layout.css';
+import { joinHousehold, signIn } from '../fixtures/local-member.js';
 
 const databases: MaalDatabase[] = [];
 
@@ -70,6 +71,9 @@ const openSettings = async ({ foodsArrive = true, unitsArrive = true } = {}) => 
 				Dexie.Promise.resolve(promise).then(() => install(rows))) as never)
 			.mockImplementationOnce(((rows: never) => install(rows)) as never);
 	}
+	// After the holds above, or the catalog installs in the meantime.
+	await signIn(database);
+	await joinHousehold(database, 'household_one');
 	const props = {
 		database,
 		authSlotId: 'slot-alice',

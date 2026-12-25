@@ -43,6 +43,10 @@
 	import type { RecipeMenuItem } from '$lib/components/menu/index.js';
 	import TestProfile from '$lib/components/test-profile.svelte';
 	import { DomainIdSchema } from '$lib/domain/contracts/primitives.js';
+	import {
+		hasCachedPermission,
+		householdWritePermission
+	} from '$lib/domain/household/permissions.js';
 	import { recipeMenuItemToEditorPatch } from '$lib/menu/recipe-local-adapter.js';
 	import { bindIngredientCatalog } from '$lib/stores/ingredient-catalog.js';
 	import {
@@ -61,6 +65,7 @@
 		recipes: RecipeMenuItem[];
 		unreadableRecipeIds: string[];
 		householdMembers: HouseholdMember[];
+		readOnly: boolean;
 	};
 
 	const noMeals: MealCalendarRangeResult = {
@@ -299,7 +304,11 @@
 						householdTimeZone: household.timezone ?? undefined,
 						recipes: library.active.map(recipeAggregateToPickerItem),
 						unreadableRecipeIds: library.unreadableIds,
-						householdMembers: membershipsToHouseholdMembers(memberships, profiles, attributions)
+						householdMembers: membershipsToHouseholdMembers(memberships, profiles, attributions),
+						readOnly: !hasCachedPermission(
+							memberships.find(({ workosUserId }) => workosUserId === profile.workosUserId),
+							householdWritePermission('meal')
+						)
 					};
 				}).subscribe({
 					next: (nextView) => {
@@ -414,6 +423,7 @@
 					householdMembers={view.householdMembers}
 					unitPreferences={$taxonomyPreferencesStore}
 					initialUiState={uiState.state}
+					readOnly={view.readOnly}
 					{error}
 					{unreadable}
 					onplanrecipe={planRecipe}

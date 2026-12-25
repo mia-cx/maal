@@ -221,7 +221,8 @@
 	const wrapperClass = $derived(
 		cn(
 			'meal block min-w-0 rounded-2xl text-left select-none',
-			schedule.inPage ? 'touch-manipulation' : 'touch-none',
+			// Only a card that can be picked up scrolls the board itself.
+			schedule.inPage || !onpick ? 'touch-manipulation' : 'touch-none',
 			onselect && 'cursor-pointer',
 			hidden && 'opacity-0',
 			schedule.landedMealId === meal.id && 'landed',

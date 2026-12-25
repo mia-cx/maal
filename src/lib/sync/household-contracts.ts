@@ -35,6 +35,9 @@ export const HOUSEHOLD_SHARED_VERSION_KIND = 'recipeVersion' as const;
  */
 export const RECIPE_NOT_SHARED = 'recipe_not_shared' as const;
 
+/** Refuses a request whose changes need a permission this member's role lacks (spec §4.2). */
+export const HOUSEHOLD_ROLE_REFUSED = 'household_permission_required' as const;
+
 /**
  * What a household receives. It never pushes recipe versions, nor the catalog rows its members have
  * in review, which arrive under the same kinds as its own but without a `householdId` (spec §8.8).
