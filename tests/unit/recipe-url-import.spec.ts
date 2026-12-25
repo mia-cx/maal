@@ -199,7 +199,7 @@ describe('recipe URL candidate boundary', () => {
 		},
 		{
 			page: 'identifies the photo by its address',
-			image: { '@id': 'https://cdn.example/soup.jpg' },
+			image: { '@id': 'https://cdn.example/soup.jpg', url: [] },
 			expected: 'https://cdn.example/soup.jpg'
 		},
 		{

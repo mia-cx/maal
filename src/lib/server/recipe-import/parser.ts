@@ -107,10 +107,12 @@ const number = (...candidates: unknown[]): number | null => {
 
 /** What the page's relative addresses start from: its `<base href>`, or its own address. */
 const baseAddress = (html: string, pageUrl: string): string => {
-	const tag = /<base\b[^>]*?\shref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i.exec(
-		html.replace(/<!--[\s\S]*?-->/g, '')
+	// A comment matches as a whole, so a tag inside it is never read.
+	const tags = html.matchAll(
+		/<!--[\s\S]*?(?:--!?>|$)|<base\b[^>]*?\shref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi
 	);
-	const href = text(tag?.[1] ?? tag?.[2] ?? tag?.[3]);
+	const [first] = [...tags].flatMap(([, double, single, bare]) => double ?? single ?? bare ?? []);
+	const href = text(first);
 	return href && URL.canParse(href, pageUrl) ? new URL(href, pageUrl).href : pageUrl;
 };
 
@@ -136,7 +138,8 @@ const imageAddress = (
 ): string | null => {
 	const pictures = values(image).map((item) => {
 		if (!record(item)) return { address: webAddress(item, base), area: 0 };
-		const isDescribed = (node: JsonObject) => Boolean(node.url || node.contentUrl);
+		const isDescribed = (node: JsonObject) =>
+			[...values(node.url), ...values(node.contentUrl)].some(Boolean);
 		const id = item['@id'] ? webAddress(item, base) : null;
 		const described =
 			isDescribed(item) || !item['@id']
