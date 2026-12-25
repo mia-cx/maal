@@ -60,8 +60,32 @@ const assertNoTestProfiles = async () => {
 	console.log(`No test profiles in ${entries.length} built files.`);
 };
 
+/**
+ * Selectors like `.group:has(.badge) *`, which Tailwind makes from a `group-has-` class. With one of
+ * them on a page, the browser styles the whole page again each time any element comes or goes.
+ */
+export const findPageWideHasSelectors = (css) =>
+	[...css.matchAll(/[^{}]*:has\([^{}]*\)\s+\*[^{}]*(?=\{)/g)].map(([selector]) => selector.trim());
+
+const assertNoPageWideHasSelectors = async () => {
+	const entries = await readdir(clientDirectory, { recursive: true });
+	const styles = entries.filter((name) => name.endsWith('.css'));
+	for (const name of styles) {
+		const [selector] = findPageWideHasSelectors(
+			await readFile(join(clientDirectory, name), 'utf8')
+		);
+		if (selector) {
+			throw new Error(
+				`${name} restyles the whole page on every change: "${selector}". Let the component set a class instead.`
+			);
+		}
+	}
+	console.log(`No page-wide :has() selectors in ${styles.length} stylesheets.`);
+};
+
 const run = async () => {
 	await assertNoTestProfiles();
+	await assertNoPageWideHasSelectors();
 	const budgets = JSON.parse(await readFile('performance-budgets.json', 'utf8'));
 	const clientManifest = JSON.parse(await readFile(clientManifestPath, 'utf8'));
 	const { manifest: serverManifest } = await import(pathToFileURL(serverManifestPath).href);

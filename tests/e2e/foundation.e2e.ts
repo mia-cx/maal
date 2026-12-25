@@ -23,6 +23,21 @@ test('enters the local-first meal plan through the shared shell', async ({ page 
 	);
 });
 
+test('reading the homepage installs nothing on the device', async ({ page }) => {
+	const databases = () =>
+		page.evaluate(async () => (await indexedDB.databases()).map(({ name }) => name));
+	await page.goto('/');
+	// The headline takes turns once the page runs its scripts, so by now it looked for local data.
+	const phrase = page.getByRole('radio', { checked: true });
+	const first = await phrase.getAttribute('aria-label');
+	await expect(phrase).not.toHaveAttribute('aria-label', first!, { timeout: 10_000 });
+	expect(await databases()).toEqual([]);
+
+	// The planner does make its database, so the check above looks in the right place.
+	await page.goto('/plan');
+	await expect.poll(databases).toHaveLength(1);
+});
+
 test.describe('homepage demo on a phone', () => {
 	test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
 

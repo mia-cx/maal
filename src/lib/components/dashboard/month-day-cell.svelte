@@ -118,11 +118,10 @@
 	};
 
 	onMount(() => {
-		let measured = false;
+		// Its first call is the first fit. It comes after the browser's own layout and before the day
+		// is on screen, so nothing jumps and no extra layout is needed. An empty day has nothing to fit.
 		const resizeObserver = new ResizeObserver(() => {
-			// The first call only reports the size that the effect below has already measured.
-			if (measured) void fitVisibleMeals();
-			measured = true;
+			if (previewSourceMeals.length > 0 || previewIndex >= 0) void fitVisibleMeals();
 		});
 		if (sectionElement) resizeObserver.observe(sectionElement);
 		return () => resizeObserver.disconnect();
@@ -130,9 +129,9 @@
 
 	$effect(() => {
 		if (measurementKey === lastMeasurementKey) return;
+		const isFirst = lastMeasurementKey === '';
 		lastMeasurementKey = measurementKey;
-		// Reading the size of an empty day makes the browser lay out the whole month for nothing.
-		if (previewSourceMeals.length > 0 || previewIndex >= 0) void fitVisibleMeals();
+		if (!isFirst && (previewSourceMeals.length > 0 || previewIndex >= 0)) void fitVisibleMeals();
 	});
 </script>
 
