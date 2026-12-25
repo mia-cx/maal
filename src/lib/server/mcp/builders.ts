@@ -15,6 +15,7 @@ import {
 	type RecipeAggregate,
 	type RecipeImportedCandidate
 } from '$lib/domain/recipes/schema.js';
+import { createRecipeReader, SHIPPED_CATALOG } from '$lib/recipes/source-normalization.js';
 import { createRecipeAggregate, recipeSearchTokens } from '$lib/server/domain/remote-port.js';
 
 import { toolError } from './results.js';
@@ -46,11 +47,15 @@ const lines = (value: unknown, field: string): string[] | undefined => {
 	return value.map((item) => item.trim()).filter(Boolean);
 };
 
+/** `language` is what the recipe these lines belong to is written in, when that is known. */
 export const candidateFromToolRecipe = (
 	value: Record<string, unknown>,
-	now = new Date().toISOString() as `${string}Z`
-): RecipeImportedCandidate =>
-	Schema.decodeUnknownSync(RecipeImportedCandidateSchema)({
+	now = new Date().toISOString() as `${string}Z`,
+	language: string | null = null
+): RecipeImportedCandidate => {
+	const ingredientLines = lines(value.ingredients, 'ingredients') ?? [];
+	const reader = createRecipeReader(SHIPPED_CATALOG, { language, lines: ingredientLines });
+	return Schema.decodeUnknownSync(RecipeImportedCandidateSchema)({
 		savedFromHouseholdId: null,
 		title: requiredText(value.title, 'recipe.title'),
 		description: text(value.description),
@@ -79,18 +84,10 @@ export const candidateFromToolRecipe = (
 		instructionConfidence: null,
 		nutritionConfidence: null,
 		userNotes: text(value.userNotes),
-		ingredients: (lines(value.ingredients, 'ingredients') ?? []).map((line, lineIndex) => ({
+		ingredients: ingredientLines.map((line, lineIndex) => ({
 			id: uuidv7(),
 			lineIndex,
-			originalText: line,
-			sourceAmountText: null,
-			sourceUnitLabel: null,
-			sourceFoodLabel: line,
-			foodId: null,
-			quantity: null,
-			quantityMax: null,
-			unitId: null,
-			baseUnitId: null,
+			...reader.readLine(line),
 			optional: false,
 			confidence: 1,
 			createdAt: now
@@ -111,6 +108,7 @@ export const candidateFromToolRecipe = (
 		media: [],
 		nutritionFacts: []
 	});
+};
 
 const candidateFromAggregate = (recipe: RecipeAggregate): RecipeImportedCandidate => ({
 	savedFromHouseholdId: recipe.savedFromHouseholdId,
@@ -162,7 +160,8 @@ export const patchRecipe = (
 			...(patch.ingredients !== undefined ? { ingredients: patch.ingredients } : {}),
 			...(patch.instructions !== undefined ? { instructions: patch.instructions } : {})
 		},
-		now
+		now,
+		recipe.sourceLanguage
 	);
 	const imagePatch = patch.imageUrl !== undefined ? patch.imageUrl : patch.image;
 	const nextCandidate: RecipeImportedCandidate = {
@@ -282,7 +281,8 @@ export const patchMeal = (
 			...(patch.ingredients !== undefined ? { ingredients: patch.ingredients } : {}),
 			...(patch.instructions !== undefined ? { instructions: patch.instructions } : {})
 		},
-		now
+		now,
+		meal.sourceLanguage
 	);
 	return Schema.decodeUnknownSync(MealAggregateSchema)({
 		...meal,

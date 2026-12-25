@@ -59,16 +59,15 @@ export const pullHouseholdSync = async (
 	householdId: string,
 	request: HouseholdPullRequest
 ): Promise<HouseholdPullResponse> => {
-	const state = await repository.readScopeState(householdId);
-	if (request.after < state.retainedFloor) {
+	const page = await repository.pull(householdId, request.after, request.limit);
+	if (request.after < page.retainedFloor) {
 		throw new ServerSyncBootstrapRequired({
 			code: 'cursor_expired',
 			message: 'The requested cursor is older than the retained change floor.',
-			retainedFloor: state.retainedFloor,
-			bootstrapGeneration: state.bootstrapGeneration
+			retainedFloor: page.retainedFloor,
+			bootstrapGeneration: page.bootstrapGeneration
 		});
 	}
-	const page = await repository.pull(householdId, request.after, request.limit);
 	return {
 		protocolVersion: CURRENT_PROTOCOL_VERSION,
 		changes: [...page.changes],

@@ -1,4 +1,5 @@
 import type { MealFeedbackVerdict } from '$lib/domain/meal-feedback';
+import type { IngredientLine } from '$lib/recipes/ingredient-display';
 
 export type MealFamiliarity = 'safe' | 'exploration' | 'wildcard';
 export type MealStatus = 'planned' | 'cooked' | 'skipped';
@@ -35,7 +36,9 @@ export type Meal = {
 	familiarity?: MealFamiliarity;
 	image?: string;
 	description?: string;
-	ingredients?: string[];
+	ingredients?: readonly IngredientLine[];
+	/** The language the recipe says it is written in. */
+	recipeLanguage?: string | null;
 	instructions?: string[];
 	latestVerdict?: MealFeedbackVerdict;
 	latestCheckIn?: MealCheckIn;

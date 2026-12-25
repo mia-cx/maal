@@ -1,6 +1,8 @@
 import { TaxonomyInvariantError } from '$lib/domain/contracts/errors.js';
 
-import type { Unit } from './schema.js';
+import type { Unit as UnitRow } from './schema.js';
+
+type Unit = Pick<UnitRow, 'baseUnitId' | 'toBaseFactor' | 'toBaseOffset'>;
 
 const assertFinite = (value: number, operation: string): void => {
 	if (!Number.isFinite(value)) {

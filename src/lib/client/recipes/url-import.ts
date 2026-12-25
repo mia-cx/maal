@@ -11,6 +11,8 @@ import {
 import type { RecipeMenuItem } from '$lib/menu/menu-types.js';
 import { mergeEditorIntoImportedCandidate } from '$lib/menu/recipe-local-adapter.js';
 import * as m from '$lib/paraglide/messages';
+import { createRecipeReader } from '$lib/recipes/source-normalization.js';
+import { loadRecipeCatalog } from '$lib/client/taxonomy/effective-preferences.js';
 
 import {
 	commitImportedRecipeCandidate,
@@ -96,32 +98,57 @@ export const fetchRecipeUrlCandidate = async (
 	}
 	const body: unknown = await response.json().catch(() => null);
 	if (!response.ok) throw new RecipeUrlImportError(failureForResponse(response.status, body));
+	let candidate: RecipeImportedCandidate;
 	try {
-		return Schema.decodeUnknownSync(ImportResponseSchema)(body).candidate;
+		candidate = Schema.decodeUnknownSync(ImportResponseSchema)(body).candidate;
 	} catch {
 		throw new RecipeUrlImportError('unavailable');
 	}
+	return readWithDeviceCatalog(database, candidate, slot.workosUserId);
+};
+
+/**
+ * Reads the lines the Worker found no food or unit in again, because this device also knows the names
+ * the person's households have in review. A line changes only when that finds more.
+ */
+const readWithDeviceCatalog = async (
+	database: MaalDatabase,
+	candidate: RecipeImportedCandidate,
+	workosUserId: string
+): Promise<RecipeImportedCandidate> => {
+	const { ingredients, sourceLanguage: language } = candidate;
+	const found = ({ foodId, unitId }: { foodId: string | null; unitId: string | null }) =>
+		Number(foodId !== null) + Number(unitId !== null);
+	if (ingredients.every((ingredient) => found(ingredient) === 2)) return candidate;
+	const reader = createRecipeReader(await loadRecipeCatalog(database, workosUserId), {
+		language,
+		lines: ingredients.map(({ originalText }) => originalText)
+	});
+	return {
+		...candidate,
+		ingredients: ingredients.map((ingredient) => {
+			const read = reader.readLine(ingredient.originalText);
+			return found(read) > found(ingredient) ? { ...ingredient, ...read } : ingredient;
+		})
+	};
 };
 
 /**
  * Saves an imported candidate the user confirmed in the recipe editor. A new draft commits the
  * full candidate; an existing recipe keeps its ID and takes the edited fields.
  */
-export const confirmUrlImport = (
+export const confirmUrlImport = async (
 	database: MaalDatabase,
 	context: RecipeCommandContext,
 	candidate: RecipeImportedCandidate,
 	recipe: RecipeMenuItem
-): Promise<RecipeAggregate> =>
-	recipe.id.startsWith('draft-recipe-')
-		? commitImportedRecipeCandidate(
-				database,
-				context,
-				mergeEditorIntoImportedCandidate(candidate, recipe)
-			)
-		: updateRecipeFromImportedCandidate(
-				database,
-				context,
-				recipe.id,
-				mergeEditorIntoImportedCandidate(candidate, recipe)
-			);
+): Promise<RecipeAggregate> => {
+	const edited = mergeEditorIntoImportedCandidate(
+		candidate,
+		recipe,
+		await loadRecipeCatalog(database, context.ownerUserId)
+	);
+	return recipe.id.startsWith('draft-recipe-')
+		? commitImportedRecipeCandidate(database, context, edited)
+		: updateRecipeFromImportedCandidate(database, context, recipe.id, edited);
+};

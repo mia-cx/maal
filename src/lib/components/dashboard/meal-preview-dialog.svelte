@@ -14,11 +14,9 @@
 	} from '$lib/components/ui/search-combobox.svelte';
 	import { parseDate, type DateValue } from '@internationalized/date';
 	import { Dialog as DialogPrimitive } from 'bits-ui';
-	import {
-		convertInstructionTemperatures,
-		scaleIngredientText,
-		type UnitPreferences
-	} from '$lib/recipes/ingredient-text';
+	import { displayIngredients } from '$lib/recipes/ingredient-display';
+	import { convertInstructionTemperatures } from '$lib/recipes/instruction-temperatures';
+	import { emptyTaxonomyPreferences, type MeasurePreferences } from '$lib/taxonomy/preferences';
 	import { familiarityLabels } from './meal-labels';
 	import type { HouseholdMember, Meal, MealFamiliarity } from './schedule-types';
 
@@ -36,14 +34,14 @@
 		householdMembers = [],
 		onmealchange,
 		onmealdelete,
-		unitPreferences = {}
+		unitPreferences = emptyTaxonomyPreferences()
 	}: {
 		meal: Meal | null;
 		open?: boolean;
 		householdMembers?: HouseholdMember[];
 		onmealchange?: (meal: Meal) => void;
 		onmealdelete?: (meal: Meal) => void;
-		unitPreferences?: UnitPreferences;
+		unitPreferences?: MeasurePreferences;
 	} = $props();
 
 	let lastMealId = $state<string | null>(null);
@@ -70,15 +68,15 @@
 		return Number.isFinite(servings) ? Math.max(1, Math.round(servings)) : 1;
 	};
 
-	const scaleIngredient = (ingredient: string): string =>
-		scaleIngredientText(
-			ingredient,
-			meal?.baseServings ?? meal?.servingsPlanned ?? 1,
-			numericServings(servingsDraft)
-		);
-
 	const customMeal = $derived(Boolean(meal && !meal.userRecipeId));
-	const ingredients = $derived((meal?.ingredients ?? []).map(scaleIngredient));
+	const recipeServings = $derived(meal?.baseServings ?? meal?.servingsPlanned ?? 1);
+	const ingredients = $derived(
+		displayIngredients(meal?.ingredients ?? [], {
+			preferences: unitPreferences,
+			language: meal?.recipeLanguage ?? null,
+			scale: recipeServings > 0 ? numericServings(servingsDraft) / recipeServings : 1
+		})
+	);
 	const instructions = $derived(
 		(meal?.instructions ?? []).map((instruction) =>
 			convertInstructionTemperatures(instruction, unitPreferences)

@@ -34,7 +34,8 @@ import {
 	HouseholdFoodDisplayPreferenceSchema,
 	type TaxonomyEditableEntityKind
 } from '$lib/domain/taxonomy/schema.js';
-import { displayIngredient, displayIngredientAmount } from '$lib/taxonomy/display.js';
+import { displayIngredients } from '$lib/recipes/ingredient-display.js';
+import { createRecipeReader, SHIPPED_CATALOG } from '$lib/recipes/source-normalization.js';
 
 const databases: MaalDatabase[] = [];
 const databaseNames = new Set<string>();
@@ -71,6 +72,19 @@ const inProduction = {
 const inReview = (submittedByUserId = 'user_alice') =>
 	({ status: 'in_review', source: 'community', submittedByUserId, correctsId: null }) as const;
 
+const tomatoAlias = {
+	...inProduction,
+	id: 'food_alias_tomatoes_en',
+	foodId: 'tomatoes',
+	alias: 'tomatoes',
+	pluralAlias: null,
+	locale: 'en-US',
+	sourceDomain: null,
+	defaultForLocale: true,
+	defaultMeasureUnitId: 'grams',
+	defaultMeasureBaseUnitId: 'grams'
+} as const;
+
 const addFoodFixture = async (database: MaalDatabase): Promise<void> => {
 	await database.foods.put({
 		...inProduction,
@@ -79,18 +93,7 @@ const addFoodFixture = async (database: MaalDatabase): Promise<void> => {
 		defaultMeasureBaseUnitId: 'grams',
 		mergedIntoId: null
 	});
-	await database.foodAliases.put({
-		...inProduction,
-		id: 'food_alias_tomatoes_en',
-		foodId: 'tomatoes',
-		alias: 'tomatoes',
-		pluralAlias: null,
-		locale: 'en-US',
-		sourceDomain: null,
-		defaultForLocale: true,
-		defaultMeasureUnitId: 'grams',
-		defaultMeasureBaseUnitId: 'grams'
-	});
+	await database.foodAliases.put(tomatoAlias);
 };
 
 const foodAlias = (alias: string, locale = 'en-US') => ({
@@ -406,8 +409,7 @@ describe('query-time resolution and affine conversion', () => {
 			householdId: 'household_one',
 			locale: 'nl-NL'
 		});
-		expect(effective.foodDisplay.tomatoes?.alias).toBe('mijn tomaat');
-		expect(effective.unitPreferences.ingredientNameOverrides?.tomatoes).toBe('mijn tomaat');
+		expect(effective.foods.tomatoes?.name).toBe('mijn tomaat');
 		expect(Object.keys(await database.uiState.toArray())).not.toContain('effectiveTaxonomy');
 
 		await deleteTaxonomyRecord(context, 'userFoodDisplayPreference', userDisplay.id);
@@ -416,7 +418,7 @@ describe('query-time resolution and affine conversion', () => {
 			householdId: 'household_one',
 			locale: 'nl-NL'
 		});
-		expect(householdFallback.foodDisplay.tomatoes?.alias).toBe('tomaatjes');
+		expect(householdFallback.foods.tomatoes?.name).toBe('tomaatjes');
 	});
 
 	test('applies factor and offset in both directions and rejects cross-family conversion', async () => {
@@ -770,29 +772,53 @@ describe('prototype display compatibility', () => {
 		expect(await offered('user_alice', 'household_one')).toContain(food.id);
 	});
 
-	test('retains preferred mass and ingredient-specific display behavior', async () => {
+	test('settings offer the units amounts already show in first', async () => {
 		const database = await openDatabase();
-		const preferences = await loadEffectiveTaxonomyPreferences(database, {
-			workosUserId: 'user_alice',
-			householdId: 'household_one',
-			locale: 'en-US'
-		});
-		preferences.unitPreferences.preferredMassUnit = 'lb';
-		preferences.unitPreferences.preferredMassUnitLabel = 'pounds';
-		expect(displayIngredientAmount(453.59237, 'grams', preferences)).toBe('1 pounds');
-		expect(
-			displayIngredient(
+		const firstChoices = async (locale: string) => {
+			const options = await loadTaxonomyOptions(database, {
+				workosUserId: 'user_alice',
+				householdId: 'household_one',
+				locale
+			});
+			return [
+				options.weightPresetOptions[0]?.value,
+				options.volumePresetOptions[0]?.value,
+				options.temperaturePresetOptions[0]?.value
+			];
+		};
+		expect(await firstChoices('en-US')).toEqual(['oz', 'cup', '°F']);
+		expect(await firstChoices('nl-NL')).toEqual(['g', 'ml', '°C']);
+	});
+
+	test('shows the names a household chose for a unit and a food', async () => {
+		const database = await openDatabase();
+		await addFoodFixture(database);
+		const params = { workosUserId: 'user_alice', householdId: 'household_one', locale: 'en-US' };
+		await saveHouseholdDisplayOverrides(commandContext(database), params, {
+			preferredMassUnit: 'house gram',
+			preferredVolumeUnit: 'ml',
+			preferredTemperatureUnit: '°C',
+			unitOverrides: [{ baseUnit: 'cloves', preferredUnitAlias: 'toe' }],
+			ingredientOverrides: [
 				{
-					quantity: 2,
-					sourceUnitLabel: 'clove',
-					sourceFoodLabel: 'knoflook',
-					originalText: '2 cloves knoflook'
-				},
-				{
-					unitLabelOverrides: { clove: 'teen' },
-					unitPluralLabelOverrides: { clove: 'tenen' }
+					baseFood: 'tomatoes',
+					preferredFoodAlias: 'love apples',
+					preferredMeasureUnit: 'pounds'
 				}
-			).text
-		).toBe('2 tenen knoflook');
+			]
+		});
+		const line = (originalText: string) => {
+			const reader = createRecipeReader(
+				{ ...SHIPPED_CATALOG, foodAliases: [tomatoAlias] },
+				{ language: 'en', lines: [originalText] }
+			);
+			return reader.readLine(originalText);
+		};
+		expect(
+			displayIngredients(
+				[line('900 g tomatoes, chopped'), line('1 clove garlic'), line('5 g salt')],
+				{ preferences: await loadEffectiveTaxonomyPreferences(database, params), language: 'en' }
+			)
+		).toEqual(['2 lb love apples, chopped', '1 toe garlic', '5 house gram salt']);
 	});
 });
