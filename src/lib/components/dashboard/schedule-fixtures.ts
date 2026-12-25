@@ -1,6 +1,6 @@
 import type { Meal } from './schedule-types';
 
-export const scheduleMeals: Meal[] = [
+export const scheduleMeals: (Omit<Meal, 'ingredients'> & { ingredients: string[] })[] = [
 	{
 		id: 'pool-1',
 		title: 'Chicken rice bowls',

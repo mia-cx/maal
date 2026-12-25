@@ -947,7 +947,6 @@ export class D1UserSyncRepository implements UserSyncRepository {
 	}
 
 	async pull(workosUserId: string, after: number, limit: number): Promise<ServerSyncPage> {
-		const state = await scopeState(this.database, workosUserId);
 		const rows = (
 			await this.database
 				.prepare(
@@ -958,6 +957,8 @@ export class D1UserSyncRepository implements UserSyncRepository {
 				.bind(workosUserId, after, limit + 1)
 				.all<ChangeRow>()
 		).results;
+		// Read the floor after the rows, so it covers any change the nightly cleanup removed meanwhile.
+		const state = await scopeState(this.database, workosUserId);
 		const hasMore = rows.length > limit;
 		const selected = rows.slice(0, limit);
 		return {

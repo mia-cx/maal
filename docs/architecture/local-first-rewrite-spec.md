@@ -424,6 +424,18 @@ Preferences are personal or household records:
   `preferredUnitAliasId`; unique owner/locale/unit. Several rows in one family list the units the owner
   uses, such as grams and kilograms.
 
+**Showing amounts.** A family's units come from the user, else the household, else the region of the household's
+locale. One chosen unit also brings the units that go with it, such as grams with kilograms; several are the
+complete list. An amount already in a listed unit stays as the recipe has it, and spoons stay spoons.
+Otherwise it moves to the listed unit it reads best in, rounded as a cook writes it. A volume moves to weight
+when the food has a weight and the reader weighs rather than uses cups, except when the food's default unit is
+a metric volume, which marks a liquid. Without a weight it stays in its family. Nothing converted is stored.
+
+**Reading amounts.** An imported line is read in the recipe's `sourceLanguage`: what its data or page declares,
+else the language whose unit names fit the most lines. A name or number that could mean two things, such as
+"1.500 g" in an unknown language, stays unread. The device reads lines again that the Worker found no food or
+unit in, because it also knows the household's names in review.
+
 Display resolution is `user > household > catalog default` and is derived at query time. Round-trip tests
 must prove Dexie -> mutation -> D1 -> Dexie preserves every catalog and preference field.
 

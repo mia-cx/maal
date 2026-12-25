@@ -195,7 +195,12 @@ Create one **test-mode** webhook endpoint at:
 https://<staging-origin>/api/billing/webhook
 ```
 
-Subscribe only to the events the Worker handles:
+Subscribe only to the events below.
+
+### Stripe webhook events
+
+The staging and production endpoints both subscribe to exactly the events the Worker handles
+(`supportedEventTypes` in `src/lib/server/billing/webhook.ts`):
 
 ```text
 checkout.session.completed
@@ -205,10 +210,17 @@ customer.subscription.deleted
 invoice.paid
 invoice.payment_succeeded
 invoice.payment_failed
+refund.created
+refund.updated
+refund.failed
 ```
 
-Retain the endpoint's test `whsec_` secret. Stripe can duplicate events and does not guarantee delivery order;
-the D1 projection uses event IDs for idempotency and event creation time to reject stale projections. See
+Household deletion waits on the refund events. Without them, a refund that settles later stays `refunding`
+until the nightly maintenance.
+
+Retain the staging endpoint's test `whsec_` secret. Stripe can duplicate events and does not guarantee
+delivery order; the D1 projection uses event IDs for idempotency and event creation time to reject stale
+projections. See
 [Stripe webhooks](https://docs.stripe.com/webhooks?lang=node) and
 [Stripe Billing testing](https://docs.stripe.com/billing/testing).
 
@@ -426,7 +438,8 @@ Production keeps separate provider objects from staging and uses the existing `m
 
 4. Confirm the WorkOS application redirects, roles/permissions, branding, production API key, and Client ID.
 5. Confirm one live Stripe `Maal` Product, its three live Prices with the exact lookup keys, and a live webhook
-   endpoint subscribed only to the seven events above. Keep its independent live signing secret.
+   endpoint subscribed only to the [Stripe webhook events](#stripe-webhook-events). Keep its independent live
+   signing secret.
 6. Generate independent production cookie and maintenance secrets. Never reuse staging values.
 7. Build, dry-run, deploy, observe, and run non-mutating smoke checks. The staging harness intentionally refuses
    production provider keys and must not be weakened or pointed at production.
