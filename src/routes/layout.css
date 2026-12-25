@@ -243,6 +243,14 @@ label:has(> input.sr-only:focus-visible) {
 	box-shadow: none;
 }
 
+/* Numbers are typed, or stepped with the arrow keys. The browser's small arrows only show on hover. */
+input[type='number'] {
+	appearance: textfield;
+}
+input[type='number']::-webkit-inner-spin-button {
+	appearance: none;
+}
+
 /* The clock in a time field is a stop of its own for the Tab key. */
 input::-webkit-calendar-picker-indicator:focus-visible {
 	border-radius: 0.375rem;

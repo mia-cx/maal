@@ -499,7 +499,7 @@
 <Dialog.Root bind:open>
 	<!-- One size for every category, so nothing jumps between them. A phone gives it the whole screen. -->
 	<Dialog.Content
-		class="flex h-dvh max-h-none max-w-none flex-col gap-0 overflow-hidden rounded-none p-0 sm:max-w-none md:h-[min(42rem,calc(100svh-3rem))] md:max-w-4xl md:flex-row md:rounded-surface"
+		class="flex h-dvh max-h-none max-w-none flex-col gap-0 overflow-hidden rounded-none p-0 sm:max-w-none md:h-[min(42rem,calc(100svh-3rem))] md:w-[calc(100%-3rem)] md:max-w-4xl md:flex-row md:rounded-surface"
 		onOpenAutoFocus={(event) => {
 			event.preventDefault();
 			categoryNav?.querySelector<HTMLElement>('[aria-current]')?.focus();

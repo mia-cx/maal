@@ -35,7 +35,7 @@
 					inputmode="numeric"
 					value={servings}
 					oninput={(event) => setServings(event.currentTarget.valueAsNumber)}
-					class="w-9 [appearance:textfield] border-0 bg-transparent p-0 text-center text-xl font-bold text-foreground tabular-nums [&::-webkit-inner-spin-button]:appearance-none"
+					class="w-9 border-0 bg-transparent p-0 text-center text-xl font-bold text-foreground tabular-nums"
 				/>
 			</label>
 			<button

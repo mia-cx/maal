@@ -29,7 +29,7 @@
 			>
 			{#if detail}
 				<span
-					class="hidden truncate text-base font-medium text-muted-foreground @min-[30rem]/dashboard-main:block"
+					class="hidden shrink-[999] truncate text-base font-medium text-muted-foreground @min-[30rem]/dashboard-main:block"
 					>{detail}</span
 				>
 			{/if}
