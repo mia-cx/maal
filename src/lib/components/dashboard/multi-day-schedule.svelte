@@ -15,17 +15,16 @@
 		addDays,
 		dateFromKey,
 		dateKey,
-		formatWeekHeading,
 		isoWeekNumber,
-		startOfDay
+		startOfDay,
+		startOfWeek
 	} from './schedule-date';
-	import ScheduleMealPoolBar from './schedule-meal-pool-bar.svelte';
 	import MultiDayColumn from './multi-day-column.svelte';
 	import { sortScheduledMeals } from './schedule-ordering';
 	import type { Meal, MealCheckInHandler, MealDropTarget } from './schedule-types';
 
 	const pageSize = 21;
-	const minDayColumnWidth = 144;
+	const minDayColumnWidth = 160;
 	const trackpadInputActiveMs = 360;
 	const trackpadTailSnapIdleMs = 96;
 	const touchPanThresholdPx = 6;
@@ -48,9 +47,7 @@
 	const scrollSnapIdleMs = 140;
 
 	let {
-		mealPool,
 		plannedMeals,
-		showMealPoolImages = false,
 		anchorDate,
 		weekStartsOn = 'monday',
 		dayNavigationSignal = 0,
@@ -65,9 +62,7 @@
 		onvisibledaycountchange,
 		onloadedrangechange
 	}: {
-		mealPool: Meal[];
 		plannedMeals: Meal[];
-		showMealPoolImages?: boolean;
 		anchorDate: Date;
 		weekStartsOn?: 'sunday' | 'monday';
 		dayNavigationSignal?: number;
@@ -743,20 +738,6 @@
 	bind:clientWidth={contentWidth}
 	class="@container/multi-day flex h-full min-w-0 flex-col overflow-hidden"
 >
-	<ScheduleMealPoolBar
-		{draggingMealId}
-		{draggedMeal}
-		{dropTarget}
-		{onaddmeal}
-		{onpick}
-		{onselect}
-		meals={mealPool}
-		showImages={showMealPoolImages}
-	/>
-	<div class="border-b border-border px-4 py-1 text-xs font-medium">
-		{formatWeekHeading(anchorDate, new Date(), weekStartsOn)}
-	</div>
-
 	<div class="relative min-h-0 flex-1">
 		<div
 			bind:this={scroller}
@@ -772,10 +753,10 @@
 			class:select-none={draggingScroller}
 			style="--visible-days: {visibleDayCount}; grid-auto-columns: calc(100% / var(--visible-days));"
 		>
-			{#each days as day, index (day.toISOString())}
+			{#each days as day (day.toISOString())}
 				<MultiDayColumn
 					{day}
-					{index}
+					weekStart={startOfWeek(day, weekStartsOn).getTime() === day.getTime()}
 					meals={mealsForDate(day)}
 					{draggingScroller}
 					{draggingMealId}
@@ -790,10 +771,10 @@
 		</div>
 		{#if fastScrollOverlayVisible}
 			<div
-				class="pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-foreground/10 backdrop-blur-[1px] dark:bg-background/45"
+				class="pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-background/70"
 			>
 				<div
-					class="rounded-md border border-border bg-background/90 px-4 py-2 text-sm font-semibold shadow-sm"
+					class="rounded-full bg-[var(--brand-salmon)] px-6 py-3 text-lg font-bold text-white [font-family:var(--font-display)]"
 				>
 					{fastScrollOverlayLabel}
 				</div>

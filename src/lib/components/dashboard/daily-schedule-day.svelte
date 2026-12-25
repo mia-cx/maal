@@ -1,6 +1,8 @@
 <script lang="ts">
 	import * as m from '$lib/paraglide/messages';
+	import DayNumeral from './day-numeral.svelte';
 	import { dateKey, formatDayHeading, isToday } from './schedule-date';
+	import { getScheduleContext } from './schedule-context';
 	import { handleBlankScheduleTarget } from './schedule-interactions';
 	import ScheduledMealList from './scheduled-meal-list.svelte';
 	import type {
@@ -15,7 +17,6 @@
 	let {
 		day,
 		meals,
-		mealPoolOffset,
 		draggingMealId,
 		draggedMeal,
 		dropTarget,
@@ -26,7 +27,6 @@
 	}: {
 		day: Date;
 		meals: Meal[];
-		mealPoolOffset: number;
 		draggingMealId?: string;
 		draggedMeal?: Meal | null;
 		dropTarget?: MealDropTarget | null;
@@ -36,16 +36,16 @@
 		oncheckin?: MealCheckInHandler;
 	} = $props();
 
+	const schedule = getScheduleContext();
 	const dayKey = $derived(dateKey(day));
+	const today = $derived(isToday(day, schedule.now()));
+	const heading = $derived(formatDayHeading(day, schedule.now()));
 	const previewIndex = $derived(
 		dropTarget?.kind === 'date' && dropTarget.date === dayKey ? dropTarget.index : -1
 	);
 	const previewMeals = $derived(
 		previewIndex >= 0 ? meals.filter((meal) => meal.id !== draggingMealId) : meals
 	);
-
-	const addMealOnBlankTarget = (event: MouseEvent) =>
-		handleBlankScheduleTarget(event, dayKey, onaddmeal);
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -54,40 +54,35 @@
 	data-day-key={dayKey}
 	data-meal-drop-kind="date"
 	data-meal-drop-date={dayKey}
-	data-today={isToday(day) ? 'daily' : undefined}
-	ondblclick={addMealOnBlankTarget}
+	data-today={today ? 'daily' : undefined}
+	ondblclick={(event) => handleBlankScheduleTarget(event, dayKey, onaddmeal)}
 >
-	<div
-		data-daily-date
-		class="sticky z-20 border-b border-border bg-background/95 px-4 py-1 text-xs font-medium backdrop-blur"
-		style:top="{mealPoolOffset}px"
-	>
-		<span
-			class={isToday(day)
-				? '-ml-2 rounded-sm bg-primary px-2 py-0.5 text-primary-foreground'
-				: undefined}
+	<div class="mx-auto max-w-4xl">
+		<h2
+			data-daily-date
+			class="sticky top-0 z-20 flex items-center gap-3 bg-background px-4 py-3 text-base md:px-6"
 		>
-			{formatDayHeading(day)}
-		</span>
-	</div>
-	<div
-		role="group"
-		tabindex="-1"
-		aria-label={m.app_add_meal_on_date({ date: dayKey })}
-		class="space-y-1 px-1 py-1"
-	>
-		<ScheduledMealList
-			meals={previewMeals}
-			{previewIndex}
-			{draggingMealId}
-			{draggedMeal}
-			date={dayKey}
-			{onaddmeal}
-			density="detail"
-			showImages
-			{onpick}
-			{onselect}
-			{oncheckin}
-		/>
+			<DayNumeral {day} {today} large />
+			{heading}
+		</h2>
+		<div
+			role="group"
+			tabindex="-1"
+			aria-label={m.app_add_meal_on_date({ date: dayKey })}
+			class="space-y-8 px-4 pt-2 pb-10 md:px-6 md:pl-[5.75rem]"
+		>
+			<ScheduledMealList
+				meals={previewMeals}
+				{previewIndex}
+				{draggingMealId}
+				{draggedMeal}
+				date={dayKey}
+				layout="feature"
+				{onaddmeal}
+				{onpick}
+				{onselect}
+				{oncheckin}
+			/>
+		</div>
 	</div>
 </section>

@@ -307,18 +307,16 @@
 			<DropdownMenu.Trigger>
 				{#snippet child({ props })}
 					<Sidebar.MenuButton
-						class="h-9 gap-2 p-0 pe-3 group-data-[collapsible=icon]:size-9! group-data-[collapsible=icon]:p-0! data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
+						class="h-11 gap-2.5 rounded-full p-1 pe-3 group-data-[collapsible=icon]:size-9! group-data-[collapsible=icon]:p-0! data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
 						{...props}
 					>
 						{#if activeView}
-							<Avatar.Root
-								class="size-9 rounded-[calc(var(--radius-sm)+2px)] after:rounded-[calc(var(--radius-sm)+2px)]"
-							>
+							<Avatar.Root class="size-9 rounded-full after:rounded-full">
 								<Avatar.Image
 									src={activeView.profile.profilePictureUrl ?? undefined}
 									alt={activeView.profile.displayName}
 								/>
-								<Avatar.Fallback class="rounded-[calc(var(--radius-sm)+2px)]"
+								<Avatar.Fallback class="rounded-full"
 									>{initials(activeView.profile)}</Avatar.Fallback
 								>
 							</Avatar.Root>

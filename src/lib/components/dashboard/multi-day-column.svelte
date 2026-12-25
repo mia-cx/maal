@@ -1,6 +1,8 @@
 <script lang="ts">
 	import * as m from '$lib/paraglide/messages';
+	import DayNumeral from './day-numeral.svelte';
 	import { dateKey, isToday } from './schedule-date';
+	import { getScheduleContext } from './schedule-context';
 	import { handleBlankScheduleTarget } from './schedule-interactions';
 	import ScheduledMealList from './scheduled-meal-list.svelte';
 	import type {
@@ -14,7 +16,7 @@
 
 	let {
 		day,
-		index,
+		weekStart = false,
 		meals,
 		draggingScroller = false,
 		draggingMealId,
@@ -26,7 +28,8 @@
 		oncheckin
 	}: {
 		day: Date;
-		index: number;
+		/** Draws the line between two weeks. */
+		weekStart?: boolean;
 		meals: Meal[];
 		draggingScroller?: boolean;
 		draggingMealId?: string;
@@ -38,56 +41,50 @@
 		oncheckin?: MealCheckInHandler;
 	} = $props();
 
-	let columnHeight = $state(0);
+	const schedule = getScheduleContext();
+	const weekday = new Intl.DateTimeFormat('en', { weekday: 'short' });
+	const month = new Intl.DateTimeFormat('en', { month: 'short' });
 
-	const multiDayTopImageMinHeight = 520;
 	const dayKey = $derived(dateKey(day));
-	const shortDayName = (date: Date): string =>
-		new Intl.DateTimeFormat('en', { weekday: 'short' }).format(date);
-	const shortMonthName = (date: Date): string =>
-		new Intl.DateTimeFormat('en', { month: 'short' }).format(date);
-	const dayNumberLabel = $derived(`${day.getDate()} ${shortMonthName(day)}`);
+	const today = $derived(isToday(day, schedule.now()));
 	const previewIndex = $derived(
 		dropTarget?.kind === 'date' && dropTarget.date === dayKey ? dropTarget.index : -1
 	);
 	const previewMeals = $derived(
 		previewIndex >= 0 ? meals.filter((meal) => meal.id !== draggingMealId) : meals
 	);
-	const imageLayout = $derived(columnHeight >= multiDayTopImageMinHeight ? 'top' : 'side-compact');
-
-	const addMealOnBlankTarget = (event: MouseEvent) =>
-		handleBlankScheduleTarget(event, dayKey, onaddmeal);
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <section
-	bind:clientHeight={columnHeight}
 	data-day-key={dayKey}
 	data-meal-drop-kind="date"
 	data-meal-drop-date={dayKey}
-	class="flex min-h-full min-w-0 flex-col border-border"
-	class:border-l={index > 0}
-	ondblclick={addMealOnBlankTarget}
+	class={[
+		'flex min-h-full min-w-0 flex-col border-border',
+		weekStart && 'border-l',
+		today && 'bg-[var(--lane)]'
+	]}
+	ondblclick={(event) => handleBlankScheduleTarget(event, dayKey, onaddmeal)}
 >
 	<div
-		class="sticky top-0 z-20 border-b border-border bg-background/95 px-4 py-1 text-xs font-medium backdrop-blur"
-		class:cursor-grab={!draggingScroller}
-		class:cursor-grabbing={draggingScroller}
+		class={[
+			'sticky top-0 z-20 flex items-center gap-2 px-3 pt-3 pb-2',
+			today ? 'bg-[var(--lane)]' : 'bg-background',
+			draggingScroller ? 'cursor-grabbing' : 'cursor-grab'
+		]}
 	>
-		<span
-			class={isToday(day)
-				? '-ml-2 inline-flex h-5 items-center rounded-sm bg-primary px-2 text-primary-foreground'
-				: 'inline-flex h-5 items-center'}
-		>
-			{shortDayName(day)}
-			<span class:text-muted-foreground={!isToday(day)} class="ml-1">{dayNumberLabel}</span>
+		<DayNumeral {day} {today} />
+		<span class="text-[0.8125rem] leading-tight font-semibold">
+			{weekday.format(day)}
+			<span class="block font-normal text-muted-foreground">{month.format(day)}</span>
 		</span>
 	</div>
 	<div
 		role="group"
 		tabindex="-1"
 		aria-label={m.app_add_meal_on_date({ date: dayKey })}
-		class="min-h-0 flex-1 space-y-1 p-1"
+		class="min-h-0 flex-1 space-y-6 px-3 pt-2 pb-8"
 	>
 		<ScheduledMealList
 			meals={previewMeals}
@@ -96,8 +93,6 @@
 			{draggedMeal}
 			date={dayKey}
 			{onaddmeal}
-			showImages
-			{imageLayout}
 			{onpick}
 			{onselect}
 			{oncheckin}

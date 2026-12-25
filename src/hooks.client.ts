@@ -10,7 +10,6 @@ import { refreshBillingOnLoad } from '$lib/client/billing.js';
 import { readRecoveryState } from '$lib/client/local/recovery.js';
 import { linkRecipeFoods } from '$lib/client/recipes/food-links.js';
 import { startForegroundRecipeRetention } from '$lib/client/recipes/retention.js';
-import { startDeviceSync } from '$lib/client/sync/device-coordinator.js';
 import { deLocalizeUrl, localizeHref } from '$lib/paraglide/runtime';
 import { Locale } from '$lib/paraglide.svelte';
 import { withoutWww } from '$lib/www-redirect.js';
@@ -40,7 +39,11 @@ export const init: ClientInit = async () => {
 		startForegroundRecipeRetention(database);
 		void linkRecipeFoods(database);
 		void refreshBillingOnLoad(database, new URL(window.location.href));
-		startDeviceSync(database);
+		// The homepage never syncs, so it doesn't download this. Not awaited: a failed download isn't
+		// damaged data, and must not send anyone to recovery.
+		void import('$lib/client/sync/device-coordinator.js').then(({ startDeviceSync }) =>
+			startDeviceSync(database)
+		);
 	} catch {
 		clearBrowserDatabasePromises();
 		markBrowserRecoveryRequired();
