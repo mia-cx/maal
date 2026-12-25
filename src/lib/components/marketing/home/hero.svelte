@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { ArrowRight } from '@lucide/svelte';
+	import SketchedUnderline from '../sketched-underline.svelte';
+	import HeroCat from './hero-cat.svelte';
 	import HeroDish from './hero-dish.svelte';
 
 	const seats = [
@@ -55,16 +57,7 @@
 						<label class="prev" for="seat-{wrap(index - 1)}">{@render arrow()}</label>
 						<span class="phrase" style:--letters={phrase.length}>
 							{phrase}.
-							<svg
-								class="stroke"
-								viewBox="0 0 600 24"
-								preserveAspectRatio="none"
-								aria-hidden="true"
-							>
-								<path
-									d="M1 15Q245 -8 591 7L600 11Q325 5 170 13Q384 6 544 19L537 22Q284 14 84 23L73 19L111 14L7 19Z"
-								/>
-							</svg>
+							<SketchedUnderline seed={index} />
 						</span>
 						<label class="next" for="seat-{wrap(index + 1)}">{@render arrow()}</label>
 					</span>
@@ -76,42 +69,7 @@
 		>
 	</div>
 	<div class="table" aria-hidden="true">
-		<svg
-			class="cat"
-			viewBox="0 0 240 140"
-			fill="none"
-			stroke="currentColor"
-			stroke-width="4"
-			stroke-linecap="round"
-			stroke-linejoin="round"
-		>
-			<path
-				fill="var(--fur)"
-				d="M59 120Q43 101 48 73Q47 47 53 10Q54 3 62 9L95 37Q120 31 146 38L181 12Q189 6 188 17L184 75Q191 100 175 120Z"
-			/>
-			<path d="M67 40L61 21L78 36M159 39L178 25L174 46" stroke="white" stroke-width="3" />
-			<g stroke="none" fill="white">
-				<ellipse cx="96" cy="73" rx="16" ry="19" transform="rotate(8 96 73)" />
-				<ellipse cx="142" cy="72" rx="15" ry="19" />
-			</g>
-			<g class="pupils" fill="var(--fur)" stroke="none">
-				<ellipse cx="98" cy="80" rx="7.5" ry="10" />
-				<ellipse cx="140" cy="79" rx="7" ry="10" />
-			</g>
-			<path d="M114 93l6 5 6-6Z" fill="white" stroke="white" stroke-width="2" />
-			<path d="M108 102q7 6 12-4 5 10 12 3" stroke="white" stroke-width="2.8" />
-			<path
-				d="M48 82L13 72M49 93L9 96M52 103L26 113M185 82L222 74M186 92L230 97M182 103L209 112"
-				stroke-width="3"
-			/>
-			<path d="M2 120Q115 117 238 120" stroke-width="3" />
-			<g fill="white" stroke="var(--fur)">
-				<path
-					d="M52 121c-2-26 37-29 38-4q1 14-12 12-6 6-13 1-11 3-13-9ZM149 119c-1-24 35-26 36 0q1 12-10 11-6 5-12 1-12 2-14-12Z"
-				/>
-				<path d="M64 130l-1-8m15 7-1-9m86 10-1-9m13 8-1-8" stroke-width="3" />
-			</g>
-		</svg>
+		<div class="cat"><HeroCat /></div>
 		<svg
 			class="sparkles"
 			viewBox="0 0 600 160"
@@ -139,7 +97,6 @@
 
 <style>
 	.hero {
-		--fur: #0a0a0a;
 		--plate-size: min(20vw, 26svh);
 		--seat-width: 20vw;
 		--cat-size: min(22vw, 33svh);
@@ -197,15 +154,6 @@
 		position: relative;
 		font-size: min(1em, calc(18em / var(--letters)));
 		letter-spacing: -0.05em;
-	}
-	.stroke {
-		position: absolute;
-		top: calc(100% + 0.08em);
-		left: 0;
-		width: 100%;
-		height: 0.23em;
-		fill: var(--brand-salmon);
-		transform-origin: left;
 	}
 	a {
 		display: inline-flex;
@@ -312,26 +260,11 @@
 		.dish :global(svg) {
 			transition: transform var(--duration-fast) var(--ease-smooth-out);
 		}
-		.stroke {
-			animation: underline var(--duration-very-slow) var(--ease-smooth-out);
-		}
-		.pupils,
 		label svg {
 			transition: transform var(--duration-quick) var(--ease-smooth-out);
 		}
 		label:hover svg {
 			transform: translateX(10%);
-		}
-		.hero:has(.next:hover) .pupils {
-			transform: translate(6px, -5px);
-		}
-		.hero:has(.prev:hover) .pupils {
-			transform: translate(-6px, -5px);
-		}
-	}
-	@keyframes underline {
-		from {
-			transform: scaleX(0);
 		}
 	}
 </style>
