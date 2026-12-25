@@ -7,6 +7,8 @@
 </script>
 
 <script lang="ts">
+	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
+
 	import { Button } from '$lib/components/ui/button';
 	import * as Command from '$lib/components/ui/command';
 	import * as Popover from '$lib/components/ui/popover';
@@ -61,14 +63,14 @@
 				type="button"
 				variant="secondary"
 				{disabled}
-				class={cn('h-8 w-full justify-between px-2 font-normal', className)}
+				class={cn('w-full justify-between px-4 text-base font-normal', className)}
 			>
 				<span class={cn('truncate', !value && 'text-muted-foreground')}>{displayValue}</span>
-				<span aria-hidden="true" class="ml-2 text-muted-foreground">⌄</span>
+				<ChevronDownIcon class="text-muted-foreground" />
 			</Button>
 		{/snippet}
 	</Popover.Trigger>
-	<Popover.Content align="start" class="w-[var(--bits-popover-anchor-width)] p-0">
+	<Popover.Content align="start" class="w-[var(--bits-popover-anchor-width)] min-w-56 gap-0 p-0">
 		<Command.Root {value} loop>
 			<Command.Input bind:value={search} placeholder={searchPlaceholder} />
 			<Command.List>

@@ -1,12 +1,19 @@
 <script lang="ts">
-	import * as m from '$lib/paraglide/messages';
-	import * as Button from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
-	import ChevronUpIcon from '@lucide/svelte/icons/chevron-up';
+	import ArrowDownIcon from '@lucide/svelte/icons/arrow-down';
+	import ArrowUpIcon from '@lucide/svelte/icons/arrow-up';
+	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import GripVerticalIcon from '@lucide/svelte/icons/grip-vertical';
+	import PlusIcon from '@lucide/svelte/icons/plus';
+	import Trash2Icon from '@lucide/svelte/icons/trash-2';
+
+	import * as m from '$lib/paraglide/messages';
+	import { Button } from '$lib/components/ui/button';
+	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
+	import { Input } from '$lib/components/ui/input';
+	import { Textarea } from '$lib/components/ui/textarea';
 	import type { DraftInstruction } from '$lib/menu/recipe-editor-model';
 
+	/** Numbered steps. Drag one by its handle, type its number, or move it from its menu. */
 	let {
 		instructionListElement = $bindable(),
 		visibleInstructions,
@@ -14,7 +21,6 @@
 		draggedInstruction,
 		instructionDropIndex,
 		instructionPositionDrafts,
-		textareaClass,
 		startInstructionDrag,
 		swapInstructionPosition,
 		updateInstructionPositionDraft,
@@ -30,7 +36,6 @@
 		draggedInstruction: DraftInstruction | null;
 		instructionDropIndex: number;
 		instructionPositionDrafts: Record<string, string>;
-		textareaClass: string;
 		startInstructionDrag: (instruction: DraftInstruction, event: PointerEvent) => void;
 		swapInstructionPosition: (draftId: string, direction: -1 | 1) => void;
 		updateInstructionPositionDraft: (draftId: string, value: string) => void;
@@ -40,89 +45,100 @@
 		removeInstruction: (draftId: string) => void;
 		addInstruction: () => void;
 	} = $props();
+
+	const headingId = $props.id();
 </script>
 
-<section class="grid gap-2">
-	<h3 class="text-xs font-medium text-foreground">{m.menu_instructions()}</h3>
-	<div bind:this={instructionListElement} role="list" class="grid gap-3">
-		{#if draggedInstruction && instructionDropIndex === 0}
-			<div class="h-20 rounded-md border border-dashed border-primary/70 bg-primary/10"></div>
-		{/if}
+{#snippet dropPlace()}
+	<div
+		class="h-20 rounded-control border-2 border-dashed border-brand/60"
+		data-instruction-drop-place
+	></div>
+{/snippet}
+
+<section aria-labelledby={headingId} class="grid gap-3">
+	<h3 id={headingId} class="text-lg">{m.menu_instructions()}</h3>
+	<div bind:this={instructionListElement} role="list" class="grid gap-2">
+		{#if draggedInstruction && instructionDropIndex === 0}{@render dropPlace()}{/if}
 		{#each visibleInstructions as instruction, index (instruction.draftId)}
 			<div
 				data-instruction-row
 				role="listitem"
-				class="grid gap-2 sm:grid-cols-[4.75rem_minmax(0,1fr)_auto] sm:items-center"
+				class="grid grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-start gap-2"
 			>
-				<div class="flex items-stretch gap-1 text-xs font-medium">
+				<div class="grid justify-items-center">
+					<Input
+						type="text"
+						inputmode="numeric"
+						value={instructionPositionDrafts[instruction.draftId] ?? String(instruction.position)}
+						oninput={(event) =>
+							updateInstructionPositionDraft(instruction.draftId, event.currentTarget.value)}
+						onblur={() => commitInstructionPosition(instruction.draftId)}
+						onkeydown={(event) => handleInstructionPositionKeydown(instruction.draftId, event)}
+						aria-label={m.menu_instruction_position()}
+						class="bg-transparent px-0 text-center font-display text-lg font-bold"
+					/>
 					<button
 						type="button"
 						aria-label={`Drag instruction ${instruction.position}`}
-						class="flex w-3 cursor-grab touch-none items-center justify-center p-0 text-muted-foreground active:cursor-grabbing"
+						class="grid h-9 w-11 cursor-grab touch-none place-items-center rounded-full text-muted-foreground transition-colors hover:bg-field active:cursor-grabbing"
 						onpointerdown={(event) => startInstructionDrag(instruction, event)}
 					>
 						<GripVerticalIcon class="size-4" />
 					</button>
-					<div class="grid flex-1 gap-1">
-						<Button.Root
-							type="button"
-							variant="secondary"
-							size="sm"
-							class="h-7 px-1"
-							disabled={instruction.position === 1}
-							aria-label={m.menu_move_instruction_up()}
-							onclick={() => swapInstructionPosition(instruction.draftId, -1)}
-						>
-							<ChevronUpIcon class="size-4" />
-						</Button.Root>
-						<Input
-							type="text"
-							inputmode="numeric"
-							value={instructionPositionDrafts[instruction.draftId] ?? String(instruction.position)}
-							oninput={(event) =>
-								updateInstructionPositionDraft(instruction.draftId, event.currentTarget.value)}
-							onblur={() => commitInstructionPosition(instruction.draftId)}
-							onkeydown={(event) => handleInstructionPositionKeydown(instruction.draftId, event)}
-							aria-label={m.menu_instruction_position()}
-							class="px-1 text-center"
-						/>
-						<Button.Root
-							type="button"
-							variant="secondary"
-							size="sm"
-							class="h-7 px-1"
-							disabled={instruction.position === sortedInstructionCount}
-							aria-label={m.menu_move_instruction_down()}
-							onclick={() => swapInstructionPosition(instruction.draftId, 1)}
-						>
-							<ChevronDownIcon class="size-4" />
-						</Button.Root>
-					</div>
 				</div>
-				<textarea
+				<Textarea
 					value={instruction.text}
 					oninput={(event) => updateInstructionText(instruction.draftId, event.currentTarget.value)}
 					aria-label={`Instruction ${instruction.position} text`}
-					class={`${textareaClass} min-h-[5.75rem]`}></textarea>
-				<div class="flex flex-wrap gap-1 sm:flex-col sm:self-start">
-					<Button.Root
-						type="button"
-						variant="ghost"
-						size="sm"
-						onclick={() => removeInstruction(instruction.draftId)}
-					>
-						{m.menu_remove()}
-					</Button.Root>
-				</div>
+					class="min-h-20"
+				/>
+				<DropdownMenu.Root>
+					<DropdownMenu.Trigger>
+						{#snippet child({ props })}
+							<Button
+								{...props}
+								variant="ghost"
+								size="icon"
+								class="text-muted-foreground"
+								aria-label={m.menu_step_actions({ position: instruction.position })}
+							>
+								<EllipsisIcon />
+							</Button>
+						{/snippet}
+					</DropdownMenu.Trigger>
+					<DropdownMenu.Content align="end">
+						<DropdownMenu.Item
+							disabled={instruction.position === 1}
+							onclick={() => swapInstructionPosition(instruction.draftId, -1)}
+						>
+							<ArrowUpIcon />
+							{m.menu_move_up()}
+						</DropdownMenu.Item>
+						<DropdownMenu.Item
+							disabled={instruction.position === sortedInstructionCount}
+							onclick={() => swapInstructionPosition(instruction.draftId, 1)}
+						>
+							<ArrowDownIcon />
+							{m.menu_move_down()}
+						</DropdownMenu.Item>
+						<DropdownMenu.Item
+							variant="destructive"
+							onclick={() => removeInstruction(instruction.draftId)}
+						>
+							<Trash2Icon />
+							{m.menu_remove()}
+						</DropdownMenu.Item>
+					</DropdownMenu.Content>
+				</DropdownMenu.Root>
 			</div>
-			{#if draggedInstruction && instructionDropIndex === index + 1}
-				<div class="h-20 rounded-md border border-dashed border-primary/70 bg-primary/10"></div>
-			{/if}
+			{#if draggedInstruction && instructionDropIndex === index + 1}{@render dropPlace()}{/if}
 		{/each}
 	</div>
 	<div>
-		<Button.Root variant="secondary" size="sm" class="w-full" onclick={addInstruction}
-			>{m.menu_add_step()}</Button.Root
-		>
+		<Button variant="secondary" onclick={addInstruction}>
+			<PlusIcon />
+			{m.menu_add_step()}
+		</Button>
 	</div>
 </section>

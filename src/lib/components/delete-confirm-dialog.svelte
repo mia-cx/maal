@@ -1,37 +1,29 @@
 <script lang="ts">
+	import * as m from '$lib/paraglide/messages';
 	import { Button } from '$lib/components/ui/button';
 	import * as Dialog from '$lib/components/ui/dialog';
 
-	type HiddenInputs = Record<string, string | number | null | undefined>;
-
+	/** Asks once before something is deleted. The buttons name what happens. */
 	let {
 		open = $bindable(false),
 		title,
 		description,
-		confirmLabel = 'Delete',
+		confirmLabel,
 		confirmingLabel,
-		cancelLabel = 'Cancel',
+		cancelLabel = m.settings_cancel(),
 		busy = false,
 		error = null,
-		formAction,
-		formMethod = 'post',
-		hiddenInputs = {},
-		onconfirm,
-		contentClass = 'sm:max-w-[22rem]'
+		onconfirm
 	}: {
 		open?: boolean;
 		title: string;
-		description: string;
-		confirmLabel?: string;
+		description?: string;
+		confirmLabel: string;
 		confirmingLabel?: string;
 		cancelLabel?: string;
 		busy?: boolean;
 		error?: string | null;
-		formAction?: string;
-		formMethod?: 'get' | 'post';
-		hiddenInputs?: HiddenInputs;
-		onconfirm?: () => void | Promise<void>;
-		contentClass?: string;
+		onconfirm: () => void | Promise<void>;
 	} = $props();
 
 	let confirmButton = $state<HTMLButtonElement | null>(null);
@@ -39,15 +31,6 @@
 	let localError = $state<string | null>(null);
 	const isBusy = $derived(busy || localSubmitting);
 	const displayError = $derived(error ?? localError);
-	const displayedConfirmLabel = $derived(
-		isBusy && confirmingLabel ? confirmingLabel : confirmLabel
-	);
-	const hiddenInputEntries = $derived(
-		Object.entries(hiddenInputs).filter((entry): entry is [string, string | number] => {
-			const [, value] = entry;
-			return value !== null && value !== undefined;
-		})
-	);
 
 	$effect(() => {
 		if (open) return;
@@ -61,7 +44,7 @@
 	});
 
 	const confirm = async () => {
-		if (!onconfirm || localSubmitting) return;
+		if (localSubmitting) return;
 		localSubmitting = true;
 		localError = null;
 		try {
@@ -75,39 +58,22 @@
 </script>
 
 <Dialog.Root bind:open>
-	<Dialog.Content showCloseButton={false} class={contentClass}>
+	<Dialog.Content showCloseButton={false} class="sm:max-w-[26rem]">
 		<Dialog.Header>
-			<Dialog.Title>{title}</Dialog.Title>
-			<Dialog.Description>{description}</Dialog.Description>
+			<Dialog.Title class="pr-0">{title}</Dialog.Title>
+			{#if description}<Dialog.Description>{description}</Dialog.Description>{/if}
 		</Dialog.Header>
 
 		{#if displayError}
-			<p class="text-xs text-destructive">{displayError}</p>
+			<p role="alert" class="text-sm text-destructive">{displayError}</p>
 		{/if}
 
-		<div class="flex justify-end gap-2">
+		<Dialog.Footer>
 			<Button variant="ghost" disabled={isBusy} onclick={() => (open = false)}>{cancelLabel}</Button
 			>
-			{#if formAction}
-				<form method={formMethod} action={formAction}>
-					{#each hiddenInputEntries as [name, value] (name)}
-						<input type="hidden" {name} value={String(value)} />
-					{/each}
-					<Button type="submit" variant="destructive" disabled={isBusy} bind:ref={confirmButton}>
-						{displayedConfirmLabel}
-					</Button>
-				</form>
-			{:else}
-				<Button
-					type="button"
-					variant="destructive"
-					disabled={isBusy}
-					bind:ref={confirmButton}
-					onclick={confirm}
-				>
-					{displayedConfirmLabel}
-				</Button>
-			{/if}
-		</div>
+			<Button variant="destructive" disabled={isBusy} bind:ref={confirmButton} onclick={confirm}>
+				{isBusy && confirmingLabel ? confirmingLabel : confirmLabel}
+			</Button>
+		</Dialog.Footer>
 	</Dialog.Content>
 </Dialog.Root>

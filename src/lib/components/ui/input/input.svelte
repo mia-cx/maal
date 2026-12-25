@@ -1,7 +1,7 @@
 <script lang="ts" module>
 	/** Every field is a filled pill, 44px high. The text is 16px, so a phone never zooms in on it. */
 	export const fieldClass =
-		'h-11 w-full min-w-0 rounded-control border-0 bg-field px-4 text-base transition-colors placeholder:text-muted-foreground hover:bg-field-hover disabled:cursor-not-allowed disabled:opacity-60 aria-invalid:bg-destructive/10';
+		'h-11 w-full min-w-0 rounded-control border-0 bg-field px-4 text-base font-normal transition-colors placeholder:text-muted-foreground hover:bg-field-hover disabled:cursor-not-allowed disabled:opacity-60 aria-invalid:bg-destructive/10';
 </script>
 
 <script lang="ts">

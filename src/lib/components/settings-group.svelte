@@ -1,0 +1,26 @@
+<script lang="ts">
+	import type { Snippet } from 'svelte';
+
+	import { cn } from '$lib/utils.js';
+
+	/**
+	 * One subject on a settings screen. Space separates the groups, not lines or boxes. With enough
+	 * room the heading stands beside its fields, so the page reads down one column of subjects.
+	 */
+	let {
+		title,
+		class: className,
+		children
+	}: { title: string; class?: string; children: Snippet } = $props();
+
+	const headingId = $props.id();
+</script>
+
+<section class={cn('@container/group', className)} aria-labelledby={headingId}>
+	<div class="grid gap-x-10 gap-y-4 @min-[44rem]/group:grid-cols-[12rem_minmax(0,1fr)]">
+		<h2 id={headingId} class="text-lg leading-snug tracking-tight @min-[44rem]/group:pt-2">
+			{title}
+		</h2>
+		<div class="grid min-w-0 content-start gap-5">{@render children()}</div>
+	</div>
+</section>
