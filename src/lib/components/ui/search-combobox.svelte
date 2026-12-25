@@ -191,6 +191,13 @@
 			event.preventDefault();
 			input?.focus();
 			if (!startedTyping) input?.select();
+			// The list gets its height a moment after it opens. Then the current option can come into view.
+			requestAnimationFrame(() =>
+				input
+					?.closest('[data-slot="command"]')
+					?.querySelector('[aria-selected="true"]')
+					?.scrollIntoView({ block: 'nearest' })
+			);
 		}}
 	>
 		{#if step}

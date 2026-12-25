@@ -51,7 +51,7 @@
 				>
 					<p
 						id={`${id}-${price.id}`}
-						class="flex flex-wrap items-baseline gap-x-2 gap-y-1.5 @min-[38rem]:flex-col @min-[38rem]:items-center @min-[38rem]:gap-1"
+						class="flex min-w-0 flex-[1_1_8.5rem] flex-wrap items-baseline gap-x-2 gap-y-1.5 @min-[38rem]:flex-none @min-[38rem]:flex-col @min-[38rem]:items-center @min-[38rem]:gap-1"
 					>
 						<span
 							class="font-display text-3xl leading-none font-bold tracking-tight tabular-nums @min-[38rem]:text-5xl"
