@@ -79,7 +79,7 @@ export const accountRequestMessage = (cause: unknown): string => {
 		const households = list.format(cause.households);
 		return cause.reason === 'billing_owner_required'
 			? `You pay for ${households}. Cancel the plan or transfer billing first.`
-			: `You’re the only admin of ${households}. Make someone else an admin first.`;
+			: `You’re the only manager of ${households}. Make someone else a manager first.`;
 	}
 	if (cause instanceof AccountRequestFailed) {
 		if (cause.reason === 'signIn') return 'You’re signed out. Sign in again, then retry.';

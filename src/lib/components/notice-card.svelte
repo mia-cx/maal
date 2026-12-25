@@ -22,7 +22,7 @@
 	{...rest}
 >
 	<div class="grid gap-1.5">
-		<p class="font-display text-base leading-snug font-bold text-balance">{title}</p>
+		<p class="font-display text-base leading-snug font-bold text-pretty">{title}</p>
 		{#if children}
 			<div class="grid gap-1 text-sm leading-relaxed text-muted-foreground">
 				{@render children()}

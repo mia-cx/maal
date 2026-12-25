@@ -164,7 +164,7 @@
 				variant="secondary"
 				{disabled}
 				aria-label={label && (value ? `${label}: ${displayValue}` : label)}
-				class={cn('w-full justify-between px-4 text-base font-normal', className)}
+				class={cn('w-full min-w-0 justify-between px-4 text-base font-normal', className)}
 				onkeydown={(event: KeyboardEvent) => {
 					if (event.key.length !== 1 || event.ctrlKey || event.metaKey || event.altKey) return;
 					// A space opens the closed field, like any button.
