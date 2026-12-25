@@ -107,9 +107,10 @@ const number = (...candidates: unknown[]): number | null => {
 
 /** What the page's relative addresses start from: its `<base href>`, or its own address. */
 const baseAddress = (html: string, pageUrl: string): string => {
-	// A comment matches as a whole, so a tag inside it is never read.
+	// A comment matches as a whole, so a tag inside it is never read. One without an end is skipped,
+	// because `<!--` can also be text in a script.
 	const tags = html.matchAll(
-		/<!--[\s\S]*?(?:--!?>|$)|<base\b[^>]*?\shref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi
+		/<!--[\s\S]*?--!?>|<base\b[^>]*?\shref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi
 	);
 	const [first] = [...tags].flatMap(([, double, single, bare]) => double ?? single ?? bare ?? []);
 	const href = text(first);

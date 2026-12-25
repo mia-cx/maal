@@ -209,7 +209,7 @@ describe('recipe URL candidate boundary', () => {
 		},
 		{
 			page: 'sets a base for its relative addresses',
-			head: '<base href="/assets/">',
+			head: '<script>const marker = "<!--";</script><base href="/assets/">',
 			image: 'soup.jpg',
 			expected: 'https://recipes.example/assets/soup.jpg'
 		},
