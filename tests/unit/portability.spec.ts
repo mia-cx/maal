@@ -1064,6 +1064,24 @@ describe('portable archives', () => {
 		await expect(own()).resolves.toEqual(once);
 	});
 
+	test('importing a backup again names the food a conflict is about', async () => {
+		const { database, archive, profileId } = await seedBobsCatalog();
+		await database.memberships.bulkDelete(['bob', 'bob_two']);
+		await database.householdUnitDisplayPreferences.clear();
+		await database.householdFoodDisplayPreferences.clear();
+		await commitPortableImport(database, await planPortableImport(database, archive, profileId));
+		await database.householdFoodDisplayPreferences.toCollection().modify({
+			preferredMeasureUnitId: 'grams',
+			preferredMeasureBaseUnitId: 'grams'
+		});
+
+		const { collisions } = await planPortableImport(database, archive, profileId);
+
+		expect(collisions.map(({ store, label }) => [store, label])).toEqual([
+			['householdFoodDisplayPreferences', 'Bob’s mix']
+		]);
+	});
+
 	test('restoring a backup again never leads to a unit its submitter renamed in between', async () => {
 		const { database, archive, profileId, carol, foodName, unitName } = await seedBobsCatalog();
 		await database.memberships.bulkDelete(['bob', 'bob_two']);
