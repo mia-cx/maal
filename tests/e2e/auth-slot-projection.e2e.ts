@@ -149,7 +149,7 @@ test('opens the original previews for the active flagged profile', async ({ page
 	const sidebar = page.getByTestId('app-sidebar');
 	for (const [path, label, message] of [
 		['/pantry', 'Pantry', 'The pantry isn’t ready yet'],
-		['/groceries', 'Grocery rollup', 'The grocery list isn’t ready yet']
+		['/groceries', 'Grocery list', 'The grocery list isn’t ready yet']
 	]) {
 		const link = sidebar.getByRole('link', { name: label, exact: true });
 		await expect(link).toHaveAttribute('href', path);
