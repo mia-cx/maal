@@ -196,7 +196,7 @@ test('switches real local profiles with a PIN and changes household data without
 	await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Canal kitchen');
 
 	await page.getByRole('button', { name: /AD Alice de Vries alice@example\.test/ }).click();
-	await page.getByRole('menuitem', { name: /Set profile PIN/ }).click();
+	await page.getByRole('menuitem', { name: 'Set PIN' }).click();
 	await page.getByPlaceholder('4 to 8 numbers').fill('4826');
 	await page.getByRole('button', { name: 'Save PIN' }).click();
 
@@ -239,7 +239,7 @@ test('a locked profile hides its data until its PIN or a fresh sign-in opens it'
 	};
 
 	await alice.click();
-	await page.getByRole('menuitem', { name: /Set profile PIN/ }).click();
+	await page.getByRole('menuitem', { name: 'Set PIN' }).click();
 	await setPin('4826');
 	await lock();
 	await expect(page.getByTestId('shared-app-shell')).toHaveCount(0);
@@ -255,7 +255,7 @@ test('a locked profile hides its data until its PIN or a fresh sign-in opens it'
 	await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Canal kitchen');
 
 	await alice.click();
-	await page.getByRole('menuitem', { name: /Change profile PIN/ }).click();
+	await page.getByRole('menuitem', { name: 'Change PIN' }).click();
 	await setPin('1234');
 	await expect(page.getByText('Enter the current PIN.')).toBeVisible();
 	await page.getByLabel('Current PIN').fill('4826');
@@ -295,7 +295,7 @@ test('removes the only local profile from the lock screen only after confirmatio
 
 	const alice = page.getByRole('button', { name: /AD Alice de Vries alice@example\.test/ });
 	await alice.click();
-	await page.getByRole('menuitem', { name: /Set profile PIN/ }).click();
+	await page.getByRole('menuitem', { name: 'Set PIN' }).click();
 	await page.getByPlaceholder('4 to 8 numbers').fill('4826');
 	await page.getByRole('button', { name: 'Save PIN' }).click();
 	await alice.click();
@@ -375,7 +375,7 @@ test('on a phone the drawer closes when someone goes to a page, and on Escape', 
 }) => {
 	await seedProfilesAndHousehold(page);
 	await page.setViewportSize({ width: 390, height: 844 });
-	const open = page.getByRole('button', { name: 'Toggle Sidebar' });
+	const open = page.getByRole('button', { name: 'Toggle sidebar' });
 	const drawer = page.getByRole('dialog', { name: 'Sidebar' });
 
 	await open.press('Enter');
@@ -494,7 +494,7 @@ test('leaves through the auth-slot client path while preserving both local profi
 	await expect(page.getByRole('heading', { name: 'Copy on this device' })).toBeVisible();
 	expect(leaveRequests).toBe(1);
 
-	await page.getByRole('button', { name: 'Export snapshot' }).click();
+	await page.getByRole('button', { name: 'Export copy' }).click();
 	const exportDialog = page.getByRole('dialog', { name: 'Import or export data' });
 	await expect(exportDialog.getByRole('button', { name: 'Export Maal archive' })).toBeEnabled();
 	await page.keyboard.press('Escape');

@@ -48,7 +48,7 @@
 		} catch (cause) {
 			message =
 				cause instanceof ProfilePinInvalid || cause instanceof ProfilePinRequired
-					? 'That PIN did not match.'
+					? m.profile_pin_wrong()
 					: m.app_profile_could_not_open();
 		} finally {
 			pending = false;
@@ -70,7 +70,7 @@
 >
 	<Input
 		class="text-center text-xl tracking-[0.3em] placeholder:text-base placeholder:tracking-normal"
-		placeholder="PIN"
+		placeholder={m.settings_pin()}
 		aria-invalid={message ? true : undefined}
 		type="password"
 		inputmode="numeric"
@@ -79,9 +79,9 @@
 		bind:value={pin}
 		autocomplete="off"
 		autofocus
-		aria-label="Profile PIN"
+		aria-label={m.profile_pin()}
 	/>
 	{#if message}<p class="text-center text-sm text-destructive" role="alert">{message}</p>{/if}
-	<Button type="submit" disabled={pending}>Open profile</Button>
-	<Button variant="ghost" onclick={() => void forgotPin()}>Forgot PIN?</Button>
+	<Button type="submit" disabled={pending}>{m.profile_open_this()}</Button>
+	<Button variant="ghost" onclick={() => void forgotPin()}>{m.profile_forgot_pin()}</Button>
 </form>

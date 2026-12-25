@@ -69,20 +69,18 @@
 	{@const current = slot}
 	<NoticeCard
 		title={restorable
-			? `This account will be deleted on ${formatDeletionDate(recoverableUntil)}`
-			: `This account was deleted on ${formatDeletionDate(recoverableUntil)}`}
+			? m.deletion_will_be_deleted({ date: formatDeletionDate(recoverableUntil) })
+			: m.deletion_was_deleted({ date: formatDeletionDate(recoverableUntil) })}
 		data-testid="account-deletion-notice"
 	>
 		<p>
-			{restorable
-				? 'Sync is off. Restore the account to sync again.'
-				: 'Sync is off. Your data on this device stays until you remove the profile.'}
+			{restorable ? m.deletion_restore_to_sync() : m.deletion_data_stays()}
 		</p>
 		{#if error}<p class="text-destructive" role="alert" {@attach intoView}>{error}</p>{/if}
 		{#snippet actions()}
 			{#if restorable}
 				<Button size="sm" disabled={pending} onclick={() => void restore(current)}>
-					{pending ? 'Restoring…' : 'Restore account'}
+					{pending ? m.deletion_restoring() : m.deletion_restore()}
 				</Button>
 			{/if}
 			<Button

@@ -160,7 +160,7 @@ test('opens the standalone onboarding form from the retained profile and househo
 	await page.goto('/onboarding?new=1');
 	await expect(page.getByRole('heading', { name: 'Set up your household' })).toBeVisible();
 	await expect(page.getByRole('textbox', { name: 'Household name' })).toHaveValue(
-		"Alice de Vries's kitchen"
+		'Alice de Vries’s kitchen'
 	);
 	const inviteCode = page.getByPlaceholder('Paste an invite code', { exact: true });
 	await expect(inviteCode).toHaveCSS('text-transform', 'none');

@@ -24,6 +24,7 @@
 	import { textScale, usualTextSize } from '$lib/components/text-scale.js';
 	import { Button } from '$lib/components/ui/button/index.js';
 	import * as Sidebar from '$lib/components/ui/sidebar/index.js';
+	import * as m from '$lib/paraglide/messages.js';
 
 	const minSidebarWidth = 208;
 	const maxSidebarWidth = 384;
@@ -63,7 +64,7 @@
 				SettingsDialog = dialog;
 			})
 			.catch(() => {
-				settingsDialogError = 'Settings could not be opened. Try reloading Maal.';
+				settingsDialogError = m.app_settings_not_opened();
 			})
 			.finally(() => {
 				settingsDialogLoading = false;
@@ -85,7 +86,7 @@
 				if (changed) void invalidate(featurePreviewsDependency);
 			},
 			error: () => {
-				error = 'Local data could not be opened. Recovery may be required.';
+				error = m.billing_local_data_unavailable();
 			}
 		});
 		return () => subscription.unsubscribe();
@@ -143,7 +144,7 @@
 				}
 			})
 			.catch(() => {
-				error = 'Local data could not be opened. Recovery may be required.';
+				error = m.billing_local_data_unavailable();
 			});
 	});
 </script>
@@ -182,7 +183,7 @@
 			{:else if settingsDialogError}
 				<NoticeCard title={settingsDialogError} urgency="high" role="alert">
 					{#snippet actions()}
-						<Button size="sm" onclick={() => window.location.reload()}>Reload Maal</Button>
+						<Button size="sm" onclick={() => window.location.reload()}>{m.app_reload()}</Button>
 					{/snippet}
 				</NoticeCard>
 			{/if}
@@ -191,7 +192,7 @@
 				<button
 					type="button"
 					tabindex="-1"
-					aria-label="Resize sidebar"
+					aria-label={m.app_resize_sidebar()}
 					class="fixed top-0 bottom-0 z-[45] hidden w-3 cursor-col-resize bg-transparent -outline-offset-2! after:absolute after:top-0 after:bottom-0 after:left-1/2 after:w-px after:-translate-x-1/2 hover:after:bg-border md:block"
 					style:left="calc({sidebarWidth / usualTextSize}rem - 6px)"
 					onpointerdown={startSidebarResize}

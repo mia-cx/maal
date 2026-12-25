@@ -2,6 +2,7 @@
 	import type { Snippet } from 'svelte';
 
 	import * as m from '$lib/paraglide/messages';
+	import { errorText } from '$lib/readable-error';
 	import { intoView } from '$lib/components/into-view.js';
 	import { Button } from '$lib/components/ui/button';
 	import * as Dialog from '$lib/components/ui/dialog';
@@ -63,7 +64,7 @@
 		try {
 			await onconfirm();
 		} catch (cause) {
-			localError = cause instanceof Error ? cause.message : 'Could not complete the request.';
+			localError = errorText(cause, m.app_request_failed());
 		} finally {
 			localSubmitting = false;
 		}

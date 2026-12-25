@@ -1,11 +1,12 @@
 <script lang="ts">
 	import * as Dialog from '$lib/components/ui/dialog';
+	import * as m from '$lib/paraglide/messages.js';
 	import XIcon from '@lucide/svelte/icons/x';
 	import type { Snippet } from 'svelte';
 
 	let {
 		leadIn = 0,
-		closeLabel = 'Close sheet',
+		closeLabel = m.app_close(),
 		onclose,
 		children,
 		footer

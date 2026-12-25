@@ -79,13 +79,13 @@
 				unsubscribe = () => subscription.unsubscribe();
 			})
 			.catch(() => {
-				error = 'Local data could not be opened. Recovery may be required.';
+				error = m.billing_local_data_unavailable();
 			});
 		return () => unsubscribe?.();
 	});
 </script>
 
-<svelte:head><title>Household · Maal</title></svelte:head>
+<svelte:head><title>{m.app_household()} · Maal</title></svelte:head>
 
 {#if database}
 	<section class="flex h-full flex-col">
@@ -129,8 +129,8 @@
 							<NoticeStrip>
 								<p>
 									{mealsMissingFromCopy === 1
-										? '1 meal is left out of the copy because of damage.'
-										: `${mealsMissingFromCopy} meals are left out of the copy because of damage.`}
+										? m.household_copy_misses_meal()
+										: m.household_copy_misses_meals({ count: mealsMissingFromCopy })}
 								</p>
 							</NoticeStrip>
 						{/if}

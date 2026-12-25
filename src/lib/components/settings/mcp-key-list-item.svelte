@@ -36,10 +36,12 @@
 		</p>
 		<p>
 			{accessLabel} · {keyRecord.householdScope.kind === 'all'
-				? 'All households'
+				? m.settings_all_households()
 				: keyRecord.householdScope.householdIds.length === 1
-					? '1 household'
-					: `${keyRecord.householdScope.householdIds.length} households`}
+					? m.settings_one_household()
+					: m.settings_household_count({
+							count: keyRecord.householdScope.householdIds.length
+						})}
 		</p>
 		<p>
 			{keyRecord.signedIn ? m.settings_agent_signed_in() : m.settings_agent_uses_key()} · {keyRecord.revokedAt
@@ -75,7 +77,7 @@
 					size="icon-sm"
 					class="text-muted-foreground"
 					disabled={rerollingMcpKeyId === keyRecord.id || revokingMcpKeyId === keyRecord.id}
-					aria-label={`Open actions for ${keyRecord.label}`}
+					aria-label={m.app_actions_for({ name: keyRecord.label })}
 				>
 					<EllipsisIcon />
 				</Button>
@@ -83,10 +85,10 @@
 		</DropdownMenu.Trigger>
 		<DropdownMenu.Content align="end">
 			<DropdownMenu.Item onclick={() => rerollMcpAccessKey(keyRecord)}>
-				{rerollingMcpKeyId === keyRecord.id ? 'Rerolling…' : 'Reroll key'}
+				{rerollingMcpKeyId === keyRecord.id ? m.settings_rerolling_key() : m.settings_reroll_key()}
 			</DropdownMenu.Item>
 			<DropdownMenu.Item variant="destructive" onclick={() => confirmRevokeMcpKey(keyRecord)}>
-				{revokingMcpKeyId === keyRecord.id ? 'Revoking…' : 'Revoke key'}
+				{revokingMcpKeyId === keyRecord.id ? m.settings_revoking_key() : m.settings_revoke_key()}
 			</DropdownMenu.Item>
 		</DropdownMenu.Content>
 	</DropdownMenu.Root>

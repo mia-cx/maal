@@ -94,7 +94,7 @@
 				(mcpKeyHouseholdKind === 'households' && !mcpKeyHouseholdIds.length)}
 			onclick={createMcpAccessKey}
 		>
-			{mcpKeyCreating ? 'Creating…' : m.settings_create_mcp_key()}
+			{mcpKeyCreating ? m.household_creating() : m.settings_create_mcp_key()}
 		</Button>
 		<Button variant="ghost" disabled={mcpKeyCreating} onclick={cancel}>
 			{m.settings_cancel()}

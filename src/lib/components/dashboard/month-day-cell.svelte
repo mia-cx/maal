@@ -167,7 +167,8 @@
 				class="h-5 w-full truncate rounded-md text-center text-xs leading-none font-semibold text-muted-foreground hover:text-foreground @min-[7rem]/day:text-left"
 				onclick={() => onselectdate?.(day)}
 			>
-				+{overflowCount}<span class="sr-only"> more</span>
+				<span aria-hidden="true">+{overflowCount}</span>
+				<span class="sr-only">{m.plan_more_meals({ count: overflowCount })}</span>
 			</button>
 		{/if}
 	</div>

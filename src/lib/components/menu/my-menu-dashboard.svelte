@@ -4,6 +4,7 @@
 	import SearchIcon from '@lucide/svelte/icons/search';
 
 	import * as m from '$lib/paraglide/messages';
+	import { errorText, ReadableError } from '$lib/readable-error';
 	import EmptyPlace from '$lib/components/empty-place.svelte';
 	import NoticeStrip from '$lib/components/notice-strip.svelte';
 	import PageHeader from '$lib/components/page-header.svelte';
@@ -30,7 +31,7 @@
 		onpermanentdelete,
 		onopen,
 		onimporturl = async () => {
-			throw new Error('URL import requires an active Maal plan.');
+			throw new ReadableError(m.menu_url_import_requires_plan());
 		}
 	}: {
 		recipes?: RecipeMenuItem[];
@@ -172,7 +173,7 @@
 			await Promise.all(selectedRecipes.map((recipe) => ondelete?.(recipe)));
 			clearSelection();
 		} catch (error) {
-			archiveError = error instanceof Error ? error.message : m.menu_could_not_add_that_recipe();
+			archiveError = errorText(error, m.notice_change_not_saved());
 		} finally {
 			archiveBusy = false;
 		}

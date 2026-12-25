@@ -139,7 +139,7 @@ test('quota aborts a command atomically and leaves recovery export usable', asyn
 	await page.evaluate((key) => localStorage.setItem(key, '1'), quotaFailureKey);
 	await createRecipe(page, 'Must not partially save');
 	await expect(
-		page.getByText('The device has no storage available. No local changes were saved.')
+		page.getByText('This device has no storage left, so nothing was saved.')
 	).toBeVisible();
 	await expect
 		.poll(() => page.evaluate(localCommandCounts, databaseName))

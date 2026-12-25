@@ -1,5 +1,6 @@
 <script lang="ts">
 	import * as m from '$lib/paraglide/messages';
+	import { errorText } from '$lib/readable-error';
 	import { intoView } from '$lib/components/into-view.js';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
@@ -56,7 +57,7 @@
 			});
 			ondone?.();
 		} catch (submitError) {
-			error = submitError instanceof Error ? submitError.message : m.plan_check_in_failed();
+			error = errorText(submitError, m.plan_check_in_failed());
 		} finally {
 			busy = false;
 		}

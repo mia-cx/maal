@@ -10,39 +10,39 @@ const drawingScheme = 'maal-icon:';
  * Saved recipes hold these ids and `static/dishes/<id>.svg` draws them, so ids stay. The drawings are
  * Microsoft's Fluent Emoji, credited in `static/dishes/LICENSE.txt`.
  */
-const drawingNames = {
-	pasta: 'Pasta',
-	noodles: 'Noodles',
-	soup: 'Soup',
-	curry: 'Curry',
-	bowl: 'Rice bowl',
-	'stir-fry': 'Stir-fry',
-	dumplings: 'Dumplings',
-	sushi: 'Sushi',
-	fish: 'Fish',
-	shrimp: 'Shrimp',
-	chicken: 'Chicken',
-	steak: 'Steak',
-	roast: 'Roast vegetables',
-	salad: 'Salad',
-	pizza: 'Pizza',
-	burger: 'Burger',
-	'hot-dog': 'Hot dog',
-	sandwich: 'Sandwich',
-	wrap: 'Wrap',
-	burrito: 'Burrito',
-	tacos: 'Tacos',
-	falafel: 'Falafel',
-	pie: 'Pie',
-	eggs: 'Eggs',
-	toast: 'Toast',
-	pancakes: 'Pancakes',
-	waffles: 'Waffles',
-	cake: 'Cake'
-} as const;
-export type DrawingId = keyof typeof drawingNames;
+export const drawingIds = [
+	'pasta',
+	'noodles',
+	'soup',
+	'curry',
+	'bowl',
+	'stir-fry',
+	'dumplings',
+	'sushi',
+	'fish',
+	'shrimp',
+	'chicken',
+	'steak',
+	'roast',
+	'salad',
+	'pizza',
+	'burger',
+	'hot-dog',
+	'sandwich',
+	'wrap',
+	'burrito',
+	'tacos',
+	'falafel',
+	'pie',
+	'eggs',
+	'toast',
+	'pancakes',
+	'waffles',
+	'cake'
+] as const;
+export type DrawingId = (typeof drawingIds)[number];
 
-const isDrawingId = (id: string): id is DrawingId => Object.hasOwn(drawingNames, id);
+const isDrawingId = (id: string): id is DrawingId => drawingIds.some((known) => known === id);
 
 export const drawingImage = (id: DrawingId): string => `${drawingScheme}${id}`;
 /** Whether the stored value is a web address, and not one of Maal's own names for a picture. */
@@ -55,9 +55,3 @@ export const recipeImageSrc = (image: string | null | undefined): string | undef
 	const id = image.slice(drawingScheme.length);
 	return isDrawingId(id) ? `/dishes/${id}.svg` : undefined;
 };
-
-/** The drawings in the order the picker shows them. */
-export const drawings = (Object.keys(drawingNames) as DrawingId[]).map((id) => ({
-	name: drawingNames[id],
-	image: drawingImage(id)
-}));
