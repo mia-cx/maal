@@ -1,5 +1,33 @@
 import { on } from 'svelte/events';
 
+type Position = Pick<PointerEvent, 'screenX' | 'screenY' | 'clientX' | 'clientY'>;
+
+/** CSS pixels per native cursor pixel, independent of the cat's own scale. */
+export function cursorScale(start: Position, end: Position) {
+	const screen = Math.hypot(end.screenX - start.screenX, end.screenY - start.screenY);
+	const page = Math.hypot(end.clientX - start.clientX, end.clientY - start.clientY);
+	return screen && page ? page / screen : 1;
+}
+
+// Gecko uses both the intrinsic pixel size and hotspot of the selected cursor file.
+// Use the vector at its nominal size there, even when zoom selects the 2x asset.
+const gecko = typeof CSS !== 'undefined' && CSS.supports('-moz-appearance', 'none');
+
+/** Measure page zoom without counting the browser frame or a docked sidebar. */
+export function trackCursorScale() {
+	let anchor: Position | undefined;
+	let scale = 1;
+	return (event: PointerEvent) => {
+		if (gecko) return 1 / devicePixelRatio;
+		if (!anchor) anchor = event;
+		else if (Math.hypot(event.screenX - anchor.screenX, event.screenY - anchor.screenY) >= 4) {
+			scale = cursorScale(anchor, event);
+			anchor = event;
+		}
+		return scale;
+	};
+}
+
 const poses = {
 	arrow: ['3 2', 'auto'],
 	point: ['9 2', 'pointer'],
@@ -17,7 +45,7 @@ const transitions = {
 export function animateCursors(home: HTMLElement) {
 	const sprite = home.querySelector<HTMLElement>('[data-cat-pointer]')!;
 	const motion = matchMedia('(prefers-reduced-motion: no-preference)');
-	const supportsImageSet = CSS.supports('cursor', 'image-set(url("a") 1x) 0 0, auto');
+	const supportsImageSet = !gecko && CSS.supports('cursor', 'image-set(url("a") 1x) 0 0, auto');
 	type Frame = { cursor: string; background: string };
 	const frames = new Map<string, Frame[]>();
 	const resting = new Map<string, Frame>();

@@ -6,6 +6,7 @@ motion she keeps both paws on the table and watches the dish.
 <script lang="ts">
 	import { quadInOut } from 'svelte/easing';
 	import { prefersReducedMotion } from 'svelte/motion';
+	import { trackCursorScale } from './cursors';
 	import { createPlay, pawOffset, paws, reach, table, upReach } from './hero-cat-motion';
 
 	const eyes = { x: 119, y: 73 };
@@ -14,6 +15,7 @@ motion she keeps both paws on the table and watches the dish.
 	let play = createPlay();
 	let drawing: SVGSVGElement;
 	let pointer: SVGForeignObjectElement;
+	let cursorScale = trackCursorScale();
 	let unit = $state(0);
 	let button: HTMLAnchorElement;
 	let look = $state(rest);
@@ -166,20 +168,22 @@ motion she keeps both paws on the table and watches the dish.
 		};
 	}
 
-	function locate({ clientX, clientY }: PointerEvent) {
+	function locate(event: PointerEvent) {
+		const { clientX, clientY } = event;
 		const box = drawing.getBoundingClientRect();
 		const scale = drawing.viewBox.baseVal.width / box.width;
 		const x = (clientX - box.left) * scale;
 		const y = (clientY - box.top) * scale;
-		pointer.setAttribute('transform', `translate(${x} ${y}) scale(${scale})`);
-		return { x, y, scale, top: box.top };
+		const pixel = scale * cursorScale(event);
+		pointer.setAttribute('transform', `translate(${x} ${y}) scale(${pixel})`);
+		return { x, y, scale, pixel, top: box.top };
 	}
 
 	function follow(event: PointerEvent) {
 		const touch = event.pointerType === 'touch';
 		if (!awake || (touch && event.type === 'pointermove')) return;
-		const { x, y, scale, top } = locate(event);
-		unit = touch ? 0 : scale;
+		const { x, y, scale, pixel, top } = locate(event);
+		unit = touch ? 0 : pixel;
 		const dx = x - eyes.x;
 		const dy = y - eyes.y;
 		const distance = Math.max(72, Math.hypot(dx, dy));
@@ -197,7 +201,7 @@ motion she keeps both paws on the table and watches the dish.
 			y,
 			lastMove,
 			touch,
-			scale,
+			pixel,
 			Math.min(upReach, table + clearance - 22)
 		);
 		underPaw = play.underPaw;
@@ -237,7 +241,10 @@ motion she keeps both paws on the table and watches the dish.
 	onkeydown={restart}
 	onfocus={wake}
 	onscroll={restart}
-	onresize={restart}
+	onresize={() => {
+		cursorScale = trackCursorScale();
+		restart();
+	}}
 />
 <svelte:document
 	onpointerleave={(event) => {
