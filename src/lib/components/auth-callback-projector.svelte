@@ -22,6 +22,8 @@
 			timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || null
 		};
 		const database = getBrowserDatabase();
+		/** The open profile whose slot was already read, so a sign-in is not followed by a second read. */
+		let lastRead: string | null = null;
 
 		const callback = marker
 			? database
@@ -39,6 +41,10 @@
 								? 'Eight profiles are already signed in on this device. Sign out of one, then add this profile again.'
 								: 'Maal could not finish this sign-in. Your local data is still available.';
 					})
+					.then(async () => {
+						const slot = await (await database).authSlots.get(marker.authSlotId);
+						lastRead = slot?.profileId ?? null;
+					})
 			: Promise.resolve();
 
 		// Each time a profile opens (launch, switch or PIN), re-read its slot in the background so
@@ -55,8 +61,17 @@
 			).subscribe((profileId) => {
 				if (profileId === opened) return;
 				opened = profileId;
-				if (profileId === null) return;
-				void callback.then(() => refreshActiveProfileSlot(db, options)).catch(() => undefined);
+				if (profileId === null) {
+					lastRead = null;
+					return;
+				}
+				const refresh = async () => {
+					await callback;
+					if (profileId !== opened || profileId === lastRead) return;
+					lastRead = profileId;
+					await refreshActiveProfileSlot(db, options);
+				};
+				void refresh().catch(() => undefined);
 			});
 		});
 		return () => {

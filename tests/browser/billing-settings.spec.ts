@@ -113,8 +113,7 @@ test('shows a granted plan as active and keeps the portal for the person who pay
 			subscriberUserId: 'user_bob',
 			validUntil: null
 		},
-		(database) =>
-			database.authSlots.toCollection().modify({ grantedHouseholdIds: ['org_kitchen'] })
+		(database) => database.authSlots.toCollection().modify({ grantedHouseholdIds: ['org_kitchen'] })
 	);
 
 	await expect.element(screen.getByText('Active', { exact: true })).toBeVisible();

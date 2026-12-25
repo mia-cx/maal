@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import { holdSlotReads } from './slot-reads';
+
 const ALICE_SLOT = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const BOB_SLOT = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
 const ALICE_PROFILE = '01990c69-7f00-7000-8000-000000000001';
@@ -138,6 +140,7 @@ const prepareDatabase = async (
 };
 
 test('opens the original previews for the active flagged profile', async ({ page }) => {
+	await holdSlotReads(page);
 	await prepareDatabase(page, true, false, ['pantry', 'grocery-rollup']);
 	await page.reload();
 	const sidebar = page.getByTestId('app-sidebar');
@@ -307,6 +310,8 @@ test('uses the real selected-slot Worker route to contain a missing or revoked s
 	page
 }) => {
 	await prepareDatabase(page, true);
+	// Bob is open and has no server session here, so only Alice's read reaches the Worker.
+	await page.route(`**/api/auth-slots/${BOB_SLOT}/`, (route) => route.fulfill({ status: 503 }));
 	const apiRequests: string[] = [];
 	page.on('request', (request) => {
 		if (new URL(request.url()).pathname.startsWith('/api/')) apiRequests.push(request.url());
@@ -328,7 +333,7 @@ test('uses the real selected-slot Worker route to contain a missing or revoked s
 		])
 	);
 	expect(projection.recipes).toHaveLength(1);
-	expect(apiRequests.map((url) => new URL(url).pathname)).toEqual([
-		`/api/auth-slots/${ALICE_SLOT}/`
-	]);
+	await expect
+		.poll(() => apiRequests.map((url) => new URL(url).pathname))
+		.toEqual([`/api/auth-slots/${ALICE_SLOT}/`, `/api/auth-slots/${BOB_SLOT}/`]);
 });
