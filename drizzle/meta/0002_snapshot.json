@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "856dda89-086a-4313-aace-52b1f6ba07b6",
+  "id": "1475e952-a701-460f-9847-253dcd89d2bb",
   "prevId": "8a374a36-6bcd-4a9e-bd97-e793a36c867a",
   "tables": {
     "household_appliances": {
@@ -2236,6 +2236,58 @@
         "meals_nutrition_confidence_range": {
           "name": "meals_nutrition_confidence_range",
           "value": "\"meals\".\"nutrition_confidence\" IS NULL OR (\"meals\".\"nutrition_confidence\" >= 0 AND \"meals\".\"nutrition_confidence\" <= 1)"
+        }
+      }
+    },
+    "account_deletion_requests": {
+      "name": "account_deletion_requests",
+      "columns": {
+        "workos_user_id": {
+          "name": "workos_user_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "state": {
+          "name": "state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "requested_at": {
+          "name": "requested_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "recoverable_until": {
+          "name": "recoverable_until",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "account_deletion_requests_recovery_idx": {
+          "name": "account_deletion_requests_recovery_idx",
+          "columns": [
+            "state",
+            "recoverable_until"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "account_deletion_requests_state_check": {
+          "name": "account_deletion_requests_state_check",
+          "value": "\"account_deletion_requests\".\"state\" IN ('recoverable', 'purging')"
         }
       }
     },
@@ -5217,13 +5269,6 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
-        },
-        "household_id": {
-          "name": "household_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
         }
       },
       "indexes": {
@@ -5256,13 +5301,6 @@
           "name": "food_aliases_submitter_idx",
           "columns": [
             "submitted_by_user_id"
-          ],
-          "isUnique": false
-        },
-        "food_aliases_household_idx": {
-          "name": "food_aliases_household_idx",
-          "columns": [
-            "household_id"
           ],
           "isUnique": false
         }
@@ -5303,19 +5341,6 @@
           ],
           "columnsTo": [
             "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "food_aliases_household_id_households_household_id_fk": {
-          "name": "food_aliases_household_id_households_household_id_fk",
-          "tableFrom": "food_aliases",
-          "tableTo": "households",
-          "columnsFrom": [
-            "household_id"
-          ],
-          "columnsTo": [
-            "household_id"
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
@@ -5459,13 +5484,6 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
-        },
-        "household_id": {
-          "name": "household_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
         }
       },
       "indexes": {
@@ -5489,13 +5507,6 @@
           "name": "food_weights_submitter_idx",
           "columns": [
             "submitted_by_user_id"
-          ],
-          "isUnique": false
-        },
-        "food_weights_household_idx": {
-          "name": "food_weights_household_idx",
-          "columns": [
-            "household_id"
           ],
           "isUnique": false
         }
@@ -5549,19 +5560,6 @@
           ],
           "columnsTo": [
             "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "food_weights_household_id_households_household_id_fk": {
-          "name": "food_weights_household_id_households_household_id_fk",
-          "tableFrom": "food_weights",
-          "tableTo": "households",
-          "columnsFrom": [
-            "household_id"
-          ],
-          "columnsTo": [
-            "household_id"
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
@@ -5686,13 +5684,6 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
-        },
-        "household_id": {
-          "name": "household_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
         }
       },
       "indexes": {
@@ -5707,13 +5698,6 @@
           "name": "foods_submitter_idx",
           "columns": [
             "submitted_by_user_id"
-          ],
-          "isUnique": false
-        },
-        "foods_household_idx": {
-          "name": "foods_household_idx",
-          "columns": [
-            "household_id"
           ],
           "isUnique": false
         }
@@ -5754,19 +5738,6 @@
           ],
           "columnsTo": [
             "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "foods_household_id_households_household_id_fk": {
-          "name": "foods_household_id_households_household_id_fk",
-          "tableFrom": "foods",
-          "tableTo": "households",
-          "columnsFrom": [
-            "household_id"
-          ],
-          "columnsTo": [
-            "household_id"
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
@@ -6250,13 +6221,6 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
-        },
-        "household_id": {
-          "name": "household_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
         }
       },
       "indexes": {
@@ -6291,13 +6255,6 @@
             "submitted_by_user_id"
           ],
           "isUnique": false
-        },
-        "unit_aliases_household_idx": {
-          "name": "unit_aliases_household_idx",
-          "columns": [
-            "household_id"
-          ],
-          "isUnique": false
         }
       },
       "foreignKeys": {
@@ -6323,19 +6280,6 @@
           ],
           "columnsTo": [
             "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "unit_aliases_household_id_households_household_id_fk": {
-          "name": "unit_aliases_household_id_households_household_id_fk",
-          "tableFrom": "unit_aliases",
-          "tableTo": "households",
-          "columnsFrom": [
-            "household_id"
-          ],
-          "columnsTo": [
-            "household_id"
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
@@ -6477,13 +6421,6 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
-        },
-        "household_id": {
-          "name": "household_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
         }
       },
       "indexes": {
@@ -6499,13 +6436,6 @@
           "name": "units_submitter_idx",
           "columns": [
             "submitted_by_user_id"
-          ],
-          "isUnique": false
-        },
-        "units_household_idx": {
-          "name": "units_household_idx",
-          "columns": [
-            "household_id"
           ],
           "isUnique": false
         }
@@ -6533,19 +6463,6 @@
           ],
           "columnsTo": [
             "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "units_household_id_households_household_id_fk": {
-          "name": "units_household_id_households_household_id_fk",
-          "tableFrom": "units",
-          "tableTo": "households",
-          "columnsFrom": [
-            "household_id"
-          ],
-          "columnsTo": [
-            "household_id"
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"

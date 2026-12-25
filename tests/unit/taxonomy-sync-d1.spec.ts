@@ -727,6 +727,20 @@ test('a food a household keeps reaches its members, and never another household 
 	await expect(pushToHousehold('food', food, { actorUserId: 'user_bob' })).resolves.toMatchObject({
 		status: 'accepted'
 	});
+
+	// Someone's own recipes bring the foods they use along, but not one their old household keeps.
+	await d1.batch([
+		d1
+			.prepare("INSERT INTO recipes (id, owner_user_id, title) VALUES ('own', ?, 'Soup')")
+			.bind(userId),
+		d1
+			.prepare(
+				`INSERT INTO recipe_ingredients (id, recipe_id, line_index, original_text, source_food_label, food_id)
+				 VALUES ('own line', 'own', 0, 'chili crisp', 'chili crisp', ?)`
+			)
+			.bind(food.id)
+	]);
+	await expect(readHouseholdCatalog(d1, 'org_second', userId)).resolves.toEqual([]);
 });
 
 test('a household’s own name for a shared food never reaches another household that uses the food', async () => {

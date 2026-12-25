@@ -693,7 +693,7 @@ export const createUserSyncCoordinator = (
 		if (error instanceof SyncUnauthenticated) {
 			terminalBlocked = true;
 			currentState = 'reauthRequired';
-			await markProfileReauthRequired(options.database, options.authSlotId);
+			await markProfileReauthRequired(options.database, options.authSlotId, error.recoverableUntil);
 		} else {
 			currentState = 'blocked';
 			const { memberships, billingCapabilities } = options.database;

@@ -5,7 +5,7 @@ import { effectiveStripeStatus, projectionFromStripeSubscription } from './subsc
 
 export const TRIAL_RESERVATION_TIMEOUT_MS = 60 * 60 * 1_000;
 
-const missingStripeResource = (cause: unknown): boolean =>
+export const missingStripeResource = (cause: unknown): boolean =>
 	typeof cause === 'object' && cause !== null && 'statusCode' in cause && cause.statusCode === 404;
 
 const removeCustomer = async (

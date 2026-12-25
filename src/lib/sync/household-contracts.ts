@@ -157,7 +157,9 @@ export const HouseholdBootstrapResponseSchema = Schema.Struct({
 	retainedFloor: CursorSchema,
 	bootstrapGeneration: Schema.Int.pipe(Schema.greaterThan(0)),
 	hasMore: Schema.Boolean,
-	nextEntityKey: Schema.NullOr(Schema.String)
+	nextEntityKey: Schema.NullOr(Schema.String),
+	/** The household's active members, on the first page. */
+	memberUserIds: Schema.optional(Schema.Array(Schema.String))
 });
 export type HouseholdBootstrapResponse = typeof HouseholdBootstrapResponseSchema.Type;
 
