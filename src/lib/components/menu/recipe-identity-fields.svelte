@@ -2,6 +2,7 @@
 	import * as m from '$lib/paraglide/messages';
 	import * as Button from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
+	import RecipeImageField from './recipe-image-field.svelte';
 
 	let {
 		title = $bindable(''),
@@ -97,10 +98,7 @@
 		<textarea bind:value={description} rows="4" class={textareaClass}></textarea>
 	</label>
 
-	<label class="grid gap-1 text-xs font-medium">
-		{m.menu_image_url()}
-		<Input bind:value={image} />
-	</label>
+	<RecipeImageField bind:image {title} />
 
 	<div class="grid gap-3 sm:grid-cols-3">
 		<label class="grid gap-1 text-xs font-medium">

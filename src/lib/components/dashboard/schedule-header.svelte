@@ -1,13 +1,14 @@
 <script lang="ts">
 	import * as m from '$lib/paraglide/messages';
-	import { Button } from '$lib/components/ui/button';
-	import * as ButtonGroup from '$lib/components/ui/button-group';
+	import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
+	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import * as Sidebar from '$lib/components/ui/sidebar';
+	import type { ScheduleHeading } from './schedule-date';
 	import type { ScheduleMode } from './schedule-types';
 
 	let {
 		mode,
-		showDateControls = true,
+		heading,
 		showStepControls = true,
 		onmodechange,
 		onprevious,
@@ -15,79 +16,89 @@
 		ontoday
 	}: {
 		mode: ScheduleMode;
-		showDateControls?: boolean;
+		heading: ScheduleHeading;
 		showStepControls?: boolean;
 		onmodechange?: (mode: ScheduleMode) => void;
 		onprevious?: () => void;
 		onnext?: () => void;
 		ontoday?: () => void;
 	} = $props();
+
+	const modes = [
+		{ value: 'daily', label: m.plan_day },
+		{ value: 'multi-day', label: m.plan_multi_day },
+		{ value: 'monthly', label: m.plan_month }
+	] as const satisfies readonly { value: ScheduleMode; label: () => string }[];
 </script>
 
 <header
-	class="sticky top-0 z-40 flex h-[52px] shrink-0 items-center border-b border-border bg-background px-2"
+	class="z-40 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 bg-background px-3 pt-3 pb-2 @min-[52rem]/dashboard-main:h-20 @min-[52rem]/dashboard-main:flex-nowrap @min-[52rem]/dashboard-main:px-5 @min-[52rem]/dashboard-main:py-0"
 >
-	<div class="flex shrink-0 items-center gap-2 text-foreground">
-		<div class="flex w-9 shrink-0 items-center justify-center">
-			<Sidebar.Trigger />
-		</div>
-	</div>
-	<ButtonGroup.Root
-		aria-label={m.plan_meal_plan_view()}
-		class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2"
-	>
-		<Button
-			variant={mode === 'daily' ? 'default' : 'outline'}
-			size="sm"
-			onclick={() => onmodechange?.('daily')}
+	<Sidebar.Trigger class="size-10 shrink-0" />
+	<h1 class="flex min-w-0 flex-1 items-baseline gap-2.5 whitespace-nowrap">
+		<span
+			class="truncate text-2xl leading-tight tracking-tight @min-[52rem]/dashboard-main:text-[1.75rem]"
+			>{heading.title}</span
 		>
-			{m.plan_day()}
-		</Button>
-		<Button
-			variant={mode === 'multi-day' ? 'default' : 'outline'}
-			size="sm"
-			onclick={() => onmodechange?.('multi-day')}
+		<span
+			class="hidden truncate text-base font-medium text-muted-foreground @min-[30rem]/dashboard-main:block"
+			>{heading.detail}</span
 		>
-			{m.plan_multi_day()}
-		</Button>
-		<Button
-			variant={mode === 'monthly' ? 'default' : 'outline'}
-			size="sm"
-			onclick={() => onmodechange?.('monthly')}
-		>
-			{m.plan_month()}
-		</Button>
-	</ButtonGroup.Root>
+	</h1>
 
-	<div class="ml-auto flex min-w-0 justify-end">
-		{#if showDateControls}
-			<div class="hidden items-center gap-2 md:flex">
-				{#if showStepControls}
-					<Button
-						variant="outline"
-						size="icon-sm"
-						onclick={onprevious}
-						aria-label={m.plan_previous()}>‹</Button
-					>
-				{/if}
-				<Button variant="outline" size="sm" onclick={ontoday}>{m.plan_today()}</Button>
-				{#if showStepControls}
-					<Button variant="outline" size="icon-sm" onclick={onnext} aria-label={m.plan_next()}
-						>›</Button
-					>
-				{/if}
-			</div>
-		{/if}
+	<div class="flex shrink-0 items-center @min-[52rem]/dashboard-main:order-last">
+		<button
+			type="button"
+			class="step"
+			class:invisible={!showStepControls}
+			onclick={onprevious}
+			aria-label={m.plan_previous()}><ChevronLeftIcon class="size-5" /></button
+		>
+		<button type="button" class="step px-3 text-sm font-semibold" onclick={ontoday}
+			>{m.plan_today()}</button
+		>
+		<button
+			type="button"
+			class="step"
+			class:invisible={!showStepControls}
+			onclick={onnext}
+			aria-label={m.plan_next()}><ChevronRightIcon class="size-5" /></button
+		>
+	</div>
+
+	<div
+		role="group"
+		aria-label={m.plan_meal_plan_view()}
+		class="grid w-full grid-cols-3 rounded-full bg-muted p-1 @min-[52rem]/dashboard-main:w-auto"
+	>
+		{#each modes as option (option.value)}
+			<button
+				type="button"
+				aria-pressed={mode === option.value}
+				class={[
+					'h-9 rounded-full px-5 text-sm font-semibold transition-colors',
+					mode === option.value
+						? 'bg-background text-foreground shadow-sm dark:bg-foreground dark:text-background'
+						: 'text-muted-foreground hover:text-foreground'
+				]}
+				onclick={() => onmodechange?.(option.value)}
+			>
+				{option.label()}
+			</button>
+		{/each}
 	</div>
 </header>
 
-{#if showDateControls}
-	<Button
-		variant="outline"
-		size="sm"
-		onclick={ontoday}
-		class="fixed bottom-[calc(env(safe-area-inset-bottom)+1rem)] left-[calc(env(safe-area-inset-left)+1rem)] z-[45] bg-popover text-popover-foreground opacity-100 shadow-none hover:bg-popover md:hidden dark:bg-popover dark:hover:bg-popover"
-	>
-		{m.plan_today()}
-	</Button>
-{/if}
+<style>
+	.step {
+		display: inline-grid;
+		height: 2.5rem;
+		min-width: 2.5rem;
+		place-items: center;
+		border-radius: 999px;
+		transition: background-color var(--duration-quick) var(--ease-out);
+	}
+	.step:hover {
+		background: var(--muted);
+	}
+</style>

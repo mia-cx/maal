@@ -455,10 +455,6 @@
 					>
 						<form class="contents" onsubmit={saveRecipe}>
 							<div bind:this={sheetHeroElement} class="relative overflow-hidden rounded-t-xl">
-								{#if image}
-									<img src={image} alt="" class="aspect-[2/1] w-full object-cover" />
-								{/if}
-
 								<section class="px-5 py-5">
 									<Dialog.Header class="pr-10">
 										<Dialog.Title

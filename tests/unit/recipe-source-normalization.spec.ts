@@ -333,22 +333,6 @@ describe('URL import', () => {
 });
 
 describe('editor save', () => {
-	test('a recipe saved while the foods are still installing finds its food', async () => {
-		const database = await openMaalDatabase(`recipe-normalization-${crypto.randomUUID()}`, {
-			waitForCatalog: false
-		});
-		databases.push(database);
-		const created = await createRecipeFromEditor(
-			database,
-			context,
-			editorPatch(
-				[{ id: null, amount: '2', unit: 'cups', item: 'flour' }],
-				[{ id: null, position: 1, text: 'Mix.' }]
-			)
-		);
-		expect(created.ingredients[0]).toMatchObject({ foodId: 'flour', unitId: 'cups' });
-	});
-
 	test('parses amounts and temperatures on create, and regenerates events when text changes', async () => {
 		const database = await openMaalDatabase(`recipe-normalization-${crypto.randomUUID()}`);
 		databases.push(database);

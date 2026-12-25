@@ -1,5 +1,5 @@
 import { showsInHousehold } from '$lib/client/local/catalog-usage.js';
-import { catalogReady, type MaalDatabase } from '$lib/client/local/database.js';
+import { catalogReady, unitsReady, type MaalDatabase } from '$lib/client/local/database.js';
 import { regionalUnitsFor } from '$lib/domain/taxonomy/regional-units.js';
 import type { CatalogRow, FoodWeight, UnitAlias } from '$lib/domain/taxonomy/schema.js';
 import type { RecipeCatalog } from '$lib/recipes/source-normalization.js';
@@ -220,7 +220,38 @@ export const loadEffectiveTaxonomyPreferences = async (
 	};
 };
 
-/** The catalog that someone's recipes are read with: also what their households have in review. */
+/**
+ * The part of the catalog a save reads: amounts, units and temperatures, and of the foods only those
+ * someone picked for a line. The words of the other lines get their foods after the save, with
+ * `linkRecipeFoods`, so nobody waits for thousands of names.
+ */
+export const loadUnitCatalog = async (
+	database: MaalDatabase,
+	workosUserId: string,
+	lines: readonly { readonly foodId?: string }[] = []
+): Promise<RecipeCatalog> => {
+	await unitsReady(database);
+	const picked = lines.flatMap(({ foodId }) => foodId ?? []);
+	const [memberships, units, unitAliases, foods] = await Promise.all([
+		database.memberships.toArray(),
+		database.units.toArray(),
+		database.unitAliases.toArray(),
+		// Even an empty read of the foods waits for the batch that is installing.
+		picked.length === 0 ? [] : database.foods.bulkGet(picked)
+	]);
+	const usable = usableRows(workosUserId, memberships);
+	return {
+		units: usable(units),
+		unitAliases: usable(unitAliases),
+		foods: usable(foods.flatMap((food) => food ?? [])),
+		foodAliases: []
+	};
+};
+
+/**
+ * The whole catalog that someone's recipes are read with: also what their households have in review.
+ * It waits until the foods are installed, so never call it while a person waits.
+ */
 export const loadRecipeCatalog = async (
 	database: MaalDatabase,
 	workosUserId: string

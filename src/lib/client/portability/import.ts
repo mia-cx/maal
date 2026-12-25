@@ -3,7 +3,11 @@ import { uuidv7 } from 'uuidv7';
 
 import { catalogIdsInUse } from '$lib/client/local/catalog-usage.js';
 import { runTrackedLocalCommit } from '$lib/client/local/commit-activity.js';
-import type { LocalStoreName, MaalDatabase } from '$lib/client/local/database.js';
+import {
+	catalogReady,
+	type LocalStoreName,
+	type MaalDatabase
+} from '$lib/client/local/database.js';
 import { activeHouseholdKey } from '$lib/client/local/profiles.js';
 import { readRecipeVersions } from '$lib/client/recipes/versions.js';
 import { requestLocalSync, type SyncRequestedScope } from '$lib/client/sync/requests.js';
@@ -896,6 +900,8 @@ export const planPortableImport = async (
 	profileId: string,
 	resolutions: Readonly<Record<string, ImportResolution>> = {}
 ): Promise<PortableImportPlan> => {
+	// An archive refers to shipped foods without holding them, so a new device needs them first.
+	await catalogReady(database);
 	const profile = await database.profiles.get(profileId);
 	if (!profile)
 		throw archiveError(

@@ -33,7 +33,7 @@ import {
 	type StoredRecipe
 } from '$lib/domain/recipes/schema.js';
 
-import { loadRecipeCatalog } from '$lib/client/taxonomy/effective-preferences.js';
+import { loadUnitCatalog } from '$lib/client/taxonomy/effective-preferences.js';
 import {
 	createRecipeReader,
 	type RecipeCatalog,
@@ -411,7 +411,7 @@ export const createRecipeFromEditor = async (
 	patchInput: RecipeEditorPatch,
 	recipeId = uuidv7()
 ): Promise<RecipeAggregate> => {
-	const catalog = await loadRecipeCatalog(database, context.ownerUserId);
+	const catalog = await loadUnitCatalog(database, context.ownerUserId, patchInput.ingredients);
 	const { command } = createRecipeCommand(context, patchInput, recipeId, catalog);
 	const [result] = await executeRecipeCommands(database, [command]);
 	return decode(RecipeAggregateSchema, result!.aggregates[0], 'decode created recipe');
@@ -437,7 +437,7 @@ export const createRecipeAndPlanMeal = async (
 		},
 		patchInput,
 		uuidv7(),
-		await loadRecipeCatalog(database, context.reporterUserId)
+		await loadUnitCatalog(database, context.reporterUserId, patchInput.ingredients)
 	);
 	const [created, planned] = await executeRecipeCommands(database, [
 		command,
@@ -459,7 +459,7 @@ export const updateRecipeFromEditor = async (
 ): Promise<RecipeAggregate> => {
 	const occurredAt = commandTime(context);
 	const patch = decode(RecipeEditorPatchSchema, patchInput, 'decode recipe editor patch');
-	const catalog = await loadRecipeCatalog(database, context.ownerUserId);
+	const catalog = await loadUnitCatalog(database, context.ownerUserId, patch.ingredients);
 	const result = await executeRecipeCommand(
 		database,
 		{ ...context, occurredAt },

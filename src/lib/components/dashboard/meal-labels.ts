@@ -1,3 +1,4 @@
+import * as m from '$lib/paraglide/messages';
 import type { MealFamiliarity } from './schedule-types';
 import type { CapacityMode, MealFeedbackVerdict, MealRating } from '$lib/domain/meal-feedback';
 
@@ -9,13 +10,11 @@ export const familiarityLabels: Record<MealFamiliarity, string> = {
 	wildcard: 'Wildcard'
 };
 
-export const ratingLabels: Record<MealRating, string> = {
-	repeat: 'Worth repeating',
-	neutral: 'Indifferent',
-	avoid: 'Never again'
+export const mealFeedbackVerdictLabels: Record<MealFeedbackVerdict, () => string> = {
+	repeat: m.plan_verdict_repeat,
+	neutral: m.plan_verdict_neutral,
+	avoid: m.plan_verdict_avoid
 };
-
-export const mealFeedbackVerdictLabels: Record<MealFeedbackVerdict, string> = ratingLabels;
 
 export const capacityModeLabels: Record<CapacityMode, string> = {
 	adventurous: 'Adventurous',

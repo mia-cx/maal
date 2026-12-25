@@ -87,6 +87,23 @@ test('a name can stay in the household, and is shared unless someone says so', a
 
 test('offers and saves units while the foods are still installing', async () => {
 	const { database, screen } = await openSettings({ foodsArrive: false });
+	// Chosen on another device, so it is here before the food it is about.
+	await database.householdFoodDisplayPreferences.put({
+		id: uuidv7(),
+		householdId: 'household_one',
+		foodId: 'flour',
+		locale: 'en-US',
+		preferredFoodAliasId: 'food_alias_seed_en_us_flour_0',
+		preferredMeasureUnitId: 'grams',
+		preferredMeasureBaseUnitId: 'grams',
+		schemaVersion: 1,
+		revision: 1,
+		createdAt: '2026-08-21T12:00:00.000Z',
+		updatedAt: '2026-08-21T12:00:00.000Z',
+		deletedAt: null,
+		conflictClocks: {}
+	});
+	await expect.element(screen.getByRole('button', { name: 'Remove' })).toBeVisible();
 
 	await expect
 		.element(screen.getByTestId('weight-unit').getByRole('button'))
@@ -97,6 +114,9 @@ test('offers and saves units while the foods are still installing', async () => 
 
 	await expect.poll(async () => database.householdUnitDisplayPreferences.count()).toBe(3);
 	await expect(database.foods.count()).resolves.toBe(0);
+	await expect(database.householdFoodDisplayPreferences.toArray()).resolves.toMatchObject([
+		{ foodId: 'flour', deletedAt: null, revision: 1 }
+	]);
 });
 
 test('draws one focus ring around the whole search field, inside its own edges', async () => {

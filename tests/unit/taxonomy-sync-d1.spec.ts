@@ -17,6 +17,7 @@ import {
 	type UserSyncEnvironment,
 	type UserSyncTransport
 } from '$lib/client/sync/index.js';
+import { linkRecipeFoods } from '$lib/client/recipes/food-links.js';
 import { createRecipeFromEditor } from '$lib/client/recipes/index.js';
 import {
 	addFood,
@@ -829,16 +830,18 @@ test('a recipe that uses a food of a household without sync still syncs, with it
 			cookTimeMinutes: null,
 			yield: 2,
 			ingredients: [
-				{ id: null, amount: '1', unit: 'tbsp', item: 'chili crisp' },
-				{ id: null, amount: '200', unit: 'g', item: 'flour' }
+				{ id: null, amount: '1', unit: 'tbsp', item: 'chili crisp', foodId: food },
+				{ id: null, amount: '200', unit: 'g', item: 'flour' },
+				{ id: null, amount: '2', unit: 'tbsp', item: 'chili crisp' }
 			],
 			instructions: []
 		}
 	);
-	expect(recipe.ingredients).toMatchObject([
-		{ foodId: food, unitId: 'tablespoons' },
-		{ foodId: 'flour', unitId: 'grams' }
-	]);
+	// The one someone picked is in the save. The words of the others get their foods after it.
+	expect(recipe.ingredients.map(({ foodId }) => foodId)).toEqual([food, null, null]);
+	await linkRecipeFoods(database);
+	const linked = [{ foodId: food }, { foodId: 'flour' }, { foodId: food }];
+	await expect(database.recipes.get(recipe.id)).resolves.toMatchObject({ ingredients: linked });
 	// As on a device that has yet to install the foods that ship.
 	await database.foods.delete('flour');
 	let clock = Date.parse(timestamp);
@@ -866,11 +869,10 @@ test('a recipe that uses a food of a household without sync still syncs, with it
 	).resolves.toMatchObject({
 		results: [
 			{ original_text: '1 tbsp chili crisp', food_id: null, unit_id: 'tablespoons' },
-			{ original_text: '200 g flour', food_id: 'flour', unit_id: 'grams' }
+			{ original_text: '200 g flour', food_id: 'flour', unit_id: 'grams' },
+			{ original_text: '2 tbsp chili crisp', food_id: null, unit_id: 'tablespoons' }
 		]
 	});
 	// On this device, that household still sees its food.
-	await expect(database.recipes.get(recipe.id)).resolves.toMatchObject({
-		ingredients: [{ foodId: food }, { foodId: 'flour' }]
-	});
+	await expect(database.recipes.get(recipe.id)).resolves.toMatchObject({ ingredients: linked });
 });

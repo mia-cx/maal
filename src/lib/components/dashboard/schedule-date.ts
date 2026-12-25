@@ -63,6 +63,7 @@ const dayHeadingFormatter = new Intl.DateTimeFormat('en', {
 });
 
 const monthHeadingFormatter = new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric' });
+const monthNameFormatter = new Intl.DateTimeFormat('en', { month: 'long' });
 
 const relativePrefix = (
 	index: number,
@@ -86,35 +87,34 @@ export const formatDayHeading = (date: Date, reference = new Date()): string => 
 	return prefix ? `${prefix}, ${formatted}` : formatted;
 };
 
-export const formatWeekHeading = (
+/** What the schedule shows right now: a name for the period, and where it sits in the year. */
+export type ScheduleHeading = { title: string; detail: string };
+
+export const weekHeading = (
 	date: Date,
 	reference = new Date(),
 	weekStartsOn: WeekStartsOn = 'monday'
-): string => {
+): ScheduleHeading => {
 	const weekStart = startOfWeek(date, weekStartsOn);
 	const relativeWeekIndex = Math.round(
 		(weekStart.getTime() - startOfWeek(reference, weekStartsOn).getTime()) / (7 * dayMs)
 	);
-	const prefix = relativePrefix(relativeWeekIndex, {
-		previous: 'Last Week',
-		current: 'This Week',
-		next: 'Next Week'
+	const week = `Week ${isoWeekNumber(date)}`;
+	const relative = relativePrefix(relativeWeekIndex, {
+		previous: 'Last week',
+		current: 'This week',
+		next: 'Next week'
 	});
-	const formatted = `Week ${isoWeekNumber(date)}, ${isoWeekYear(date)}`;
-	return prefix ? `${prefix}, ${formatted}` : formatted;
+	const month = monthHeadingFormatter.format(date);
+	return relative
+		? { title: relative, detail: `${week}, ${month}` }
+		: { title: week, detail: month };
 };
 
-export const formatMonthHeading = (date: Date, reference = new Date()): string => {
-	const relativeMonthIndex =
-		(date.getFullYear() - reference.getFullYear()) * 12 + date.getMonth() - reference.getMonth();
-	const prefix = relativePrefix(relativeMonthIndex, {
-		previous: 'Last Month',
-		current: 'This Month',
-		next: 'Next Month'
-	});
-	const formatted = monthHeadingFormatter.format(date);
-	return prefix ? `${prefix}, ${formatted}` : formatted;
-};
+export const monthHeading = (date: Date): ScheduleHeading => ({
+	title: monthNameFormatter.format(date),
+	detail: String(date.getFullYear())
+});
 
 const isoWeekThursday = (date: Date): Date => {
 	const target = startOfDay(date);
@@ -136,5 +136,5 @@ export const isoWeekNumber = (date: Date): number => {
 export const isSameMonth = (left: Date, right: Date): boolean =>
 	left.getFullYear() === right.getFullYear() && left.getMonth() === right.getMonth();
 
-export const isToday = (date: Date): boolean =>
-	startOfDay(date).getTime() === startOfDay(new Date()).getTime();
+export const isToday = (date: Date, now = new Date()): boolean =>
+	startOfDay(date).getTime() === startOfDay(now).getTime();

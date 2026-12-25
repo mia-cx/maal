@@ -233,7 +233,8 @@ const installRows = async <T>(table: Table<T, string>, rows: readonly T[]): Prom
 	}
 };
 
-const hasCurrentCatalog = async (database: MaalDatabase): Promise<boolean> =>
+/** Whether every food and unit this version of the app ships is on the device. */
+export const hasCurrentCatalog = async (database: MaalDatabase): Promise<boolean> =>
 	(await database.meta.get('taxonomySeedVersion'))?.value === GLOBAL_TAXONOMY_SEED_VERSION;
 
 const installUnits = async (database: MaalDatabase): Promise<void> => {
@@ -287,9 +288,9 @@ const installInBackground = (database: MaalDatabase): Install => {
 };
 
 /**
- * Waits until the foods and units are on this device. Call it before anything that stores what it
- * found in the catalog: a recipe read too early would keep missing its foods. Offline, it goes on
- * with what is there.
+ * Waits until the foods and units are on this device, which takes seconds on a new one. Never let a
+ * person wait for it: a recipe save uses `linkRecipeFoods` for its foods. Offline, it goes on with
+ * what is there.
  */
 export const catalogReady = (database: MaalDatabase): Promise<void> =>
 	installInBackground(database).catalog;
