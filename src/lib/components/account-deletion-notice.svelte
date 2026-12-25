@@ -10,6 +10,7 @@
 	import type { MaalDatabase } from '$lib/client/local/database.js';
 	import { readActiveProfile } from '$lib/client/local/profiles.js';
 	import type { AuthSlotRecord } from '$lib/client/local/records.js';
+	import { intoView } from '$lib/components/into-view.js';
 	import NoticeCard from '$lib/components/notice-card.svelte';
 	import { Button } from '$lib/components/ui/button/index.js';
 	import * as m from '$lib/paraglide/messages.js';
@@ -77,7 +78,7 @@
 				? 'Sync is off. Restore the account to sync again.'
 				: 'Sync is off. Your data on this device stays until you remove the profile.'}
 		</p>
-		{#if error}<p class="text-destructive" role="alert">{error}</p>{/if}
+		{#if error}<p class="text-destructive" role="alert" {@attach intoView}>{error}</p>{/if}
 		{#snippet actions()}
 			{#if restorable}
 				<Button size="sm" disabled={pending} onclick={() => void restore(current)}>

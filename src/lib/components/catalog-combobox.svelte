@@ -14,6 +14,7 @@
 	import InfoIcon from '@lucide/svelte/icons/info';
 	import type { ComponentProps } from 'svelte';
 
+	import { intoView } from '$lib/components/into-view.js';
 	import { Button } from '$lib/components/ui/button';
 	import { Checkbox } from '$lib/components/ui/checkbox';
 	import { Input } from '$lib/components/ui/input';
@@ -150,7 +151,9 @@
 		</div>
 	{/if}
 	{#if failed}
-		<p role="alert" class="px-5 pb-4 text-sm text-destructive">{m.catalog_add_failed()}</p>
+		<p role="alert" class="px-5 pb-4 text-sm text-destructive" {@attach intoView}>
+			{m.catalog_add_failed()}
+		</p>
 	{/if}
 {/snippet}
 

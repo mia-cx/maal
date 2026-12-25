@@ -4,6 +4,7 @@
 	import XIcon from '@lucide/svelte/icons/x';
 
 	import * as m from '$lib/paraglide/messages';
+	import { intoView } from '$lib/components/into-view.js';
 	import SettingsFacts from '$lib/components/settings-facts.svelte';
 	import SettingsGroup from '$lib/components/settings-group.svelte';
 	import { Button } from '$lib/components/ui/button';
@@ -28,6 +29,7 @@
 		locale,
 		canManageHousehold,
 		busy = false,
+		saveFailed = false,
 		onsave,
 		onaddname
 	}: {
@@ -38,6 +40,8 @@
 		canManageHousehold: boolean;
 		/** Loading or saving. Nothing can be edited, and no new view is taken in. */
 		busy?: boolean;
+		/** The last save did not work. What the person chose is still in the fields. */
+		saveFailed?: boolean;
 		onsave: (input: SaveHouseholdDisplayOverridesInput) => void | Promise<void>;
 		/** Adds a name for a food or unit, shared or kept in this household. */
 		onaddname: (
@@ -340,9 +344,16 @@
 				</Button>
 			</fieldset>
 
-			<Button type="submit" class="justify-self-start" disabled={!changed || busy}>
-				{m.household_save_units_and_names()}
-			</Button>
+			<div class="flex flex-wrap items-center gap-3">
+				<Button type="submit" disabled={!changed || busy}>
+					{m.household_save_units_and_names()}
+				</Button>
+				{#if saveFailed}
+					<p role="alert" class="text-sm text-destructive" {@attach intoView}>
+						Household preferences could not be saved.
+					</p>
+				{/if}
+			</div>
 		</form>
 	{/if}
 </SettingsGroup>

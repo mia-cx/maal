@@ -232,6 +232,22 @@ test('draws one focus ring around the whole search field, inside its own edges',
 	expect(parseFloat(outlineOffset) + parseFloat(outlineWidth)).toBeLessThanOrEqual(0);
 });
 
+test('says that units were not saved, until a save works', async () => {
+	const { database, screen } = await openSettings();
+	await screen.getByTestId('weight-unit').getByRole('button').click();
+	await page.getByText('lb', { exact: true }).click();
+	const refuse = () => {
+		throw new Error('The storage is full.');
+	};
+	database.householdUnitDisplayPreferences.hook('creating', refuse);
+	await screen.getByRole('button', { name: 'Save units and names' }).click();
+	await expect.element(page.getByRole('alert')).toBeVisible();
+
+	database.householdUnitDisplayPreferences.hook('creating').unsubscribe(refuse);
+	await screen.getByRole('button', { name: 'Save units and names' }).click();
+	await expect.element(page.getByRole('alert')).not.toBeInTheDocument();
+});
+
 test('saves the approved household unit controls directly to Dexie', async () => {
 	const { database, screen } = await openSettings();
 

@@ -94,7 +94,7 @@
 		notes: string;
 	};
 	/** The group a result belongs to. It shows there, where the person just pressed a button. */
-	type Group = 'basics' | 'appliances' | 'units' | 'leaving' | 'copy';
+	type Group = 'basics' | 'appliances' | 'leaving' | 'copy';
 
 	let {
 		database,
@@ -673,25 +673,15 @@
 			</SettingsGroup>
 
 			{#if originDeviceId}
-				<div class="grid gap-3">
-					<HouseholdTaxonomyPreferences
-						{database}
-						authSlotId={authSlotId ?? `signed-out:${profileId}`}
-						{originDeviceId}
-						workosUserId={profile.workosUserId}
-						{householdId}
-						locale={household.locale}
-						canManageHousehold={!readOnly}
-						onerror={() => {
-							result = {
-								group: 'units',
-								text: 'Household preferences could not be saved.',
-								failed: true
-							};
-						}}
-					/>
-					{@render outcome('units')}
-				</div>
+				<HouseholdTaxonomyPreferences
+					{database}
+					authSlotId={authSlotId ?? `signed-out:${profileId}`}
+					{originDeviceId}
+					workosUserId={profile.workosUserId}
+					{householdId}
+					locale={household.locale}
+					canManageHousehold={!readOnly}
+				/>
 			{/if}
 
 			{#if !isDetached}
