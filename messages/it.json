@@ -101,7 +101,7 @@
 	"menu_remove_picture": "Rimuovi immagine",
 	"menu_upload_photo": "Carica foto",
 	"menu_picture_unreadable": "Maal non riesce ad aprire questo file come foto. Prova con un JPEG o un PNG.",
-	"menu_picture_too_large": "Questa foto è troppo grande. Scegline una da meno di {size} MB.",
+	"menu_picture_too_large": "Questa foto è troppo grande. Scegline una da meno di {size}\u00a0MB.",
 	"menu_saved_without_photo": "La ricetta «{title}» è stata salvata senza foto.",
 	"menu_saved_without_photo_device_full": "La ricetta «{title}» è stata salvata senza foto, perché su questo dispositivo non c’è più spazio.",
 	"data_picture_left_out": "1 immagine non ci stava o non è ancora su questo dispositivo.",

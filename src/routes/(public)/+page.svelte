@@ -270,10 +270,20 @@
 		align-items: center;
 		border-radius: 999px;
 		padding-inline: 1.1rem;
+		text-align: center;
 	}
 	.open {
 		background: var(--brand-salmon);
 		color: #fff;
+	}
+	/* Room for "Ouvrir le planning" on one line on a small phone. */
+	@media (max-width: 24rem) {
+		header {
+			padding-left: 1rem;
+		}
+		header nav a {
+			padding-inline: 0.7rem;
+		}
 	}
 
 	/* Plates roll and tip past the edges. `clip` keeps the pinned scenes pinned. */
