@@ -95,4 +95,4 @@ pnpm lint
 The unit suite includes headless Chromium tests. The end-to-end suite builds the app and starts a local Wrangler server.
 `pnpm test` runs both suites. `pnpm check` checks Svelte and TypeScript.
 `pnpm validate` runs lint, type checks, unit tests, the build, performance budgets, and end-to-end tests.
-Pull requests run the same checks in parallel jobs (`.github/workflows/ci.yml`).
+Pull requests and staging deploys run the same checks in parallel jobs (`.github/workflows/ci.yml`).
