@@ -2,6 +2,7 @@ import { Data, Schema } from 'effect';
 import { uuidv7 } from 'uuidv7';
 
 import { loadMealResolution } from '$lib/client/meals/resolution.js';
+import { derivedId } from '$lib/domain/contracts/derived-id.js';
 import { DomainIdSchema, UtcInstantSchema } from '$lib/domain/contracts/primitives.js';
 import {
 	HouseholdAppliancePatchSchema,
@@ -21,10 +22,16 @@ import { requireCachedPermission } from '$lib/domain/household/permissions.js';
 import { resolveMeal } from '$lib/domain/meals/recipe-following.js';
 import { StoredMealSchema, isLiveMeal, isRecipeFollowingMeal } from '$lib/domain/meals/schema.js';
 
+import { catalogIdsInUse, collectCatalogIds } from './catalog-usage.js';
 import { executeLocalCommand } from './commands.js';
 import type { MaalDatabase } from './database.js';
 import { decodeRows, isDeletedRow } from './decode-rows.js';
-import { activeHouseholdKey, LocalProfileMissing } from './profiles.js';
+import {
+	activeHouseholdKey,
+	catalogTables,
+	deleteUnusedSubmissions,
+	LocalProfileMissing
+} from './profiles.js';
 
 export class LocalHouseholdMissing extends Data.TaggedError('LocalHouseholdMissing')<{
 	readonly householdId: string;
@@ -225,15 +232,22 @@ export const updateHouseholdAppliances = async (
 	).aggregates;
 };
 
-/** The stores {@link copyMealsOnDeparture} reads and writes, for the caller's transaction. */
-export const departureStores = (database: MaalDatabase) => [
-	database.profiles,
-	database.memberships,
-	database.households,
-	database.meals,
-	database.mealCheckIns,
-	database.recipeVersions
-];
+const localUserIds = async (database: MaalDatabase): Promise<Set<string>> =>
+	new Set((await database.profiles.toArray()).map(({ workosUserId }) => workosUserId));
+
+/** Whether someone with a profile on this device is still a member, so the household can change here. */
+const hasActiveLocalMember = async (
+	database: MaalDatabase,
+	householdId: string
+): Promise<boolean> => {
+	const localUsers = await localUserIds(database);
+	const member = await database.memberships
+		.where('householdId')
+		.equals(householdId)
+		.filter(({ status, workosUserId }) => status === 'active' && localUsers.has(workosUserId))
+		.first();
+	return member !== undefined;
+};
 
 /**
  * Turns a household's live recipe-following meals into meal copies of the versions they show, on
@@ -241,23 +255,14 @@ export const departureStores = (database: MaalDatabase) => [
  * follows only its current members' recipes, so the meals of the leaver's recipes copy. Once no
  * local profile is an active member, the household is a detached snapshot that never syncs again,
  * so every one of its following meals copies. The Worker copies the same meals for the remaining
- * members. A damaged meal, or one whose version a damaged record may decide, stays as it is. Call it
- * inside a transaction over {@link departureStores}.
+ * members. A damaged meal, or one whose version a damaged record may decide, stays as it is.
  */
-export const copyMealsOnDeparture = async (
+const copyMealsOnDeparture = async (
 	database: MaalDatabase,
 	householdId: string,
 	leaverUserId: string
 ): Promise<void> => {
-	const localUsers = new Set(
-		(await database.profiles.toArray()).map(({ workosUserId }) => workosUserId)
-	);
-	const detached =
-		(await database.memberships
-			.where('householdId')
-			.equals(householdId)
-			.filter(({ status, workosUserId }) => status === 'active' && localUsers.has(workosUserId))
-			.first()) === undefined;
+	const detached = !(await hasActiveLocalMember(database, householdId));
 	const following = decodeRows(
 		StoredMealSchema,
 		await database.meals
@@ -281,6 +286,132 @@ export const copyMealsOnDeparture = async (
 	if (copies.length > 0) await database.meals.bulkPut(copies);
 };
 
+/** The ID of the copy that `workosUserId` keeps of a household they were removed from. */
+const snapshotIdOf = (householdId: string, workosUserId: string): string =>
+	derivedId('household-snapshot', householdId, workosUserId);
+
+/** Points this person's profile at another household, when `from` is the one it has open. */
+const moveActiveHousehold = async (
+	database: MaalDatabase,
+	workosUserId: string,
+	from: string,
+	to: string
+): Promise<void> => {
+	const profiles = await database.profiles.where('workosUserId').equals(workosUserId).toArray();
+	await database.uiState
+		.where('key')
+		.anyOf(profiles.map(({ profileId }) => activeHouseholdKey(profileId)))
+		.filter(({ value }) => value === from)
+		.modify({ value: to });
+};
+
+/** Deletes the copy this person kept of the household, if there is one. */
+const discardSnapshot = async (
+	database: MaalDatabase,
+	householdId: string,
+	workosUserId: string
+): Promise<void> => {
+	const snapshotId = snapshotIdOf(householdId, workosUserId);
+	if (!(await database.households.get(snapshotId))) return;
+	await moveActiveHousehold(database, workosUserId, snapshotId, householdId);
+	await deleteHouseholdRows(database, snapshotId);
+};
+
+/**
+ * Gives someone whose membership ended their own copy of the household as it is now, and points
+ * their detached membership at it. The household itself stays with its members.
+ */
+const freezeSnapshot = async (
+	database: MaalDatabase,
+	householdId: string,
+	workosUserId: string
+): Promise<void> => {
+	await discardSnapshot(database, householdId, workosUserId);
+	const household = await database.households.get(householdId);
+	if (!household) return;
+	const snapshotId = snapshotIdOf(householdId, workosUserId);
+	await copyHouseholdContent(database, householdId, snapshotId, workosUserId);
+	await database.households.add({ ...household, householdId: snapshotId, localOnly: true });
+	await database.memberships
+		.where('[householdId+workosUserId]')
+		.equals([householdId, workosUserId])
+		.modify({ householdId: snapshotId });
+	await moveActiveHousehold(database, workosUserId, householdId, snapshotId);
+};
+
+/**
+ * Ends someone's membership on this device (spec §4.3). While another local profile is an active
+ * member, the person gets their own frozen copy, because that member keeps changing the household.
+ * Without one nothing changes it anymore, so it is their snapshot as it is. Does nothing when the
+ * membership ended before. Call it inside a transaction over every table.
+ */
+export const endLocalMembership = async (
+	database: MaalDatabase,
+	input: {
+		householdId: string;
+		workosUserId: string;
+		denialCode: string;
+		detachedAt: string;
+	}
+): Promise<void> => {
+	const { householdId, workosUserId, denialCode, detachedAt } = input;
+	const membership = await database.memberships
+		.where('[householdId+workosUserId]')
+		.equals([householdId, workosUserId])
+		.first();
+	if (!membership) return;
+	if (membership.status !== 'detached') {
+		await database.memberships.update(membership.membershipId, {
+			status: 'detached',
+			detachedAt,
+			denialCode,
+			updatedAt: detachedAt
+		});
+		await copyMealsOnDeparture(database, householdId, workosUserId);
+	}
+	if (await hasActiveLocalMember(database, householdId)) {
+		await freezeSnapshot(database, householdId, workosUserId);
+	}
+};
+
+/** The memberships that ended on this device, by ID. */
+export const endedMembershipIds = async (database: MaalDatabase): Promise<ReadonlySet<string>> =>
+	new Set(await database.memberships.filter(({ status }) => status === 'detached').primaryKeys());
+
+/**
+ * Call this before storing households and `memberships` the server confirmed, inside a transaction
+ * over every table. Someone who is a member again sees the live household, so the copy they kept
+ * goes, and so does their earlier membership, which had another ID. Someone who was removed while no
+ * member used this device still has the live rows as their snapshot, so they get their own copy
+ * before those rows change again.
+ */
+export const separateSnapshots = async (
+	database: MaalDatabase,
+	memberships: readonly Membership[]
+): Promise<void> => {
+	const localUsers = await localUserIds(database);
+	const arriving = memberships.filter(
+		({ status, workosUserId }) => status === 'active' && localUsers.has(workosUserId)
+	);
+	for (const { householdId, workosUserId, membershipId } of arriving) {
+		await discardSnapshot(database, householdId, workosUserId);
+		await database.memberships
+			.where('[householdId+workosUserId]')
+			.equals([householdId, workosUserId])
+			.filter((earlier) => earlier.membershipId !== membershipId)
+			.delete();
+		const returning = new Set(
+			arriving.filter((other) => other.householdId === householdId).map((row) => row.workosUserId)
+		);
+		const removed = await database.memberships
+			.where('householdId')
+			.equals(householdId)
+			.filter((row) => row.status === 'detached' && !returning.has(row.workosUserId))
+			.toArray();
+		for (const row of removed) await freezeSnapshot(database, householdId, row.workosUserId);
+	}
+};
+
 export const detachHouseholdSnapshot = async (
 	database: MaalDatabase,
 	input: {
@@ -292,55 +423,77 @@ export const detachHouseholdSnapshot = async (
 ): Promise<void> => {
 	const profile = await database.profiles.get(input.profileId);
 	if (!profile) throw new LocalProfileMissing({ profileId: input.profileId });
-	const membership = await database.memberships
-		.where('[householdId+workosUserId]')
-		.equals([input.householdId, profile.workosUserId])
-		.first();
-	if (!membership) throw new LocalHouseholdMissing({ householdId: input.householdId });
 	const slot = await database.authSlots.where('profileId').equals(input.profileId).first();
 	const detachedAt = Schema.decodeUnknownSync(UtcInstantSchema)(input.detachedAt ?? nowUtc());
 	const ownSlotIds = new Set([slot?.authSlotId, `signed-out:${input.profileId}`]);
 
-	await database.transaction(
-		'rw',
-		[database.outbox, database.syncScopes, ...departureStores(database)],
-		async () => {
-			await database.memberships.update(membership.membershipId, {
-				status: 'detached',
-				detachedAt,
-				denialCode: input.denialCode,
-				updatedAt: detachedAt
+	await database.transaction('rw', database.tables, async () => {
+		await endLocalMembership(database, {
+			householdId: input.householdId,
+			workosUserId: profile.workosUserId,
+			denialCode: input.denialCode,
+			detachedAt
+		});
+		await database.outbox
+			.filter(
+				(mutation) =>
+					mutation.scopeKind === 'household' &&
+					mutation.scopeId === input.householdId &&
+					ownSlotIds.has(mutation.authSlotId) &&
+					mutation.status !== 'acknowledged'
+			)
+			.modify({ status: 'quarantined' });
+		// The scope/lease is shared by local profiles; another active member can still sync it.
+		if (await hasActiveLocalMember(database, input.householdId)) return;
+		await database.syncScopes
+			.filter((scope) => scope.scopeKind === 'household' && scope.scopeId === input.householdId)
+			.modify({
+				state: 'blocked',
+				leaseOwner: null,
+				leaseExpiresAt: null,
+				lastErrorCode: input.denialCode
 			});
-			await copyMealsOnDeparture(database, input.householdId, profile.workosUserId);
-			await database.outbox
-				.filter(
-					(mutation) =>
-						mutation.scopeKind === 'household' &&
-						mutation.scopeId === input.householdId &&
-						ownSlotIds.has(mutation.authSlotId) &&
-						mutation.status !== 'acknowledged'
-				)
-				.modify({ status: 'quarantined' });
-			const localUsers = new Set(
-				(await database.profiles.toArray()).map(({ workosUserId }) => workosUserId)
-			);
-			const remainingMember = await database.memberships
-				.where('householdId')
-				.equals(input.householdId)
-				.filter(({ status, workosUserId }) => status === 'active' && localUsers.has(workosUserId))
-				.first();
-			// The scope/lease is shared by local profiles; another active member can still sync it.
-			if (remainingMember) return;
-			await database.syncScopes
-				.filter((scope) => scope.scopeKind === 'household' && scope.scopeId === input.householdId)
-				.modify({
-					state: 'blocked',
-					leaseOwner: null,
-					leaseExpiresAt: null,
-					lastErrorCode: input.denialCode
-				});
+	});
+};
+
+/**
+ * Ends the memberships in `known` whose people the server no longer lists for the household. A
+ * profile on this device keeps a detached snapshot. `known` is what the device held before it asked,
+ * so a membership that started since then stays.
+ */
+export const endAbsentMemberships = async (
+	database: MaalDatabase,
+	known: readonly Membership[],
+	memberUserIds: ReadonlySet<string>,
+	endedAt: `${string}Z`
+): Promise<void> => {
+	for (const membership of known) {
+		if (
+			membership.source !== 'workos' ||
+			membership.status !== 'active' ||
+			memberUserIds.has(membership.workosUserId)
+		) {
+			continue;
 		}
-	);
+		const localProfile = await database.profiles
+			.where('workosUserId')
+			.equals(membership.workosUserId)
+			.first();
+		if (localProfile) {
+			await detachHouseholdSnapshot(database, {
+				profileId: localProfile.profileId,
+				householdId: membership.householdId,
+				denialCode: 'workos_membership_missing',
+				detachedAt: endedAt
+			});
+		} else {
+			await database.memberships.update(membership.membershipId, {
+				status: 'revoked',
+				updatedAt: endedAt,
+				denialCode: 'workos_membership_missing'
+			});
+		}
+	}
 };
 
 const householdScopedStores = [
@@ -348,9 +501,38 @@ const householdScopedStores = [
 	'householdUnitDisplayPreferences'
 ] as const;
 
+/** Deletes a household and everything scoped to it, inside a transaction over every table. */
+const deleteHouseholdRows = async (database: MaalDatabase, householdId: string): Promise<void> => {
+	const mealIds = new Set(
+		(await database.meals.where('householdId').equals(householdId).primaryKeys()).map(String)
+	);
+	await database.mealCheckIns
+		.filter((checkIn) => typeof checkIn.mealId === 'string' && mealIds.has(checkIn.mealId))
+		.delete();
+	await database.meals.where('householdId').equals(householdId).delete();
+	await database.households.delete(householdId);
+	await database.memberships.where('householdId').equals(householdId).delete();
+	await database.householdInvites.where('householdId').equals(householdId).delete();
+	await database.householdAppliances.where('householdId').equals(householdId).delete();
+	for (const tableName of householdScopedStores) {
+		await database.table(tableName).where('householdId').equals(householdId).delete();
+	}
+	await database.billingCapabilities.delete(householdId);
+	await database.outbox.filter((mutation) => mutation.scopeId === householdId).delete();
+	await database.syncScopes.filter((scope) => scope.scopeId === householdId).delete();
+	await database.backfillCheckpoints
+		.filter((checkpoint) => checkpoint.scopeId === householdId)
+		.delete();
+	await database.uiState
+		.filter((entry) => entry.key.startsWith('activeHouseholdId:') && entry.value === householdId)
+		.delete();
+	await deleteUnusedSubmissions(database, null);
+};
+
 /**
- * Deletes a local-only household (created by import or fork) and everything scoped to it from this
- * device. Remote households go through billing-aware deletion instead and are refused here.
+ * Deletes a local-only household (created by import or fork, or kept after a removal) and everything
+ * scoped to it from this device. Remote households go through billing-aware deletion instead and are
+ * refused here.
  */
 export const deleteLocalHousehold = async (
 	database: MaalDatabase,
@@ -360,33 +542,14 @@ export const deleteLocalHousehold = async (
 	const household = await database.households.get(householdId);
 	if (!household) throw new LocalHouseholdMissing({ householdId });
 	if (!household.localOnly) throw new LocalOnlyHouseholdRequired({ householdId });
-	await actorContext(database, input.profileId, householdId, 'households:write');
-
-	await database.transaction('rw', database.tables, async () => {
-		const mealIds = new Set(
-			(await database.meals.where('householdId').equals(householdId).primaryKeys()).map(String)
-		);
-		await database.mealCheckIns
-			.filter((checkIn) => typeof checkIn.mealId === 'string' && mealIds.has(checkIn.mealId))
-			.delete();
-		await database.meals.where('householdId').equals(householdId).delete();
-		await database.households.delete(householdId);
-		await database.memberships.where('householdId').equals(householdId).delete();
-		await database.householdInvites.where('householdId').equals(householdId).delete();
-		await database.householdAppliances.where('householdId').equals(householdId).delete();
-		for (const tableName of householdScopedStores) {
-			await database.table(tableName).where('householdId').equals(householdId).delete();
-		}
-		await database.billingCapabilities.delete(householdId);
-		await database.outbox.filter((mutation) => mutation.scopeId === householdId).delete();
-		await database.syncScopes.filter((scope) => scope.scopeId === householdId).delete();
-		await database.backfillCheckpoints
-			.filter((checkpoint) => checkpoint.scopeId === householdId)
-			.delete();
-		await database.uiState
-			.filter((entry) => entry.key.startsWith('activeHouseholdId:') && entry.value === householdId)
-			.delete();
-	});
+	const views = await listHouseholdsForProfile(database, input.profileId);
+	// The copy someone kept after their removal is theirs alone, whatever their role was.
+	if (!views.some((view) => view.detached && view.household.householdId === householdId)) {
+		await actorContext(database, input.profileId, householdId, 'households:write');
+	}
+	await database.transaction('rw', database.tables, () =>
+		deleteHouseholdRows(database, householdId)
+	);
 };
 
 const collectIds = (value: unknown, ids: Set<string>): void => {
@@ -409,13 +572,135 @@ const remapValue = (value: unknown, idMap: ReadonlyMap<string, string>): unknown
 	);
 };
 
-export interface ForkDetachedSnapshotResult {
-	readonly householdId: string;
+interface HouseholdCopyResult {
 	readonly mealCount: number;
-	/** Meals that are not in the fork because of damage. */
+	/** Meals that are not in the copy because of damage. */
 	readonly leftOutMealCount: number;
 	readonly checkInCount: number;
 }
+
+export interface ForkDetachedSnapshotResult extends HouseholdCopyResult {
+	readonly householdId: string;
+}
+
+/**
+ * The catalog rows in review that `records` need and that another person submitted. That person can
+ * still change them. A row of the reader's own that leads to one of those is included too, or the
+ * records would still reach the original through it.
+ */
+const othersCatalogInUse = async (
+	database: MaalDatabase,
+	records: readonly unknown[],
+	readerUserId: string
+) => {
+	const tables = await Promise.all(
+		catalogTables(database).map(async (table) => ({ table, rows: await table.toArray() }))
+	);
+	const catalog = tables.flatMap(({ rows }) => rows);
+	const used = catalogIdsInUse(records, catalog);
+	const inReview = catalog.filter(({ id, status }) => status === 'in_review' && used.has(id));
+	const ids = new Set(
+		inReview
+			.filter(({ submittedByUserId }) => submittedByUserId !== readerUserId)
+			.map(({ id }) => id)
+	);
+	let before: number;
+	do {
+		before = ids.size;
+		for (const row of inReview) {
+			const references = new Set<string>();
+			collectCatalogIds(row, references);
+			if (!references.isDisjointFrom(ids)) ids.add(row.id);
+		}
+	} while (ids.size > before);
+	return tables.map(({ table, rows }) => ({ table, rows: rows.filter(({ id }) => ids.has(id)) }));
+};
+
+/**
+ * Copies a household's meals, check-ins, appliances, and preferences to `to` under new IDs, inside a
+ * transaction over every table. Every recipe-following meal becomes a copy of the version it shows
+ * now. One whose version is missing is left out, as every view leaves it out. A damaged one, or one
+ * whose version a damaged record may decide, is left out too: a copy would keep the wrong recipe for
+ * good.
+ *
+ * `frozenFor` makes the copy a snapshot that nobody else's later changes reach. The foods, units, and
+ * names in review that it uses are copied too, without a submitter, so they never sync and nobody
+ * can pick them. A meal that cannot become a copy keeps following its recipe if it is this person's
+ * own.
+ */
+const copyHouseholdContent = async (
+	database: MaalDatabase,
+	from: string,
+	to: string,
+	frozenFor?: string
+): Promise<HouseholdCopyResult> => {
+	const rows = await database.meals.where('householdId').equals(from).toArray();
+	const { decoded, damaged } = decodeRows(
+		StoredMealSchema,
+		rows.filter((row) => row.followsRecipe === true && !isDeletedRow(row))
+	);
+	const following = decoded.filter(isLiveMeal).filter(isRecipeFollowingMeal);
+	const { contextOf } = await loadMealResolution(database, following);
+	const certain = following.filter((meal) => contextOf(meal).complete);
+	const copies = new Map(certain.map((meal) => [meal.id, resolveMeal(meal, contextOf(meal))]));
+	const ownRecipeIds = new Set<unknown>(
+		frozenFor === undefined
+			? []
+			: await database.recipes.where('ownerUserId').equals(frozenFor).primaryKeys()
+	);
+	const stillFollowing = new Set(
+		rows
+			.filter(
+				(row) =>
+					row.followsRecipe === true && !copies.get(row.id) && ownRecipeIds.has(row.sourceRecipeId)
+			)
+			.map(({ id }) => id)
+	);
+	const meals = rows.flatMap((row): (typeof rows)[number][] => {
+		if (row.followsRecipe !== true || stillFollowing.has(row.id)) return [row];
+		const copy = copies.get(row.id);
+		return copy ? [copy] : [];
+	});
+	const mealIds = new Set(meals.map(({ id }) => id));
+	// A meal copy holds its own content, so its check-ins pin nothing.
+	const checkIns = (
+		await database.mealCheckIns
+			.filter((checkIn) => typeof checkIn.mealId === 'string' && mealIds.has(checkIn.mealId))
+			.toArray()
+	).map((checkIn) =>
+		stillFollowing.has(String(checkIn.mealId)) ? checkIn : { ...checkIn, recipeVersionId: null }
+	);
+	const scoped = await Promise.all(
+		(['householdAppliances', ...householdScopedStores] as const).map(async (name) => ({
+			table: database.table(name),
+			rows: (await database.table(name).where('householdId').equals(from).toArray()) as Record<
+				string,
+				unknown
+			>[]
+		}))
+	);
+	const records = [...meals, ...checkIns, ...scoped.flatMap((store) => store.rows)];
+	const catalog =
+		frozenFor === undefined ? [] : await othersCatalogInUse(database, records, frozenFor);
+
+	const ids = new Set<string>();
+	collectIds([records, catalog.map((store) => store.rows)], ids);
+	const idMap = new Map<string, string>([[from, to]]);
+	for (const id of ids) idMap.set(id, uuidv7());
+	const clone = <T>(value: T): T => remapValue(value, idMap) as T;
+
+	await database.meals.bulkAdd(meals.map(clone));
+	await database.mealCheckIns.bulkAdd(checkIns.map(clone));
+	for (const { table, rows: scopedRows } of scoped) await table.bulkAdd(scopedRows.map(clone));
+	for (const { table, rows: catalogRows } of catalog) {
+		await table.bulkAdd(catalogRows.map((row) => ({ ...clone(row), submittedByUserId: null })));
+	}
+	return {
+		mealCount: meals.length,
+		leftOutMealCount: damaged.length + following.length - certain.length,
+		checkInCount: checkIns.length
+	};
+};
 
 export const forkDetachedHouseholdSnapshot = async (
 	database: MaalDatabase,
@@ -442,63 +727,7 @@ export const forkDetachedHouseholdSnapshot = async (
 	if (!household) throw new LocalHouseholdMissing({ householdId: input.householdId });
 	const occurredAt = Schema.decodeUnknownSync(UtcInstantSchema)(input.occurredAt ?? nowUtc());
 	const newHouseholdId = uuidv7();
-	// The fork holds no recipes, so every meal in it is a meal copy (spec §4.3). Detaching copied the
-	// snapshot's recipe-following meals; one whose version was not here then forks as the copy it
-	// shows now, or is left out while its version is missing, as every view leaves it out. A damaged
-	// meal is left out too, and so is one whose version a damaged record may decide: a copy would
-	// keep the wrong recipe for good. The snapshot keeps the original.
-	const rows = await database.meals.where('householdId').equals(input.householdId).toArray();
-	const { decoded, damaged } = decodeRows(
-		StoredMealSchema,
-		rows.filter((row) => row.followsRecipe === true && !isDeletedRow(row))
-	);
-	const following = decoded.filter(isLiveMeal).filter(isRecipeFollowingMeal);
-	const { contextOf } = await loadMealResolution(database, following);
-	const certain = following.filter((meal) => contextOf(meal).complete);
-	const copies = new Map(certain.map((meal) => [meal.id, resolveMeal(meal, contextOf(meal))]));
-	const meals = rows.flatMap((row): (typeof rows)[number][] => {
-		if (row.followsRecipe !== true) return [row];
-		const copy = copies.get(row.id);
-		return copy ? [copy] : [];
-	});
-	const mealIds = new Set(meals.map(({ id }) => id));
-	// A meal copy holds its own content, so its check-ins in the fork pin nothing.
-	const checkIns = (
-		await database.mealCheckIns
-			.filter((checkIn) => typeof checkIn.mealId === 'string' && mealIds.has(checkIn.mealId))
-			.toArray()
-	).map((checkIn) => ({ ...checkIn, recipeVersionId: null }));
-	const appliances = await database.householdAppliances
-		.where('householdId')
-		.equals(input.householdId)
-		.toArray();
-	const scopedRows = new Map<(typeof householdScopedStores)[number], Record<string, unknown>[]>();
-	for (const tableName of householdScopedStores) {
-		scopedRows.set(
-			tableName,
-			(await database
-				.table(tableName)
-				.where('householdId')
-				.equals(input.householdId)
-				.toArray()) as Record<string, unknown>[]
-		);
-	}
-
-	const ids = new Set<string>();
-	for (const record of [...meals, ...checkIns, ...appliances, ...scopedRows.values()].flat()) {
-		collectIds(record, ids);
-	}
-	const idMap = new Map<string, string>([[input.householdId, newHouseholdId]]);
-	for (const id of ids) idMap.set(id, uuidv7());
-	const clone = <T>(value: T): T => remapValue(value, idMap) as T;
-	const forkedMeals = meals.map((meal) => ({ ...clone(meal), householdId: newHouseholdId }));
-	const forkedCheckIns = checkIns.map((checkIn) => clone(checkIn));
-	const forkedAppliances = appliances.map((appliance) => ({
-		...clone(appliance),
-		householdId: newHouseholdId
-	}));
-
-	await database.transaction('rw', database.tables, async () => {
+	const copied = await database.transaction('rw', database.tables, async () => {
 		await database.households.add({
 			...household,
 			householdId: newHouseholdId,
@@ -533,23 +762,9 @@ export const forkDetachedHouseholdSnapshot = async (
 			denialCode: null,
 			source: 'localFork'
 		});
-		if (forkedMeals.length) await database.meals.bulkAdd(forkedMeals);
-		if (forkedCheckIns.length) await database.mealCheckIns.bulkAdd(forkedCheckIns);
-		if (forkedAppliances.length) await database.householdAppliances.bulkAdd(forkedAppliances);
-		for (const tableName of householdScopedStores) {
-			const rows = (scopedRows.get(tableName) ?? []).map((row) => ({
-				...clone(row),
-				householdId: newHouseholdId
-			}));
-			if (rows.length) await database.table(tableName).bulkAdd(rows);
-		}
 		await database.uiState.put({ key: activeHouseholdKey(input.profileId), value: newHouseholdId });
+		// The fork holds no recipes, so every meal in it is a meal copy (spec §4.3).
+		return copyHouseholdContent(database, input.householdId, newHouseholdId);
 	});
-
-	return {
-		householdId: newHouseholdId,
-		mealCount: forkedMeals.length,
-		leftOutMealCount: damaged.length + following.length - certain.length,
-		checkInCount: forkedCheckIns.length
-	};
+	return { householdId: newHouseholdId, ...copied };
 };

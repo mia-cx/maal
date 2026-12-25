@@ -212,6 +212,34 @@ describe('recipe deletion and meal provenance', () => {
 		expect(result.purgedRecipeIds).toEqual([recipe.id]);
 		expect(await storedMeal(database, meal.id)).toMatchObject({ sourceRecipeId: null });
 	});
+
+	test('retention keeps an expired recipe that is restored while it runs', async () => {
+		const database = await openDatabase();
+		const recipes = [
+			await createRecipeFromEditor(database, recipeContext(), patch('Curry')),
+			await createRecipeFromEditor(database, recipeContext(), patch('Stew'))
+		];
+		for (const { id } of recipes) await deleteRecipe(database, recipeContext(at(22)), id);
+		// The other recipe is restored together with the first purge, so after both were selected.
+		let restoredId: string | undefined;
+		database.recipes.hook('updating', (_changes, purgedId) => {
+			if (restoredId !== undefined) return;
+			restoredId = recipes.find(({ id }) => id !== purgedId)!.id;
+			void database.recipes.update(restoredId, { deletedAt: null });
+		});
+
+		const { purgedRecipeIds } = await runRecipeRetention(
+			database,
+			recipeContext('2026-09-30T00:00:00.000Z'),
+			'2026-09-30T00:00:00.000Z'
+		);
+
+		expect(purgedRecipeIds).toEqual(recipes.map(({ id }) => id).filter((id) => id !== restoredId));
+		expect(await storedRecipe(database, restoredId!)).toMatchObject({
+			title: expect.any(String),
+			deletedAt: null
+		});
+	});
 });
 
 describe('deletion boundaries', () => {

@@ -2,7 +2,11 @@ import type { Table } from 'dexie';
 import { Data, Schema } from 'effect';
 
 import { createAuthSlotId, MAX_AUTHENTICATED_SLOTS } from '$lib/auth-slots/contracts.js';
-import { DomainIdSchema, UtcInstantSchema } from '$lib/domain/contracts/primitives.js';
+import {
+	DomainIdSchema,
+	UtcInstantSchema,
+	type UtcInstant
+} from '$lib/domain/contracts/primitives.js';
 import { ProfileSchema, type Profile } from '$lib/domain/household/contracts.js';
 import { StoredMealSchema, isRecipeFollowingMeal } from '$lib/domain/meals/schema.js';
 import type { CatalogRow } from '$lib/domain/taxonomy/schema.js';
@@ -235,12 +239,17 @@ export const readLockedActiveProfile = async (database: MaalDatabase): Promise<P
  */
 export const markProfileReauthRequired = async (
 	database: MaalDatabase,
-	authSlotId: string
+	authSlotId: string,
+	/** Set when the server refused because the account is being deleted. */
+	accountRecoverableUntil?: UtcInstant
 ): Promise<void> => {
 	await database.transaction('rw', database.profiles, database.authSlots, async () => {
 		const slot = await database.authSlots.get(authSlotId);
 		if (!slot) return;
-		await database.authSlots.update(authSlotId, { sessionState: 'reauthRequired' });
+		await database.authSlots.update(authSlotId, {
+			sessionState: 'reauthRequired',
+			...(accountRecoverableUntil ? { accountRecoverableUntil } : {})
+		});
 		await database.profiles.update(slot.profileId, { authState: 'reauthRequired' });
 	});
 };
@@ -260,7 +269,7 @@ export const finalizeProfileSignOut = async (
 	});
 };
 
-const catalogTables = (database: MaalDatabase) =>
+export const catalogTables = (database: MaalDatabase) =>
 	[
 		database.units,
 		database.unitAliases,
@@ -271,11 +280,12 @@ const catalogTables = (database: MaalDatabase) =>
 
 /**
  * Deletes the catalog rows this person has in review, except those another record on this device
- * still uses: a household keeps the foods and names it uses after their submitter leaves.
+ * still uses: a household keeps the foods and names it uses after their submitter leaves. `null`
+ * stands for the copies made for a household someone was removed from, which have no submitter.
  */
-const deleteUnusedSubmissions = async (
+export const deleteUnusedSubmissions = async (
 	database: MaalDatabase,
-	workosUserId: string
+	workosUserId: string | null
 ): Promise<void> => {
 	const tables = await Promise.all(
 		catalogTables(database).map(async (table) => ({ table, rows: await table.toArray() }))
@@ -411,6 +421,7 @@ export const removeProfileFromDevice = async (
 		if (retainedHouseholdIds.length === 0) {
 			await deleteUnusedSubmissions(database, profile.workosUserId);
 		}
+		await deleteUnusedSubmissions(database, null);
 
 		await database.memberships.where('workosUserId').equals(profile.workosUserId).delete();
 		// Sign-in rebinds earlier slots' work to the current slot, so these two IDs own all of it.

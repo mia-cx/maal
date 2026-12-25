@@ -9,7 +9,7 @@ import {
 } from '$lib/client/local/leases.js';
 import type { MaalDatabase } from '$lib/client/local/database.js';
 import { decodedOrNull } from '$lib/client/local/decode-rows.js';
-import { copyMealsOnDeparture, departureStores } from '$lib/client/local/households.js';
+import { endAbsentMemberships, endLocalMembership } from '$lib/client/local/households.js';
 import { markProfileReauthRequired } from '$lib/client/local/profiles.js';
 import type { OutboxRecord } from '$lib/client/local/records.js';
 import {
@@ -581,6 +581,10 @@ export const createHouseholdSyncCoordinator = (
 					options.database,
 					options.householdId
 				);
+				const known = await options.database.memberships
+					.where('householdId')
+					.equals(options.householdId)
+					.toArray();
 				let afterEntityKey: string | null = null;
 				// Each page is a fresh snapshot, so an edit committed between pages can sit below the
 				// last page's sequence. The cursor stays at the first page's so the next pull gets it.
@@ -595,6 +599,14 @@ export const createHouseholdSyncCoordinator = (
 						limit: PULL_PAGE_SIZE
 					});
 					throughSequence = Math.min(throughSequence, response.throughSequence);
+					// Before the page moves the cursor, so a stop in between asks for the members again.
+					if (response.memberUserIds) {
+						const { database } = options;
+						const members = new Set(response.memberUserIds);
+						await database.transaction('rw', database.tables, () =>
+							endAbsentMemberships(database, known, members, utc(now()))
+						);
+					}
 					await applyHouseholdBootstrap(
 						options.database,
 						applyScope,
@@ -711,40 +723,28 @@ export const createHouseholdSyncCoordinator = (
 	};
 
 	const markMembershipRevoked = async (code: string): Promise<void> => {
-		const membership = await options.database.memberships
-			.where('[householdId+workosUserId]')
-			.equals([options.householdId, options.workosUserId])
-			.first();
-		const detachedAt = utc(now());
-		await options.database.transaction(
-			'rw',
-			[options.database.outbox, ...departureStores(options.database)],
-			async () => {
-				if (membership) {
-					await options.database.memberships.update(membership.membershipId, {
-						status: 'detached',
-						detachedAt,
-						denialCode: code,
-						updatedAt: detachedAt
-					});
-					await copyMealsOnDeparture(options.database, options.householdId, options.workosUserId);
-				}
-				for (const row of await scopeOutbox(options.database, 'household', options.householdId)) {
-					if (row.authSlotId !== options.authSlotId) continue;
-					await options.database.outbox.update(row.mutationId, {
-						status: 'quarantined',
-						rejectionCode: code
-					});
-				}
+		await options.database.transaction('rw', options.database.tables, async () => {
+			await endLocalMembership(options.database, {
+				householdId: options.householdId,
+				workosUserId: options.workosUserId,
+				denialCode: code,
+				detachedAt: utc(now())
+			});
+			for (const row of await scopeOutbox(options.database, 'household', options.householdId)) {
+				if (row.authSlotId !== options.authSlotId) continue;
+				await options.database.outbox.update(row.mutationId, {
+					status: 'quarantined',
+					rejectionCode: code
+				});
 			}
-		);
+		});
 	};
 
 	const markTerminal = async (error: SyncUnauthenticated | SyncPermissionDenied): Promise<void> => {
 		terminalBlocked = true;
 		if (error instanceof SyncUnauthenticated) {
 			currentState = 'reauthRequired';
-			await markProfileReauthRequired(options.database, options.authSlotId);
+			await markProfileReauthRequired(options.database, options.authSlotId, error.recoverableUntil);
 		} else {
 			currentState = 'blocked';
 			if (error.code === 'membership_required' || error.code === 'workos_membership_missing') {
