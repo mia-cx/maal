@@ -109,33 +109,15 @@ const readUsedRows = async (
 };
 
 /**
- * SQL for the name that a household gave a food it keeps to itself, or null. Only for its members, and
- * with `formerMembers` also for someone who left after D1 got that name. Anyone else can meet the
- * food's ID in a recipe, and may not learn its name.
- *
- * `foodId` and `userId` are binds, or columns with the alias of the caller's table. The tables in here
- * have names of their own, because a caller's `a.food_id` would mean the wrong table in a subquery
- * that has an `a` too.
+ * SQL for the name that a household gave food `?1`, which it keeps to itself, or null. Only for its
+ * member `?2`: anyone else can meet the food's ID in a recipe, and may not learn its name.
  */
-export const keptFoodNameSql = (
-	foodId: string,
-	userId: string,
-	{ formerMembers = false } = {}
-): string =>
-	`(SELECT kept_name.alias FROM food_aliases kept_name
-	  JOIN foods kept_food ON kept_food.id = kept_name.food_id
-	  JOIN household_memberships kept_by ON kept_by.household_id = kept_food.household_id
-	  WHERE kept_name.food_id = ${foodId} AND kept_name.deleted_at IS NULL
-	  AND kept_by.workos_user_id = ${userId} AND (kept_by.status = 'active'${
-			formerMembers
-				? ` OR kept_by.updated_at >= COALESCE((SELECT MAX(kept_change.winning_received_at)
-			 FROM sync_entity_versions kept_change WHERE kept_change.audience_kind = 'household'
-			 AND kept_change.audience_id = kept_food.household_id
-			 AND kept_change.entity_kind = 'foodAlias'
-			 AND kept_change.entity_id = kept_name.id), kept_name.updated_at)`
-				: ''
-		})
-	  ORDER BY kept_name.default_for_locale DESC, kept_name.created_at, kept_name.id LIMIT 1)`;
+export const KEPT_FOOD_NAME_SQL = `(SELECT name.alias FROM food_aliases name
+	JOIN foods food ON food.id = name.food_id
+	JOIN household_memberships member ON member.household_id = food.household_id
+	WHERE name.food_id = ?1 AND name.deleted_at IS NULL
+	AND member.workos_user_id = ?2 AND member.status = 'active'
+	ORDER BY name.default_for_locale DESC, name.created_at, name.id LIMIT 1)`;
 
 /** The foods and units a catalog row says something about, or is based on. */
 const describedRows = (kind: CatalogEntityKind, row: CatalogRow) => {
@@ -325,7 +307,8 @@ const sharedEntity = (
 
 /**
  * Reads shared rows in review. A row a household keeps never matches, whatever `where` says: a
- * meal planned elsewhere can use one, and a row without a submitter equals another without one.
+ * meal planned elsewhere can use one, and a row without a submitter equals another without one. Nor
+ * does the emptied food of a household that is gone, which only keeps an ID valid.
  */
 const readCatalog = async (
 	database: D1Database,
@@ -339,7 +322,9 @@ const readCatalog = async (
 					await queryAll(
 						database,
 						`SELECT * FROM ${CATALOG_TABLES[kind]} AS shared
-						 WHERE status = 'in_review' AND household_id IS NULL AND (${where(kind)})`,
+						 WHERE status = 'in_review' AND household_id IS NULL
+						 AND NOT (submitted_by_user_id IS NULL AND deleted_at IS NOT NULL)
+						 AND (${where(kind)})`,
 						...binds
 					)
 				).flatMap((row) => sharedEntity(kind, row) ?? [])

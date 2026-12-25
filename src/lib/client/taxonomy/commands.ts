@@ -104,12 +104,26 @@ const requireUnitPair = async (
 	}
 };
 
+/** The name this preference already has for the same food, or null. */
+const storedFoodName = async (
+	database: MaalDatabase,
+	{ id, foodId }: Record<string, unknown>
+): Promise<string | null> => {
+	const stored = await database.userFoodPreferences.get(id as string);
+	return (stored?.foodId === foodId && stored?.foodName) || null;
+};
+
 const validateDraft = async (
 	database: MaalDatabase,
 	kind: TaxonomyEditableEntityKind,
 	row: Record<string, unknown>
 ): Promise<void> => {
-	if (typeof row.foodId === 'string' && !(await database.foods.get(row.foodId))) {
+	if (
+		typeof row.foodId === 'string' &&
+		!(await database.foods.get(row.foodId)) &&
+		// A preference with the name of its food outlives that food.
+		!(kind === 'userFoodPreference' && (await storedFoodName(database, row)) !== null)
+	) {
 		invariant('The referenced food does not exist.');
 	}
 	if ('defaultMeasureUnitId' in row) {
@@ -194,10 +208,21 @@ const requireEditable = async (
 	}
 };
 
-/** The name of a food that a household keeps to itself, or null. The server may lose it before a sync. */
-const keptFoodName = async (database: MaalDatabase, foodId: string): Promise<string | null> => {
-	const food = await database.foods.get(foodId);
+/**
+ * The name of a food that a household of this person keeps to itself, or null. The server may lose it
+ * before a sync. Someone else on this device can be in the household that keeps it.
+ */
+const keptFoodName = async (
+	database: MaalDatabase,
+	{ foodId, workosUserId }: Record<string, unknown>
+): Promise<string | null> => {
+	const food = await database.foods.get(foodId as string);
 	if (typeof food?.householdId !== 'string') return null;
+	const membership = await database.memberships
+		.where('[householdId+workosUserId]')
+		.equals([food.householdId, workosUserId as string])
+		.first();
+	if (membership?.status !== 'active') return null;
 	const names = await database.foodAliases
 		.filter((alias) => alias.foodId === foodId && alias.deletedAt === null)
 		.toArray();
@@ -225,7 +250,8 @@ export const upsertTaxonomyRecord = async <K extends TaxonomyEditableEntityKind>
 	await validateDraft(context.database, kind, row);
 	await requireOwnHousehold(context.database, kind, row);
 	if (kind === 'userFoodPreference') {
-		row.foodName ??= await keptFoodName(context.database, row.foodId as string);
+		row.foodName ??=
+			(await keptFoodName(context.database, row)) ?? (await storedFoodName(context.database, row));
 	}
 
 	const result = await executeLocalCommand(context.database, {

@@ -46,9 +46,9 @@ import {
 import {
 	CATALOG_TABLES,
 	CATALOG_TABLE_COLUMNS,
+	KEPT_FOOD_NAME_SQL,
 	activeHouseholdIds,
 	catalogRowFromD1,
-	keptFoodNameSql,
 	refuseCatalogWrite,
 	requireCatalogRows
 } from './catalog.js';
@@ -1053,7 +1053,7 @@ export class D1UserSyncRepository implements UserSyncRepository {
 	}: UserFoodPreference): Promise<string | null> {
 		return this.database
 			.prepare(
-				`SELECT COALESCE(${keptFoodNameSql('?1', '?2')}, ?3,
+				`SELECT COALESCE(${KEPT_FOOD_NAME_SQL}, ?3,
 				  (SELECT food_name FROM user_food_preferences WHERE id = ?4 AND food_id = ?1)) AS name`
 			)
 			.bind(foodId, workosUserId, foodName ?? null, id)

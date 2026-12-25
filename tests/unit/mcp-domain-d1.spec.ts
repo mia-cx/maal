@@ -133,6 +133,7 @@ describe('shared remote D1 domain port', () => {
 			.run();
 		const preference = await port.writeUserFoodPreference({
 			actorUserId: MCP_TEST_USER,
+			householdIds: [MCP_TEST_HOUSEHOLD],
 			aggregate: {
 				id: '0198d3bc-e600-7000-8000-000000000001',
 				workosUserId: MCP_TEST_USER,
@@ -147,7 +148,9 @@ describe('shared remote D1 domain port', () => {
 				conflictClocks: {}
 			}
 		});
-		await expect(port.getUserFoodProfile(MCP_TEST_USER)).resolves.toMatchObject({
+		await expect(
+			port.getUserFoodProfile(MCP_TEST_USER, [MCP_TEST_HOUSEHOLD])
+		).resolves.toMatchObject({
 			userFoodPreferences: [expect.objectContaining({ id: preference.id, foodId })]
 		});
 	});

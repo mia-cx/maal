@@ -1027,18 +1027,33 @@ describe('portable archives', () => {
 			conflictClocks: {}
 		};
 		await database.userFoodPreferences.put(avoided);
+		// What is left of the food: an ID that nobody owns.
+		await database.foods.put({
+			...submittedFood(avoided.foodId, 'user_alice'),
+			submittedByUserId: null,
+			deletedAt: at(11)
+		});
 		const archive = await decodePortableArchive(
 			await exportPortableArchive(database, profileId, { createdAt: at(13) })
 		);
 		const recovery = await exportRecoveryArchives(database);
 		expect(recovery.skipped.userFoodPreferences).toBeUndefined();
+		await database.foods.clear();
+		const restore = async () => {
+			const plan = await planPortableImport(database, archive, profileId);
+			expect(plan.collisions).toEqual([]);
+			await commitPortableImport(database, plan);
+			return database.userFoodPreferences.toArray();
+		};
+		const restored = [
+			{ id: avoided.id, foodId: avoided.foodId, foodName: 'Peanut crisp', reason: 'Allergy' }
+		];
+
+		// Over the same preference from before it had a name, and on a device without it.
+		await database.userFoodPreferences.update(avoided.id, { foodName: null });
+		await expect(restore()).resolves.toMatchObject(restored);
 		await database.userFoodPreferences.clear();
-
-		await commitPortableImport(database, await planPortableImport(database, archive, profileId));
-
-		await expect(database.userFoodPreferences.toArray()).resolves.toMatchObject([
-			{ foodId: avoided.foodId, foodName: 'Peanut crisp', reason: 'Allergy' }
-		]);
+		await expect(restore()).resolves.toMatchObject(restored);
 	});
 
 	test('restoring a backup reuses a name the household kept from someone who left', async () => {

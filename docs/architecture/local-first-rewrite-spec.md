@@ -201,12 +201,12 @@ units, whatever their role there. Without a plan or grant, nothing syncs.
   another household's meal, that used its foods or units first gets an ordinary server change that takes them
   out and keeps the words, so its history, its devices, and its row agree. The change starts from the record as
   it is, and when it can't be written the purge goes on the next night. A recipe line that loses its food or
-  unit gets a new ID, so a device keeps its own links only on the other lines. A food preference that lacks its
-  food's name gets it first (§5.5), unless its person had left before the food got that name. The names and
-  units are deleted only when nothing that syncs needs them any more, checked in the same batch. Otherwise that
-  also waits for the next night. Of a food, only its ID stays, marked as deleted and without a household, so a
-  preference that a device changed or made before still lands. A household that waits goes behind those that
-  don't, and the purge logs how many records it waits for, and since when.
+  unit gets a new ID, so a device keeps its own links only on the other lines. The names and units are deleted
+  only when no recipe or meal that syncs uses them any more, checked in the same batch. Otherwise that also waits
+  for the next night. Of a food, only its ID stays, marked as deleted and without an owner. So a food preference,
+  which has the name itself (§5.5), stays as it is, and one that a device changed or made before still lands. No
+  list of shared foods and no archive has the emptied row. A household that waits goes behind those that don't,
+  and the purge logs how many records it waits for, and since when.
 - **Delete account:** someone who pays for a household cancels or transfers billing first, and the only admin
   of other members appoints another. The account then enters 30-day recoverable deletion. Only its
   `account_deletion_requests` row changes, so a restore brings back everything. Every authenticated route
@@ -479,8 +479,9 @@ Preferences are personal or household records:
 - `UserFoodPreference`: `id`, `workosUserId`, `foodId`, optional `foodName`, `preference`, nullable `reason`; one
   per user/food. Preference is `favourite`, `like`, `dislike`, or `disallowed`. For a food that a household keeps
   to itself, `foodName` holds its name, so what someone can't eat stays known once they leave or the household
-  is deleted. Only that person ever receives it. The Worker fills it in for a member, and keeps it when a
-  device sends none.
+  is deleted. Only that person ever receives it. The Worker fills it in when an active member saves the
+  preference, and keeps it when a device sends none. A device sends it for a change made offline, only for a
+  household that person is in. An agent gets it only for a household it can access, or one that is gone.
 - User/household food display preference: `id`, owner, `foodId`, `locale`, nullable `preferredFoodAliasId`,
   nullable paired preferred-measure IDs; unique owner/food/locale.
 - User/household unit display preference: `id`, owner, `baseUnitId`, `locale`, `preferredUnitId`, nullable

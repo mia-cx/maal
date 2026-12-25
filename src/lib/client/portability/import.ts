@@ -456,7 +456,17 @@ const resolveCandidate = async (
 			: { action: 'write', id: importedId, copied: false };
 	}
 	const localId = rowId(store, local);
+	// Replace writes the archived content under the local ID. D1 allows one row per natural key, so
+	// a delete plus an insert under a new ID could reach the server in the wrong order.
+	const replace = () => {
+		const replaced = state.replacements.get(store) ?? new Set<string>();
+		replaced.add(localId);
+		state.replacements.set(store, replaced);
+		return { action: 'write', id: localId, copied: false } as const;
+	};
 	if (equals(local, row)) {
+		// The same preference, and only the archive knows the name of its food.
+		if (typeof row.foodName === 'string' && typeof local.foodName !== 'string') return replace();
 		state.matched.push(row);
 		return { action: 'skip', id: localId, copied: false };
 	}
@@ -485,12 +495,7 @@ const resolveCandidate = async (
 	}
 	if (resolution === 'keep-local') return { action: 'skip', id: localId, copied: false };
 	if (resolution === 'import-as-copy') return { action: 'write', id: uuidv7(), copied: true };
-	// Replace writes the archived content under the local ID. D1 allows one row per natural key, so
-	// a delete plus an insert under a new ID could reach the server in the wrong order.
-	const replaced = state.replacements.get(store) ?? new Set<string>();
-	replaced.add(localId);
-	state.replacements.set(store, replaced);
-	return { action: 'write', id: localId, copied: false };
+	return replace();
 };
 
 /** What makes two aliases or weights say the same thing. A unit or food only has its ID. */

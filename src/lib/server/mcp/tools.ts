@@ -31,6 +31,7 @@ import {
 } from './builders.js';
 import type { McpContext } from './context.js';
 import {
+	householdIdsOf,
 	requireScope,
 	resolveHousehold,
 	resolveUserDataProof,
@@ -602,12 +603,15 @@ export const tools: readonly ToolDefinition[] = [
 	{
 		name: 'get_food_profile',
 		description:
-			'Read the key owner’s active food preferences, custom foods and units, aliases, and display overrides. A preference for a food that only a household knows carries its name as foodName. User-owned profile data is available through any granted paid household.',
+			'Read the key owner’s active food preferences, custom foods and units, aliases, and display overrides. For a food that a household keeps to itself, foodName is its name when this agent can access that household or the household no longer exists, and null otherwise. User-owned profile data is available through any granted paid household.',
 		inputSchema: Schema.Struct({ ...optionalHouseholdInput }),
 		annotations: { readOnlyHint: true },
 		handler: async (context, args) => {
 			resolveUserDataProof(context, args, 'food_profile:read', 'recipes:read');
-			return { profile: await context.domain.getUserFoodProfile(context.principal.ownerUserId) };
+			const { ownerUserId } = context.principal;
+			return {
+				profile: await context.domain.getUserFoodProfile(ownerUserId, householdIdsOf(context))
+			};
 		}
 	},
 	{
@@ -624,11 +628,16 @@ export const tools: readonly ToolDefinition[] = [
 		handler: async (context, args) => {
 			resolveUserDataProof(context, args, 'food_profile:write', 'recipes:write');
 			const foodId = requiredText(args.foodId, 'foodId');
-			const profile = await context.domain.getUserFoodProfile(context.principal.ownerUserId);
+			const householdIds = householdIdsOf(context);
+			const profile = await context.domain.getUserFoodProfile(
+				context.principal.ownerUserId,
+				householdIds
+			);
 			const existing = profile.userFoodPreferences.find((row) => row.foodId === foodId);
 			const now = new Date().toISOString() as `${string}Z`;
 			const preference = await context.domain.writeUserFoodPreference({
 				actorUserId: context.principal.ownerUserId,
+				householdIds,
 				aggregate: {
 					id: existing?.id ?? uuidv7(),
 					workosUserId: context.principal.ownerUserId,
