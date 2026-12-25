@@ -29,6 +29,7 @@ import {
 	PullResponseSchema,
 	SyncBootstrapRequired,
 	SyncCapabilityDenied,
+	SyncPermissionDenied,
 	SyncTransportError,
 	SyncUnauthenticated,
 	type BackfillRequest,
@@ -1533,6 +1534,71 @@ describe('user sync scheduling', () => {
 		} finally {
 			for (const coordinator of coordinators) coordinator.stop();
 		}
+	});
+
+	test('someone who may only read their household keeps syncing after a refused upload', async () => {
+		const database = await openDatabase();
+		await seedPaidProfile(database);
+		await database.memberships.update('membership_alice', { permissions: ['meals:read'] });
+		const row = userUnit();
+		await database.unitAliases.put(row);
+		await database.outbox.put({
+			mutationId: uuidv7(),
+			authSlotId,
+			scopeKind: 'user',
+			scopeId: userId,
+			status: 'pending',
+			occurredAt: timestamp,
+			aggregateId: row.id,
+			entityKind: 'unitAlias',
+			conflictGroup: 'row',
+			operation: 'upsert',
+			originDeviceId: uuidv7(),
+			payload: {},
+			nextAttemptAt: timestamp,
+			attempts: 0
+		});
+		let refusing = true;
+		let clock = Date.parse(timestamp);
+		const transport: UserSyncTransport = {
+			...noOpTransport(),
+			push: async (_slot, { mutations }) => {
+				if (refusing) {
+					throw new SyncPermissionDenied({ code: 'recipes_permission_required', message: 'no' });
+				}
+				return {
+					protocolVersion: 1,
+					receipts: mutations.map(({ mutationId }) => ({
+						mutationId,
+						status: 'accepted' as const,
+						sequence: 1,
+						resultingRevision: 1
+					})),
+					committedThrough: 1
+				};
+			}
+		};
+		const pull = vi.spyOn(transport, 'pull');
+		const coordinator = createUserSyncCoordinator({
+			database,
+			authSlotId,
+			workosUserId: userId,
+			transport,
+			environment: environment(),
+			now: () => new Date(clock)
+		});
+
+		await expect(coordinator.syncNow()).rejects.toMatchObject({ _tag: 'SyncPermissionDenied' });
+		// Nothing about the plan or the membership changed. Their other devices still reach this one.
+		clock += 60_000;
+		await expect(coordinator.syncNow()).rejects.toMatchObject({ _tag: 'SyncPermissionDenied' });
+		expect(pull).toHaveBeenCalledTimes(2);
+
+		refusing = false;
+		clock += 60_000;
+		await expect(coordinator.syncNow()).resolves.toBe('complete');
+		const statuses = (await database.outbox.toArray()).map(({ status }) => status);
+		expect(statuses).toEqual(['acknowledged']);
 	});
 
 	test('resumes after a plan denial clears, and leaves other households alone', async () => {
