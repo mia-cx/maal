@@ -11,6 +11,7 @@ import {
 	type AuthSlotStatus
 } from '$lib/auth-slots/index.js';
 import type { MaalDatabase } from '$lib/client/local/database.js';
+import { endedMembershipIds, separateSnapshots } from '$lib/client/local/households.js';
 import {
 	activeHouseholdKey,
 	markProfileReauthRequired,
@@ -136,23 +137,17 @@ const markSlotState = async (
 const upsertAuthenticatedSlot = async (
 	database: MaalDatabase,
 	metadata: Extract<AuthSlotMetadataType, { status: 'authenticated' }>,
-	options: { readonly locale: string; readonly timezone: string | null; readonly now: string }
+	options: { readonly locale: string; readonly timezone: string | null; readonly now: string },
+	/** The memberships that had ended on this device before the server was asked. */
+	endedBefore: ReadonlySet<string>
 ): Promise<AuthProjectionOutcome> => {
 	const now = Schema.decodeUnknownSync(UtcInstantSchema)(options.now);
 	let projectedProfileId = '';
 
 	await database.transaction(
 		'rw',
-		[
-			database.profiles,
-			database.authSlots,
-			database.userAttributions,
-			database.households,
-			database.memberships,
-			database.billingCapabilities,
-			database.uiState,
-			database.outbox
-		],
+		// `separateSnapshots` needs every table.
+		database.tables,
 		async () => {
 			const [slot, profileForUser, profiles, slots] = await Promise.all([
 				database.authSlots.get(metadata.authSlotId),
@@ -229,8 +224,17 @@ const upsertAuthenticatedSlot = async (
 				displayName: profile.displayName,
 				profilePictureUrl: profile.profilePictureUrl
 			});
-			const discovered = metadata.households ?? [];
+			// A removal that completed while the server answered wins over that answer.
+			const ended = await endedMembershipIds(database);
+			const discovered = (metadata.households ?? []).filter(
+				({ membership: { membershipId } }) =>
+					!ended.has(membershipId) || endedBefore.has(membershipId)
+			);
 			if (discovered.length > 0) {
+				await separateSnapshots(
+					database,
+					discovered.map(({ membership }) => membership)
+				);
 				// A household with unsent local edits keeps them; sync reconciles it later.
 				const editedHouseholdIds = new Set(
 					(
@@ -291,6 +295,7 @@ export const projectAuthCallback = async (
 	} = {}
 ): Promise<AuthProjectionOutcome> => {
 	const fetcher = options.fetcher ?? globalThis.fetch;
+	const endedBefore = await endedMembershipIds(database);
 	let response: Response;
 	try {
 		response = await fetcher(`/api/auth-slots/${encodeURIComponent(marker.authSlotId)}/`, {
@@ -330,11 +335,16 @@ export const projectAuthCallback = async (
 	}
 
 	try {
-		return await upsertAuthenticatedSlot(database, metadata, {
-			locale: options.locale ?? 'en-US',
-			timezone: options.timezone ?? null,
-			now: options.now ?? new Date().toISOString()
-		});
+		return await upsertAuthenticatedSlot(
+			database,
+			metadata,
+			{
+				locale: options.locale ?? 'en-US',
+				timezone: options.timezone ?? null,
+				now: options.now ?? new Date().toISOString()
+			},
+			endedBefore
+		);
 	} catch (cause) {
 		if (cause instanceof AuthSlotProjectionIdentityMismatch) {
 			await markSlotState(database, marker.authSlotId, 'reauthRequired');

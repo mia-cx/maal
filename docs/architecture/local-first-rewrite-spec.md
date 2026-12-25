@@ -166,6 +166,13 @@ mapping only during migration. Server authorization uses permissions, not a trus
   only. Once no local profile is an active member, the household is a detached snapshot and every one of
   its recipe-following meals becomes a meal copy of the version it shows, so it never changes with its
   recipes. A fork's check-ins on meal copies pin nothing.
+  While another local profile is an active member, the live household stays with that member, and the removed
+  person gets a frozen, local-only copy under new IDs: meals, check-ins, appliances, settings, and preferences,
+  plus the foods, units, and names in review these use. Those catalog copies have no submitter, so they never
+  sync. A recipe-following meal that cannot become a copy, because its version is missing or damaged, keeps
+  following in the frozen copy when the recipe is the removed person's own, and is left out otherwise. The same
+  happens to a snapshot from before, once a member signs in on the device. When the person becomes a member
+  again, their frozen copy is deleted and they see the live household.
 - **Delete household:** cancel and refund billing first, then enter 30-day recoverable deletion. Remote access
   stops immediately. Recovery does not recreate a subscription. Final purge removes household content and
   the WorkOS organization while retaining only required financial/idempotency audit identifiers.
