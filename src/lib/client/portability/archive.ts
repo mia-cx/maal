@@ -3,6 +3,7 @@ import {
 	BlobWriter,
 	TextReader,
 	TextWriter,
+	Uint8ArrayWriter,
 	ZipReader,
 	ZipWriter,
 	configure,
@@ -22,6 +23,12 @@ import {
 import type { LocalStoreName, MaalDatabase } from '$lib/client/local/database.js';
 import { decodeRows, isDeletedRow } from '$lib/client/local/decode-rows.js';
 import { PortableArchiveError } from '$lib/domain/contracts/errors.js';
+import {
+	MAX_PICTURE_BYTES,
+	isPictureId,
+	pictureType,
+	uploadedPictureId
+} from '$lib/domain/pictures.js';
 import { GLOBAL_TAXONOMY_SEED_VERSION } from '$lib/domain/taxonomy/seed/version.js';
 import {
 	PORTABLE_ARCHIVE_FORMAT_VERSION,
@@ -57,6 +64,8 @@ configure({ useWebWorkers: false });
 export const MAX_COMPRESSED_ARCHIVE_BYTES = 256 * 1024 * 1024;
 export const MAX_UNCOMPRESSED_ARCHIVE_BYTES = 512 * 1024 * 1024;
 export const MAX_JSON_ENTRY_BYTES = 128 * 1024 * 1024;
+/** Kept free for the ZIP's own index and the manifest's lines about pictures. */
+const ARCHIVE_INDEX_BYTES = 4 * 1024 * 1024;
 
 export const REQUIRED_PORTABLE_ENTRY_NAMES = [
 	'manifest.json',
@@ -83,6 +92,14 @@ export const KNOWN_PORTABLE_ENTRY_NAMES = [
 type PortableEntryName = (typeof KNOWN_PORTABLE_ENTRY_NAMES)[number];
 const knownEntryNames = new Set<string>(KNOWN_PORTABLE_ENTRY_NAMES);
 const textEncoder = new TextEncoder();
+
+const pictureEntryName = (id: string, { type }: Blob): string =>
+	`picture-${id}.${type === 'image/webp' ? 'webp' : 'jpg'}`;
+
+const pictureEntryId = (name: string): string | undefined => {
+	const id = /^picture-(.+)\.(?:webp|jpg)$/.exec(name)?.[1];
+	return id && isPictureId(id) ? id : undefined;
+};
 
 const archiveError = (
 	code: PortableArchiveError['code'],
@@ -145,6 +162,8 @@ export interface PortableExportOptions {
 	readonly createdAt?: `${string}Z`;
 	/** Called with how many of the exporter's records are not in the archive because of damage. */
 	readonly onLeftOut?: (count: number) => void;
+	/** Called with how many pictures did not fit or are not on this device yet. */
+	readonly onPicturesLeftOut?: (count: number) => void;
 }
 
 /** Local stores an archive is built from. Profiles contribute only their display attribution. */
@@ -156,6 +175,7 @@ export const PORTABLE_SOURCE_STORES = [
 	'recipeVersions',
 	'meals',
 	'mealCheckIns',
+	'pictures',
 	'userAttributions',
 	'units',
 	'unitAliases',
@@ -313,6 +333,28 @@ const exportedCatalog = (
 			foodWeights: exported(source.foodWeights)
 		}
 	};
+};
+
+/**
+ * The uploaded pictures of the archived records, newest first, as far as they fit. Pictures don't
+ * compress, so the uncompressed size of the rest is a safe measure of what is left.
+ */
+const exportedPictures = (
+	source: Pick<PortableSource, 'pictures'>,
+	records: readonly { readonly imageUrl?: string | null }[],
+	otherBytes: number
+): { pictures: Map<string, Blob>; leftOut: number } => {
+	const wanted = new Set(records.flatMap(({ imageUrl }) => uploadedPictureId(imageUrl) ?? []));
+	const stored = new Map(source.pictures.map(({ id, blob }) => [id, blob]));
+	const pictures = new Map<string, Blob>();
+	let left = MAX_COMPRESSED_ARCHIVE_BYTES - ARCHIVE_INDEX_BYTES - otherBytes;
+	for (const id of [...wanted].toSorted((a, b) => b.localeCompare(a))) {
+		const blob = stored.get(id);
+		if (!blob || blob.size > left) continue;
+		left -= blob.size;
+		pictures.set(id, blob);
+	}
+	return { pictures, leftOut: wanted.size - pictures.size };
 };
 
 /**
@@ -504,6 +546,21 @@ export const buildPortableArchive = (
 			? ([['detached-households.json', content.detachedHouseholds]] as [string, unknown][])
 			: [])
 	];
+	const files = entryValues.map(([name, value]) => ({
+		name,
+		bytes: textEncoder.encode(jsonText(value)).byteLength,
+		count: fileCount(value)
+	}));
+	const { pictures, leftOut } = exportedPictures(
+		source,
+		[
+			...recipes,
+			...portableVersions.flatMap(({ recipe }) => recipe ?? []),
+			...meals.flatMap((meal) => (isRecipeFollowingMeal(meal) ? [] : meal))
+		],
+		files.reduce((total, { bytes }) => total + bytes, 0)
+	);
+	if (leftOut > 0) options.onPicturesLeftOut?.(leftOut);
 	const manifest = {
 		archiveFormatVersion: PORTABLE_ARCHIVE_FORMAT_VERSION,
 		domainContractVersion: 1,
@@ -511,11 +568,14 @@ export const buildPortableArchive = (
 		exporterWorkosUserId: exporterId,
 		appVersion: options.appVersion ?? '0.0.1',
 		globalTaxonomySeedVersion: GLOBAL_TAXONOMY_SEED_VERSION,
-		files: entryValues.map(([name, value]) => ({
-			name,
-			bytes: textEncoder.encode(jsonText(value)).byteLength,
-			count: fileCount(value)
-		}))
+		files: [
+			...files,
+			...[...pictures].map(([id, blob]) => ({
+				name: pictureEntryName(id, blob),
+				bytes: blob.size,
+				count: 1
+			}))
+		]
 	};
 
 	return {
@@ -561,7 +621,8 @@ export const buildPortableArchive = (
 						'validate recipe versions export'
 					)
 				}
-			: {})
+			: {}),
+		...(pictures.size > 0 ? { pictures } : {})
 	};
 };
 
@@ -719,6 +780,9 @@ export const createPortableArchiveBlob = async (archive: PortableArchive): Promi
 	for (const [name, value] of archiveEntries(archive)) {
 		await writer.add(name, new TextReader(jsonText(value)), { level: 6 });
 	}
+	for (const [id, blob] of archive.pictures ?? []) {
+		await writer.add(pictureEntryName(id, blob), new BlobReader(blob), { level: 0 });
+	}
 	return writer.close();
 };
 
@@ -733,6 +797,22 @@ const readEntryText = async (entry: Entry): Promise<string> => {
 	if (entry.directory || !('getData' in entry))
 		throw archiveError('invalid_zip', 'read archive entry', 'A ZIP entry is unreadable.');
 	return entry.getData(new TextWriter());
+};
+
+/** A picture as this device would store it. Anything else in its place refuses the whole archive. */
+const readEntryPicture = async (entry: Entry): Promise<Blob> => {
+	if (entry.directory || !('getData' in entry))
+		throw archiveError('invalid_zip', 'read archive entry', 'A ZIP entry is unreadable.');
+	const bytes = new Uint8Array(await entry.getData(new Uint8ArrayWriter()));
+	const type = pictureType(bytes);
+	if (type === null) {
+		throw archiveError(
+			'invalid_content',
+			'read archive picture',
+			'A picture in the archive is not an image Maal can use.'
+		);
+	}
+	return new Blob([bytes], { type });
 };
 
 export const decodePortableArchive = async (blob: Blob): Promise<PortableArchive> => {
@@ -754,7 +834,7 @@ export const decodePortableArchive = async (blob: Blob): Promise<PortableArchive
 				entry.directory ||
 				entry.filename.includes('/') ||
 				entry.filename.includes('\\') ||
-				!knownEntryNames.has(entry.filename)
+				!(knownEntryNames.has(entry.filename) || pictureEntryId(entry.filename))
 			) {
 				throw archiveError(
 					'invalid_zip',
@@ -779,6 +859,13 @@ export const decodePortableArchive = async (blob: Blob): Promise<PortableArchive
 					'A JSON file is larger than 128 MiB.'
 				);
 			}
+			if (pictureEntryId(entry.filename) && entry.uncompressedSize > MAX_PICTURE_BYTES) {
+				throw archiveError(
+					'resource_limit',
+					'inspect portable archive',
+					'A picture is larger than 3 MiB.'
+				);
+			}
 		}
 		if (
 			compressedBytes > MAX_COMPRESSED_ARCHIVE_BYTES ||
@@ -800,8 +887,16 @@ export const decodePortableArchive = async (blob: Blob): Promise<PortableArchive
 			}
 		}
 
-		const values = new Map<string, { parsed: unknown; bytes: number }>();
+		const values = new Map<string, { parsed: unknown; bytes: number; count: number }>();
+		const pictures = new Map<string, Blob>();
 		for (const entry of entries) {
+			const pictureId = pictureEntryId(entry.filename);
+			if (pictureId) {
+				const picture = await readEntryPicture(entry);
+				pictures.set(pictureId, picture);
+				values.set(entry.filename, { parsed: null, bytes: picture.size, count: 1 });
+				continue;
+			}
 			const text = await readEntryText(entry);
 			const bytes = textEncoder.encode(text).byteLength;
 			if (bytes > MAX_JSON_ENTRY_BYTES) {
@@ -811,7 +906,8 @@ export const decodePortableArchive = async (blob: Blob): Promise<PortableArchive
 					'A JSON file exceeds its limit.'
 				);
 			}
-			values.set(entry.filename, { parsed: parseJson(text, entry.filename), bytes });
+			const parsed = parseJson(text, entry.filename);
+			values.set(entry.filename, { parsed, bytes, count: fileCount(parsed) });
 		}
 
 		const value = (name: PortableEntryName): unknown => values.get(name)?.parsed;
@@ -842,7 +938,7 @@ export const decodePortableArchive = async (blob: Blob): Promise<PortableArchive
 			}
 			summaryNames.add(summary.name);
 			const actual = values.get(summary.name);
-			if (!actual || actual.bytes !== summary.bytes || fileCount(actual.parsed) !== summary.count) {
+			if (!actual || actual.bytes !== summary.bytes || actual.count !== summary.count) {
 				throw archiveError(
 					'invalid_content',
 					'verify archive summary',
@@ -907,7 +1003,8 @@ export const decodePortableArchive = async (blob: Blob): Promise<PortableArchive
 							'decode recipe-versions.json'
 						)
 					}
-				: {})
+				: {}),
+			...(pictures.size > 0 ? { pictures } : {})
 		};
 	} catch (error) {
 		if (error instanceof PortableArchiveError) throw error;

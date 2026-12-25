@@ -14,8 +14,11 @@
 		onupload
 	}: {
 		image: string;
-		/** Stores a photo and returns the value for `image`. There is no upload button until this exists. */
-		onupload?: (file: File) => Promise<string>;
+		/**
+		 * Stores a photo and returns the value for `image`, or undefined when something else was chosen
+		 * meanwhile. There is no upload button until this exists.
+		 */
+		onupload?: (file: File) => Promise<string | undefined>;
 	} = $props();
 
 	let fileInput: HTMLInputElement;
@@ -24,16 +27,18 @@
 
 	const upload = async (event: Event & { currentTarget: HTMLInputElement }) => {
 		const file = event.currentTarget.files?.[0];
+		// Emptied now, so the same photo can be picked again. The field can be gone once it is ready.
+		event.currentTarget.value = '';
 		if (!file || !onupload) return;
 		uploading = true;
 		uploadError = null;
 		try {
-			image = await onupload(file);
+			const picture = await onupload(file);
+			if (picture !== undefined) image = picture;
 		} catch (error) {
 			uploadError = errorText(error, m.menu_photo_not_uploaded());
 		} finally {
 			uploading = false;
-			fileInput.value = '';
 		}
 	};
 </script>
@@ -74,8 +79,15 @@
 		</label>
 		{#if onupload}
 			<Button variant="secondary" disabled={uploading} onclick={() => fileInput.click()}>
-				<UploadIcon />
-				{uploading ? m.menu_uploading() : m.menu_upload_photo()}
+				<!-- Both take their room, so the row stays as it is while a photo is prepared. -->
+				<span class="grid justify-items-center *:col-start-1 *:row-start-1">
+					{#each [{ label: m.menu_upload_photo(), shown: !uploading }, { label: m.menu_uploading(), shown: uploading }] as { label, shown } (label)}
+						<span class={['inline-flex items-center gap-2', !shown && 'invisible']}>
+							<UploadIcon />
+							{label}
+						</span>
+					{/each}
+				</span>
 			</Button>
 		{/if}
 		<input

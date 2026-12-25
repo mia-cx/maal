@@ -19,6 +19,7 @@ import {
 	isMealAggregate,
 	isRecipeFollowingMeal,
 	type MealCheckIn,
+	type MealAggregate,
 	type RecipeFollowingMeal,
 	type StoredMeal
 } from '$lib/domain/meals/schema.js';
@@ -47,6 +48,7 @@ import {
 	type HouseholdSyncEntityDescriptor
 } from '$lib/sync/household-entities.js';
 import { pruneSyncRetentionBatch } from '$lib/server/maintenance/sync-retention.js';
+import { shareMealPictureStatements } from '$lib/server/pictures/store.js';
 
 import {
 	COMMIT_RACED,
@@ -1139,6 +1141,12 @@ export const departureCopies = async (
 					recipeOf(meal) && liveRecipes.has(meal.sourceRecipeId) ? meal.sourceRecipeId : null
 			});
 			return [
+				// The copy shows the leaver's picture, so it comes from them.
+				...shareMealPictureStatements(database, {
+					householdId,
+					sharedBy: leaverUserId,
+					imageUrl: copies[index]?.imageUrl
+				}),
 				...normalizedStatements(database, householdId, 'meal', aggregate),
 				// A part of the copy whose ID another meal took meanwhile is not stored.
 				assertStatement(database, ownPartsGuards('meal', aggregate)),
@@ -1549,6 +1557,13 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 						};
 		const follows =
 			isMeal && isLiveMeal(result as StoredMeal) && isRecipeFollowingMeal(result as StoredMeal);
+		// Only a write that puts a picture in a meal can share it (§7.6). Any other change to the meal, or
+		// bringing it back, says nothing about a picture someone else may have put there.
+		const putsPictureIn =
+			current === null
+				? !reinstated
+				: isMealAggregate(current as StoredMeal) &&
+					(current as MealAggregate).imageUrl !== (result as MealAggregate).imageUrl;
 		// Purging a source recipe nulls meal-copy provenance (§5.3). An offline or revived meal copy
 		// written after that still names the recipe, so it gets the same null instead of failing the
 		// foreign key. A recipe-following meal names its recipe in `followed_recipe_id` instead.
@@ -1605,6 +1620,13 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 					 VALUES (?, 1, 1, ?, ?) ON CONFLICT(workos_user_id) DO NOTHING`
 				)
 				.bind(input.actorUserId, input.receivedAt, input.receivedAt),
+			...(isMeal
+				? shareMealPictureStatements(this.database, {
+						householdId: input.householdId,
+						sharedBy: putsPictureIn ? input.actorUserId : null,
+						imageUrl: decodedResult.aggregate.imageUrl
+					})
+				: []),
 			...normalizedStatements(
 				this.database,
 				input.householdId,

@@ -42,6 +42,7 @@ export type AggregateStoreName = Exclude<
 	| 'uiState'
 	| 'remoteProjectionMeta'
 	| 'userAttributions'
+	| 'pictures'
 >;
 
 export interface AggregateWrite {
@@ -107,6 +108,17 @@ const isQuotaError = (error: unknown, seen = new Set<unknown>()): boolean => {
 
 const hasLocalErrorTag = (error: unknown): boolean =>
 	typeof error === 'object' && error !== null && '_tag' in error;
+
+/** The tagged error of a failed local write. A full device gets its own, with copy people can act on. */
+export const asLocalCommitError = (error: unknown, operation: string): unknown => {
+	if (hasLocalErrorTag(error)) return error;
+	return isQuotaError(error)
+		? new LocalQuotaExceededError({
+				operation,
+				message: 'The device has no storage available. No local changes were saved.'
+			})
+		: new LocalPersistenceError({ operation, message: 'The local command could not be saved.' });
+};
 
 const decode = <A, I>(schema: Schema.Schema<A, I>, input: unknown, operation: string): A => {
 	try {
@@ -335,17 +347,7 @@ export const executeLocalCommands = async (
 			})
 		);
 	} catch (error) {
-		if (hasLocalErrorTag(error)) throw error;
-		if (isQuotaError(error)) {
-			throw new LocalQuotaExceededError({
-				operation: 'commit local command',
-				message: 'The device has no storage available. No local changes were saved.'
-			});
-		}
-		throw new LocalPersistenceError({
-			operation: 'commit local command',
-			message: 'The local command could not be saved.'
-		});
+		throw asLocalCommitError(error, 'commit local command');
 	}
 };
 

@@ -183,7 +183,7 @@ const seed = async (page: Page) => {
 			page.evaluate(async () => {
 				const databases = await indexedDB.databases();
 				return databases.some(
-					({ name, version }) => name === 'maal-v2:production' && version === 10
+					({ name, version }) => name === 'maal-v2:production' && version === 20
 				);
 			})
 		)
@@ -285,7 +285,7 @@ test('renders the first-visit plan with an error when the saved schedule state c
 			page.evaluate(async () => {
 				const databases = await indexedDB.databases();
 				return databases.some(
-					({ name, version }) => name === 'maal-v2:production' && version === 10
+					({ name, version }) => name === 'maal-v2:production' && version === 20
 				);
 			})
 		)

@@ -9,6 +9,8 @@ import {
 	type MaalDatabase
 } from '$lib/client/local/database.js';
 import { activeHouseholdKey } from '$lib/client/local/profiles.js';
+import type { PictureRecord } from '$lib/client/local/records.js';
+import { picturesInUse } from '$lib/client/pictures/store.js';
 import { readRecipeVersions } from '$lib/client/recipes/versions.js';
 import { requestLocalSync, type SyncRequestedScope } from '$lib/client/sync/requests.js';
 import { derivedId } from '$lib/domain/contracts/derived-id.js';
@@ -18,6 +20,12 @@ import {
 	householdWritePermission
 } from '$lib/domain/household/permissions.js';
 import { sameRecipeContent } from '$lib/domain/meals/recipe-following.js';
+import {
+	isPictureOf,
+	newPictureId,
+	pictureAddress,
+	uploadedPictureId
+} from '$lib/domain/pictures.js';
 import type { PortableArchive } from '$lib/domain/portability/schema.js';
 import { catalogOwner, type CatalogRow } from '$lib/domain/taxonomy/schema.js';
 import { RecipeAggregateSchema } from '$lib/domain/recipes/schema.js';
@@ -900,6 +908,77 @@ const planRecipeVersions = async (
 	return { versionIds, withheld };
 };
 
+/**
+ * Brings the archived pictures that the planned records, or records here already, show. Records that
+ * become the importer's own take a copy of someone else's picture under an ID of the importer's. Any
+ * other picture stays its owner's: it uploads later only as theirs, if they use this device too. From
+ * someone else's archive it must also prove whose it is, so a made-up file never stands in for it.
+ */
+const planPictures = async (
+	database: MaalDatabase,
+	state: PlannerState,
+	archive: PortableArchive,
+	input: { readonly importerUserId: string; readonly newHouseholdIds: ReadonlySet<string> }
+): Promise<void> => {
+	const fromSomeoneElse = archive.manifest.exporterWorkosUserId !== input.importerUserId;
+	const recipes = [
+		...(state.writes.get('recipes') ?? []),
+		...(state.writes.get('recipeVersions') ?? []).flatMap(({ recipe }) =>
+			recipe === null ? [] : [asRecord(recipe as object)]
+		)
+	];
+	const meals = state.writes.get('meals') ?? [];
+	const becomeOwn = [
+		...(fromSomeoneElse ? recipes : []),
+		...meals.filter((meal) => input.newHouseholdIds.has(text(meal.householdId)))
+	];
+	const usersHere = (await database.profiles.toArray()).map(({ workosUserId }) => workosUserId);
+	const copies = new Map<string, string>();
+	const archivedIds = new Map<string, string>();
+	for (const row of becomeOwn) {
+		const id = uploadedPictureId(row.imageUrl);
+		if (!id) continue;
+		const blob = archive.pictures?.get(id);
+		if (!blob) {
+			// The importer can't fetch someone else's picture, so the record has none. This device can hold
+			// pictures the importer may not see, so only one of their own counts here.
+			const here = await database.pictures.get(id);
+			const isOwn =
+				here && (await isPictureOf(id, input.importerUserId, await here.blob.arrayBuffer()));
+			if (fromSomeoneElse && !isOwn) row.imageUrl = null;
+			continue;
+		}
+		const bytes = await blob.arrayBuffer();
+		if (await isPictureOf(id, input.importerUserId, bytes)) continue;
+		const copy = copies.get(id) ?? (await newPictureId(input.importerUserId, bytes));
+		copies.set(id, copy);
+		archivedIds.set(copy, id);
+		row.imageUrl = pictureAddress(copy);
+	}
+	// A record that is here already can miss its picture, such as after a download that never finished.
+	const shown = await picturesInUse(database);
+	for (const { imageUrl } of [...recipes, ...meals]) {
+		const id = uploadedPictureId(imageUrl);
+		if (id) shown.add(id);
+	}
+	for (const id of shown) {
+		const blob = archive.pictures?.get(archivedIds.get(id) ?? id);
+		if (!blob || (await database.pictures.get(id))) continue;
+		const bytes = await blob.arrayBuffer();
+		let owner: string | undefined;
+		for (const userId of new Set([...usersHere, archive.manifest.exporterWorkosUserId])) {
+			if (await isPictureOf(id, userId, bytes)) owner = userId;
+		}
+		if (owner === undefined && fromSomeoneElse) continue;
+		addWrite(state, 'pictures', {
+			id,
+			blob,
+			createdAt: new Date().toISOString(),
+			...(owner !== undefined && usersHere.includes(owner) ? { uploadUserId: owner } : {})
+		} satisfies Omit<PictureRecord, 'createdAt'> & { createdAt: string });
+	}
+};
+
 export const planPortableImport = async (
 	database: MaalDatabase,
 	archive: PortableArchive,
@@ -1157,6 +1236,12 @@ export const planPortableImport = async (
 	}
 
 	await dropUnusedCopies(database, state, catalogCopies);
+	await planPictures(database, state, archive, {
+		importerUserId: profile.workosUserId,
+		newHouseholdIds: new Set(
+			[...householdIds].flatMap(([archivedId, id]) => (archivedId === id ? [] : [id]))
+		)
+	});
 	for (const user of archive.users.users) addWrite(state, 'userAttributions', copyRecord(user));
 	validatePlannedUniqueness(state);
 	await validatePlannedReferences(database, state);

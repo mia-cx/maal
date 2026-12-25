@@ -6,10 +6,12 @@
 	import UnreadableRecordsNotice from '$lib/components/unreadable-records-notice.svelte';
 	import { createDraftRecipe } from '$lib/menu/recipe-draft.js';
 	import type { MeasurePreferences } from '$lib/taxonomy/preferences.js';
+	import { intoView } from '$lib/components/into-view.js';
 	import NoticeStrip from '$lib/components/notice-strip.svelte';
 	import AddMealDialog from './add-meal-dialog.svelte';
 	import ContinuousSchedule from './continuous-schedule.svelte';
 	import { RecipeEditSheet, type RecipeMenuItem } from '$lib/components/menu/index.js';
+	import type { PictureChoice } from '$lib/menu/menu-types.js';
 	import MealCheckInDialog from './meal-check-in-dialog.svelte';
 	import { MealDrag } from './meal-drag.svelte.js';
 	import MealDragOverlay from './meal-drag-overlay.svelte';
@@ -61,6 +63,7 @@
 		initialUiState,
 		readOnly = false,
 		error: loadError = null,
+		pictureError = null,
 		unreadable = {},
 		onplanrecipe,
 		onmealchange,
@@ -70,6 +73,7 @@
 		onmealopen,
 		oncreaterecipe,
 		onimporturl,
+		onupload,
 		onloadedrangechange,
 		onuistatechange
 	}: {
@@ -85,6 +89,8 @@
 		readOnly?: boolean;
 		/** A local read or write failure owned by the route, shown in the schedule notice bar. */
 		error?: string | null;
+		/** Why a photo did not reach its recipe, which was saved before the photo was ready. */
+		pictureError?: string | null;
 		/** How many damaged records the route left out of `meals` and `recipes`. */
 		unreadable?: ComponentProps<typeof UnreadableRecordsNotice>;
 		onplanrecipe?: (recipe: RecipeMenuItem, date?: string) => Promise<Meal>;
@@ -95,8 +101,14 @@
 		onmealcheckin?: (payload: MealCheckInPayload) => Promise<Meal>;
 		/** The person opened a meal's preview. */
 		onmealopen?: (meal: Meal) => void;
-		oncreaterecipe?: (recipe: RecipeMenuItem, date?: string) => Promise<Meal>;
+		oncreaterecipe?: (
+			recipe: RecipeMenuItem,
+			picture: PictureChoice,
+			date?: string
+		) => Promise<Meal>;
 		onimporturl?: (url: string, date?: string) => Promise<Meal>;
+		/** Stores a photo for a new recipe and returns the value the recipe keeps for it. */
+		onupload?: (file: File) => Promise<string>;
 		onloadedrangechange?: (range: MealRange) => void;
 		onuistatechange?: (state: ScheduleUiSnapshot) => void | Promise<void>;
 	} = $props();
@@ -297,9 +309,9 @@
 		recipeEditorOpen = true;
 	};
 	/** Rejects when it could not be saved, so the recipe editor stays open and says why. */
-	const saveDraftRecipe = async (recipe: RecipeMenuItem) => {
+	const saveDraftRecipe = async (recipe: RecipeMenuItem, picture: PictureChoice) => {
 		if (!oncreaterecipe) return;
-		const meal = await oncreaterecipe(recipe, addMealDate);
+		const meal = await oncreaterecipe(recipe, picture, addMealDate);
 		scheduleMeals = [...scheduleMeals.filter(({ id }) => id !== meal.id), meal];
 		selectedMealId = meal.id;
 		previewOpen = true;
@@ -440,6 +452,11 @@
 	{#if notice}
 		<NoticeStrip><p>{notice}</p></NoticeStrip>
 	{/if}
+	{#if pictureError}
+		<div class="shrink-0" {@attach intoView}>
+			<NoticeStrip role="alert"><p>{pictureError}</p></NoticeStrip>
+		</div>
+	{/if}
 	<UnreadableRecordsNotice {...unreadable} />
 
 	<div class="min-h-0 min-w-0 flex-1 overflow-hidden">
@@ -509,7 +526,12 @@
 		onnewrecipe={createRecipeFromTitle}
 		onurl={importRecipeFromUrl}
 	/>
-	<RecipeEditSheet bind:open={recipeEditorOpen} recipe={draftRecipe} onsaved={saveDraftRecipe} />
+	<RecipeEditSheet
+		bind:open={recipeEditorOpen}
+		recipe={draftRecipe}
+		onsaved={saveDraftRecipe}
+		{onupload}
+	/>
 	<MealPreviewDialog
 		bind:open={previewOpen}
 		meal={selectedMeal}
