@@ -1,4 +1,5 @@
 import type { MaalDatabase } from '$lib/client/local/database.js';
+import { decodedOrNull } from '$lib/client/local/decode-rows.js';
 import type { OutboxRecord, SyncScopeRecord } from '$lib/client/local/records.js';
 import {
 	decodeUserSyncAggregate,
@@ -251,6 +252,10 @@ export const applyUserBootstrap = async (
 	);
 };
 
+/**
+ * What this device holds for the user, for a bootstrap. A damaged record is left out, so the server
+ * never answers with an instruction to delete it.
+ */
 export const buildUserSnapshotManifest = async (
 	database: MaalDatabase,
 	workosUserId: string
@@ -268,7 +273,10 @@ export const buildUserSnapshotManifest = async (
 		const records = (await database.table(descriptor.store).toArray()) as Record<string, unknown>[];
 		for (const record of records) {
 			if (!syncsForUser(record, workosUserId)) continue;
-			const decoded = decodeUserSyncAggregate(entityKind, String(record.id), workosUserId, record);
+			const decoded = decodedOrNull(() =>
+				decodeUserSyncAggregate(entityKind, String(record.id), workosUserId, record)
+			);
+			if (decoded === null) continue;
 			manifest.push({
 				entityKind,
 				entityId: decoded.entityId,

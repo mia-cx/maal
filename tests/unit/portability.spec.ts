@@ -4,7 +4,7 @@ import { BlobWriter, TextReader, ZipWriter, configure } from '@zip.js/zip.js';
 import Dexie from 'dexie';
 import { Schema } from 'effect';
 import { uuidv7 } from 'uuidv7';
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import { openMaalDatabase, type MaalDatabase } from '$lib/client/local/database.js';
 import { removeProfileFromDevice } from '$lib/client/local/profiles.js';
@@ -380,6 +380,77 @@ describe('portable archives', () => {
 		const instructions = restoredMeal?.instructions as { id: string }[];
 		const events = restoredMeal?.instructionEvents as { mealInstructionId: string }[];
 		expect(events[0]?.mealInstructionId).toBe(instructions[0]?.id);
+	});
+
+	test('exports everything readable and counts what it left out for this person', async () => {
+		const database = await openDatabase();
+		const { profileId, recipe, meal } = await seedContent(database);
+		const damagedId = uuidv7();
+		const stored = (await database.recipes.get(recipe.id))!;
+		await database.recipes.bulkPut([
+			{ ...stored, id: damagedId, title: 42 },
+			{ ...stored, id: uuidv7(), ownerUserId: 'user_bob', title: 42 }
+		]);
+		await database.mealCheckIns.where('mealId').equals(meal.id).modify({ verdict: 'delicious' });
+		const onLeftOut = vi.fn();
+
+		const archive = await decodePortableArchive(
+			await exportPortableArchive(database, profileId, { onLeftOut })
+		);
+
+		expect(archive.recipes.recipes.map(({ id }) => id)).toEqual([recipe.id]);
+		expect(archive.meals.meals.map(({ id }) => id)).toEqual([meal.id]);
+		expect(archive.checkIns.checkIns).toEqual([]);
+		// The damaged recipe and check-in; the other person's recipe was never theirs to export.
+		expect(onLeftOut).toHaveBeenCalledExactlyOnceWith(2);
+		expect((await database.recipes.get(damagedId))?.title).toBe(42);
+	});
+
+	test('a partial archive restores, and never holds a guessed version of a meal', async () => {
+		const database = await openDatabase();
+		const { profileId, workosUserId, householdId, recipe } = await seedContent(database);
+		const context: MealCommandContext = {
+			authSlotId: 'slot-alice',
+			householdId,
+			reporterUserId: workosUserId,
+			originDeviceId: deviceId,
+			occurredAt: at(12)
+		};
+		const plan = () => planRecipeAsMeal(database, context, recipe.id, { date: '2026-08-23' });
+		const own = await plan();
+		const { checkIn } = await saveMealCheckIn(database, context, own.id, {
+			status: 'cooked',
+			verdict: 'repeat'
+		});
+		// Bob pinned a version that is damaged here; Alice's earlier pin still decides the meal.
+		const version = (await database.recipeVersions.get(checkIn.recipeVersionId!))!;
+		const damagedVersionId = uuidv7();
+		await database.recipeVersions.put({ ...version, id: damagedVersionId, effectiveAt: 'soon' });
+		await database.mealCheckIns.put({
+			...checkIn,
+			id: uuidv7(),
+			reporterUserId: 'user_bob',
+			createdAt: at(13),
+			recipeVersionId: damagedVersionId
+		});
+		// A meal of Bob's recipe goes out as a copy, but a damaged version may be the one it shows.
+		const bobsRecipeId = uuidv7();
+		await database.recipeVersions.bulkPut([
+			{ ...version, id: uuidv7(), recipeId: bobsRecipeId, ownerUserId: 'user_bob' },
+			{ ...version, id: uuidv7(), recipeId: bobsRecipeId, ownerUserId: 'user_bob', recipe: 42 }
+		]);
+		const bobs = await plan();
+		await database.meals.update(bobs.id, { sourceRecipeId: bobsRecipeId });
+
+		const archive = await decodePortableArchive(await exportPortableArchive(database, profileId));
+		const mealIds = archive.meals.meals.map(({ id }) => id);
+		expect(mealIds).toContain(own.id);
+		expect(mealIds).not.toContain(bobs.id);
+
+		const target = await openDatabase();
+		const { profileId: targetId } = await seedIdentity(target, { withHousehold: false });
+		await commitPortableImport(target, await planPortableImport(target, archive, targetId));
+		expect(await target.mealCheckIns.count()).toBe(archive.checkIns.checkIns.length);
 	});
 
 	test('leaves shipped units out of archives, and never lets one replace them', async () => {

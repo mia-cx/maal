@@ -49,7 +49,8 @@ const recipeOf = async (database: MaalDatabase, local: unknown): Promise<unknown
 		{ recipe?: unknown; followsRecipe?: unknown; sourceRecipeId?: unknown } | undefined;
 	if (record?.recipe !== undefined) return record.recipe;
 	if (record?.followsRecipe !== true || typeof record.sourceRecipeId !== 'string') return undefined;
-	return newestContentVersion(await readRecipeVersions(database, [record.sourceRecipeId]))?.recipe;
+	return newestContentVersion((await readRecipeVersions(database, [record.sourceRecipeId])).decoded)
+		?.recipe;
 };
 
 const describeEntity = async (database: MaalDatabase, row: OutboxRecord): Promise<string> => {

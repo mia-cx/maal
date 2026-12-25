@@ -3,7 +3,7 @@ import { liveQuery } from 'dexie';
 import type { MaalDatabase } from '$lib/client/local/database.js';
 import { listHouseholdsForProfile } from '$lib/client/local/households.js';
 import { activeHouseholdKey, readActiveProfile } from '$lib/client/local/profiles.js';
-import { listHouseholdMeals, listMealCheckIns } from '$lib/client/meals/queries.js';
+import { readHouseholdMeals, type UnreadableMealRecords } from '$lib/client/meals/queries.js';
 import type { MealAggregate, MealCheckIn, MealVerdict } from '$lib/domain/meals/schema.js';
 import { emptyRecipeStats, type RecipeMenuStats } from '$lib/menu/recipe-defaults.js';
 
@@ -76,20 +76,23 @@ const deriveRecipeStatistics = (
 	return statsByRecipeId;
 };
 
+export interface RecipeStatistics {
+	readonly byRecipeId: ReadonlyMap<string, RecipeMenuStats>;
+	/** Damaged records the statistics could not count. */
+	readonly unreadable: UnreadableMealRecords;
+}
+
 /**
- * Menu statistics by recipe ID for the active profile's active household. Deleted meals and
- * check-ins never count; an inaccessible or unset household yields an empty map.
+ * Menu statistics for the active profile's active household. Deleted meals and check-ins never
+ * count; an inaccessible or unset household yields no statistics.
  */
-export const readRecipeStatistics = async (
-	database: MaalDatabase
-): Promise<ReadonlyMap<string, RecipeMenuStats>> => {
+export const readRecipeStatistics = async (database: MaalDatabase): Promise<RecipeStatistics> => {
 	const householdId = await readAccessibleActiveHouseholdId(database);
-	if (!householdId) return new Map();
-	const linkedMeals = (await listHouseholdMeals(database, householdId)).filter(
-		({ sourceRecipeId }) => sourceRecipeId !== null
-	);
-	const checkIns = await listMealCheckIns(database, new Set(linkedMeals.map(({ id }) => id)));
-	return deriveRecipeStatistics(linkedMeals, checkIns);
+	if (!householdId) {
+		return { byRecipeId: new Map(), unreadable: { meals: [], checkIns: [], recipes: [] } };
+	}
+	const { meals, checkIns, unreadable } = await readHouseholdMeals(database, householdId);
+	return { byRecipeId: deriveRecipeStatistics(meals, checkIns), unreadable };
 };
 
 /**

@@ -31,7 +31,7 @@
 	import {
 		commitImportedCandidateAndPlanMeal,
 		createRecipeAndPlanMeal,
-		listRecipes
+		readRecipeLibrary
 	} from '$lib/client/recipes/index.js';
 	import { fetchRecipeUrlCandidate } from '$lib/client/recipes/url-import.js';
 	import ScheduleDashboard from '$lib/components/dashboard/schedule-dashboard.svelte';
@@ -54,10 +54,15 @@
 		weekStartsOn: 'sunday' | 'monday';
 		householdTimeZone?: string;
 		recipes: RecipeMenuItem[];
+		unreadableRecipeIds: string[];
 		householdMembers: HouseholdMember[];
 	};
 
-	const noMeals: MealCalendarRangeResult = { meals: [], checkIns: [] };
+	const noMeals: MealCalendarRangeResult = {
+		meals: [],
+		checkIns: [],
+		unreadable: { meals: [], checkIns: [], recipes: [] }
+	};
 	const readError = 'Your local meal plan could not be read.';
 	/** Scroll and mode changes arrive every frame; Dexie gets at most one write per interval. */
 	const uiStateWriteIntervalMs = 250;
@@ -96,6 +101,16 @@
 			...mealAggregateToScheduleMeal(meal, ownCheckInByMeal.get(meal.id), householdTimeZone),
 			reinstated: reinstatedMealIds.has(meal.id)
 		}));
+	});
+	// The three reads can meet the same damaged record, which counts once.
+	const unreadable = $derived.by(() => {
+		const [range, pool] = [rangeMeals.unreadable, poolMeals.unreadable];
+		return {
+			recipes: new Set([...(view?.unreadableRecipeIds ?? []), ...range.recipes, ...pool.recipes])
+				.size,
+			meals: new Set([...range.meals, ...pool.meals]).size,
+			checkIns: new Set([...range.checkIns, ...pool.checkIns]).size
+		};
 	});
 
 	$effect(() => {
@@ -262,8 +277,8 @@
 					if (typeof activeHousehold?.value !== 'string') return null;
 					const household = await opened.households.get(activeHousehold.value);
 					if (!household) return null;
-					const [recipeAggregates, memberships, profiles, attributions] = await Promise.all([
-						listRecipes(opened, profile.workosUserId),
+					const [library, memberships, profiles, attributions] = await Promise.all([
+						readRecipeLibrary(opened, profile.workosUserId),
 						opened.memberships.where('householdId').equals(household.householdId).toArray(),
 						opened.profiles.toArray(),
 						opened.userAttributions.toArray()
@@ -276,7 +291,8 @@
 						defaultMealServings: household.defaultPlannedYield,
 						weekStartsOn: household.weekStartsOn === 0 ? 'sunday' : 'monday',
 						householdTimeZone: household.timezone ?? undefined,
-						recipes: recipeAggregates.map(recipeAggregateToPickerItem),
+						recipes: library.active.map(recipeAggregateToPickerItem),
+						unreadableRecipeIds: library.unreadableIds,
 						householdMembers: membershipsToHouseholdMembers(memberships, profiles, attributions)
 					};
 				}).subscribe({
@@ -387,6 +403,7 @@
 					unitPreferences={$unitPreferencesStore}
 					initialUiState={uiState.state}
 					{error}
+					{unreadable}
 					onplanrecipe={planRecipe}
 					onmealchange={changeMeal}
 					onmealsreorder={reorderMealsInOneCommit}

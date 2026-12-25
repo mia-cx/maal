@@ -8,6 +8,7 @@ import {
 	type SyncLease
 } from '$lib/client/local/leases.js';
 import type { MaalDatabase } from '$lib/client/local/database.js';
+import { decodedOrNull } from '$lib/client/local/decode-rows.js';
 import { markProfileReauthRequired } from '$lib/client/local/profiles.js';
 import type { OutboxRecord } from '$lib/client/local/records.js';
 import { readPlanGrants, setPlanGrant } from '$lib/client/plan-grants.js';
@@ -172,14 +173,14 @@ const loadAggregate = async (
 	database: MaalDatabase,
 	workosUserId: string,
 	row: OutboxRecord
-): Promise<OutboxAggregate> => {
+): Promise<OutboxAggregate | null> => {
 	const entityKind = Schema.decodeUnknownSync(UserSyncEntityKindSchema)(row.entityKind);
 	const descriptor = USER_SYNC_ENTITY_DESCRIPTORS[entityKind];
 	const source = row.snapshot ?? (await database.table(descriptor.store).get(row.aggregateId));
-	return {
+	return decodedOrNull(() => ({
 		aggregate: decodeUserSyncAggregate(entityKind, row.aggregateId, workosUserId, source).aggregate,
 		deletionGroup: deletionGroupFor(descriptor.conflictGroups)
-	};
+	}));
 };
 
 const toMutation = ({
@@ -340,7 +341,10 @@ const prepareBackfill = async (
 			processedCount: checkpoint?.processedCount ?? 0
 		};
 		for (const record of records) {
-			const decoded = decodeUserSyncAggregate(entityKind, String(record.id), workosUserId, record);
+			const decoded = decodedOrNull(() =>
+				decodeUserSyncAggregate(entityKind, String(record.id), workosUserId, record)
+			);
+			if (decoded === null) continue;
 			const mutationId = uuidv7();
 			const clockGroups =
 				typeof decoded.aggregate.conflictClocks === 'object' &&
@@ -432,7 +436,8 @@ const prepareBackfill = async (
 				backfillProcessedCount: requestCheckpoint.processedCount
 			});
 		}
-		if (rows.length === 0 && terminalRows.length === 0) return null;
+		// Only damaged records are left. The checkpoint stays open, so they upload once they decode.
+		if (rows.length === 0 && terminalRows.length === 0) continue;
 		if (rows.length === 0) {
 			await database.transaction('rw', database.outbox, database.backfillCheckpoints, async () => {
 				await database.outbox.bulkAdd(terminalRows);
@@ -549,7 +554,7 @@ export const createUserSyncCoordinator = (
 		}
 	};
 
-	/** Sends one batch of coalesced rows. Null means nothing was due. */
+	/** Sends one batch of coalesced rows. Null means nothing due can be sent. */
 	const pushInteractive = async (
 		id: string,
 		aggregates: Map<string, OutboxAggregate>
@@ -566,6 +571,7 @@ export const createUserSyncCoordinator = (
 			(row) => loadAggregate(options.database, options.workosUserId, row),
 			aggregates
 		);
+		if (planned.length === 0) return null;
 		const sent = coveredRows(planned);
 		await markSending(options.database, sent);
 		try {

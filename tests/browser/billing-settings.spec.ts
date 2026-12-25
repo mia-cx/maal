@@ -103,24 +103,6 @@ const monthlyPrice = {
 	intervalCount: 1
 } as const;
 
-test('shows a granted plan as active and keeps the portal for the person who pays', async () => {
-	const screen = await renderForBob(
-		['households:write', 'meals:read'],
-		{
-			...paidCapability,
-			state: 'disabled',
-			stripeStatus: 'past_due',
-			subscriberUserId: 'user_bob',
-			validUntil: null
-		},
-		(database) => database.authSlots.toCollection().modify({ grantedHouseholdIds: ['org_kitchen'] })
-	);
-
-	await expect.element(screen.getByText('Active', { exact: true })).toBeVisible();
-	await expect.element(screen.getByRole('button', { name: /Manage subscription/ })).toBeVisible();
-	await expect.element(screen.getByRole('button', { name: 'See plans' })).not.toBeInTheDocument();
-});
-
 /** Stripe still retries the old subscription, so the Worker refuses a second checkout. */
 const stubOpenSubscription = () => {
 	const fetcher = vi.fn<typeof fetch>(async (input) =>
@@ -238,4 +220,16 @@ test('lets a member refresh plan status without offering checkout', async () => 
 	await expect.element(screen.getByText('Active', { exact: true })).toBeVisible();
 	expect(fetcher).toHaveBeenCalledOnce();
 	expect(String(fetcher.mock.calls[0]?.[0])).toContain('/billing/status?householdId=org_kitchen');
+});
+
+test('shows a granted plan as active and keeps the portal for the person who pays', async () => {
+	const screen = await renderForBob(
+		['households:write', 'meals:read'],
+		lapsedCapability('user_bob'),
+		(database) => database.authSlots.toCollection().modify({ grantedHouseholdIds: ['org_kitchen'] })
+	);
+
+	await expect.element(screen.getByText('Active', { exact: true })).toBeVisible();
+	await expect.element(screen.getByRole('button', { name: /Manage subscription/ })).toBeVisible();
+	await expect.element(screen.getByRole('button', { name: 'See plans' })).not.toBeInTheDocument();
 });
