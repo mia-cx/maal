@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+
 import type { Handle, HandleServerError } from '@sveltejs/kit';
 import {
 	followsPerson,
@@ -5,10 +7,22 @@ import {
 	languagesInHeader,
 	untranslatedAddress
 } from '$lib/language.js';
-import { deLocalizeUrl, getTextDirection, serverAsyncLocalStorage } from '$lib/paraglide/runtime';
+import {
+	deLocalizeUrl,
+	getTextDirection,
+	overwriteServerAsyncLocalStorage,
+	type Locale
+} from '$lib/paraglide/runtime';
 import { paraglideMiddleware } from '$lib/paraglide/server';
 import { canonicalOrigin, isPublicRoute } from '$lib/public-site';
 import { reportError } from '$lib/server/observability/report-error.js';
+
+/**
+ * The language of each request. Paraglide would make this during the first one, after a wait. Two
+ * requests that both wait then each make one, and the page of the first loses its language.
+ */
+const languages = new AsyncLocalStorage<{ locale?: Locale; origin?: string }>();
+overwriteServerAsyncLocalStorage(languages);
 
 export const handleError: HandleServerError = ({ error, event, status }) => {
 	const request = `[${status}] ${event.request.method} ${event.url.pathname}`;
@@ -47,7 +61,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 				languageFor(languagesInHeader(request.headers.get('accept-language')))) ||
 			ofAddress;
 
-		return serverAsyncLocalStorage!.run({ locale, origin: event.url.origin }, () =>
+		return languages.run({ locale, origin: event.url.origin }, () =>
 			resolve(event, {
 				transformPageChunk: ({ html }) => {
 					const localized = html
