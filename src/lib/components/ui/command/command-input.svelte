@@ -21,7 +21,13 @@
 			{...restProps}
 		>
 			{#snippet child({ props })}
-				<InputGroup.Input {...props} bind:value bind:ref />
+				<!-- Without results there is no list to point to, so none is open either. -->
+				<InputGroup.Input
+					{...props}
+					aria-expanded={props['aria-controls'] !== undefined}
+					bind:value
+					bind:ref
+				/>
 			{/snippet}
 		</CommandPrimitive.Input>
 		<InputGroup.Addon>
