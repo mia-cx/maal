@@ -690,6 +690,8 @@
 	"menu_recipe_not_saved": "Impossible d’enregistrer la recette.",
 	"menu_recipe_not_archived": "Impossible d’archiver la recette.",
 	"menu_photo_not_uploaded": "Impossible d’envoyer cette photo.",
+	"plan_meal_gone": "Ce repas n’est plus dans votre planning.",
+	"menu_recipe_gone": "Cette recette n’est plus dans My Menu.",
 	"menu_ingredient": "Ingrédient {number}",
 	"menu_ingredient_amount": "Quantité de l’ingrédient {number}",
 	"menu_ingredient_unit": "Unité de l’ingrédient {number}",

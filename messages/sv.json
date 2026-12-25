@@ -690,6 +690,8 @@
 	"menu_recipe_not_saved": "Receptet kunde inte sparas.",
 	"menu_recipe_not_archived": "Receptet kunde inte arkiveras.",
 	"menu_photo_not_uploaded": "Fotot kunde inte laddas upp.",
+	"plan_meal_gone": "Den här måltiden finns inte längre i din plan.",
+	"menu_recipe_gone": "Det här receptet finns inte längre i My Menu.",
 	"menu_ingredient": "Ingrediens {number}",
 	"menu_ingredient_amount": "Mängd av ingrediens {number}",
 	"menu_ingredient_unit": "Enhet för ingrediens {number}",

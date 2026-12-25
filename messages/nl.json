@@ -690,6 +690,8 @@
 	"menu_recipe_not_saved": "Het recept kon niet worden opgeslagen.",
 	"menu_recipe_not_archived": "Het recept kon niet worden gearchiveerd.",
 	"menu_photo_not_uploaded": "Die foto kon niet worden geüpload.",
+	"plan_meal_gone": "Deze maaltijd staat niet meer in je plan.",
+	"menu_recipe_gone": "Dit recept staat niet meer in My Menu.",
 	"menu_ingredient": "Ingrediënt {number}",
 	"menu_ingredient_amount": "Hoeveelheid van ingrediënt {number}",
 	"menu_ingredient_unit": "Eenheid van ingrediënt {number}",

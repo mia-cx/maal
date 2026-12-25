@@ -22,7 +22,7 @@ const addRecipeToPool = async (page: Page) => {
 	const pool = page.locator('[data-meal-drop-kind="pool"]').first();
 	await pool.getByRole('button', { name: 'Add meal' }).click();
 	await page.getByRole('option', { name: /Gingery chicken rice bowls/ }).click();
-	const close = page.getByRole('button', { name: 'Close meal preview' }).first();
+	const close = page.getByRole('button', { name: 'Close meal' }).first();
 	await expect(close).toBeVisible();
 	await page.keyboard.press('Escape');
 	await expect(page.getByRole('dialog')).toHaveCount(0);

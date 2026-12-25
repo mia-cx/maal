@@ -1,7 +1,10 @@
 import * as m from '$lib/paraglide/messages';
 
 /** An error whose message is written for the person, in their language. */
-export class ReadableError extends Error {}
+export class ReadableError extends Error {
+	/** Local commands pass on an error with a tag, and replace any other with a general one. */
+	readonly _tag = 'ReadableError';
+}
 
 const isDeviceFull = (cause: unknown): boolean =>
 	typeof cause === 'object' &&

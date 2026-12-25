@@ -690,6 +690,8 @@
 	"menu_recipe_not_saved": "Não foi possível guardar a receita.",
 	"menu_recipe_not_archived": "Não foi possível arquivar a receita.",
 	"menu_photo_not_uploaded": "Não foi possível carregar essa foto.",
+	"plan_meal_gone": "Esta refeição já não está no teu plano.",
+	"menu_recipe_gone": "Esta receita já não está em My Menu.",
 	"menu_ingredient": "Ingrediente {number}",
 	"menu_ingredient_amount": "Quantidade do ingrediente {number}",
 	"menu_ingredient_unit": "Unidade do ingrediente {number}",

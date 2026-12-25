@@ -690,6 +690,8 @@
 	"menu_recipe_not_saved": "Das Rezept konnte nicht gespeichert werden.",
 	"menu_recipe_not_archived": "Das Rezept konnte nicht archiviert werden.",
 	"menu_photo_not_uploaded": "Das Foto konnte nicht hochgeladen werden.",
+	"plan_meal_gone": "Diese Mahlzeit steht nicht mehr in deinem Plan.",
+	"menu_recipe_gone": "Dieses Rezept ist nicht mehr in My Menu.",
 	"menu_ingredient": "Zutat {number}",
 	"menu_ingredient_amount": "Menge von Zutat {number}",
 	"menu_ingredient_unit": "Einheit von Zutat {number}",

@@ -690,6 +690,8 @@
 	"menu_recipe_not_saved": "Oppskriften kunne ikke lagres.",
 	"menu_recipe_not_archived": "Oppskriften kunne ikke arkiveres.",
 	"menu_photo_not_uploaded": "Bildet kunne ikke lastes opp.",
+	"plan_meal_gone": "Måltidet er ikke lenger i planen din.",
+	"menu_recipe_gone": "Oppskriften er ikke lenger i My Menu.",
 	"menu_ingredient": "Ingrediens {number}",
 	"menu_ingredient_amount": "Mengde av ingrediens {number}",
 	"menu_ingredient_unit": "Enhet for ingrediens {number}",
