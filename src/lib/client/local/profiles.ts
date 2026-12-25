@@ -260,7 +260,7 @@ export const finalizeProfileSignOut = async (
 	});
 };
 
-const catalogTables = (database: MaalDatabase) =>
+export const catalogTables = (database: MaalDatabase) =>
 	[
 		database.units,
 		database.unitAliases,
@@ -271,11 +271,12 @@ const catalogTables = (database: MaalDatabase) =>
 
 /**
  * Deletes the catalog rows this person has in review, except those another record on this device
- * still uses: a household keeps the foods and names it uses after their submitter leaves.
+ * still uses: a household keeps the foods and names it uses after their submitter leaves. `null`
+ * stands for the copies made for a household someone was removed from, which have no submitter.
  */
-const deleteUnusedSubmissions = async (
+export const deleteUnusedSubmissions = async (
 	database: MaalDatabase,
-	workosUserId: string
+	workosUserId: string | null
 ): Promise<void> => {
 	const tables = await Promise.all(
 		catalogTables(database).map(async (table) => ({ table, rows: await table.toArray() }))
@@ -411,6 +412,7 @@ export const removeProfileFromDevice = async (
 		if (retainedHouseholdIds.length === 0) {
 			await deleteUnusedSubmissions(database, profile.workosUserId);
 		}
+		await deleteUnusedSubmissions(database, null);
 
 		await database.memberships.where('workosUserId').equals(profile.workosUserId).delete();
 		// Sign-in rebinds earlier slots' work to the current slot, so these two IDs own all of it.

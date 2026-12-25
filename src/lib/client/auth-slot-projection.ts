@@ -11,6 +11,7 @@ import {
 	type AuthSlotStatus
 } from '$lib/auth-slots/index.js';
 import type { MaalDatabase } from '$lib/client/local/database.js';
+import { separateSnapshots } from '$lib/client/local/households.js';
 import {
 	activeHouseholdKey,
 	pinResetKey,
@@ -140,133 +141,124 @@ const upsertAuthenticatedSlot = async (
 	const now = Schema.decodeUnknownSync(UtcInstantSchema)(options.now);
 	let projectedProfileId = '';
 
-	await database.transaction(
-		'rw',
-		[
-			database.profiles,
-			database.authSlots,
-			database.userAttributions,
-			database.households,
-			database.memberships,
-			database.billingCapabilities,
-			database.uiState,
-			database.outbox
-		],
-		async () => {
-			const [slot, profileForUser, profiles, slots] = await Promise.all([
-				database.authSlots.get(metadata.authSlotId),
-				database.profiles.where('workosUserId').equals(metadata.workosUserId).first(),
-				database.profiles.toArray(),
-				database.authSlots.toArray()
-			]);
+	await database.transaction('rw', database.tables, async () => {
+		const [slot, profileForUser, profiles, slots] = await Promise.all([
+			database.authSlots.get(metadata.authSlotId),
+			database.profiles.where('workosUserId').equals(metadata.workosUserId).first(),
+			database.profiles.toArray(),
+			database.authSlots.toArray()
+		]);
 
-			if (slot && slot.workosUserId !== metadata.workosUserId) {
-				throw new AuthSlotProjectionIdentityMismatch({
-					authSlotId: metadata.authSlotId,
-					expectedUserId: slot.workosUserId,
-					actualUserId: metadata.workosUserId
-				});
-			}
-
-			const profileForSlot = slot ? await database.profiles.get(slot.profileId) : null;
-			const existing = profileForSlot ?? profileForUser ?? null;
-			const slotByProfile = new Map(slots.map((record) => [record.profileId, record]));
-			const priorSlot = existing ? slotByProfile.get(existing.profileId) : undefined;
-			assertAuthSlotCapacity(
-				retainedAuthSlots(
-					profiles.map((profile) => ({
-						profile,
-						slot: slotByProfile.get(profile.profileId) ?? null
-					}))
-				),
-				priorSlot && isAuthSlotId(priorSlot.authSlotId) ? priorSlot.authSlotId : undefined
-			);
-			const profileId = existing?.profileId ?? uuidv7();
-			projectedProfileId = profileId;
-			const pinReset =
-				metadata.freshAuthentication === true &&
-				metadata.pinResetNonce !== undefined &&
-				(await database.uiState.get(pinResetKey(profileId)))?.value === metadata.pinResetNonce;
-
-			const profile = Schema.decodeUnknownSync(ProfileSchema)({
-				profileId,
-				workosUserId: metadata.workosUserId,
-				displayName: displayNameFor(metadata),
-				email: metadata.email,
-				profilePictureUrl: metadata.profilePictureUrl,
-				locale: existing?.locale ?? safeLocale(options.locale),
-				timezone: existing?.timezone ?? safeTimeZone(options.timezone),
-				pinSalt: pinReset ? null : (existing?.pinSalt ?? null),
-				pinVerifier: pinReset ? null : (existing?.pinVerifier ?? null),
-				lockPolicy: pinReset ? 'none' : (existing?.lockPolicy ?? 'none'),
-				lastUsedAt: now,
-				authState: 'authenticated'
-			}) satisfies Profile;
-
-			if (priorSlot && priorSlot.authSlotId !== metadata.authSlotId) {
-				await database.authSlots.delete(priorSlot.authSlotId);
-			}
-			// Work queued while signed out or under the earlier slot uploads with the new slot.
-			const queuedSlotIds = new Set([signedOutAuthSlotId(profileId), priorSlot?.authSlotId]);
-			await database.outbox
-				.filter((row) => queuedSlotIds.has(row.authSlotId) && row.status !== 'acknowledged')
-				.modify({ authSlotId: metadata.authSlotId });
-			await database.profiles.put(profile);
-			await database.authSlots.put({
+		if (slot && slot.workosUserId !== metadata.workosUserId) {
+			throw new AuthSlotProjectionIdentityMismatch({
 				authSlotId: metadata.authSlotId,
-				profileId,
-				workosUserId: metadata.workosUserId,
-				sessionState: 'authenticated',
-				featureFlags: metadata.featureFlags ?? [],
-				lastRefreshedAt: metadata.verifiedAt,
-				lastVerifiedAt: metadata.verifiedAt,
-				nextRetryAt: null,
-				retryCount: 0
+				expectedUserId: slot.workosUserId,
+				actualUserId: metadata.workosUserId
 			});
-			await database.userAttributions.put({
-				workosUserId: metadata.workosUserId,
-				displayName: profile.displayName,
-				profilePictureUrl: profile.profilePictureUrl
-			});
-			const discovered = metadata.households ?? [];
-			if (discovered.length > 0) {
-				// A household with unsent local edits keeps them; sync reconciles it later.
-				const editedHouseholdIds = new Set(
-					(
-						await database.outbox
-							.where('aggregateId')
-							.anyOf(discovered.map(({ household }) => household.householdId))
-							.filter(({ status }) => status !== 'acknowledged' && status !== 'rejected')
-							.toArray()
-					).map(({ aggregateId }) => aggregateId)
-				);
-				await database.households.bulkPut(
-					discovered
-						.map(({ household }) => household)
-						.filter(({ householdId }) => !editedHouseholdIds.has(householdId))
-				);
-				await database.memberships.bulkPut(discovered.map(({ membership }) => membership));
-				await database.billingCapabilities.bulkPut(discovered.map(({ capability }) => capability));
-			}
-			if (pinReset) await database.uiState.delete(pinResetKey(profileId));
-			const uiState = [
-				{ key: 'activeProfileId', value: profileId },
-				{
-					key: profileLockKey(profileId),
-					value:
-						metadata.freshAuthentication !== true &&
-						(await database.uiState.get(profileLockKey(profileId)))?.value === true
-				}
-			];
-			if (discovered.length > 0 && !(await database.uiState.get(activeHouseholdKey(profileId)))) {
-				uiState.push({
-					key: activeHouseholdKey(profileId),
-					value: discovered[0]!.household.householdId
-				});
-			}
-			await database.uiState.bulkPut(uiState);
 		}
-	);
+
+		const profileForSlot = slot ? await database.profiles.get(slot.profileId) : null;
+		const existing = profileForSlot ?? profileForUser ?? null;
+		const slotByProfile = new Map(slots.map((record) => [record.profileId, record]));
+		const priorSlot = existing ? slotByProfile.get(existing.profileId) : undefined;
+		assertAuthSlotCapacity(
+			retainedAuthSlots(
+				profiles.map((profile) => ({
+					profile,
+					slot: slotByProfile.get(profile.profileId) ?? null
+				}))
+			),
+			priorSlot && isAuthSlotId(priorSlot.authSlotId) ? priorSlot.authSlotId : undefined
+		);
+		const profileId = existing?.profileId ?? uuidv7();
+		projectedProfileId = profileId;
+		const pinReset =
+			metadata.freshAuthentication === true &&
+			metadata.pinResetNonce !== undefined &&
+			(await database.uiState.get(pinResetKey(profileId)))?.value === metadata.pinResetNonce;
+
+		const profile = Schema.decodeUnknownSync(ProfileSchema)({
+			profileId,
+			workosUserId: metadata.workosUserId,
+			displayName: displayNameFor(metadata),
+			email: metadata.email,
+			profilePictureUrl: metadata.profilePictureUrl,
+			locale: existing?.locale ?? safeLocale(options.locale),
+			timezone: existing?.timezone ?? safeTimeZone(options.timezone),
+			pinSalt: pinReset ? null : (existing?.pinSalt ?? null),
+			pinVerifier: pinReset ? null : (existing?.pinVerifier ?? null),
+			lockPolicy: pinReset ? 'none' : (existing?.lockPolicy ?? 'none'),
+			lastUsedAt: now,
+			authState: 'authenticated'
+		}) satisfies Profile;
+
+		if (priorSlot && priorSlot.authSlotId !== metadata.authSlotId) {
+			await database.authSlots.delete(priorSlot.authSlotId);
+		}
+		// Work queued while signed out or under the earlier slot uploads with the new slot.
+		const queuedSlotIds = new Set([signedOutAuthSlotId(profileId), priorSlot?.authSlotId]);
+		await database.outbox
+			.filter((row) => queuedSlotIds.has(row.authSlotId) && row.status !== 'acknowledged')
+			.modify({ authSlotId: metadata.authSlotId });
+		await database.profiles.put(profile);
+		await database.authSlots.put({
+			authSlotId: metadata.authSlotId,
+			profileId,
+			workosUserId: metadata.workosUserId,
+			sessionState: 'authenticated',
+			featureFlags: metadata.featureFlags ?? [],
+			lastRefreshedAt: metadata.verifiedAt,
+			lastVerifiedAt: metadata.verifiedAt,
+			nextRetryAt: null,
+			retryCount: 0
+		});
+		await database.userAttributions.put({
+			workosUserId: metadata.workosUserId,
+			displayName: profile.displayName,
+			profilePictureUrl: profile.profilePictureUrl
+		});
+		const discovered = metadata.households ?? [];
+		if (discovered.length > 0) {
+			await separateSnapshots(
+				database,
+				discovered.map(({ membership }) => membership)
+			);
+			// A household with unsent local edits keeps them; sync reconciles it later.
+			const editedHouseholdIds = new Set(
+				(
+					await database.outbox
+						.where('aggregateId')
+						.anyOf(discovered.map(({ household }) => household.householdId))
+						.filter(({ status }) => status !== 'acknowledged' && status !== 'rejected')
+						.toArray()
+				).map(({ aggregateId }) => aggregateId)
+			);
+			await database.households.bulkPut(
+				discovered
+					.map(({ household }) => household)
+					.filter(({ householdId }) => !editedHouseholdIds.has(householdId))
+			);
+			await database.memberships.bulkPut(discovered.map(({ membership }) => membership));
+			await database.billingCapabilities.bulkPut(discovered.map(({ capability }) => capability));
+		}
+		if (pinReset) await database.uiState.delete(pinResetKey(profileId));
+		const uiState = [
+			{ key: 'activeProfileId', value: profileId },
+			{
+				key: profileLockKey(profileId),
+				value:
+					metadata.freshAuthentication !== true &&
+					(await database.uiState.get(profileLockKey(profileId)))?.value === true
+			}
+		];
+		if (discovered.length > 0 && !(await database.uiState.get(activeHouseholdKey(profileId)))) {
+			uiState.push({
+				key: activeHouseholdKey(profileId),
+				value: discovered[0]!.household.householdId
+			});
+		}
+		await database.uiState.bulkPut(uiState);
+	});
 
 	return { state: 'authenticated', profileId: projectedProfileId, authSlotId: metadata.authSlotId };
 };
