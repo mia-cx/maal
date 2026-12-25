@@ -4,6 +4,7 @@
 	import { uuidv7 } from 'uuidv7';
 
 	import * as m from '$lib/paraglide/messages.js';
+	import { getLocale } from '$lib/paraglide/runtime.js';
 	import { recoverHousehold, requestHouseholdDeletion } from '$lib/client/billing.js';
 	import {
 		leaveRemoteHousehold,
@@ -45,16 +46,43 @@
 	const minutesPerHour = 60;
 	const minutesPerDay = 24 * minutesPerHour;
 	const thresholdChoices = [60, 180, 360, 720, minutesPerDay, 7 * minutesPerDay] as const;
+	const duration = (value: number, unit: 'minute' | 'hour' | 'day' | 'week'): string =>
+		new Intl.NumberFormat(getLocale(), { style: 'unit', unit, unitDisplay: 'long' }).format(value);
 	const thresholdLabel = (minutes: number): string => {
-		if (minutes % minutesPerDay === 0) {
-			const days = minutes / minutesPerDay;
-			return days === 7 ? '1 week' : days === 1 ? '1 day' : `${days} days`;
+		if (minutes % (7 * minutesPerDay) === 0) return duration(minutes / (7 * minutesPerDay), 'week');
+		if (minutes % minutesPerDay === 0) return duration(minutes / minutesPerDay, 'day');
+		if (minutes % minutesPerHour === 0) return duration(minutes / minutesPerHour, 'hour');
+		return duration(minutes, 'minute');
+	};
+
+	const languageNames = new Intl.DisplayNames(getLocale(), {
+		type: 'language',
+		languageDisplay: 'standard'
+	});
+	/** "English (Netherlands)" for `en-NL`. Someone can type any code, so an unknown one shows as it is. */
+	const languageName = (code: string): string => {
+		try {
+			return languageNames.of(code) ?? code;
+		} catch {
+			return code;
 		}
-		if (minutes % minutesPerHour === 0) {
-			const hours = minutes / minutesPerHour;
-			return hours === 1 ? '1 hour' : `${hours} hours`;
-		}
-		return minutes === 1 ? '1 minute' : `${minutes} minutes`;
+	};
+	const languageKeywords: Record<string, readonly string[]> = {
+		en: ['english'],
+		'en-US': ['english', 'us', 'usa'],
+		'en-GB': ['english', 'uk', 'gb'],
+		nl: ['dutch', 'nederlands'],
+		'nl-NL': ['dutch', 'nederlands'],
+		fr: ['french', 'français'],
+		'fr-FR': ['french', 'français'],
+		'fr-CA': ['french', 'canada', 'québec'],
+		de: ['german', 'deutsch'],
+		'de-DE': ['german', 'deutsch'],
+		es: ['spanish', 'español'],
+		'es-ES': ['spanish', 'español'],
+		'es-MX': ['spanish', 'mexico', 'español'],
+		'it-IT': ['italian', 'italiano'],
+		'pt-BR': ['portuguese', 'brazil']
 	};
 
 	type ApplianceView = {
@@ -82,6 +110,7 @@
 		oncopy?: (leftOutMealCount: number) => void;
 	} = $props();
 
+	const id = $props.id();
 	let loaded = $state(false);
 	let household = $state<Household | null>(null);
 	let membership = $state<Membership | null>(null);
@@ -135,43 +164,14 @@
 					: m.household_leave_last_manager()
 				: null
 	);
-	const localeOptions = $derived([
-		{ value: 'en', label: m.household_locale_english(), keywords: ['english'] },
-		{ value: 'en-US', label: m.household_locale_english_us(), keywords: ['english', 'us', 'usa'] },
-		{ value: 'en-GB', label: m.household_locale_english_uk(), keywords: ['english', 'uk', 'gb'] },
-		{ value: 'nl', label: m.household_locale_dutch(), keywords: ['dutch', 'nederlands'] },
-		{
-			value: 'nl-NL',
-			label: m.household_locale_dutch_netherlands(),
-			keywords: ['dutch', 'nederlands']
-		},
-		{ value: 'fr', label: m.household_locale_french(), keywords: ['french', 'français'] },
-		{ value: 'fr-FR', label: m.household_locale_french_france(), keywords: ['french', 'français'] },
-		{
-			value: 'fr-CA',
-			label: m.household_locale_french_canada(),
-			keywords: ['french', 'canada', 'québec']
-		},
-		{ value: 'de', label: m.household_locale_german(), keywords: ['german', 'deutsch'] },
-		{ value: 'de-DE', label: m.household_locale_german_germany(), keywords: ['german', 'deutsch'] },
-		{ value: 'es', label: m.household_locale_spanish(), keywords: ['spanish', 'español'] },
-		{ value: 'es-ES', label: m.household_locale_spanish_spain(), keywords: ['spanish', 'español'] },
-		{
-			value: 'es-MX',
-			label: m.household_locale_spanish_mexico(),
-			keywords: ['spanish', 'mexico', 'español']
-		},
-		{
-			value: 'it-IT',
-			label: m.household_locale_italian_italy(),
-			keywords: ['italian', 'italiano']
-		},
-		{
-			value: 'pt-BR',
-			label: m.household_locale_portuguese_brazil(),
-			keywords: ['portuguese', 'brazil']
-		}
-	]);
+	/** The usual languages, and the household's own when it is another one. */
+	const localeOptions = $derived(
+		[...new Set([...Object.keys(languageKeywords), ...(locale ? [locale] : [])])].map((code) => ({
+			value: code,
+			label: languageName(code),
+			keywords: [code, ...(languageKeywords[code] ?? [])]
+		}))
+	);
 	const timezoneOptions = ['UTC', ...Intl.supportedValuesOf('timeZone')].map((timezone) => ({
 		value: timezone,
 		label: timezone.replaceAll('_', ' '),
@@ -536,7 +536,7 @@
 						facts={[
 							{
 								label: m.household_language(),
-								value: localeOptions.find(({ value }) => value === locale)?.label ?? locale
+								value: languageName(locale)
 							},
 							{ label: m.household_time_zone(), value: timezone.replaceAll('_', ' ') },
 							{
@@ -604,9 +604,9 @@
 								<Input type="time" bind:value={preferredDinnerTime} />
 							</label>
 							<label class="grid min-w-0 content-end gap-1.5 text-sm font-semibold">
-								{m.household_restore_edited_within()}
+								{m.household_undo_delete()}
 								<Select.Root type="single" bind:value={stalenessThresholdMinutes}>
-									<Select.Trigger
+									<Select.Trigger aria-describedby={`${id}-undo-delete`}
 										>{thresholdLabel(Number(stalenessThresholdMinutes))}</Select.Trigger
 									>
 									<Select.Content>
@@ -616,6 +616,12 @@
 									</Select.Content>
 								</Select.Root>
 							</label>
+							<p
+								id={`${id}-undo-delete`}
+								class="-mt-2 text-sm text-pretty text-muted-foreground @min-[28rem]/group:col-start-2"
+							>
+								{m.household_undo_delete_help()}
+							</p>
 						</div>
 						<div class="mt-1 flex flex-wrap items-center gap-x-4 gap-y-2">
 							<Button type="submit" disabled={pending || !settingsChanged}>
