@@ -285,7 +285,8 @@ const pushMeal = async (
 	meal: unknown,
 	groups: readonly string[] = MEAL_CONFLICT_GROUPS,
 	database: D1Database = d1,
-	entityKind: 'meal' | 'meal_check_in' = 'meal'
+	entityKind: 'meal' | 'meal_check_in' | 'householdAppliance' = 'meal',
+	occurredAt = new Date().toISOString() as `${string}Z`
 ) =>
 	(
 		await pushHouseholdSync(new D1HouseholdSyncRepository(database), householdId, actorUserId, {
@@ -302,7 +303,7 @@ const pushMeal = async (
 					entityId: (meal as { id: string }).id,
 					conflictGroups: [...groups] as [string, ...string[]],
 					operation: 'upsert',
-					occurredAt: new Date().toISOString() as `${string}Z`,
+					occurredAt,
 					aggregate: meal
 				}
 			]
@@ -1205,6 +1206,103 @@ describe('a recipe edit racing the first meal of it', () => {
 
 		expect(await titles(bobDevice.database)).toEqual(new Map([[meal.id, 'Changed soup']]));
 	});
+});
+
+describe('one thing made on two devices while apart', () => {
+	const twoDevices = async () => {
+		const phone = await openDevice(alice);
+		const laptop = await openDevice(alice);
+		const recipe = await saveRecipe(phone);
+		const meal = await planRecipeAsMeal(phone.database, phone.context, recipe.id, {
+			date: '2099-01-01'
+		});
+		await phone.sync();
+		await laptop.sync();
+		return { phone, laptop, recipe, meal };
+	};
+	const minutesAgo = (minutes: number) =>
+		new Date(Date.now() - minutes * 60_000).toISOString() as `${string}Z`;
+	const unsent = ({ database }: Device) =>
+		database.outbox.filter(({ status }) => status === 'pending' || status === 'sending').count();
+
+	test.each([
+		['later', 2, 'avoid', 0],
+		['earlier', 8, 'repeat', 1]
+	] as const)(
+		'a check-in made %s on the device that syncs last',
+		async (_name, laptopMinutes, verdict, notices) => {
+			const { phone, laptop, recipe, meal } = await twoDevices();
+			await saveMealCheckIn(
+				phone.database,
+				{ ...phone.context, occurredAt: minutesAgo(5) },
+				meal.id,
+				{ status: 'cooked', verdict: 'repeat' }
+			);
+			await saveMealCheckIn(
+				laptop.database,
+				{ ...laptop.context, occurredAt: minutesAgo(laptopMinutes) },
+				meal.id,
+				{ status: 'cooked', verdict: 'avoid' }
+			);
+			const next = await planRecipeAsMeal(laptop.database, laptop.context, recipe.id);
+
+			await phone.sync();
+			await laptop.sync();
+			await phone.sync();
+
+			const [stored] = (await d1.prepare('SELECT id, verdict FROM meal_check_ins').all()).results;
+			expect(stored).toMatchObject({ verdict });
+			for (const device of [phone, laptop]) {
+				await expect(device.database.mealCheckIns.toArray()).resolves.toMatchObject([stored]);
+				await expect(unsent(device)).resolves.toBe(0);
+			}
+			await expect(readUnseenRejections(laptop.database)).resolves.toHaveLength(notices);
+			await expect(
+				d1.prepare('SELECT 1 AS present FROM meals WHERE id = ?').bind(next.id).first()
+			).resolves.toEqual({ present: 1 });
+		}
+	);
+
+	test.each([
+		['newer', 1, 'from the laptop'],
+		['older', 9, 'from the phone']
+	] as const)(
+		'an appliance from before the laptop synced, when it is %s',
+		async (_name, laptopMinutes, notes) => {
+			const { phone, laptop } = await twoDevices();
+			const oven = (minutes: number, by: string) => {
+				const at = minutesAgo(minutes);
+				return {
+					id: uuidv7(),
+					householdId,
+					appliance: 'oven' as const,
+					available: true,
+					notes: by,
+					schemaVersion: 1 as const,
+					revision: 1,
+					createdAt: at,
+					updatedAt: at,
+					deletedAt: null,
+					conflictClocks: {
+						row: { occurredAt: at, originDeviceId: uuidv7(), mutationId: uuidv7() }
+					}
+				};
+			};
+			await laptop.database.householdAppliances.put(oven(laptopMinutes, 'from the laptop'));
+			const first = oven(5, 'from the phone');
+			await pushMeal(alice.userId, first, ['row'], d1, 'householdAppliance', first.updatedAt);
+
+			await laptop.sync();
+			await phone.sync();
+
+			for (const device of [phone, laptop]) {
+				await expect(device.database.householdAppliances.toArray()).resolves.toMatchObject([
+					{ id: first.id, notes }
+				]);
+				await expect(unsent(device)).resolves.toBe(0);
+			}
+		}
+	);
 });
 
 /** The household row a device holds, which an export needs. */

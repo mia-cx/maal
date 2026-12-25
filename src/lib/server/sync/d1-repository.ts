@@ -29,7 +29,11 @@ import {
 	type SyncMutation,
 	type UserSyncEntityKind
 } from '$lib/sync/contracts.js';
-import { decodeUserSyncAggregate } from '$lib/sync/user-entities.js';
+import {
+	USER_SYNC_ENTITY_DESCRIPTORS,
+	decodeUserSyncAggregate,
+	type UserSyncEntityDescriptor
+} from '$lib/sync/user-entities.js';
 import { pruneSyncRetentionBatch } from '$lib/server/maintenance/sync-retention.js';
 
 import { isCatalogEntityKind, type CatalogRow } from '$lib/domain/taxonomy/schema.js';
@@ -67,10 +71,12 @@ import {
 import { ServerSyncUnavailable } from './errors.js';
 import {
 	guardsHold,
+	insertOnce,
 	ownPartsGuards,
 	ownedRowGuard,
 	partStatements,
 	pickSnake,
+	underStoredId,
 	upsertOwned,
 	type RowOwner
 } from './owned-rows.js';
@@ -83,7 +89,7 @@ import {
 	recipeVersionRow,
 	sharedVersionStatements
 } from './recipe-versions.js';
-import { incomingWinsHistoricalConflict, type WinningClock } from './reconciliation.js';
+import { incomingWinsHistoricalConflict, isNewer, type WinningClock } from './reconciliation.js';
 import { sharedChangeStatements } from './shared-changes.js';
 import {
 	syncEntityKey,
@@ -416,9 +422,7 @@ const normalizedStatements = (
 	aggregate: Record<string, unknown>
 ): D1PreparedStatement[] => {
 	if (entityKind === 'recipeVersion') {
-		return [
-			upsertOwned(database, 'recipe_versions', recipeVersionRow(aggregate), ['owner_user_id'])
-		];
+		return [insertOnce(database, 'recipe_versions', recipeVersionRow(aggregate))];
 	}
 	if (entityKind !== 'recipe') {
 		return [
@@ -1051,13 +1055,22 @@ export class D1UserSyncRepository implements UserSyncRepository {
 
 	/** One commit of `input`; the batch also holds only while every guard in `held` does. */
 	private async attemptCommit(
-		input: UserCommitInput,
+		sent: UserCommitInput,
 		held: readonly CommitGuard[] = []
 	): Promise<CommitResult | typeof COMMIT_RACED> {
 		const existingReceipt = await this.database
 			.prepare('SELECT * FROM sync_mutation_receipts WHERE mutation_id = ?')
-			.bind(input.mutation.mutationId)
+			.bind(sent.mutation.mutationId)
 			.first<ReceiptRow>();
+		const { entityKind } = sent.mutation;
+		const descriptor: UserSyncEntityDescriptor = USER_SYNC_ENTITY_DESCRIPTORS[entityKind];
+		const { mutation, merges, guards } = await underStoredId(
+			this.database,
+			entityTable(entityKind)[0],
+			descriptor.uniqueKey,
+			sent.mutation
+		);
+		const input = { ...sent, mutation };
 		if (existingReceipt) {
 			const receipt = receiptFromRow(existingReceipt, true);
 			// A batch that committed but threw retries here; the write did land, so
@@ -1100,11 +1113,16 @@ export class D1UserSyncRepository implements UserSyncRepository {
 		);
 		const isVersion = input.mutation.entityKind === 'recipeVersion';
 		const isRecipeCommit = input.mutation.entityKind === 'recipe';
+		/** For a version that is stored already: fine when it is the same one, refused otherwise. */
+		const alreadyStored = async () => {
+			const receipt = await this.sameVersion(input, decodedIncoming.aggregate as RecipeVersion);
+			return receipt ? { receipt, aggregate: null } : rejected(RECIPE_VERSION_IMMUTABLE);
+		};
 		if (isVersion) {
 			const refusal = await this.refuseVersion(input, decodedIncoming.aggregate as RecipeVersion);
+			if (refusal === RECIPE_VERSION_IMMUTABLE) return alreadyStored();
 			if (refusal !== null) return rejected(refusal);
 		}
-		const { entityKind } = input.mutation;
 		if (isCatalogEntityKind(entityKind)) {
 			const refusal = await refuseCatalogWrite(
 				this.database,
@@ -1128,6 +1146,8 @@ export class D1UserSyncRepository implements UserSyncRepository {
 			input.mutation.entityKind,
 			input.mutation.entityId
 		);
+		// The same version from another device landed since it was found missing.
+		if (isVersion && versions.length > 0) return alreadyStored();
 		// A version is insert-only and never deleted by a device, so it has no tombstone to consult.
 		const activeTombstone = isVersion
 			? null
@@ -1160,11 +1180,13 @@ export class D1UserSyncRepository implements UserSyncRepository {
 				// User audiences have no household setting, so they use the default threshold.
 				const recentEdit =
 					decodedIncoming.aggregate.deletedAt === null &&
-					isRecentEdit(
-						input.mutation.occurredAt,
-						input.receivedAt,
-						DEFAULT_STALENESS_THRESHOLD_MINUTES
-					);
+					// Made anew elsewhere, so it only has to be newer than the deletion.
+					(merges ||
+						isRecentEdit(
+							input.mutation.occurredAt,
+							input.receivedAt,
+							DEFAULT_STALENESS_THRESHOLD_MINUTES
+						));
 				if (!recentEdit) return rejected('tombstoned_entity');
 				reinstated = true;
 			}
@@ -1178,10 +1200,13 @@ export class D1UserSyncRepository implements UserSyncRepository {
 				: [...input.mutation.conflictGroups];
 		const versionByGroup = new Map(versions.map((version) => [version.conflict_group, version]));
 		const acceptedGroups =
-			input.mode === 'live'
+			input.mode === 'live' && !merges
 				? mutationGroups
 				: mutationGroups.filter((group) => {
 						const version = versionByGroup.get(group);
+						if (merges) {
+							return !version || isNewer(input.mutation.occurredAt, version.winning_occurred_at);
+						}
 						return incomingWinsHistoricalConflict(
 							version
 								? {
@@ -1253,8 +1278,9 @@ export class D1UserSyncRepository implements UserSyncRepository {
 			? await activeHouseholdIds(this.database, input.actorUserId)
 			: [];
 		const ownership = ownershipGuards(input.actorUserId, entityKind, decodedResult.aggregate);
-		const guards: CommitGuard[] = [
+		const allGuards: CommitGuard[] = [
 			...ownership,
+			...guards,
 			...held,
 			...(committed?.guards ?? []),
 			// A household the submitter leaves before this commits must not receive the row.
@@ -1300,7 +1326,7 @@ export class D1UserSyncRepository implements UserSyncRepository {
 					}
 				}),
 				head,
-				guards,
+				guards: allGuards,
 				tombstoneExpiresAt
 			}),
 			this.database
@@ -1398,7 +1424,7 @@ export class D1UserSyncRepository implements UserSyncRepository {
 			await this.database.batch(statements);
 		} catch (error) {
 			if (!(await guardsHold(this.database, ownership))) return rejected(notOwnedCode(entityKind));
-			if (await this.raced(input, head, guards)) return COMMIT_RACED;
+			if (await this.raced(input, head, allGuards)) return COMMIT_RACED;
 			throw error;
 		}
 		const receipt = await this.database
@@ -1506,6 +1532,32 @@ export class D1UserSyncRepository implements UserSyncRepository {
 		if (row?.stored === 1) return RECIPE_VERSION_IMMUTABLE;
 		if (row?.foreign_recipe === 1) return RECIPE_NOT_OWNED;
 		return null;
+	}
+
+	/**
+	 * The receipt for a version the person's other device stored first: a duplicate when D1 holds the
+	 * very same one, or null.
+	 */
+	private async sameVersion(
+		{ actorUserId, mutation }: UserCommitInput,
+		version: RecipeVersion
+	): Promise<MutationReceipt | null> {
+		if (mutation.operation === 'delete') return null;
+		const content = ({ recipeId, ownerUserId, effectiveAt, recipe }: RecipeVersion) =>
+			JSON.stringify([recipeId, ownerUserId, effectiveAt, recipe]);
+		const stored = (await readRecipeVersions(this.database, [version.recipeId])).find(
+			({ id }) => id === version.id
+		);
+		if (!stored || content(stored) !== content(version)) return null;
+		const [head] = await readVersions(this.database, actorUserId, 'recipeVersion', version.id);
+		return head
+			? {
+					mutationId: mutation.mutationId,
+					status: 'duplicate',
+					sequence: head.last_sequence,
+					resultingRevision: head.revision
+				}
+			: null;
 	}
 
 	async prune(input: { now: string; changeCutoff: string }): Promise<void> {

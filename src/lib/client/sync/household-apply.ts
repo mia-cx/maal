@@ -26,12 +26,14 @@ import {
 import {
 	decodeHouseholdSyncAggregate,
 	HOUSEHOLD_SYNC_ENTITY_DESCRIPTORS,
-	type DecodedHouseholdSyncAggregate
+	type DecodedHouseholdSyncAggregate,
+	type HouseholdSyncEntityDescriptor
 } from '$lib/sync/household-entities.js';
 import { USER_SYNC_ENTITY_DESCRIPTORS } from '$lib/sync/user-entities.js';
 
 import { pruneAcknowledgedOutbox, recordServerChanges, scopeOutbox } from './outbox.js';
 import { noteReinstatement } from './reinstatements.js';
+import { adoptStoredIds } from './stored-ids.js';
 
 /** The auth slot and household a coordinator applies server changes for. */
 export interface HouseholdApplyScope {
@@ -211,6 +213,27 @@ const applySharedVersions = async (
 	await database.recipeVersions.bulkPut([...versions]);
 };
 
+const adoptHouseholdIds = async (
+	database: MaalDatabase,
+	{ authSlotId, householdId }: HouseholdApplyScope,
+	received: readonly DecodedHouseholdSyncAggregate[],
+	now: Date
+): Promise<void> => {
+	const userId = (await database.authSlots.get(authSlotId))?.workosUserId;
+	await adoptStoredIds(
+		database,
+		{ authSlotId, scopeKind: 'household', scopeId: householdId },
+		received.map((record) => {
+			const { uniqueKey }: HouseholdSyncEntityDescriptor =
+				HOUSEHOLD_SYNC_ENTITY_DESCRIPTORS[record.entityKind];
+			return { ...record, uniqueKey };
+		}),
+		// Only its reporter sends a check-in.
+		({ reporterUserId }) => reporterUserId === undefined || reporterUserId === userId,
+		now
+	);
+};
+
 const detachMealCheckIns = async (database: MaalDatabase, mealId: string): Promise<void> => {
 	const checkIns = await database.mealCheckIns.where('mealId').equals(mealId).toArray();
 	for (const checkIn of checkIns) await database.mealCheckIns.update(checkIn.id, { mealId: null });
@@ -246,6 +269,7 @@ export const applyHouseholdPullPage = async (
 		async () => {
 			await applySharedVersions(database, sharedVersions);
 			await applySharedCatalogRows(database, sharedCatalogRows);
+			await adoptHouseholdIds(database, scope, decoded, now);
 			const pending = await pendingHouseholdOutbox(database, householdId, decoded);
 			const pendingKeys = new Set(pending.map((row) => keyFor(row.entityKind, row.aggregateId)));
 			const pendingByKey = Map.groupBy(pending, (row) => keyFor(row.entityKind, row.aggregateId));
@@ -479,6 +503,7 @@ export const applyHouseholdBootstrap = async (
 		async () => {
 			await applySharedVersions(database, sharedVersions);
 			await applySharedCatalogRows(database, sharedCatalogRows);
+			await adoptHouseholdIds(database, scope, decoded, now);
 			const pending = await pendingHouseholdOutbox(database, householdId, [
 				...decoded,
 				...response.instructions

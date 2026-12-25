@@ -7,6 +7,9 @@ export interface WinningClock {
 	readonly mutationId: string;
 }
 
+export const isNewer = (instant: string, than: string): boolean =>
+	Date.parse(instant) > Date.parse(than);
+
 /**
  * Whether a backfilled contender beats the stored winner of one conflict group. Event times further
  * apart than the audience's staleness threshold resolve by `occurredAt`; closer ones are possible

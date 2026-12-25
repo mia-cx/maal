@@ -699,6 +699,12 @@ rule for live pushes, backfill, and MCP tools alike.
 ### 8.2 Ordering and reconciliation
 
 - Routine live mutations resolve latest-wins by committed D1 sequence within their named conflict group.
+- Some records have a unique key besides their ID: a check-in its meal and reporter, an appliance its
+  household and kind, a preference its owner, food or unit, and locale. Two devices that make one while apart
+  give it two IDs. The first ID in D1 stays, and the record with the later event time wins under it, on the
+  Worker and on the device. An older one that was still unsent is rejected as `historical_loser`. The sync
+  descriptors name the keys.
+- A recipe version is only ever inserted. The same version from another device gets a `duplicate` receipt.
 - Bootstrap/backfill compare the original UTC event `occurredAt`. If contenders differ by more than the
   staleness threshold (§8.5), later event time wins regardless of upload order. Within the threshold, D1
   commit order resolves possible skew.

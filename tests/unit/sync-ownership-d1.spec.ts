@@ -13,7 +13,7 @@ import { HouseholdAdministrationRepository } from '$lib/server/household-adminis
 import { authenticateSyncSlot } from '$lib/server/sync/auth.js';
 import { handleUserSyncRequest } from '$lib/server/sync/http.js';
 
-import { commitBeforeBatch } from './d1-interleave.js';
+import { commitBeforeBatch, commitBetweenReads } from './d1-interleave.js';
 import { applyD1Migrations, readD1MigrationFiles } from './d1-test-migrations.js';
 
 // Signing in needs WorkOS. Everything after it runs for real.
@@ -108,9 +108,10 @@ interface Write {
 	readonly groups?: readonly string[];
 	/** The household it is sent to; a personal record without one. */
 	readonly household?: string;
+	readonly occurredAt?: string;
 }
 
-const mutationOf = ({ entityKind, aggregate, groups }: Write) => ({
+const mutationOf = ({ entityKind, aggregate, groups, occurredAt = at }: Write) => ({
 	schemaVersion: 1,
 	mutationId: uuidv7(),
 	originDeviceId: deviceId,
@@ -118,7 +119,7 @@ const mutationOf = ({ entityKind, aggregate, groups }: Write) => ({
 	entityId: entityKind === 'household' ? aggregate.householdId : aggregate.id,
 	conflictGroups: groups ?? ['row'],
 	operation: aggregate.deletedAt === null ? 'upsert' : 'delete',
-	occurredAt: at,
+	occurredAt,
 	aggregate
 });
 
@@ -825,6 +826,77 @@ describe('two writes at once', () => {
 		await expect(send(attacker, [mine], { target })).resolves.toEqual([REFUSED]);
 		expect(await everything()).toEqual(before);
 	});
+});
+
+/** Two devices that make the same thing while apart give it two IDs. */
+describe('two IDs for one thing', () => {
+	const dinner = meal(FAMILY);
+	const cases: Record<string, () => Write> = {
+		'check-in': () => checkIn(FAMILY, 'alice', idOf(dinner)),
+		...Object.fromEntries(
+			Object.keys(PERSONAL)
+				.filter((kind) => kind.endsWith('Preference'))
+				.map((kind) => [kind, () => personal(kind, 'alice')])
+		),
+		...Object.fromEntries(
+			Object.keys(HOUSEHOLD)
+				.filter((kind) => kind.startsWith('household'))
+				.map((kind) => [kind, () => kept(kind, FAMILY)])
+		)
+	};
+	const after = (minutes: number) => new Date(Date.parse(at) + minutes * 60_000).toISOString();
+	const storedOf = async ({ entityKind, household }: Write) => {
+		const { body } = await request('alice', 'bootstrap', household, {
+			manifest: [],
+			afterEntityKey: null,
+			limit: 100
+		});
+		return (
+			body.aggregates as { entityKind: string; entityId: string; occurredAt: string }[]
+		).flatMap((change) =>
+			change.entityKind === entityKind ? [[change.entityId, change.occurredAt]] : []
+		);
+	};
+
+	test.each(Object.keys(cases))('%s: the newer one wins, under the stored ID', async (name) => {
+		const make = cases[name]!;
+		const [first, newer, older] = [
+			make(),
+			{ ...make(), occurredAt: after(0.5) },
+			{ ...make(), occurredAt: after(0.25) }
+		];
+		await send('alice', [dinner]);
+		await expect(send('alice', [first])).resolves.toEqual(['accepted']);
+
+		const next = first.household ? meal(FAMILY) : recipe('alice');
+		await expect(send('alice', [newer, next])).resolves.toEqual(['accepted', 'accepted']);
+		await expect(send('alice', [older])).resolves.toEqual(['historical_loser']);
+		await expect(storedOf(first)).resolves.toEqual([[idOf(first), newer.occurredAt]]);
+	});
+
+	test.each(Object.keys(cases))('%s: also when both arrive at once', async (name) => {
+		const make = cases[name]!;
+		const [first, newer] = [make(), { ...make(), occurredAt: after(0.5) }];
+		await send('alice', [dinner]);
+		const target = commitBeforeBatch(database, () => send('alice', [first]));
+		await expect(send('alice', [newer], { target })).resolves.toEqual(['accepted']);
+		await expect(storedOf(first)).resolves.toEqual([[idOf(first), newer.occurredAt]]);
+	});
+});
+
+test('a recipe version that two devices restore is stored once', async () => {
+	const hers = recipe('alice');
+	const version = versionOf(hers);
+	// The other device’s lands right after this one was found missing.
+	const target = commitBetweenReads(database, 'AS foreign_recipe', () => send('alice', [version]));
+	await expect(send('alice', [version], { target })).resolves.toEqual(['duplicate']);
+	await expect(send('alice', [version])).resolves.toEqual(['duplicate']);
+	const changed = versionOf({ ...hers, aggregate: { ...hers.aggregate, title: 'Other' } });
+	await expect(
+		send('alice', [{ ...changed, aggregate: { ...changed.aggregate, id: idOf(version) } }])
+	).resolves.toEqual(['recipe_version_immutable']);
+	const { body } = await request('alice', 'pull', undefined, { after: 0, limit: 100 });
+	expect(body.changes).toMatchObject([{ entityId: idOf(version), resultingRevision: 1 }]);
 });
 
 test('the tools of an MCP key can’t write someone else’s recipe either', async () => {

@@ -4,7 +4,9 @@ import type { OutboxRecord, SyncScopeRecord } from '$lib/client/local/records.js
 import {
 	decodeUserSyncAggregate,
 	syncsForUser,
-	USER_SYNC_ENTITY_DESCRIPTORS
+	USER_SYNC_ENTITY_DESCRIPTORS,
+	type DecodedUserSyncAggregate,
+	type UserSyncEntityDescriptor
 } from '$lib/sync/user-entities.js';
 import type {
 	BootstrapResponse,
@@ -18,6 +20,7 @@ import type {
 import { storeSyncedAggregate } from './versions.js';
 import { pruneAcknowledgedOutbox, recordServerChanges, scopeOutbox } from './outbox.js';
 import { noteReinstatement } from './reinstatements.js';
+import { adoptStoredIds } from './stored-ids.js';
 
 /** The auth slot and user a coordinator applies server changes for. */
 export interface UserApplyScope {
@@ -31,6 +34,24 @@ const storeAggregate = storeSyncedAggregate;
 
 const pendingUserOutbox = (database: MaalDatabase, workosUserId: string): Promise<OutboxRecord[]> =>
 	scopeOutbox(database, 'user', workosUserId);
+
+const adoptUserIds = (
+	database: MaalDatabase,
+	{ authSlotId, workosUserId }: UserApplyScope,
+	received: readonly DecodedUserSyncAggregate[],
+	now: Date
+): Promise<void> =>
+	adoptStoredIds(
+		database,
+		{ authSlotId, scopeKind: 'user', scopeId: workosUserId },
+		received.map((record) => {
+			const { uniqueKey }: UserSyncEntityDescriptor =
+				USER_SYNC_ENTITY_DESCRIPTORS[record.entityKind];
+			return { ...record, uniqueKey };
+		}),
+		() => true,
+		now
+	);
 
 const decodedChanges = (
 	workosUserId: string,
@@ -68,6 +89,7 @@ export const applyUserPullPage = async (
 		'rw',
 		[...new Set(tables), database.outbox, database.syncScopes, database.reinstatements],
 		async () => {
+			await adoptUserIds(database, scope, decoded, now);
 			const pending = await pendingUserOutbox(database, workosUserId);
 			const pendingKeys = new Set(pending.map((row) => keyFor(row.entityKind, row.aggregateId)));
 			const pendingByKey = Map.groupBy(pending, (row) => keyFor(row.entityKind, row.aggregateId));
@@ -205,6 +227,7 @@ export const applyUserBootstrap = async (
 		'rw',
 		[...new Set(tables), database.outbox, database.syncScopes, database.reinstatements],
 		async () => {
+			await adoptUserIds(database, scope, decoded, now);
 			const pending = await pendingUserOutbox(database, workosUserId);
 			const pendingKeys = new Set(pending.map((row) => keyFor(row.entityKind, row.aggregateId)));
 			const current = await database.syncScopes.get(['user', workosUserId]);

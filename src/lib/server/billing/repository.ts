@@ -82,6 +82,15 @@ const HOUSEHOLD_PURGE_STATEMENTS = [
 				SELECT rowid FROM ${table} WHERE household_id = ?1 ORDER BY rowid LIMIT ?2
 			)`
 	),
+	// An amount in a step can't lose its unit, so where someone's recipe or another household's meal
+	// uses one, the step keeps only its text.
+	...['recipe', 'meal'].map(
+		(owner) =>
+			`DELETE FROM ${owner}_instruction_events WHERE rowid IN (
+				SELECT rowid FROM ${owner}_instruction_events
+				WHERE unit_id IN (SELECT id FROM units WHERE household_id = ?1) ORDER BY rowid LIMIT ?2
+			)`
+	),
 	// A unit goes before the unit it is based on.
 	`DELETE FROM units WHERE rowid IN (
 		SELECT rowid FROM units WHERE household_id = ?1 ORDER BY id = base_unit_id, rowid LIMIT ?2

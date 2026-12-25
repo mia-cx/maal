@@ -96,6 +96,28 @@ describe('scheduled household purge', () => {
 				`INSERT INTO recipe_ingredients
 				 (id, recipe_id, line_index, original_text, source_food_label, food_id, unit_id, base_unit_id)
 				 VALUES ('line', 'recipe_saved', 0, '1 mug chili crisp', 'chili crisp', 'crisp', 'mug', 'mug')`
+			),
+			database.prepare(
+				`INSERT INTO recipe_instructions (id, recipe_id, step_index, text)
+				 VALUES ('step', 'recipe_saved', 0, 'Rest for half a mug.')`
+			),
+			database.prepare(
+				`INSERT INTO recipe_instruction_events
+				 (id, recipe_instruction_id, kind, source_text, value, unit_id, base_value, base_unit_id)
+				 VALUES ('measured', 'step', 'duration', 'half a mug', 1, 'half mug', 0.5, 'mug')`
+			),
+			// Another household's meal can use it as well, from before anything checked that.
+			database.prepare(
+				"INSERT INTO meals (id, household_id, title) VALUES ('meal_future', 'org_future', 'Soup')"
+			),
+			database.prepare(
+				`INSERT INTO meal_instructions (id, meal_id, step_index, text)
+				 VALUES ('meal step', 'meal_future', 0, 'Rest for a mug.')`
+			),
+			database.prepare(
+				`INSERT INTO meal_instruction_events
+				 (id, meal_instruction_id, kind, source_text, value, unit_id, base_value, base_unit_id)
+				 VALUES ('measured', 'meal step', 'duration', 'a mug', 1, 'mug', 1, 'mug')`
 			)
 		]);
 		const purge = () =>
@@ -122,6 +144,20 @@ describe('scheduled household purge', () => {
 		await expect(
 			database.prepare('SELECT original_text, food_id, unit_id FROM recipe_ingredients').first()
 		).resolves.toEqual({ original_text: '1 mug chili crisp', food_id: null, unit_id: null });
+		// An amount in a step can't lose its unit, so only the step's words stay.
+		for (const [owner, text] of [
+			['recipe', 'Rest for half a mug.'],
+			['meal', 'Rest for a mug.']
+		]) {
+			await expect(
+				database
+					.prepare(
+						`SELECT text, (SELECT COUNT(*) FROM ${owner}_instruction_events) AS measured
+						 FROM ${owner}_instructions`
+					)
+					.first()
+			).resolves.toEqual({ text, measured: 0 });
+		}
 	});
 
 	test('claims only refunded expired requests and purges content in retry-safe bounded batches', async () => {
