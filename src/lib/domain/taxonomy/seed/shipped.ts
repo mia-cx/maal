@@ -35,10 +35,17 @@ export const readNames = (names: string) =>
 			return { alias, pluralAlias };
 		});
 
+/**
+ * What the ID of every shipped name starts with. With a language it covers the regions too: `en`
+ * also finds `en-GB`. So one ID range reads one language.
+ */
+export const seedAliasPrefix = (kind: 'unit' | 'food', locale?: string): string =>
+	`${kind}_alias_seed_${locale === undefined ? '' : `${locale.toLowerCase().replaceAll('-', '_')}_`}`;
+
 /** A name's ID comes from what it names and its place in the list, so it survives a correction. */
 export const seedAliasId = (
 	kind: 'unit' | 'food',
 	locale: string,
 	namedId: string,
 	index: number
-): string => `${kind}_alias_seed_${locale.toLowerCase().replaceAll('-', '_')}_${namedId}_${index}`;
+): string => `${seedAliasPrefix(kind, locale)}${namedId}_${index}`;
