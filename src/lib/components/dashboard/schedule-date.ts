@@ -1,6 +1,7 @@
 import * as m from '$lib/paraglide/messages';
 import { getLocale } from '$lib/paraglide/runtime';
 import { dateKey as formatDateKey, parseDateKey } from '$lib/plan/date-key';
+import { dateFormat } from './date-format';
 
 const dayMs = 24 * 60 * 60 * 1000;
 
@@ -61,7 +62,7 @@ const dayFormat = { weekday: 'long', month: 'long', day: 'numeric', year: 'numer
 const monthFormat = { month: 'long', year: 'numeric' } as const;
 
 const inWords = (date: Date, format: Intl.DateTimeFormatOptions): string =>
-	date.toLocaleDateString(getLocale(), format);
+	dateFormat(getLocale(), format).format(date);
 
 /** Most languages write "dinsdag" and "deze week" in lower case, but not at the start of a line. */
 const asHeading = (text: string): string =>

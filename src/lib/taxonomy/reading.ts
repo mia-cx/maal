@@ -194,12 +194,26 @@ export const languageTag = (value: string | null): string | null => {
 	}
 };
 
+const readersByNames = new WeakMap<readonly NameRow[], ReadonlyMap<string, MeasureReader>>();
+
+/** One reader for each language that has unit names. Kept, because each one indexes hundreds of names. */
+const readersOf = (unitNames: readonly NameRow[]): ReadonlyMap<string, MeasureReader> => {
+	const readers =
+		readersByNames.get(unitNames) ??
+		new Map(
+			[...Map.groupBy(unitNames, ({ locale }) => languageOf(locale))].map(([language, names]) => [
+				language,
+				createMeasureReader(names, language)
+			])
+		);
+	readersByNames.set(unitNames, readers);
+	return readers;
+};
+
 /** The language whose unit names fit the most ingredient lines, or null when none stands out. */
 const guessLanguage = (lines: readonly string[], unitNames: readonly NameRow[]): string | null => {
-	const byLanguage = Map.groupBy(unitNames, ({ locale }) => languageOf(locale));
-	const [best, next] = [...byLanguage]
-		.map(([language, names]) => {
-			const reader = createMeasureReader(names, language);
+	const [best, next] = [...readersOf(unitNames)]
+		.map(([language, reader]) => {
 			const fits = lines.filter((line) => reader.measureAt(line.trimStart())?.unitId).length;
 			return { language, fits };
 		})

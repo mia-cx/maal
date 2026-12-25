@@ -1,5 +1,5 @@
 import type { MaalDatabase } from '$lib/client/local/database.js';
-import { decodeRows } from '$lib/client/local/decode-rows.js';
+import { decodeRowsInParts } from '$lib/client/local/decode-rows.js';
 import { readRecipeVersions } from '$lib/client/recipes/versions.js';
 import { LocalDecodeError } from '$lib/domain/contracts/errors.js';
 import {
@@ -62,7 +62,7 @@ export const loadMealResolution = async (
 			.toArray(),
 		database.households.bulkGet(householdIds)
 	]);
-	const checkIns = decodeRows(MealCheckInSchema, checkInRows);
+	const checkIns = await decodeRowsInParts(MealCheckInSchema, checkInRows);
 	const versionsByRecipe = Map.groupBy(versions.decoded, ({ recipeId }) => recipeId);
 	const checkInsByMeal = Map.groupBy(checkIns.decoded, ({ mealId }) => mealId);
 	const damagedRecipes = new Set(versions.damaged.map(({ recipeId }) => String(recipeId)));

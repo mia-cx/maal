@@ -21,3 +21,12 @@ export const sortMealPool = (meals: readonly Meal[]): Meal[] =>
 	[...meals].sort(compareMealPoolOrder);
 export const sortScheduledMeals = (meals: readonly Meal[]): Meal[] =>
 	[...meals].sort(compareScheduledMealOrder);
+
+/** The planned meals of each date that has any, in the order of the day. */
+export const mealsByDate = (meals: readonly Meal[]): ReadonlyMap<string, Meal[]> =>
+	new Map(
+		[...Map.groupBy(meals, ({ date }) => date ?? '')].map(([date, ofDate]) => [
+			date,
+			sortScheduledMeals(ofDate)
+		])
+	);

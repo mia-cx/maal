@@ -20,7 +20,8 @@
 		startOfWeek
 	} from './schedule-date';
 	import MultiDayColumn from './multi-day-column.svelte';
-	import { sortScheduledMeals } from './schedule-ordering';
+	import { DrawInTurn } from './draw-in-turn.svelte';
+	import { mealsByDate } from './schedule-ordering';
 	import type { Meal, MealCheckInHandler, MealDropTarget } from './schedule-types';
 
 	const pageSize = 21;
@@ -137,13 +138,21 @@
 		return Array.from({ length: pageSize * 3 }, (_, index) => addDays(start, index));
 	};
 
-	const dayName = (date: Date): string =>
-		new Intl.DateTimeFormat('en', { weekday: 'long' }).format(date);
+	const byDate = $derived(mealsByDate(plannedMeals));
+	/** One day more than fits, because a scroll shows part of it. */
+	const daysOnScreen = $derived(
+		new Set(
+			Array.from({ length: visibleDayCount + 1 }, (_, index) => dateKey(addDays(anchorDate, index)))
+		)
+	);
+	const drawn = new DrawInTurn(
+		() => days.map(dateKey).map((key) => ({ key, cost: byDate.get(key)?.length ?? 0 })),
+		() => daysOnScreen
+	);
+	const noMeals: Meal[] = [];
 	const mealsForDate = (date: Date): Meal[] => {
 		const key = dateKey(date);
-		return sortScheduledMeals(
-			plannedMeals.filter((meal) => meal.date === key || (!meal.date && meal.day === dayName(date)))
-		);
+		return (drawn.has(key) && byDate.get(key)) || noMeals;
 	};
 
 	const ensureDateLoaded = (date: Date) => {

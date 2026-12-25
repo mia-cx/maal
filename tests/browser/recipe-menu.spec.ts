@@ -48,11 +48,25 @@ test('loads the next window of recipe cards as the list scrolls', async () => {
 	const screen = await render(MyMenuDashboard, { recipes });
 	const cards = screen.getByRole('button', { name: /^Open Scroll recipe/ });
 
-	await expect.poll(() => cards.elements().length).toBe(120);
+	// It draws steps of 24 until the screen and a bit more is full, and no further.
+	const settled = async () => {
+		let count = -1;
+		while (count !== cards.elements().length) {
+			count = cards.elements().length;
+			await new Promise((resolve) => setTimeout(resolve, 100));
+		}
+		return count;
+	};
+	const first = await settled();
+	expect(first % 24).toBe(0);
+	expect(first).toBeGreaterThan(0);
+	expect(first).toBeLessThanOrEqual(120);
 	expect(screen.getByRole('button', { name: /show more/i }).elements()).toHaveLength(0);
 
 	cards.elements().at(-1)!.scrollIntoView();
-	await expect.poll(() => cards.elements().length).toBe(240);
+	const next = await settled();
+	expect(next).toBeGreaterThan(first);
+	expect(next).toBeLessThan(300);
 });
 
 test.each(['draft', 'existing'])(

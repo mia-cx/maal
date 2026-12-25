@@ -40,7 +40,13 @@
 	let held = $state(false);
 	let scrollY = $state(0);
 	let innerHeight = $state(0);
-	const rotates = $derived(!held && !prefersReducedMotion.current && scrollY <= innerHeight);
+	let visibilityState = $state<DocumentVisibilityState>('visible');
+	const rotates = $derived(
+		!held &&
+			!prefersReducedMotion.current &&
+			scrollY <= innerHeight &&
+			visibilityState === 'visible'
+	);
 	const wrap = (index: number) => (index + seats.length) % seats.length;
 	const middle = Math.floor(seats.length / 2);
 
@@ -54,6 +60,7 @@
 </script>
 
 <svelte:window bind:scrollY bind:innerHeight />
+<svelte:document bind:visibilityState />
 
 {#snippet arrow()}
 	<svg

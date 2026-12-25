@@ -110,6 +110,12 @@ export const createRetargetableScroll = ({
 		const nextPosition = currentPosition + distance * progress;
 		setScrollPosition(element, axis, nextPosition);
 		onPositionChange?.(nextPosition);
+		// Positions are rounded to whole screen pixels, so near the target a step can move nothing. It
+		// never would again, and the animation would run for as long as the tab is open.
+		if (scrollPosition(element, axis) === currentPosition) {
+			settle(element, targetPosition);
+			return;
+		}
 		frame = requestAnimationFrame(step);
 	};
 

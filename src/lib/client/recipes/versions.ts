@@ -8,7 +8,7 @@ import {
 	type LocalCommandResult
 } from '$lib/client/local/commands.js';
 import type { MaalDatabase } from '$lib/client/local/database.js';
-import { decodeRows, type DecodedRows } from '$lib/client/local/decode-rows.js';
+import { decodeRowsInParts, type DecodedRows } from '$lib/client/local/decode-rows.js';
 import type { LocalAggregateRecord } from '$lib/client/local/records.js';
 import { LocalDecodeError } from '$lib/domain/contracts/errors.js';
 import { DomainIdSchema, UtcInstantSchema } from '$lib/domain/contracts/primitives.js';
@@ -182,7 +182,7 @@ export const readRecipeVersions = async (
 ): Promise<DecodedRows<RecipeVersion, LocalAggregateRecord>> => {
 	const ids = [...new Set(recipeIds)];
 	if (ids.length === 0) return { decoded: [], damaged: [] };
-	return decodeRows(
+	return decodeRowsInParts(
 		RecipeVersionSchema,
 		await database.recipeVersions.where('recipeId').anyOf(ids).toArray()
 	);

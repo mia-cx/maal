@@ -24,12 +24,8 @@
 	let signedIn = $state(false);
 
 	const readSignedIn = async () => {
-		const [{ getBrowserDatabase }, { readActiveProfile }] = await Promise.all([
-			import('$lib/client/local/browser.js'),
-			import('$lib/client/local/profiles.js')
-		]);
-		const profile = await readActiveProfile(await getBrowserDatabase());
-		signedIn = profile?.authState === 'authenticated';
+		const { isSignedInOnThisDevice } = await import('$lib/client/local/browser.js');
+		signedIn = await isSignedInOnThisDevice();
 	};
 	// Without local data the subscribe link goes through sign-in, which is right for a new visitor.
 	onMount(() => void readSignedIn().catch(() => {}));

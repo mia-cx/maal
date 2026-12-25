@@ -1,7 +1,7 @@
 import { Schema } from 'effect';
 
 import type { MaalDatabase } from '$lib/client/local/database.js';
-import { decodeRows } from '$lib/client/local/decode-rows.js';
+import { decodeRows, decodeRowsInParts } from '$lib/client/local/decode-rows.js';
 import { LocalDecodeError } from '$lib/domain/contracts/errors.js';
 import {
 	RecipeAggregateSchema,
@@ -39,7 +39,7 @@ export const readRecipeLibrary = async (
 	now = new Date()
 ): Promise<RecipeLibrary> => {
 	const recoveryCutoff = now.getTime() - RECIPE_RECOVERY_DAYS * 86_400_000;
-	const { decoded, damaged } = decodeRows(
+	const { decoded, damaged } = await decodeRowsInParts(
 		StoredRecipeSchema,
 		await database.recipes.where('ownerUserId').equals(ownerUserId).toArray()
 	);

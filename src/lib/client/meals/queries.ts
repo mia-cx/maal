@@ -2,7 +2,8 @@ import { liveQuery } from 'dexie';
 import { Schema } from 'effect';
 
 import type { MaalDatabase } from '$lib/client/local/database.js';
-import { decodeRows, isDeletedRow } from '$lib/client/local/decode-rows.js';
+import { decodeRowsInParts, isDeletedRow } from '$lib/client/local/decode-rows.js';
+import { mapInParts } from '$lib/client/local/in-parts.js';
 import type { LocalAggregateRecord } from '$lib/client/local/records.js';
 import { LocalDateSchema } from '$lib/domain/contracts/primitives.js';
 import {
@@ -81,13 +82,14 @@ const readMealRows = async (
 	database: MaalDatabase,
 	rows: readonly LocalAggregateRecord[]
 ): Promise<{ meals: MealAggregate[]; unreadable: UnreadableMealRecords }> => {
-	const { decoded, damaged } = decodeRows(StoredMealSchema, rows.filter(isUndeleted));
+	const { decoded, damaged } = await decodeRowsInParts(StoredMealSchema, rows.filter(isUndeleted));
 	const live = decoded.filter(
 		(meal): meal is LiveMeal => isLiveMeal(meal) && meal.deletedAt === null
 	);
 	const resolution = await loadMealResolution(database, live);
+	const resolved = await mapInParts(live, (meal) => resolveLocalMeal(meal, resolution));
 	return {
-		meals: live.flatMap((meal) => resolveLocalMeal(meal, resolution) ?? []),
+		meals: resolved.filter((meal) => meal !== null),
 		unreadable: {
 			meals: damaged.map(({ id }) => id),
 			checkIns: resolution.unreadableCheckInIds,
@@ -104,7 +106,7 @@ const readMealCheckIns = async (database: MaalDatabase, mealIds: ReadonlySet<str
 					.where('mealId')
 					.anyOf([...mealIds])
 					.toArray();
-	const { decoded, damaged } = decodeRows(MealCheckInSchema, rows.filter(isUndeleted));
+	const { decoded, damaged } = await decodeRowsInParts(MealCheckInSchema, rows.filter(isUndeleted));
 	return {
 		checkIns: decoded.filter(({ deletedAt, mealId }) => deletedAt === null && mealId !== null),
 		unreadableIds: damaged.map(({ id }) => id),

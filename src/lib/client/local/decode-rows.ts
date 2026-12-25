@@ -3,11 +3,26 @@ import { Either, Schema } from 'effect';
 import { LocalDecodeError } from '$lib/domain/contracts/errors.js';
 import { UtcInstantSchema } from '$lib/domain/contracts/primitives.js';
 
+import { mapInParts } from './in-parts.js';
+
 export interface DecodedRows<A, Row> {
 	readonly decoded: A[];
 	/** The rows that did not match the schema, exactly as stored. */
 	readonly damaged: Row[];
 }
+
+const splitResults = <A, Row>(
+	rows: readonly Row[],
+	results: readonly Either.Either<A, unknown>[]
+): DecodedRows<A, Row> => {
+	const decoded: A[] = [];
+	const damaged: Row[] = [];
+	for (const [index, result] of results.entries()) {
+		if (Either.isRight(result)) decoded.push(result.right);
+		else damaged.push(rows[index]!);
+	}
+	return { decoded, damaged };
+};
 
 /** Decodes stored rows one by one, so a damaged row never hides the rest. */
 export const decodeRows = <A, I, Row>(
@@ -15,14 +30,19 @@ export const decodeRows = <A, I, Row>(
 	rows: readonly Row[]
 ): DecodedRows<A, Row> => {
 	const decode = Schema.decodeUnknownEither(schema);
-	const decoded: A[] = [];
-	const damaged: Row[] = [];
-	for (const row of rows) {
-		const result = decode(row);
-		if (Either.isRight(result)) decoded.push(result.right);
-		else damaged.push(row);
-	}
-	return { decoded, damaged };
+	return splitResults(
+		rows,
+		rows.map((row) => decode(row))
+	);
+};
+
+/** `decodeRows` for a list that can hold years of data. The page keeps answering meanwhile. */
+export const decodeRowsInParts = async <A, I, Row>(
+	schema: Schema.Schema<A, I>,
+	rows: readonly Row[]
+): Promise<DecodedRows<A, Row>> => {
+	const decode = Schema.decodeUnknownEither(schema);
+	return splitResults(rows, await mapInParts(rows, (row) => decode(row)));
 };
 
 const isInstant = Schema.is(UtcInstantSchema);
