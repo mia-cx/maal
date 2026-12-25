@@ -16,6 +16,10 @@ export interface HouseholdRemoteServiceState extends ProjectedSubscriptionState 
 	readonly stripeCancellationId: string | null;
 }
 
+/** Whether a member's WorkOS grant counts here. A household being deleted has no remote service. */
+export const grantEnablesPlan = (billingGrant: boolean, deletionState: string | null): boolean =>
+	billingGrant && (deletionState === null || deletionState === 'recovered');
+
 /**
  * Whether a member gets remote service (sync, MCP, remote compute) in a household at `now`.
  *
@@ -28,8 +32,7 @@ export const householdEnablesRemoteService = (
 	billingGrant: boolean,
 	now: string
 ): boolean => {
-	if (billingGrant)
-		return household.deletionState === null || household.deletionState === 'recovered';
+	if (grantEnablesPlan(billingGrant, household.deletionState)) return true;
 	const deletionAllows =
 		household.deletionState === null ||
 		(household.deletionState === 'recovered' &&

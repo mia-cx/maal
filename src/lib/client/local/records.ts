@@ -22,6 +22,12 @@ export interface AuthSlotRecord {
 	workosUserId: string;
 	sessionState: 'authenticated' | 'reauthRequired' | 'revoked';
 	featureFlags?: readonly string[];
+	/**
+	 * Households where WorkOS grants this person the Maal plan. It lives here because a grant is
+	 * personal: `billingCapabilities` holds the household's subscription, shared by every profile.
+	 * It has no expiry; the Worker checks every request, and a refusal removes it.
+	 */
+	grantedHouseholdIds?: readonly string[];
 	lastRefreshedAt: UtcInstant | null;
 	lastVerifiedAt: UtcInstant | null;
 	nextRetryAt: UtcInstant | null;

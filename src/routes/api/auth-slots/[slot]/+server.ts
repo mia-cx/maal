@@ -11,6 +11,7 @@ import {
 	openAuthCompletion,
 	readAuthSlotConfig,
 	revokeSelectedSession,
+	renewSelectedSession,
 	routeSlotId,
 	taggedErrorResponse
 } from '$lib/server/auth-slots';
@@ -28,7 +29,10 @@ export const GET: RequestHandler = async (event) => {
 		}
 
 		const adapter = authSlotAdapterFor(event.platform?.env);
-		const result = await adapter.authenticate(sealedSession);
+		let result = await adapter.authenticate(sealedSession);
+		if (!result.authenticated && authStatusForReason(result.reason) === 'stale') {
+			result = await renewSelectedSession(event, slotId, adapter, sealedSession);
+		}
 		if (!result.authenticated) {
 			return metadataResponse({
 				schemaVersion: 1,

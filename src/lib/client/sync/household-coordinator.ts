@@ -11,6 +11,7 @@ import type { MaalDatabase } from '$lib/client/local/database.js';
 import { copyMealsOnDeparture, departureStores } from '$lib/client/local/households.js';
 import { markProfileReauthRequired } from '$lib/client/local/profiles.js';
 import type { BackfillCheckpointRecord, OutboxRecord } from '$lib/client/local/records.js';
+import { setPlanGrant } from '$lib/client/plan-grants.js';
 import {
 	CURRENT_PROTOCOL_VERSION,
 	CURRENT_SCHEMA_VERSION
@@ -795,11 +796,25 @@ export const createHouseholdSyncCoordinator = (
 			return currentState;
 		} catch (error) {
 			if (error instanceof SyncCapabilityDenied) {
-				await options.database.billingCapabilities.update(options.householdId, {
-					state: 'disabled',
-					stale: false,
-					validUntil: utc(now())
-				});
+				// Refused with neither a household plan nor this person's grant. Another profile's grant
+				// in the same household is its own and stays.
+				await options.database.transaction(
+					'rw',
+					options.database.billingCapabilities,
+					options.database.authSlots,
+					async () => {
+						await options.database.billingCapabilities.update(options.householdId, {
+							state: 'disabled',
+							stale: false,
+							validUntil: utc(now())
+						});
+						await setPlanGrant(
+							options.database.authSlots.where('authSlotId').equals(options.authSlotId),
+							options.householdId,
+							false
+						);
+					}
+				);
 				currentState = 'disabled';
 				return currentState;
 			}

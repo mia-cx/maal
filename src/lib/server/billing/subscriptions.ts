@@ -1,15 +1,12 @@
 import type Stripe from 'stripe';
 
-import {
-	graceWindowForStatus,
-	grantedBillingCapability,
-	projectBillingCapability
-} from '$lib/domain/billing/capability.js';
+import { graceWindowForStatus, projectBillingCapability } from '$lib/domain/billing/capability.js';
 import type {
 	BillingProjectionEnvelope,
 	StripeSubscriptionStatus
 } from '$lib/domain/billing/contracts.js';
 
+import { grantEnablesPlan } from './entitlement.js';
 import { BillingConflictError, TrialUnavailableError } from './errors.js';
 import { listMaalPrices } from './pricing.js';
 import type {
@@ -134,19 +131,12 @@ export const loadBillingProjection = async (input: {
 	if (!deletionAllowsProjectedSubscription(deletion, subscription)) {
 		capability = { ...capability, state: 'disabled', validUntil: null };
 	}
-	// A paying household keeps its Stripe capability, so its billing owner can still manage it.
-	if (
-		input.billingGrant &&
-		capability.state !== 'enabled' &&
-		(deletion === null || deletion.state === 'recovered')
-	) {
-		capability = grantedBillingCapability(input.householdId, input.now);
-	}
 	const alreadySubscribed =
 		capability.state !== 'disabled' || householdHasOpenSubscription(subscription, deletion);
 	return {
 		schemaVersion: 1,
 		capability,
+		planGranted: grantEnablesPlan(input.billingGrant, deletion?.state ?? null),
 		prices,
 		trialAvailable: !alreadySubscribed && availability === 'available',
 		trialUnavailableReason: alreadySubscribed

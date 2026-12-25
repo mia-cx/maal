@@ -27,7 +27,11 @@ import { deleteMeal, setMealStatus, updateMealSchedule } from '$lib/client/meals
 import { commitImportedRecipeCandidate } from '$lib/client/recipes/commands.js';
 import { readReinstatedIds } from '$lib/client/sync/reinstatements.js';
 import { candidateFromToolRecipe } from '$lib/server/mcp/builders.js';
-import { SyncPermissionDenied, SyncTransportError } from '$lib/sync/contracts.js';
+import {
+	SyncCapabilityDenied,
+	SyncPermissionDenied,
+	SyncTransportError
+} from '$lib/sync/contracts.js';
 import type {
 	HouseholdBackfillRequest,
 	HouseholdPullRequest,
@@ -627,6 +631,40 @@ describe('foreground household coordinator', () => {
 
 		await expect(coordinator.syncNow()).resolves.toBe('disabled');
 		expect(spies.map(({ mock }) => mock.calls.length)).toEqual([0, 0, 0, 0]);
+	});
+
+	test('stops syncing once the server refuses a revoked grant, and leaves another profile its own', async () => {
+		const database = await openDatabase('revoked-grant');
+		for (const name of ['alice', 'bob']) {
+			await seedProfile(database, {
+				userId: `user_${name}`,
+				profileId: `profile_${name}`,
+				authSlotId: `slot_${name}`,
+				paid: false
+			});
+			await database.authSlots.update(`slot_${name}`, { grantedHouseholdIds: [householdId] });
+		}
+		const coordinatorFor = (name: string, transport: HouseholdSyncTransport) =>
+			createHouseholdSyncCoordinator({
+				database,
+				authSlotId: `slot_${name}`,
+				workosUserId: `user_${name}`,
+				householdId,
+				transport,
+				environment: environment()
+			});
+		const refusing = new MemoryHouseholdServer().transport('user_alice');
+		const refusals = vi
+			.spyOn(refusing, 'pull')
+			.mockRejectedValue(new SyncCapabilityDenied({ code: 'maal_plan_required', message: 'no' }));
+		const alice = coordinatorFor('alice', refusing);
+
+		await expect(alice.syncNow()).resolves.toBe('disabled');
+		await expect(alice.syncNow()).resolves.toBe('disabled');
+		expect(refusals).toHaveBeenCalledOnce();
+		await expect(
+			coordinatorFor('bob', new MemoryHouseholdServer().transport('user_bob')).syncNow()
+		).resolves.toBe('complete');
 	});
 
 	test('stops an active cached capability at validUntil without content traffic', async () => {

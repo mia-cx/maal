@@ -13,6 +13,7 @@ import {
 import {
 	AuthSlotMetadataUnavailable,
 	projectAuthCallback,
+	refreshActiveProfileSlot,
 	retainedAuthSlots,
 	takeAuthCallbackMarker
 } from '$lib/client/auth-slot-projection.js';
@@ -179,6 +180,41 @@ describe('auth callback marker', () => {
 		const clean = new URL(replacements[0]!, url.origin);
 		expect(takeAuthCallbackMarker(clean, (value) => replacements.push(value))).toBeNull();
 		expect(replacements).toHaveLength(1);
+	});
+});
+
+describe('background refresh of the open profile', () => {
+	/** Alice's profile is open and her refresh is waiting for the server when `meanwhile` runs. */
+	const refreshDuring = async (
+		meanwhile: (database: MaalDatabase, alice: Profile, bob: Profile) => Promise<unknown>
+	) => {
+		const database = await openDatabase();
+		const alice = profile('user_alice', 'Alice');
+		const bob = profile('user_bob', 'Bob');
+		await database.profiles.bulkAdd([alice, bob]);
+		await addSlot(database, alice, ALICE_SLOT);
+		await addSlot(database, bob, BOB_SLOT);
+		await switchActiveProfile(database, alice.profileId);
+		await refreshActiveProfileSlot(database, {
+			fetcher: async () => {
+				await meanwhile(database, alice, bob);
+				return authenticatedResponse(ALICE_SLOT, 'user_alice', 'Alicia', {});
+			}
+		});
+		return { database, alice, bob };
+	};
+
+	test('updates the profile it asked about and leaves the newly chosen one open', async () => {
+		const { database, alice, bob } = await refreshDuring((database, _alice, bob) =>
+			switchActiveProfile(database, bob.profileId)
+		);
+		expect((await database.uiState.get('activeProfileId'))?.value).toBe(bob.profileId);
+		expect((await database.profiles.get(alice.profileId))?.displayName).toBe('Alicia de Vries');
+	});
+
+	test('does not sign a profile back in after it signed out', async () => {
+		const { database } = await refreshDuring((database) => database.authSlots.delete(ALICE_SLOT));
+		expect(await database.authSlots.get(ALICE_SLOT)).toBeUndefined();
 	});
 });
 

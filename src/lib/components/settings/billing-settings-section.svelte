@@ -10,6 +10,7 @@
 		refreshBillingProjection,
 		transferBillingOwner
 	} from '$lib/client/billing.js';
+	import { readPlanGrants } from '$lib/client/plan-grants.js';
 	import type { MaalDatabase } from '$lib/client/local/database.js';
 	import * as m from '$lib/paraglide/messages.js';
 	import BillingPlanPicker from '$lib/components/billing/billing-plan-picker.svelte';
@@ -43,6 +44,8 @@
 	} = $props();
 
 	let capability = $state<BillingCapability | null>(null);
+	/** WorkOS grants this person the plan, whatever the household's own subscription says. */
+	let planGranted = $state(false);
 	let prices = $state<readonly BillingPrice[]>([]);
 	let trialAvailable = $state(false);
 	let busy = $state(false);
@@ -62,14 +65,19 @@
 				? m.billing_grace_through({
 						date: new Date(capability.graceUntil!).toLocaleDateString()
 					})
-				: m.billing_no_active_plan()
+				: planGranted
+					? m.billing_active()
+					: m.billing_no_active_plan()
 	);
-	const hasPlan = $derived(capability?.state === 'enabled' || capability?.state === 'grace');
+	const hasPlan = $derived(
+		planGranted || capability?.state === 'enabled' || capability?.state === 'grace'
+	);
 	// The Worker opens the portal only for the billing owner, and only while they can manage.
 	const ownsBilling = $derived(canManage && capability?.subscriberUserId === workosUserId);
 
 	const useProjection = (projection: BillingProjectionEnvelope) => {
 		capability = projection.capability;
+		planGranted = projection.planGranted ?? false;
 		prices = projection.prices;
 		trialAvailable = projection.trialAvailable;
 	};
@@ -89,18 +97,20 @@
 
 	onMount(() => {
 		const subscription = liveQuery(async () => {
-			const [nextCapability, meta, membership] = await Promise.all([
+			const [nextCapability, meta, membership, grants] = await Promise.all([
 				database.billingCapabilities.get(householdId),
 				database.remoteProjectionMeta.get(`billing:${householdId}`),
 				database.memberships
 					.where('[householdId+workosUserId]')
 					.equals([householdId, workosUserId])
-					.first()
+					.first(),
+				readPlanGrants(database, workosUserId)
 			]);
 			const value = meta?.value;
 			return {
 				canManage: hasCachedPermission(membership, 'households:write'),
 				capability: nextCapability ?? null,
+				planGranted: grants.includes(householdId),
 				prices:
 					typeof value === 'object' &&
 					value !== null &&
@@ -117,6 +127,7 @@
 		}).subscribe((value) => {
 			canManage = value.canManage;
 			capability = value.capability;
+			planGranted = value.planGranted;
 			prices = value.prices;
 			trialAvailable = value.trialAvailable;
 		});

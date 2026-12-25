@@ -10,6 +10,7 @@ import {
 import type { MaalDatabase } from '$lib/client/local/database.js';
 import { markProfileReauthRequired } from '$lib/client/local/profiles.js';
 import type { OutboxRecord } from '$lib/client/local/records.js';
+import { readPlanGrants, setPlanGrant } from '$lib/client/plan-grants.js';
 import {
 	CURRENT_PROTOCOL_VERSION,
 	CURRENT_SCHEMA_VERSION
@@ -658,12 +659,14 @@ export const createUserSyncCoordinator = (
 		const householdIds = memberships.map(({ householdId }) => householdId);
 		const permissions = memberships.map(({ permissions }) => permissions);
 		const capabilities = await options.database.billingCapabilities.bulkGet(householdIds);
+		const grants = await readPlanGrants(options.database, options.workosUserId);
 		return {
 			householdIds,
-			fingerprint: JSON.stringify([permissions, capabilities]),
+			fingerprint: JSON.stringify([permissions, capabilities, grants]),
 			decision: JSON.stringify([
 				permissions,
-				capabilities.map((capability) => capability && { ...capability, stale: undefined })
+				capabilities.map((capability) => capability && { ...capability, stale: undefined }),
+				grants
 			])
 		};
 	};
@@ -675,19 +678,25 @@ export const createUserSyncCoordinator = (
 			await markProfileReauthRequired(options.database, options.authSlotId);
 		} else {
 			currentState = 'blocked';
-			const { memberships, billingCapabilities } = options.database;
+			const { authSlots, memberships, billingCapabilities } = options.database;
 			// One transaction, so a refresh lands wholly before the denial (and outranks it) or after
 			// it (and changes the fingerprint).
 			deniedCapability = await options.database.transaction(
 				'rw',
 				memberships,
 				billingCapabilities,
+				authSlots,
 				async () => {
 					const { householdIds, decision } = await capabilityInputs();
 					if (decision !== requestDecision) return null;
 					// Only this user's households decide this scope; other profiles' households are untouched.
 					for (const householdId of householdIds) {
 						await billingCapabilities.update(householdId, { stale: true });
+						// The Worker checked for a live grant and found none.
+						if (error instanceof SyncCapabilityDenied) {
+							const ownSlot = authSlots.where('authSlotId').equals(options.authSlotId);
+							await setPlanGrant(ownSlot, householdId, false);
+						}
 					}
 					return (await capabilityInputs()).fingerprint;
 				}

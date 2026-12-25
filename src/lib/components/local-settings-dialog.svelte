@@ -196,7 +196,11 @@
 		);
 		const mcpPaidAccess = mcpHouseholds.some(({ id }) => {
 			const capability: BillingCapability | undefined = capabilityByHousehold.get(id);
-			return capability?.state === 'enabled' || capability?.state === 'grace';
+			return (
+				capability?.state === 'enabled' ||
+				capability?.state === 'grace' ||
+				activeSlot?.grantedHouseholdIds?.includes(id) === true
+			);
 		});
 		const activeHouseholdMemberships = activeHouseholdId
 			? await database.memberships.where('householdId').equals(activeHouseholdId).toArray()

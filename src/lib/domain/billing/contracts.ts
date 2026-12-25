@@ -31,7 +31,7 @@ export const BillingCapabilitySchema = Schema.Struct({
 	validUntil: Schema.NullOr(UtcInstantSchema),
 	cancelAtPeriodEnd: Schema.Boolean,
 	stale: Schema.Boolean,
-	source: Schema.Literal('stripe-d1', 'workos-grant')
+	source: Schema.Literal('stripe-d1')
 });
 export type BillingCapability = typeof BillingCapabilitySchema.Type;
 
@@ -51,6 +51,8 @@ export type BillingPrice = typeof BillingPriceSchema.Type;
 export const BillingProjectionEnvelopeSchema = Schema.Struct({
 	schemaVersion: Schema.Literal(1),
 	capability: BillingCapabilitySchema,
+	/** WorkOS grants the person asking the Maal plan in this household; see `./grants.ts`. */
+	planGranted: Schema.optional(Schema.Boolean),
 	prices: Schema.Array(BillingPriceSchema),
 	trialAvailable: Schema.Boolean,
 	trialUnavailableReason: Schema.NullOr(

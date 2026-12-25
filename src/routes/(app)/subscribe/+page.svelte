@@ -11,6 +11,7 @@
 		refreshBillingProjection
 	} from '$lib/client/billing.js';
 	import { getBrowserDatabase } from '$lib/client/local/browser.js';
+	import { readPlanGrants } from '$lib/client/plan-grants.js';
 	import type { MaalDatabase } from '$lib/client/local/database.js';
 	import { activeHouseholdKey } from '$lib/client/local/profiles.js';
 	import * as m from '$lib/paraglide/messages.js';
@@ -31,6 +32,7 @@
 		canManage: boolean;
 		ownsBilling: boolean;
 		capability: BillingCapability | null;
+		planGranted: boolean;
 		prices: readonly BillingPrice[];
 		trialAvailable: boolean;
 	};
@@ -47,6 +49,7 @@
 		view = {
 			...view,
 			capability: projection.capability,
+			planGranted: projection.planGranted ?? false,
 			prices: projection.prices,
 			trialAvailable: projection.trialAvailable
 		};
@@ -61,14 +64,15 @@
 		const householdState = await local.uiState.get(activeHouseholdKey(profileId));
 		const householdId = typeof householdState?.value === 'string' ? householdState.value : null;
 		if (!householdId) return null;
-		const [household, membership, capability, projection] = await Promise.all([
+		const [household, membership, capability, projection, grants] = await Promise.all([
 			local.households.get(householdId),
 			local.memberships
 				.where('[householdId+workosUserId]')
 				.equals([householdId, profile.workosUserId])
 				.first(),
 			local.billingCapabilities.get(householdId),
-			local.remoteProjectionMeta.get(`billing:${householdId}`)
+			local.remoteProjectionMeta.get(`billing:${householdId}`),
+			readPlanGrants(local, profile.workosUserId)
 		]);
 		if (!household) return null;
 		const value = projection?.value;
@@ -87,6 +91,7 @@
 			// The Worker opens the portal only for the billing owner.
 			ownsBilling: canManage && capability?.subscriberUserId === profile.workosUserId,
 			capability: capability ?? null,
+			planGranted: grants.includes(householdId),
 			prices:
 				typeof value === 'object' &&
 				value !== null &&
@@ -224,7 +229,7 @@
 			</div>
 		{:else if !view.canManage}
 			<p class="text-center text-sm text-muted-foreground">{m.billing_manager_required()}</p>
-		{:else if view.capability?.state === 'enabled' || view.capability?.state === 'grace'}
+		{:else if view.planGranted || view.capability?.state === 'enabled' || view.capability?.state === 'grace'}
 			<div class="grid justify-items-center gap-3 text-center">
 				<p class="text-sm text-muted-foreground">
 					{m.billing_household_has_service({ householdName: view.householdName })}

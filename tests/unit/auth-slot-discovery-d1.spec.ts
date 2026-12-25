@@ -105,6 +105,55 @@ describe('authenticated household discovery', () => {
 		).toMatchObject([{ household: { name: 'Family kitchen' }, capability: { state: 'disabled' } }]);
 	});
 
+	test('sends a grant next to the subscription, so the person who pays can still manage it', async () => {
+		await database.prepare("INSERT INTO users (workos_user_id) VALUES ('user_alice')").run();
+		await database.prepare("INSERT INTO households (household_id) VALUES ('org_family')").run();
+		await database
+			.prepare(
+				`INSERT INTO billing_subscriptions
+				 (household_id, stripe_customer_id, stripe_subscription_id, stripe_price_id, status,
+				  subscriber_user_id, current_period_end)
+				 VALUES ('org_family', 'cus_family', 'sub_family', 'price_monthly', 'past_due',
+				         'user_alice', '2026-08-01T09:00:00.000Z')`
+			)
+			.run();
+		const discover = async () => {
+			const entries = await discoverActiveHouseholds({
+				database,
+				workosUserId: 'user_alice',
+				liveMemberships: [
+					{
+						membershipId: 'membership_alice',
+						householdId: 'org_family',
+						householdName: 'Family kitchen',
+						roleSlug: 'admin',
+						permissions: ['households:write', 'meals:read'],
+						billingGrant: true
+					}
+				],
+				now
+			});
+			return Schema.decodeUnknownSync(Schema.Array(HouseholdDiscoveryEntrySchema))(
+				JSON.parse(JSON.stringify(entries))
+			)[0];
+		};
+
+		expect(await discover()).toMatchObject({
+			planGranted: true,
+			capability: { state: 'disabled', stripeStatus: 'past_due', subscriberUserId: 'user_alice' }
+		});
+		await database
+			.prepare(
+				`INSERT INTO household_deletion_requests
+				 (household_id, requester_user_id, state, refunded_amount_minor, requested_at,
+				  recoverable_until, updated_at)
+				 VALUES ('org_family', 'user_alice', 'recoverable', 0, ?, '2026-10-01T00:00:00.000Z', ?)`
+			)
+			.bind(now, now)
+			.run();
+		expect(await discover()).toMatchObject({ planGranted: false });
+	});
+
 	test('requires a distinct post-recovery subscription before rediscovering paid capability', async () => {
 		await database.prepare("INSERT INTO users (workos_user_id) VALUES ('user_alice')").run();
 		await database.prepare("INSERT INTO households (household_id) VALUES ('org_family')").run();

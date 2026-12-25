@@ -74,7 +74,9 @@ export const HouseholdOnboardingEligibilityResponseSchema = versionedContract(
 export const HouseholdDiscoveryEntrySchema = Schema.Struct({
 	household: HouseholdSchema,
 	membership: MembershipSchema,
-	capability: BillingCapabilitySchema
+	capability: BillingCapabilitySchema,
+	/** WorkOS grants this person the Maal plan here, apart from the household's own subscription. */
+	planGranted: Schema.optional(Schema.Boolean)
 });
 export type HouseholdDiscoveryEntry = typeof HouseholdDiscoveryEntrySchema.Type;
 export const HouseholdInviteResponseSchema = versionedContract(HouseholdInviteSummarySchema);

@@ -19,7 +19,7 @@ import {
 	readLockedActiveProfile,
 	signedOutAuthSlotId
 } from '$lib/client/local/profiles.js';
-import type { AuthSlotRecord } from '$lib/client/local/records.js';
+import type { AuthSlotRecord, UiStateRecord } from '$lib/client/local/records.js';
 import {
 	LocaleSchema,
 	TimeZoneSchema,
@@ -134,11 +134,17 @@ const markSlotState = async (
 	return { state, profileId, authSlotId };
 };
 
+/**
+ * Writes a verified slot to this device. A `signIn` creates the profile when needed and opens it. A
+ * `refresh` only updates the profile the slot still belongs to, so an answer that arrives after a
+ * switch or a sign-out never changes which profile is open; `null` means the slot was gone.
+ */
 const upsertAuthenticatedSlot = async (
 	database: MaalDatabase,
 	metadata: Extract<AuthSlotMetadataType, { status: 'authenticated' }>,
-	options: { readonly locale: string; readonly timezone: string | null; readonly now: string }
-): Promise<AuthProjectionOutcome> => {
+	options: { readonly locale: string; readonly timezone: string | null; readonly now: string },
+	purpose: ProjectionPurpose
+): Promise<AuthProjectionOutcome | null> => {
 	const now = Schema.decodeUnknownSync(UtcInstantSchema)(options.now);
 	let projectedProfileId = '';
 
@@ -171,6 +177,7 @@ const upsertAuthenticatedSlot = async (
 			}
 
 			const profileForSlot = slot ? await database.profiles.get(slot.profileId) : null;
+			if (purpose === 'refresh' && (!profileForSlot || slot?.sessionState === 'revoked')) return;
 			const existing = profileForSlot ?? profileForUser ?? null;
 			const slotByProfile = new Map(slots.map((record) => [record.profileId, record]));
 			const priorSlot = existing ? slotByProfile.get(existing.profileId) : undefined;
@@ -201,7 +208,7 @@ const upsertAuthenticatedSlot = async (
 				pinSalt: pinReset ? null : (existing?.pinSalt ?? null),
 				pinVerifier: pinReset ? null : (existing?.pinVerifier ?? null),
 				lockPolicy: pinReset ? 'none' : (existing?.lockPolicy ?? 'none'),
-				lastUsedAt: now,
+				lastUsedAt: purpose === 'refresh' && existing ? existing.lastUsedAt : now,
 				authState: 'authenticated'
 			}) satisfies Profile;
 
@@ -214,12 +221,16 @@ const upsertAuthenticatedSlot = async (
 				.filter((row) => queuedSlotIds.has(row.authSlotId) && row.status !== 'acknowledged')
 				.modify({ authSlotId: metadata.authSlotId });
 			await database.profiles.put(profile);
+			const discovered = metadata.households ?? [];
 			await database.authSlots.put({
 				authSlotId: metadata.authSlotId,
 				profileId,
 				workosUserId: metadata.workosUserId,
 				sessionState: 'authenticated',
 				featureFlags: metadata.featureFlags ?? [],
+				grantedHouseholdIds: discovered
+					.filter(({ planGranted }) => planGranted)
+					.map(({ household }) => household.householdId),
 				lastRefreshedAt: metadata.verifiedAt,
 				lastVerifiedAt: metadata.verifiedAt,
 				nextRetryAt: null,
@@ -230,7 +241,6 @@ const upsertAuthenticatedSlot = async (
 				displayName: profile.displayName,
 				profilePictureUrl: profile.profilePictureUrl
 			});
-			const discovered = metadata.households ?? [];
 			if (discovered.length > 0) {
 				// A household with unsent local edits keeps them; sync reconciles it later.
 				const editedHouseholdIds = new Set(
@@ -251,8 +261,7 @@ const upsertAuthenticatedSlot = async (
 				await database.billingCapabilities.bulkPut(discovered.map(({ capability }) => capability));
 			}
 			if (pinReset) await database.uiState.delete(pinResetKey(profileId));
-			const uiState = [
-				{ key: 'activeProfileId', value: profileId },
+			const uiState: UiStateRecord[] = [
 				{
 					key: profileLockKey(profileId),
 					value:
@@ -260,6 +269,7 @@ const upsertAuthenticatedSlot = async (
 						(await database.uiState.get(profileLockKey(profileId)))?.value === true
 				}
 			];
+			if (purpose === 'signIn') uiState.push({ key: 'activeProfileId', value: profileId });
 			if (discovered.length > 0 && !(await database.uiState.get(activeHouseholdKey(profileId)))) {
 				uiState.push({
 					key: activeHouseholdKey(profileId),
@@ -270,8 +280,16 @@ const upsertAuthenticatedSlot = async (
 		}
 	);
 
-	return { state: 'authenticated', profileId: projectedProfileId, authSlotId: metadata.authSlotId };
+	return projectedProfileId
+		? {
+				state: 'authenticated',
+				profileId: projectedProfileId,
+				authSlotId: metadata.authSlotId
+			}
+		: null;
 };
+
+type ProjectionPurpose = 'signIn' | 'refresh';
 
 interface ProjectionOptions {
 	readonly fetcher?: Fetch;
@@ -280,11 +298,15 @@ interface ProjectionOptions {
 	readonly now?: string;
 }
 
-export const projectAuthCallback = (
+export const projectAuthCallback = async (
 	database: MaalDatabase,
 	marker: AuthCallbackMarker,
 	options: ProjectionOptions = {}
-): Promise<AuthProjectionOutcome> => projectAuthSlot(database, marker.authSlotId, options, true);
+): Promise<AuthProjectionOutcome> => {
+	const outcome = await projectAuthSlot(database, marker.authSlotId, options, 'signIn');
+	if (!outcome) throw new AuthSlotMetadataInvalid({ authSlotId: marker.authSlotId });
+	return outcome;
+};
 
 /**
  * Re-reads the active profile's slot once it opens (PIN entry, switching or launch), so household,
@@ -303,18 +325,24 @@ export const refreshActiveProfileSlot = async (
 	}
 	const slot = await database.authSlots.where('profileId').equals(profile.profileId).first();
 	if (!slot || slot.sessionState === 'revoked' || !isAuthSlotId(slot.authSlotId)) return null;
-	return projectAuthSlot(database, slot.authSlotId, options, false);
+	const { authSlotId } = slot;
+	const refresh = () => projectAuthSlot(database, authSlotId, options, 'refresh');
+	// The Worker may renew the session, and a renewal token works once. Two tabs that reopen together
+	// take turns, so the second sends the cookie the first one received.
+	return globalThis.navigator?.locks
+		? globalThis.navigator.locks.request(`maal-auth-slot:${authSlotId}`, refresh)
+		: refresh();
 };
 
-/** `marksUnavailableStale`: a sign-in that cannot be verified marks the profile `stale`. */
+/** A `signIn` that cannot be verified marks the profile `stale`; a `refresh` leaves it as it was. */
 const projectAuthSlot = async (
 	database: MaalDatabase,
 	authSlotId: AuthSlotId,
 	options: ProjectionOptions,
-	marksUnavailableStale: boolean
-): Promise<AuthProjectionOutcome> => {
+	purpose: ProjectionPurpose
+): Promise<AuthProjectionOutcome | null> => {
 	const markUnavailable = async () => {
-		if (marksUnavailableStale) await markSlotState(database, authSlotId, 'stale');
+		if (purpose === 'signIn') await markSlotState(database, authSlotId, 'stale');
 	};
 	const fetcher = options.fetcher ?? globalThis.fetch;
 	let response: Response;
@@ -351,7 +379,7 @@ const projectAuthSlot = async (
 		throw new AuthSlotMetadataInvalid({ authSlotId });
 	}
 
-	if (metadata.status === 'stale' && !marksUnavailableStale) {
+	if (metadata.status === 'stale' && purpose === 'refresh') {
 		throw new AuthSlotMetadataUnavailable({ authSlotId, status: response.status });
 	}
 	if (metadata.status !== 'authenticated') {
@@ -359,11 +387,16 @@ const projectAuthSlot = async (
 	}
 
 	try {
-		return await upsertAuthenticatedSlot(database, metadata, {
-			locale: options.locale ?? 'en-US',
-			timezone: options.timezone ?? null,
-			now: options.now ?? new Date().toISOString()
-		});
+		return await upsertAuthenticatedSlot(
+			database,
+			metadata,
+			{
+				locale: options.locale ?? 'en-US',
+				timezone: options.timezone ?? null,
+				now: options.now ?? new Date().toISOString()
+			},
+			purpose
+		);
 	} catch (cause) {
 		if (cause instanceof AuthSlotProjectionIdentityMismatch) {
 			await markSlotState(database, authSlotId, 'reauthRequired');

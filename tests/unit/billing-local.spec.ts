@@ -382,7 +382,7 @@ describe('local billing projection', () => {
 
 	it('commits capability and projection metadata in Dexie', async () => {
 		database = await openMaalDatabase(`billing-projection-${crypto.randomUUID()}`);
-		await applyBillingProjection(database, projection());
+		await applyBillingProjection(database, projection(), 'a'.repeat(32));
 		await expect(database.billingCapabilities.get('org_kitchen')).resolves.toMatchObject({
 			state: 'enabled',
 			stripeStatus: 'active'
@@ -392,6 +392,49 @@ describe('local billing projection', () => {
 			value: { trialAvailable: false }
 		});
 	});
+
+	it.each([['user_alice', 'user_bob'] as const, ['user_bob', 'user_alice'] as const])(
+		'keeps a personal grant with its owner when %s refreshes before %s',
+		async (...order) => {
+			database = await openMaalDatabase(`billing-grant-${crypto.randomUUID()}`);
+			const slots = { user_alice: 'a'.repeat(32), user_bob: 'b'.repeat(32) };
+			const aliceProfileId = await seedSignedInAlice(database, ['org_kitchen']);
+			const aliceSlot = (await database.authSlots.toArray())[0]!;
+			await database.authSlots.clear();
+			await database.authSlots.bulkPut([
+				{ ...aliceSlot, authSlotId: slots.user_alice },
+				{ ...aliceSlot, authSlotId: slots.user_bob, profileId: 'bob', workosUserId: 'user_bob' }
+			]);
+			await database.memberships.put({
+				...membershipIn('org_kitchen'),
+				membershipId: 'membership_bob',
+				workosUserId: 'user_bob'
+			});
+			// WorkOS grants Alice the plan; the household itself has no subscription.
+			for (const user of order) {
+				await refreshBillingProjection(
+					database,
+					user === 'user_alice' ? aliceProfileId : 'bob',
+					'org_kitchen',
+					async () =>
+						Response.json({
+							...projection(),
+							capability: neverPaid('org_kitchen'),
+							planGranted: user === 'user_alice'
+						})
+				);
+			}
+
+			// Months later, on a device that never closed the app, a grant without an end still holds.
+			const later = new Date('2027-06-01T00:00:00.000Z');
+			const syncs = async (user: string) => [
+				(await resolveLocalUserSyncCapability(database!, user, later)).enabled,
+				(await resolveLocalHouseholdSyncCapability(database!, user, 'org_kitchen', later)).enabled
+			];
+			expect(await syncs('user_alice')).toEqual([true, true]);
+			expect(await syncs('user_bob')).toEqual([false, false]);
+		}
+	);
 
 	it('contacts billing only for an explicit refresh and persists the response', async () => {
 		database = await openMaalDatabase(`billing-refresh-${crypto.randomUUID()}`);

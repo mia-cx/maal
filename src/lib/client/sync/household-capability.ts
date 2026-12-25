@@ -1,4 +1,5 @@
 import type { MaalDatabase } from '$lib/client/local/database.js';
+import { readPlanGrants } from '$lib/client/plan-grants.js';
 import { billingCapabilityIsEnabledAt } from '$lib/domain/billing/capability.js';
 import type { HouseholdPermission } from '$lib/domain/household/contracts.js';
 
@@ -27,17 +28,11 @@ export const resolveLocalHouseholdSyncCapability = async (
 		return { enabled: false, stale: false, membershipActive: false, permissions: [] };
 	}
 	const capability = await database.billingCapabilities.get(householdId);
-	if (!capability || !billingCapabilityIsEnabledAt(capability, now.getTime())) {
-		return {
-			enabled: false,
-			stale: capability?.stale ?? false,
-			membershipActive: true,
-			permissions: membership.permissions
-		};
-	}
+	const paid = capability !== undefined && billingCapabilityIsEnabledAt(capability, now.getTime());
+	const granted = (await readPlanGrants(database, workosUserId)).includes(householdId);
 	return {
-		enabled: true,
-		stale: capability.stale,
+		enabled: paid || granted,
+		stale: capability?.stale ?? false,
 		membershipActive: true,
 		permissions: membership.permissions
 	};
