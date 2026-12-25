@@ -25,8 +25,10 @@ complete. A household subscription adds sync, collaboration, and MCP access.
 - The database tables start from one clean version, for D1 and for the device.
 - The catalog ships 488 foods with weights, and every unit, named in all 10 languages. About 60% of the
   ingredient lines in test recipes find their food ([corrections](https://github.com/mia-cx/maal/issues/229)).
-- The meal plan and the homepage have the new look described in [DESIGN.md](DESIGN.md). The homepage is in
-  10 languages, the planner mostly in English.
+- The whole app has the new look described in [DESIGN.md](DESIGN.md), and speaks 10 languages. Only the legal
+  pages are English only.
+- On staging, errors go to Sentry in the EU. Production needs the steps in the
+  [release checklist](https://github.com/mia-cx/maal/issues/219) first.
 
 ## Decisions
 
@@ -42,6 +44,9 @@ complete. A household subscription adds sync, collaboration, and MCP access.
   community.
 - **Recipes and meals keep normalized tables** instead of JSON columns, so they can be indexed and counted.
 - **One damaged record never hides the rest.** The app skips it, shows everything else, and says so.
+- **Error reports hold no personal data, and no error messages.** A message can repeat an allergy or an email
+  address, so Sentry only gets the type of error and the place in our code.
+- **What someone can't eat outlives the household that named the food.** The preference carries the name itself.
 - **People can delete their own account in v1.**
 - **After the first release, migrations only go forward.**
 - **Sending a list to a store and comparing prices are free for everyone.** One index serves everybody, and
