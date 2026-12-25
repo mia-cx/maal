@@ -1059,6 +1059,8 @@ describe('prototype display compatibility', () => {
 		});
 		databases.push(database);
 		databaseNames.add(database.name);
+		await signIn(database);
+		await joinHousehold(database, 'household_one');
 		// The foods never finish, so a save that waits for them never does either.
 		vi.spyOn(database.foods, 'bulkPut').mockReturnValue(
 			Dexie.Promise.resolve(new Promise(() => {}))
