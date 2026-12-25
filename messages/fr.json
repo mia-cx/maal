@@ -70,6 +70,7 @@
 	"household_back_to_meal_plan": "Retour au planning",
 	"household_set_up_your_household": "Configurez votre foyer",
 	"household_household_name": "Nom du foyer",
+	"household_kitchen_of": "Chez {name}",
 	"household_home": "Maison",
 	"household_invite_code": "Code d’invitation",
 	"household_paste_an_invite_code": "Collez un code d’invitation",

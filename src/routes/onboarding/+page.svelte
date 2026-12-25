@@ -46,7 +46,9 @@
 				database,
 				profileId: profile.profileId,
 				hasHouseholds: households.length > 0,
-				defaultHouseholdName: `${profile.displayName || profile.email?.split('@')[0] || ''}'s kitchen`
+				defaultHouseholdName: m.household_kitchen_of({
+					name: profile.displayName || profile.email?.split('@')[0] || ''
+				})
 			} as const;
 		}).subscribe({
 			next: (state) => {
