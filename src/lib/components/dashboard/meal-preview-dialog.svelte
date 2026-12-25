@@ -57,7 +57,8 @@
 	let wasOpen = $state(false);
 	let scheduledDate = $state('');
 	let scheduledDateValue = $state<DateValue | undefined>();
-	let startCookingTime = $state('');
+	/** What is typed as the start time, until it is a whole time and moves the eating time. */
+	let startCookingDraft = $state<string | null>(null);
 	let startEatingTime = $state('');
 	let titleDraft = $state('');
 	let descriptionDraft = $state('');
@@ -89,7 +90,9 @@
 			convertInstructionTemperatures(instruction, unitPreferences)
 		)
 	);
-	const cookTimeMinutes = $derived(meal?.cookTimeMinutes ?? fallbackDurationMinutes);
+	const cookTimeMinutes = $derived(
+		meal?.cookTimeMinutes ?? meal?.adjustedCookTimeMinutes ?? fallbackDurationMinutes
+	);
 	const adjustedCookTimeMinutes = $derived(meal?.adjustedCookTimeMinutes ?? cookTimeMinutes);
 	const plannedCookName = $derived(
 		householdMembers.find((member) => member.userId === plannedCookDraft)?.name ??
@@ -161,16 +164,18 @@
 	};
 
 	const updateStartEating = (time: string) => {
-		const minuteTime = timeTextFromInput(time);
-		startEatingTime = minuteTime;
-		if (isMinuteTime(minuteTime))
-			startCookingTime = timeOffset(minuteTime, -adjustedCookTimeMinutes);
+		startEatingTime = timeTextFromInput(time);
+		startCookingDraft = null;
 	};
 
 	const updateStartCooking = (time: string) => {
 		const minuteTime = timeTextFromInput(time);
-		startCookingTime = minuteTime;
-		if (isMinuteTime(minuteTime)) startEatingTime = timeOffset(minuteTime, adjustedCookTimeMinutes);
+		if (!isMinuteTime(minuteTime)) {
+			startCookingDraft = minuteTime;
+			return;
+		}
+		startCookingDraft = null;
+		startEatingTime = timeOffset(minuteTime, adjustedCookTimeMinutes);
 	};
 
 	const dateFromInput = (date: string): Date | null => {
@@ -197,6 +202,10 @@
 		if (startEatingTime === '') return undefined;
 		return isMinuteTime(startEatingTime) ? startEatingTime : meal?.time;
 	});
+	// Never stored: the cooking time can change while the meal is open, when a check-in syncs.
+	const startCookingTime = $derived(
+		startCookingDraft ?? (editedTime ? timeOffset(editedTime, -adjustedCookTimeMinutes) : '')
+	);
 
 	const mealDraft = (): Meal | null => {
 		if (!meal) return null;
@@ -255,7 +264,7 @@
 		scheduledDate = meal?.date ?? '';
 		syncScheduledDateValue(scheduledDate);
 		startEatingTime = meal?.time ? normalizeTimeToMinute(meal.time) : '';
-		startCookingTime = meal?.time ? timeOffset(meal.time, -adjustedCookTimeMinutes) : '';
+		startCookingDraft = null;
 		titleDraft = meal?.title ?? '';
 		descriptionDraft = meal?.description ?? '';
 		cookTimeDraft = String(meal?.cookTimeMinutes ?? fallbackDurationMinutes);
@@ -428,7 +437,7 @@
 										<span class="font-semibold text-foreground"
 											>{formatMinutes(cookTimeMinutes)}</span
 										>{#if adjustedCookTimeMinutes !== cookTimeMinutes}<span class="mx-1.5">·</span
-											>{m.plan_adjusted()}
+											>{m.plan_in_your_household()}
 											<span class="font-semibold text-foreground"
 												>{formatMinutes(adjustedCookTimeMinutes)}</span
 											>{/if}

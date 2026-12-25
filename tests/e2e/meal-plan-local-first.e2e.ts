@@ -350,6 +350,51 @@ test('plans while offline and reloads from Dexie without content API requests', 
 	expect(d1CapableRequests).toEqual([]);
 });
 
+test('starts cooking by the household’s own time right after a check-in, offline too', async ({
+	context,
+	page
+}) => {
+	await page.clock.setFixedTime(new Date('2026-08-24T12:00:00.000Z'));
+	await page.setViewportSize({ width: 1280, height: 820 });
+	await seed(page);
+	await planRecipeOn(page, '2026-08-23');
+	await addRecipeToPool(page);
+	const { targetDay: later } = await planRecipeOn(page, '2026-08-26');
+	// Both are on the table at half past six, and Alice cooks.
+	await page.evaluate(async () => {
+		const database = await new Promise<IDBDatabase>((resolve, reject) => {
+			const request = indexedDB.open('maal-v2:production');
+			request.onerror = () => reject(request.error);
+			request.onsuccess = () => resolve(request.result);
+		});
+		await new Promise<void>((resolve, reject) => {
+			const transaction = database.transaction('meals', 'readwrite');
+			transaction.objectStore('meals').openCursor().onsuccess = (event) => {
+				const cursor = (event.target as IDBRequest<IDBCursorWithValue | null>).result;
+				if (!cursor) return;
+				cursor.update({ ...cursor.value, time: '18:30', plannedCookUserId: 'user_alice' });
+				cursor.continue();
+			};
+			transaction.oncomplete = () => resolve();
+			transaction.onerror = () => reject(transaction.error);
+		});
+		database.close();
+	});
+	await page.reload();
+	await expect(later).toContainText('18:05');
+	await context.setOffline(true);
+
+	await page.getByRole('button', { name: 'Check in' }).first().click();
+	await expect(page.getByLabel('Cooking time (minutes)')).toHaveValue('25');
+	await page.getByLabel('Cooking time (minutes)').fill('40');
+	await page.getByRole('button', { name: 'Save check-in' }).click();
+
+	await expect(later).toContainText('17:50');
+	await expect(later).toContainText('40 min');
+	const recipe = (await readStore(page, 'recipes'))[0]!;
+	expect(recipe.cookTimeMinutes).toBe(25);
+});
+
 test('reacts to indexed range writes and preserves keyboard modes and focused check-ins', async ({
 	context,
 	page

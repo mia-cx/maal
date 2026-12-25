@@ -120,7 +120,7 @@
 	"plan_cook": "Vem lagar",
 	"plan_unassigned": "Ingen än",
 	"plan_meal_name": "Måltidens namn",
-	"plan_adjusted": "Justerat:",
+	"plan_in_your_household": "I ditt hushåll:",
 	"plan_week_number": "Vecka {number}",
 	"plan_serves": "Portioner",
 	"plan_ingredients_are_not_saved_yet": "Inga ingredienser",

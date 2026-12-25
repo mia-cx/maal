@@ -19,38 +19,57 @@ const scheduleCheckIn = (checkIn: MealCheckIn | undefined): ScheduleMealCheckIn 
 			}
 		: undefined;
 
-/**
- * Maps a stored meal to the schedule's view model. Pass only the active profile's own check-in:
- * it fills the card's check-in state and the check-in dialog. Like the prototype, a meal carries no
- * familiarity or adjusted cook time, so cards use the neutral load default.
- */
+interface ScheduleMealContext {
+	/** Only the active profile's own: it fills the card's check-in state and the check-in dialog. */
+	readonly checkIn?: MealCheckIn;
+	readonly householdTimeZone?: string;
+	/** From {@link readOwnCookTimes}. */
+	readonly ownCookTimes?: ReadonlyMap<string, number>;
+	/** The meals that no longer follow their recipe, from the meal queries. */
+	readonly ownContent?: ReadonlySet<string>;
+}
+
+/** How long the household takes for this meal, unless the meal has a time that someone gave it. */
+const adjustedCookTime = (
+	{ id, sourceRecipeId, cookTimeMinutes }: MealAggregate,
+	{ ownCookTimes, ownContent }: ScheduleMealContext
+): number | undefined =>
+	ownContent?.has(id) && cookTimeMinutes !== null
+		? undefined
+		: ownCookTimes?.get(sourceRecipeId ?? '');
+
+/** Maps a stored meal to the schedule's view model. A meal carries no familiarity. */
 export const mealAggregateToScheduleMeal = (
 	meal: MealAggregate,
-	checkIn?: MealCheckIn,
-	householdTimeZone?: string
-): Meal => ({
-	id: meal.id,
-	...(meal.sourceRecipeId === null ? {} : { userRecipeId: meal.sourceRecipeId }),
-	title: meal.title,
-	...(meal.date === null ? {} : { date: meal.date }),
-	...(meal.time === null ? {} : { time: meal.time }),
-	...(meal.sortOrder === null ? {} : { sortOrder: meal.sortOrder }),
-	status: meal.status,
-	...(meal.plannedCookUserId === null ? {} : { plannedCookWorkosUserId: meal.plannedCookUserId }),
-	...(meal.prepTimeMinutes === null ? {} : { prepTimeMinutes: meal.prepTimeMinutes }),
-	...(meal.cookTimeMinutes === null ? {} : { cookTimeMinutes: meal.cookTimeMinutes }),
-	...(meal.plannedYield === null ? {} : { servingsPlanned: meal.plannedYield }),
-	...(meal.yield === null ? {} : { baseServings: meal.yield }),
-	...(meal.imageUrl === null ? {} : { image: meal.imageUrl }),
-	...(meal.description === null ? {} : { description: meal.description }),
-	ingredients: meal.ingredients.toSorted((left, right) => left.lineIndex - right.lineIndex),
-	recipeLanguage: meal.sourceLanguage,
-	instructions: meal.instructions
-		.toSorted((left, right) => left.stepIndex - right.stepIndex)
-		.map(({ text }) => text),
-	...(checkIn ? { latestVerdict: checkIn.verdict, latestCheckIn: scheduleCheckIn(checkIn) } : {}),
-	...(householdTimeZone ? { householdTimeZone } : {})
-});
+	context: ScheduleMealContext = {}
+): Meal => {
+	const { checkIn, householdTimeZone } = context;
+	const adjustedCookTimeMinutes = adjustedCookTime(meal, context);
+	return {
+		id: meal.id,
+		...(meal.sourceRecipeId === null ? {} : { userRecipeId: meal.sourceRecipeId }),
+		title: meal.title,
+		...(meal.date === null ? {} : { date: meal.date }),
+		...(meal.time === null ? {} : { time: meal.time }),
+		...(meal.sortOrder === null ? {} : { sortOrder: meal.sortOrder }),
+		status: meal.status,
+		...(meal.plannedCookUserId === null ? {} : { plannedCookWorkosUserId: meal.plannedCookUserId }),
+		...(meal.prepTimeMinutes === null ? {} : { prepTimeMinutes: meal.prepTimeMinutes }),
+		...(meal.cookTimeMinutes === null ? {} : { cookTimeMinutes: meal.cookTimeMinutes }),
+		...(adjustedCookTimeMinutes === undefined ? {} : { adjustedCookTimeMinutes }),
+		...(meal.plannedYield === null ? {} : { servingsPlanned: meal.plannedYield }),
+		...(meal.yield === null ? {} : { baseServings: meal.yield }),
+		...(meal.imageUrl === null ? {} : { image: meal.imageUrl }),
+		...(meal.description === null ? {} : { description: meal.description }),
+		ingredients: meal.ingredients.toSorted((left, right) => left.lineIndex - right.lineIndex),
+		recipeLanguage: meal.sourceLanguage,
+		instructions: meal.instructions
+			.toSorted((left, right) => left.stepIndex - right.stepIndex)
+			.map(({ text }) => text),
+		...(checkIn ? { latestVerdict: checkIn.verdict, latestCheckIn: scheduleCheckIn(checkIn) } : {}),
+		...(householdTimeZone ? { householdTimeZone } : {})
+	};
+};
 
 export const recipeAggregateToPickerItem = (recipe: RecipeAggregate): RecipeMenuItem =>
 	recipeAggregateToMenuItem(recipe);

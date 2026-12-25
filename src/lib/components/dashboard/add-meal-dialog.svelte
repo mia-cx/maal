@@ -189,7 +189,7 @@
 						onclick={() => chooseOption(option)}
 					>
 						{#if option.type === 'existing'}
-							{@const minutes = option.recipe.cookTimeMinutes}
+							{@const minutes = option.recipe.ownCookTimeMinutes ?? option.recipe.cookTimeMinutes}
 							<MealPlate
 								title={option.recipe.title}
 								image={option.recipe.image}

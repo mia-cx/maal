@@ -967,7 +967,7 @@ describe('meal sheet edits', () => {
 			}
 		);
 
-		const scheduled = mealAggregateToScheduleMeal(cooked, checkIn);
+		const scheduled = mealAggregateToScheduleMeal(cooked, { checkIn });
 
 		expect(scheduled).not.toHaveProperty('familiarity');
 		expect(scheduled).not.toHaveProperty('adjustedCookTimeMinutes');

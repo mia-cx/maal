@@ -17,7 +17,7 @@ export const timeFromMinutes = (minutes: number): string => {
 	return `${hours}:${String(wrapped % 60).padStart(2, '0')}`;
 };
 
-/** How long the meal cooks, in minutes. */
+/** How long the meal cooks, in minutes: what it takes the household, and otherwise what the recipe says. */
 export const cookMinutes = (meal: Meal): number =>
 	meal.adjustedCookTimeMinutes ?? meal.cookTimeMinutes ?? 0;
 

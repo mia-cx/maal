@@ -7,6 +7,14 @@ import { myMenuRecipes } from '$lib/components/menu/my-menu-fixtures.js';
 import type { RecipeMenuItem } from '$lib/menu/menu-types.js';
 import '../../src/routes/layout.css';
 
+test('a recipe is listed with the household’s own time', async () => {
+	const recipes = [
+		{ ...myMenuRecipes[0]!, title: 'Soup', cookTimeMinutes: 20, ownCookTimeMinutes: 35 }
+	];
+	render(AddMealDialog, { open: true, recipes, onexisting: vi.fn() });
+	await expect.element(page.getByRole('option', { name: 'Soup' })).toHaveTextContent('35 min');
+});
+
 test('the arrow keys keep the active recipe in sight, and the field points to it', async () => {
 	await page.viewport(390, 844);
 	const onexisting = vi.fn<(recipe: RecipeMenuItem) => void>();

@@ -172,7 +172,7 @@ describe('recipe statistics', () => {
 			plannedCount: 4,
 			timesCooked: 2,
 			lastCookedAt: '2026-08-12',
-			averageActualMinutes: 35,
+			ownCookTimeMinutes: 35,
 			latestVerdict: 'avoid',
 			reviewSummary: {
 				worthRepeating: 1,
@@ -260,7 +260,7 @@ describe('recipe menu adapter statistics', () => {
 			plannedCount: 3,
 			timesCooked: 2,
 			lastCookedAt: '2026-08-12',
-			averageActualMinutes: 35,
+			ownCookTimeMinutes: 35,
 			latestVerdict: 'repeat' as const,
 			reviewSummary: { worthRepeating: 2, neutral: 0, neverAgain: 0, notes: ['Again'] }
 		};
@@ -272,7 +272,7 @@ describe('recipe menu adapter statistics', () => {
 			timesCooked: item.timesCooked,
 			plannedCount: item.plannedCount,
 			lastCookedAt: item.lastCookedAt,
-			averageActualMinutes: item.averageActualMinutes,
+			ownCookTimeMinutes: item.ownCookTimeMinutes,
 			latestVerdict: item.latestVerdict,
 			reviewSummary: item.reviewSummary
 		}).toEqual(emptyRecipeStats());
