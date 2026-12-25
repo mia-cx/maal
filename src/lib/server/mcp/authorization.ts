@@ -4,6 +4,7 @@ import type { LiveWorkOSMembership } from '$lib/server/auth-slots/adapter.js';
 import { authSlotAdapterFor } from '$lib/server/auth-slots/index.js';
 import { expandWorkOSPermissions } from '$lib/domain/household/permissions.js';
 import { householdEnablesRemoteService } from '$lib/server/billing/entitlement.js';
+import { reportError } from '$lib/server/observability/report-error.js';
 
 import {
 	MCP_ACCESS_TOKEN_PREFIX,
@@ -258,6 +259,7 @@ export const mcpAuthorizationResponse = (cause: unknown, origin: string): Respon
 			{ status: 403, headers: { 'cache-control': 'no-store' } }
 		);
 	}
+	reportError(cause);
 	return Response.json(
 		{ error: 'mcp_authorization_unavailable' },
 		{ status: 503, headers: { 'cache-control': 'no-store' } }

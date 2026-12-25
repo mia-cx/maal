@@ -1,4 +1,5 @@
 import { readAuthSlotConfig } from '$lib/server/auth-slots/config.js';
+import { reportError } from '$lib/server/observability/report-error.js';
 import { readLimitedText, RecipeImportFetchError } from '$lib/server/recipe-import/fetch.js';
 
 import { MAAL_API_SCOPES } from '../contracts.js';
@@ -241,6 +242,7 @@ const errorResponse = (cause: unknown): Response => {
 			error: cause instanceof Error ? cause.name : 'UnknownError'
 		})
 	);
+	reportError(cause);
 	return Response.json(
 		{ error: 'server_error', error_description: 'Maal could not answer. Try again later.' },
 		{ status: 503, headers: secretHeaders }

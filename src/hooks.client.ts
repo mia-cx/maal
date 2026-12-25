@@ -1,9 +1,30 @@
-import type { ClientInit } from '@sveltejs/kit';
+import type { ClientInit, HandleClientError } from '@sveltejs/kit';
 
 import { chosenLanguage, rememberLanguage, startLanguage } from '$lib/current-language.svelte.js';
 import { followsPerson, languageFor, takeLanguage } from '$lib/language.js';
 import { baseLocale, deLocalizeUrl, toLocale } from '$lib/paraglide/runtime';
 import { withoutWww } from '$lib/www-redirect.js';
+
+/** Sends an error to Sentry. A build without a `VITE_SENTRY_DSN` doesn't contain the code for it. */
+const report = (error: unknown): void => {
+	if (!import.meta.env.VITE_SENTRY_DSN) return;
+	// The browser hides the error of a script from another site.
+	if (!error) return;
+	// A report that can't load or leave, such as offline, is dropped and never becomes an error itself.
+	import('$lib/client/report-error.js')
+		.then(({ reportError }) => reportError(error))
+		.catch(() => {});
+};
+
+if (import.meta.env.VITE_SENTRY_DSN) {
+	window.addEventListener('error', (event) => report(event.error));
+	window.addEventListener('unhandledrejection', (event) => report(event.reason));
+}
+
+export const handleError: HandleClientError = ({ error, status }) => {
+	console.error(error);
+	if (status !== 404) report(error);
+};
 
 export const init: ClientInit = async () => {
 	const canonical = withoutWww(window.location.href);
