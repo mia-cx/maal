@@ -74,6 +74,11 @@
 	<Dialog.Content
 		showCloseButton={false}
 		class={extra ? 'sm:max-w-lg' : 'sm:max-w-[26rem]'}
+		onOpenAutoFocus={(event) => {
+			// Otherwise the first button gets it, and that is `extra`.
+			event.preventDefault();
+			cancelButton?.focus();
+		}}
 		onkeydown={(event) => {
 			if (event.key === 'Enter' && event.repeat) event.preventDefault();
 		}}
