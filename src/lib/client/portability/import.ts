@@ -136,7 +136,8 @@ const portableValue = (value: unknown): unknown => {
 	return Object.fromEntries(
 		Object.entries(value)
 			.filter(
-				([key]) => !['conflictClocks', 'revision', 'schemaVersion', 'searchTokens'].includes(key)
+				([key]) =>
+					!['conflictClocks', 'revision', 'schemaVersion', 'searchTokens', 'foodName'].includes(key)
 			)
 			.toSorted(([left], [right]) => left.localeCompare(right))
 			.map(([key, field]) => [key, portableValue(field)])
@@ -407,7 +408,7 @@ const recordLabel = (
 	if (typeof own === 'string') {
 		return store === 'meals' && typeof row.date === 'string' ? `${own} · ${row.date}` : own;
 	}
-	return names.get(text(row.foodId ?? row.baseUnitId ?? row.mealId)) ?? '';
+	return names.get(text(row.foodId ?? row.baseUnitId ?? row.mealId)) ?? text(row.foodName);
 };
 
 const addWrite = (
@@ -456,7 +457,17 @@ const resolveCandidate = async (
 			: { action: 'write', id: importedId, copied: false };
 	}
 	const localId = rowId(store, local);
+	// Replace writes the archived content under the local ID. D1 allows one row per natural key, so
+	// a delete plus an insert under a new ID could reach the server in the wrong order.
+	const replace = () => {
+		const replaced = state.replacements.get(store) ?? new Set<string>();
+		replaced.add(localId);
+		state.replacements.set(store, replaced);
+		return { action: 'write', id: localId, copied: false } as const;
+	};
 	if (equals(local, row)) {
+		// The same preference, and only the archive knows the name of its food.
+		if (typeof row.foodName === 'string' && typeof local.foodName !== 'string') return replace();
 		state.matched.push(row);
 		return { action: 'skip', id: localId, copied: false };
 	}
@@ -485,12 +496,7 @@ const resolveCandidate = async (
 	}
 	if (resolution === 'keep-local') return { action: 'skip', id: localId, copied: false };
 	if (resolution === 'import-as-copy') return { action: 'write', id: uuidv7(), copied: true };
-	// Replace writes the archived content under the local ID. D1 allows one row per natural key, so
-	// a delete plus an insert under a new ID could reach the server in the wrong order.
-	const replaced = state.replacements.get(store) ?? new Set<string>();
-	replaced.add(localId);
-	state.replacements.set(store, replaced);
-	return { action: 'write', id: localId, copied: false };
+	return replace();
 };
 
 /** What makes two aliases or weights say the same thing. A unit or food only has its ID. */
@@ -788,7 +794,8 @@ const validatePlannedReferences = async (
 		requireReference(row.recipeVersionId, versionIds, 'pinned recipe version');
 	}
 	for (const row of state.writes.get('userFoodPreferences') ?? []) {
-		requireReference(row.foodId, foodIds, 'food preference');
+		// A food whose household is gone is known by the name the preference carries.
+		if (typeof row.foodName !== 'string') requireReference(row.foodId, foodIds, 'food preference');
 	}
 	for (const store of ['userFoodDisplayPreferences', 'householdFoodDisplayPreferences'] as const) {
 		for (const row of state.writes.get(store) ?? []) {

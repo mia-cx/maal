@@ -108,6 +108,17 @@ const readUsedRows = async (
 	return held.map(({ household_id }) => household_id);
 };
 
+/**
+ * SQL for the name that a household gave food `?1`, which it keeps to itself, or null. Only for its
+ * member `?2`: anyone else can meet the food's ID in a recipe, and may not learn its name.
+ */
+export const KEPT_FOOD_NAME_SQL = `(SELECT name.alias FROM food_aliases name
+	JOIN foods food ON food.id = name.food_id
+	JOIN household_memberships member ON member.household_id = food.household_id
+	WHERE name.food_id = ?1 AND name.deleted_at IS NULL
+	AND member.workos_user_id = ?2 AND member.status = 'active'
+	ORDER BY name.default_for_locale DESC, name.created_at, name.id LIMIT 1)`;
+
 /** The foods and units a catalog row says something about, or is based on. */
 const describedRows = (kind: CatalogEntityKind, row: CatalogRow) => {
 	const fields = row as CatalogRow & Record<string, unknown>;
@@ -296,7 +307,8 @@ const sharedEntity = (
 
 /**
  * Reads shared rows in review. A row a household keeps never matches, whatever `where` says: a
- * meal planned elsewhere can use one, and a row without a submitter equals another without one.
+ * meal planned elsewhere can use one, and a row without a submitter equals another without one. Nor
+ * does the emptied food of a household that is gone, which only keeps an ID valid.
  */
 const readCatalog = async (
 	database: D1Database,
@@ -310,7 +322,9 @@ const readCatalog = async (
 					await queryAll(
 						database,
 						`SELECT * FROM ${CATALOG_TABLES[kind]} AS shared
-						 WHERE status = 'in_review' AND household_id IS NULL AND (${where(kind)})`,
+						 WHERE status = 'in_review' AND household_id IS NULL
+						 AND NOT (submitted_by_user_id IS NULL AND deleted_at IS NOT NULL)
+						 AND (${where(kind)})`,
 						...binds
 					)
 				).flatMap((row) => sharedEntity(kind, row) ?? [])
@@ -336,7 +350,7 @@ const USED_FOODS = `${used('food_id', 'foodId')}
 
 /** Rows about a food or unit in review that is in use, from the person who submitted it. */
 const fromSubmitterOf = (table: 'units' | 'foods', reference: string, used: string): string =>
-	`EXISTS (SELECT 1 FROM ${table} parent WHERE parent.id = ${reference}
+	`EXISTS (SELECT 1 FROM ${table} parent WHERE parent.id = shared.${reference}
 	  AND parent.status = 'in_review' AND parent.household_id IS NULL AND parent.id IN (${used})
 	  AND parent.submitted_by_user_id IS shared.submitted_by_user_id)`;
 
