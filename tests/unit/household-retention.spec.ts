@@ -3,7 +3,7 @@ import type Stripe from 'stripe';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { BillingRepository, purgeExpiredHouseholds } from '$lib/server/billing/index.js';
-import { applyD1Migrations, readD1MigrationFiles } from './d1-test-migrations.js';
+import { D1_TEST_WORKER, applyD1Migrations, readD1MigrationFiles } from './d1-test-migrations.js';
 
 // These households have no billing rows, so purge never reaches Stripe.
 const noStripe = {} as Stripe;
@@ -12,13 +12,7 @@ let miniflare: Miniflare;
 let database: D1Database;
 
 beforeEach(async () => {
-	miniflare = new Miniflare({
-		modules: true,
-		script: 'export default { fetch() { return new Response("ok") } }',
-		compatibilityDate: '2026-07-15',
-		compatibilityFlags: ['nodejs_compat'],
-		d1Databases: ['DB']
-	});
+	miniflare = new Miniflare(D1_TEST_WORKER);
 	database = await miniflare.getD1Database('DB');
 	await applyD1Migrations(database, await readD1MigrationFiles());
 	await database.prepare("INSERT INTO users (workos_user_id) VALUES ('user_alice')").run();
@@ -142,8 +136,19 @@ describe('scheduled household purge', () => {
 				.first()
 		).resolves.toEqual({ kept: 0, shipped: 1 });
 		await expect(
-			database.prepare('SELECT original_text, food_id, unit_id FROM recipe_ingredients').first()
-		).resolves.toEqual({ original_text: '1 mug chili crisp', food_id: null, unit_id: null });
+			database
+				.prepare(
+					`SELECT line.original_text, line.unit_id, food.deleted_at IS NOT NULL AS deleted,
+					 (SELECT COUNT(*) FROM food_aliases a WHERE a.food_id = food.id) AS names
+					 FROM recipe_ingredients line JOIN foods food ON food.id = line.food_id`
+				)
+				.first()
+		).resolves.toEqual({
+			original_text: '1 mug chili crisp',
+			unit_id: null,
+			deleted: 1,
+			names: 0
+		});
 		// An amount in a step can't lose its unit, so only the step's words stay.
 		for (const [owner, text] of [
 			['recipe', 'Rest for half a mug.'],

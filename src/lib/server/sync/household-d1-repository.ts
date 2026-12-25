@@ -42,7 +42,11 @@ import {
 	type HouseholdSyncEntityKind,
 	type HouseholdSyncMutation
 } from '$lib/sync/household-contracts.js';
-import { decodeHouseholdSyncAggregate } from '$lib/sync/household-entities.js';
+import {
+	HOUSEHOLD_SYNC_ENTITY_DESCRIPTORS,
+	decodeHouseholdSyncAggregate,
+	type HouseholdSyncEntityDescriptor
+} from '$lib/sync/household-entities.js';
 import { pruneSyncRetentionBatch } from '$lib/server/maintenance/sync-retention.js';
 import { shareMealPictureStatements } from '$lib/server/pictures/store.js';
 
@@ -78,8 +82,10 @@ import {
 	partStatements,
 	pickSnake,
 	repeatsPartId,
+	underStoredId,
 	upsertOwned,
 	withFreePartIds,
+	withStoredId,
 	type RowOwner
 } from './owned-rows.js';
 import {
@@ -102,7 +108,12 @@ import {
 	requireCatalogRows,
 	withStoredCatalogRows
 } from './catalog.js';
-import { incomingWinsHistoricalConflict, type WinningClock } from './reconciliation.js';
+import {
+	incomingWinsHistoricalConflict,
+	timeSinceWinner,
+	winsMerge,
+	type WinningClock
+} from './reconciliation.js';
 import { sharedSnapshot } from './shared-changes.js';
 import {
 	householdSyncEntityKey,
@@ -137,6 +148,7 @@ interface ChangeRow {
 
 interface ReceiptRow {
 	mutation_id: string;
+	entity_id: string;
 	status: 'accepted' | 'rejected';
 	sequence: number | null;
 	resulting_revision: number | null;
@@ -269,6 +281,12 @@ const MEAL_PARENT_COLUMNS = [
 	'updatedAt',
 	'deletedAt'
 ] as const;
+
+/**
+ * A check-in, and the status of a meal. The latest one counts, however late it arrives. A check-in
+ * gives its meal a status with the same time, so the two agree without waiting for each other.
+ */
+const DECIDED_BY_TIME: ReadonlySet<string> = new Set(['response', 'status']);
 
 const CHECK_IN_COLUMNS = [
 	'id',
@@ -1333,27 +1351,44 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 	private async attemptCommit(
 		input: HouseholdCommitInput
 	): Promise<CommitResult | typeof COMMIT_RACED> {
+		const { mutationId, entityKind, entityId } = input.mutation;
 		const existingReceipt = await this.database
 			.prepare('SELECT * FROM sync_mutation_receipts WHERE mutation_id = ?')
-			.bind(input.mutation.mutationId)
+			.bind(mutationId)
 			.first<ReceiptRow>();
 		if (existingReceipt) {
-			const receipt = receiptFromRow(existingReceipt, true);
+			const storedId = existingReceipt.entity_id;
+			const receipt = withStoredId(receiptFromRow(existingReceipt, true), entityId, storedId);
 			// A batch that committed but threw retries here; the write did land, so
 			// return the stored aggregate instead of null.
 			const aggregate =
 				receipt.status === 'accepted' || receipt.status === 'duplicate'
 					? ((
 							await readSnapshotChanges(this.database, input.householdId, [
-								{
-									entityKind: input.mutation.entityKind,
-									entityId: input.mutation.entityId
-								}
+								{ entityKind, entityId: storedId }
 							])
 						)[0]?.aggregate ?? null)
 					: null;
 			return { receipt, aggregate };
 		}
+		const descriptor: HouseholdSyncEntityDescriptor = HOUSEHOLD_SYNC_ENTITY_DESCRIPTORS[entityKind];
+		const { mutation, merges, guards } = await underStoredId(
+			this.database,
+			ENTITY_TABLES[entityKind],
+			descriptor.uniqueKey,
+			input.mutation
+		);
+		const result = await this.commitStored({ ...input, mutation }, merges, guards);
+		if (result === COMMIT_RACED) return result;
+		return { ...result, receipt: withStoredId(result.receipt, entityId, mutation.entityId) };
+	}
+
+	/** One commit of a mutation that names its record by the ID D1 has it under, if it has it. */
+	private async commitStored(
+		input: HouseholdCommitInput,
+		merges: boolean,
+		keyGuards: readonly CommitGuard[]
+	): Promise<CommitResult | typeof COMMIT_RACED> {
 		const rejected = async (code: string) => ({
 			receipt: await this.reject({ ...input, code }),
 			aggregate: null
@@ -1433,29 +1468,34 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 		if (
 			reinstated &&
 			(decodedIncoming.aggregate.deletedAt !== null ||
-				!isRecentEdit(input.mutation.occurredAt, input.receivedAt, stalenessThresholdMinutes))
+				// Made anew elsewhere, so it only has to be newer than the deletion.
+				(!merges &&
+					!isRecentEdit(input.mutation.occurredAt, input.receivedAt, stalenessThresholdMinutes)))
 		) {
 			return rejected('tombstoned_entity');
 		}
 
 		const versionByGroup = new Map(versions.map((version) => [version.conflict_group, version]));
-		const winningGroups =
-			input.mode === 'live'
-				? [...input.mutation.conflictGroups]
-				: input.mutation.conflictGroups.filter((group) => {
-						const version = versionByGroup.get(group);
-						return incomingWinsHistoricalConflict(
-							version
-								? {
-										occurredAt: version.winning_occurred_at,
-										originDeviceId: version.winning_origin_device_id,
-										mutationId: version.winning_mutation_id
-									}
-								: null,
-							input.mutation,
-							stalenessThresholdMinutes
-						);
-					});
+		const receivedAt = await this.arrivalOf(input, decodedIncoming.aggregate);
+		const happened = { ...input.mutation, receivedAt };
+		const winningGroups = input.mutation.conflictGroups.filter((group) => {
+			const version = versionByGroup.get(group);
+			if (version === undefined) return true;
+			if (DECIDED_BY_TIME.has(group)) return timeSinceWinner(happened, version) >= 0;
+			if (merges) return winsMerge(happened, version);
+			return (
+				input.mode === 'live' ||
+				incomingWinsHistoricalConflict(
+					{
+						occurredAt: version.winning_occurred_at,
+						originDeviceId: version.winning_origin_device_id,
+						mutationId: version.winning_mutation_id
+					},
+					input.mutation,
+					stalenessThresholdMinutes
+				)
+			);
+		});
 		if (winningGroups.length === 0) {
 			return rejected('historical_loser');
 		}
@@ -1561,7 +1601,7 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 			input.mutation.entityKind,
 			decodedResult.aggregate
 		);
-		const guards = [...ownership, ...following.guards, ...cooked.guards];
+		const guards = [...ownership, ...keyGuards, ...following.guards, ...cooked.guards];
 		const payload = JSON.stringify({
 			schemaVersion: CURRENT_SCHEMA_VERSION,
 			payload: {
@@ -1610,7 +1650,7 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 				revision,
 				actorUserId: input.actorUserId,
 				clock,
-				receivedAt: input.receivedAt,
+				receivedAt,
 				payload,
 				tombstoneExpiresAt
 			})
@@ -1720,6 +1760,30 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 			)
 			.first<{ head: number; stored: number; guarded: number }>();
 		return row !== null && (row.head !== head || row.stored === 1 || row.guarded === 0);
+	}
+
+	/**
+	 * When this change arrived. A check-in and the status it gives its meal have one event time, and can
+	 * come in two requests. Both count as arrived with the first, so they win or lose together.
+	 */
+	private async arrivalOf(
+		{ householdId, actorUserId, mutation, receivedAt }: HouseholdCommitInput,
+		aggregate: Record<string, unknown>
+	): Promise<string> {
+		if (!mutation.conflictGroups.some((group) => DECIDED_BY_TIME.has(group))) return receivedAt;
+		const mealId = mutation.entityKind === 'meal' ? mutation.entityId : aggregate.mealId;
+		if (typeof mealId !== 'string') return receivedAt;
+		const first = await this.database
+			.prepare(
+				`SELECT MIN(received_at) AS received FROM sync_changes
+				 WHERE (entity_kind, entity_id) IN (SELECT 'meal', ?1
+				  UNION ALL SELECT 'meal_check_in', id FROM meal_check_ins WHERE meal_id = ?1)
+				 AND audience_kind = 'household' AND audience_id = ?2 AND actor_user_id = ?3
+				 AND origin_device_id = ?4 AND occurred_at = ?5`
+			)
+			.bind(mealId, householdId, actorUserId, mutation.originDeviceId, mutation.occurredAt)
+			.first<string>('received');
+		return first ?? receivedAt;
 	}
 
 	/**

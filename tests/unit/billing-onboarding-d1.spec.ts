@@ -2,7 +2,7 @@ import { Miniflare } from 'miniflare';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
 import { attemptOnboardingTrial, BillingRepository } from '$lib/server/billing/index.js';
-import { applyD1Migrations, readD1MigrationFiles } from './d1-test-migrations.js';
+import { D1_TEST_WORKER, applyD1Migrations, readD1MigrationFiles } from './d1-test-migrations.js';
 
 const now = '2026-11-24T05:00:00.000Z';
 const actor = { workosUserId: 'user_alice', email: 'alice@example.test' };
@@ -12,12 +12,7 @@ let database: D1Database;
 let repository: BillingRepository;
 
 beforeEach(async () => {
-	miniflare = new Miniflare({
-		modules: true,
-		script: 'export default { fetch() { return new Response("ok") } }',
-		compatibilityDate: '2026-07-15',
-		d1Databases: ['DB']
-	});
+	miniflare = new Miniflare(D1_TEST_WORKER);
 	database = await miniflare.getD1Database('DB');
 	await applyD1Migrations(database, await readD1MigrationFiles());
 	await database.batch([

@@ -200,7 +200,9 @@ const closeRecoverySource = (
 	const unitAliasIds = idsWith(seed.GLOBAL_UNIT_ALIAS_SEED, closed.unitAliases);
 	const isKnown = (id: string) =>
 		[unitIds, foodIds, unitAliasIds, foodAliasIds].some((ids) => ids.has(id));
-	repairStore('userFoodPreferences', (row) => (foodIds.has(row.foodId) ? row : null));
+	repairStore('userFoodPreferences', (row) =>
+		foodIds.has(row.foodId) || typeof row.foodName === 'string' ? row : null
+	);
 	for (const store of ['userFoodDisplayPreferences', 'householdFoodDisplayPreferences'] as const) {
 		repairStore(store, (row) => knownFoodDisplay(row, isKnown));
 	}

@@ -1,7 +1,8 @@
 import type { ClientInit } from '@sveltejs/kit';
 
-import { deLocalizeUrl } from '$lib/paraglide/runtime';
-import { Locale } from '$lib/paraglide.svelte';
+import { chosenLanguage, rememberLanguage, startLanguage } from '$lib/current-language.svelte.js';
+import { followsPerson, languageFor, takeLanguage } from '$lib/language.js';
+import { baseLocale, deLocalizeUrl, toLocale } from '$lib/paraglide/runtime';
 import { withoutWww } from '$lib/www-redirect.js';
 
 export const init: ClientInit = async () => {
@@ -11,10 +12,25 @@ export const init: ClientInit = async () => {
 		return;
 	}
 
-	new Locale();
-	const pathname = deLocalizeUrl(new URL(window.location.href)).pathname;
+	const { language, url } = takeLanguage(new URL(window.location.href));
+	if (language) {
+		rememberLanguage(language);
+		window.history.replaceState(window.history.state, '', url);
+	}
+
+	const { pathname } = deLocalizeUrl(url);
+	const personal = followsPerson(pathname);
+	const pageLanguage = toLocale(document.documentElement.lang) ?? baseLocale;
+	const chosen = chosenLanguage();
+	// Someone who reads the homepage in Dutch goes on in Dutch. English is what it opens in, so that
+	// says nothing about them yet.
+	if (!personal && !chosen && pageLanguage !== baseLocale) rememberLanguage(pageLanguage);
+	startLanguage(
+		personal ? (chosen ?? languageFor(navigator.languages) ?? baseLocale) : pageLanguage
+	);
+
 	if (pathname === '/' || pathname === '/recovery') return;
 	// Loaded here, so that the homepage doesn't download the database and the sync engine.
 	const { startPlanner } = await import('$lib/client/start.js');
-	await startPlanner();
+	await startPlanner({ personal });
 };

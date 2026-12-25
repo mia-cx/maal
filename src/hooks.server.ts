@@ -1,5 +1,11 @@
 import type { Handle } from '@sveltejs/kit';
-import { getTextDirection } from '$lib/paraglide/runtime';
+import {
+	followsPerson,
+	languageFor,
+	languagesInHeader,
+	untranslatedAddress
+} from '$lib/language.js';
+import { deLocalizeUrl, getTextDirection, serverAsyncLocalStorage } from '$lib/paraglide/runtime';
 import { paraglideMiddleware } from '$lib/paraglide/server';
 import { canonicalOrigin, isPublicRoute } from '$lib/public-site';
 
@@ -16,20 +22,32 @@ const connectPageHeaders = {
 };
 
 export const handle: Handle = async ({ event, resolve }) => {
-	const indexable = event.url.origin === canonicalOrigin && isPublicRoute(event.route.id);
-	const response = await paraglideMiddleware(event.request, ({ request, locale }) => {
-		event.request = request;
+	const untranslated = event.request.method === 'GET' && untranslatedAddress(event.url);
+	if (untranslated) {
+		return new Response(null, { status: 307, headers: { location: untranslated.href } });
+	}
 
-		return resolve(event, {
-			transformPageChunk: ({ html }) => {
-				const localized = html
-					.replace('%paraglide.lang%', locale)
-					.replace('%paraglide.dir%', getTextDirection(locale));
-				return indexable
-					? localized
-					: localized.replace('</head>', '<meta name="robots" content="noindex" /></head>');
-			}
-		});
+	const indexable = event.url.origin === canonicalOrigin && isPublicRoute(event.route.id);
+	const response = await paraglideMiddleware(event.request, ({ request, locale: ofAddress }) => {
+		event.request = request;
+		// The server can't read a choice made on the device, so its pages follow the browser's languages.
+		const locale =
+			(followsPerson(deLocalizeUrl(event.url).pathname) &&
+				languageFor(languagesInHeader(request.headers.get('accept-language')))) ||
+			ofAddress;
+
+		return serverAsyncLocalStorage!.run({ locale, origin: event.url.origin }, () =>
+			resolve(event, {
+				transformPageChunk: ({ html }) => {
+					const localized = html
+						.replace('%paraglide.lang%', locale)
+						.replace('%paraglide.dir%', getTextDirection(locale));
+					return indexable
+						? localized
+						: localized.replace('</head>', '<meta name="robots" content="noindex" /></head>');
+				}
+			})
+		);
 	});
 
 	if (

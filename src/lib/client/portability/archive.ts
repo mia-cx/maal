@@ -57,7 +57,7 @@ import {
 } from '$lib/domain/meals/schema.js';
 import { StoredRecipeSchema, isRecipeAggregate } from '$lib/domain/recipes/schema.js';
 import { RecipeVersionSchema } from '$lib/domain/recipes/versions.js';
-import { isShippedId, type CatalogRow } from '$lib/domain/taxonomy/schema.js';
+import { catalogOwner, isShippedId, type CatalogRow } from '$lib/domain/taxonomy/schema.js';
 
 configure({ useWebWorkers: false });
 
@@ -286,7 +286,12 @@ const exportedCatalog = (
 		...source.foods,
 		...source.foodAliases,
 		...source.foodWeights
-	].filter((row) => typeof row.householdId !== 'string' || householdIds.has(row.householdId));
+	].filter((row) =>
+		typeof row.householdId === 'string'
+			? householdIds.has(row.householdId)
+			: // A deleted row that belongs to nobody says nothing, such as the food of a household that is gone.
+				row.deletedAt === null || catalogOwner(row) !== null
+	);
 	const needed = catalogIdsInUse(referring, catalog);
 	const isOfMember = (row: CatalogRow) => row.status === 'in_review' && canPick(row);
 	const available = new Set([
@@ -454,8 +459,8 @@ export const buildPortableArchive = (
 	const portableCheckIns = checkIns.map(withoutConflictClocks);
 	const preferences = {
 		version: PORTABLE_FILE_VERSION,
-		userFoodPreferences: storedPreferences.userFoodPreferences.filter(({ foodId }) =>
-			isKnown(foodId)
+		userFoodPreferences: storedPreferences.userFoodPreferences.filter(
+			({ foodId, foodName }) => isKnown(foodId) || typeof foodName === 'string'
 		),
 		userFoodDisplayPreferences: storedPreferences.userFoodDisplayPreferences.flatMap(
 			(row) => knownFoodDisplay(row, isKnown) ?? []

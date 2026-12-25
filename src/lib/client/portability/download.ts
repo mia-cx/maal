@@ -1,4 +1,5 @@
 import type { MaalDatabase } from '$lib/client/local/database.js';
+import * as m from '$lib/paraglide/messages';
 
 import { exportPortableArchive } from './archive.js';
 
@@ -50,11 +51,11 @@ export const downloadPortableArchive = async (
 /** What the person reads after an export, including what it left out. */
 export const exportedMessage = ({ records, pictures }: LeftOut): string =>
 	[
-		'Your local archive is ready.',
-		records === 1 ? '1 record is left out because of damage.' : '',
-		records > 1 ? `${records} records are left out because of damage.` : '',
-		pictures === 1 ? '1 picture did not fit or is not on this device yet.' : '',
-		pictures > 1 ? `${pictures} pictures did not fit or are not on this device yet.` : ''
+		m.data_archive_ready(),
+		records === 1 ? m.data_one_record_left_out() : '',
+		records > 1 ? m.data_records_left_out({ count: records }) : '',
+		pictures === 1 ? m.data_one_picture_left_out() : '',
+		pictures > 1 ? m.data_pictures_left_out({ count: pictures }) : ''
 	]
 		.filter(Boolean)
 		.join(' ');

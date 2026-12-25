@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "a82c57ba-df53-4c35-8610-6ae7638d56ba",
+  "id": "ffaf538e-0e10-4d37-9bb5-be59b3936aac",
   "prevId": "bd83467b-eca1-400b-b002-d002ed4d58ad",
   "tables": {
     "household_appliances": {
@@ -2163,14 +2163,6 @@
             "planned_cook_user_id"
           ],
           "isUnique": false
-        },
-        "meals_image_idx": {
-          "name": "meals_image_idx",
-          "columns": [
-            "image_url"
-          ],
-          "isUnique": false,
-          "where": "\"meals\".\"image_url\" IS NOT NULL"
         }
       },
       "foreignKeys": {
@@ -2254,156 +2246,6 @@
           "value": "\"meals\".\"nutrition_confidence\" IS NULL OR (\"meals\".\"nutrition_confidence\" >= 0 AND \"meals\".\"nutrition_confidence\" <= 1)"
         }
       }
-    },
-    "household_pictures": {
-      "name": "household_pictures",
-      "columns": {
-        "household_id": {
-          "name": "household_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "picture_id": {
-          "name": "picture_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "owner_user_id": {
-          "name": "owner_user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "household_pictures_picture_idx": {
-          "name": "household_pictures_picture_idx",
-          "columns": [
-            "picture_id"
-          ],
-          "isUnique": false
-        },
-        "household_pictures_owner_idx": {
-          "name": "household_pictures_owner_idx",
-          "columns": [
-            "owner_user_id"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {
-        "household_pictures_household_id_households_household_id_fk": {
-          "name": "household_pictures_household_id_households_household_id_fk",
-          "tableFrom": "household_pictures",
-          "tableTo": "households",
-          "columnsFrom": [
-            "household_id"
-          ],
-          "columnsTo": [
-            "household_id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "household_pictures_owner_user_id_users_workos_user_id_fk": {
-          "name": "household_pictures_owner_user_id_users_workos_user_id_fk",
-          "tableFrom": "household_pictures",
-          "tableTo": "users",
-          "columnsFrom": [
-            "owner_user_id"
-          ],
-          "columnsTo": [
-            "workos_user_id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "household_pictures_household_id_picture_id_owner_user_id_pk": {
-          "columns": [
-            "household_id",
-            "picture_id",
-            "owner_user_id"
-          ],
-          "name": "household_pictures_household_id_picture_id_owner_user_id_pk"
-        }
-      },
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "pictures": {
-      "name": "pictures",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "owner_user_id": {
-          "name": "owner_user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "uploaded_at": {
-          "name": "uploaded_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "deleting_since": {
-          "name": "deleting_since",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "pictures_owner_idx": {
-          "name": "pictures_owner_idx",
-          "columns": [
-            "owner_user_id"
-          ],
-          "isUnique": false
-        },
-        "pictures_deleting_idx": {
-          "name": "pictures_deleting_idx",
-          "columns": [
-            "deleting_since"
-          ],
-          "isUnique": false,
-          "where": "\"pictures\".\"deleting_since\" IS NOT NULL"
-        }
-      },
-      "foreignKeys": {
-        "pictures_owner_user_id_users_workos_user_id_fk": {
-          "name": "pictures_owner_user_id_users_workos_user_id_fk",
-          "tableFrom": "pictures",
-          "tableTo": "users",
-          "columnsFrom": [
-            "owner_user_id"
-          ],
-          "columnsTo": [
-            "workos_user_id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
     },
     "account_deletion_requests": {
       "name": "account_deletion_requests",
@@ -5167,13 +5009,6 @@
             "owner_user_id"
           ],
           "isUnique": false
-        },
-        "recipe_versions_image_idx": {
-          "name": "recipe_versions_image_idx",
-          "columns": [
-            "\"recipe\" ->> '$.imageUrl'"
-          ],
-          "isUnique": false
         }
       },
       "foreignKeys": {
@@ -5464,14 +5299,6 @@
             "saved_from_household_id"
           ],
           "isUnique": false
-        },
-        "recipes_image_idx": {
-          "name": "recipes_image_idx",
-          "columns": [
-            "image_url"
-          ],
-          "isUnique": false,
-          "where": "\"recipes\".\"image_url\" IS NOT NULL"
         }
       },
       "foreignKeys": {
@@ -7221,6 +7048,13 @@
           "notNull": true,
           "autoincrement": false
         },
+        "food_name": {
+          "name": "food_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "preference": {
           "name": "preference",
           "type": "text",
@@ -7474,14 +7308,6 @@
     "columns": {}
   },
   "internal": {
-    "indexes": {
-      "recipe_versions_image_idx": {
-        "columns": {
-          "\"recipe\" ->> '$.imageUrl'": {
-            "isExpression": true
-          }
-        }
-      }
-    }
+    "indexes": {}
   }
 }

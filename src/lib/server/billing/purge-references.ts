@@ -55,10 +55,15 @@ const MEALS_TO_RELEASE = `FROM meals a
 
 /**
  * SQL that is true while something that syncs still names household `?1`, or a food or unit of it.
- * Deleting those rows then would change it behind the back of every device.
+ * Deleting those rows then would change it behind the back of every device. A food preference can keep
+ * its food's ID: it has the name itself, and the ID stays.
  */
 export const STILL_REFERENCED_SQL = `(EXISTS (SELECT 1 ${RECIPES_TO_RELEASE})
 	OR EXISTS (SELECT 1 ${MEALS_TO_RELEASE}))`;
+
+/** SQL for how many records of each kind household `?1` still waits for. */
+export const WAITS_FOR_SQL = `(SELECT COUNT(*) ${RECIPES_TO_RELEASE}) AS recipes,
+	(SELECT COUNT(*) ${MEALS_TO_RELEASE}) AS meals`;
 
 const GROUP_OF = {
 	savedFromHouseholdId: 'header',

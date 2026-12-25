@@ -1,7 +1,11 @@
 import type Stripe from 'stripe';
 
 import { BillingConflictError } from './errors.js';
-import type { BillingRepository, HouseholdDeletionRow } from './repository.js';
+import {
+	HOUSEHOLD_PURGE_CODES,
+	type BillingRepository,
+	type HouseholdDeletionRow
+} from './repository.js';
 import { openStripeSubscriptions } from './subscriptions.js';
 
 const RECOVERY_MILLISECONDS = 30 * 24 * 60 * 60 * 1_000;
@@ -163,7 +167,8 @@ export const deleteHouseholdAfterRefund = async (input: {
 	if (
 		existingRequest?.state === 'recoverable' ||
 		existingRequest?.state === 'purged' ||
-		(existingRequest?.state === 'requested' && existingRequest.safeErrorCode === 'purge_claimed')
+		(existingRequest?.state === 'requested' &&
+			HOUSEHOLD_PURGE_CODES.includes(existingRequest.safeErrorCode))
 	) {
 		return existingRequest;
 	}

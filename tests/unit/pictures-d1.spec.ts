@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import type { LiveMeal } from '$lib/domain/meals/schema.js';
 import { newPictureId, pictureAddress } from '$lib/domain/pictures.js';
 import type { RecipeAggregate } from '$lib/domain/recipes/schema.js';
+import { BillingRepository, purgeExpiredHouseholds } from '$lib/server/billing/index.js';
 import { releasePurgedReferences } from '$lib/server/billing/purge-references.js';
 import {
 	D1RemoteDomainPort,
@@ -504,6 +505,77 @@ describe('the nightly cleanup', () => {
 		).rejects.toThrow('R2 is down');
 		expect(await cleanUp()).toBe(1);
 		expect(await leftInStorage()).toEqual({ rows: 0, objects: 0 });
+	});
+
+	describe('of a household whose time to recover is over', () => {
+		/** One night: the household purge, and then the pictures, as the scheduled job runs them. */
+		const night = async (rowBatchSize?: number) => {
+			const { purged } = await purgeExpiredHouseholds({
+				repository: new BillingRepository(database),
+				stripe: {} as never,
+				now: A_MONTH_LATER,
+				rowBatchSize,
+				deleteWorkOSOrganization: async () => undefined
+			});
+			await cleanUp();
+			return purged;
+		};
+		let bobs: string;
+
+		// Bob's picture is only in a meal of the household. Alice's is in a recipe of her own too.
+		beforeEach(async () => {
+			bobs = await newPictureId('bob', OTHER_PICTURE.buffer);
+			await put(as('bob', ['org_home'], bobs), OTHER_PICTURE);
+			await addMeal('bob', 'org_home', bobs);
+			const recipe = await addRecipe('alice', picture);
+			await followRecipe('alice', 'org_home', recipe);
+			await addMeal('alice', 'org_home', picture);
+			await run("DELETE FROM billing_subscriptions WHERE household_id = 'org_home'");
+			await run(
+				`INSERT INTO household_deletion_requests (household_id, requester_user_id, state,
+				 refunded_amount_minor, requested_at, recoverable_until)
+				 VALUES ('org_home', 'alice', 'recoverable', 0, ?, ?)`,
+				'2026-08-01T00:00:00.000Z',
+				'2026-09-01T00:00:00.000Z'
+			);
+		});
+
+		const expectOnlyAlicesLeft = async () => {
+			expect((await bucket.list()).objects.map(({ key }) => key)).toEqual([`pictures/${picture}`]);
+			expect((await database.prepare('SELECT id FROM pictures').all()).results).toEqual([
+				{ id: picture }
+			]);
+			expect((await database.prepare('SELECT * FROM household_pictures').all()).results).toEqual(
+				[]
+			);
+		};
+
+		test('deletes the pictures only it used, in the night that purges it', async () => {
+			await expect(night()).resolves.toEqual(['org_home']);
+			await expectOnlyAlicesLeft();
+		});
+
+		test('leaves none behind when the purge takes several nights', async () => {
+			let nights = 1;
+			while ((await night(1)).length === 0 && nights < 40) nights += 1;
+			expect(nights).toBeGreaterThan(1);
+			await expectOnlyAlicesLeft();
+		});
+
+		test('leaves none behind when the purge has to wait for recipes saved from there', async () => {
+			// One more than a single night rewrites.
+			for (let count = 0; count < 26; count += 1) await addRecipe('alice', picture);
+			await run("UPDATE recipes SET saved_from_household_id = 'org_home'");
+			await expect(night()).resolves.toEqual([]);
+			expect(
+				await database.prepare('SELECT safe_error_code FROM household_deletion_requests').first()
+			).toEqual({ safe_error_code: 'purge_waiting' });
+			// Its meals wait with it, so their pictures do too.
+			expect(await leftInStorage()).toEqual({ rows: 2, objects: 2 });
+
+			await expect(night()).resolves.toEqual(['org_home']);
+			await expectOnlyAlicesLeft();
+		});
 	});
 
 	test('keeps a deleted account’s picture for the household that shows it, without their ID', async () => {

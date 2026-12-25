@@ -10,24 +10,19 @@ import {
 } from '$lib/domain/taxonomy/global-seed.js';
 
 import {
+	D1_TEST_WORKER,
 	applyD1Migration,
 	applyD1Migrations,
 	readD1MigrationFiles,
 	schemaFingerprint
 } from './d1-test-migrations.js';
 
-const SCHEMA_FINGERPRINT = '888814d6c93a437fc6fff18338ced492d3fb19421e0126347a9ead9af9868c66';
+const SCHEMA_FINGERPRINT = '71df14ec0f0eb22ed68f10502aad235686cac11e4d0c0fe150beacce3a9a9714';
 
 const instances: Miniflare[] = [];
 
 const createDatabase = async (): Promise<D1Database> => {
-	const miniflare = new Miniflare({
-		modules: true,
-		script: 'export default { fetch() { return new Response("ok") } }',
-		compatibilityDate: '2026-07-15',
-		compatibilityFlags: ['nodejs_compat'],
-		d1Databases: ['DB']
-	});
+	const miniflare = new Miniflare(D1_TEST_WORKER);
 	instances.push(miniflare);
 	return miniflare.getD1Database('DB');
 };
@@ -47,7 +42,8 @@ describe('rewrite D1 migration baseline', () => {
 			'0004_household_catalog.sql',
 			'0005_mcp_oauth.sql',
 			'0006_membership_revision.sql',
-			'0007_pictures.sql'
+			'0007_food_preference_name.sql',
+			'0008_pictures.sql'
 		]);
 
 		const database = await createDatabase();

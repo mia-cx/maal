@@ -48,7 +48,7 @@ import { HOUSEHOLD_SYNC_ENTITY_DESCRIPTORS } from '$lib/sync/household-entities.
 import { USER_SYNC_ENTITY_DESCRIPTORS } from '$lib/sync/user-entities.js';
 import { joinHousehold, signIn } from '../fixtures/local-member.js';
 import { commitBeforeBatch } from './d1-interleave.js';
-import { applyD1Migrations, readD1MigrationFiles } from './d1-test-migrations.js';
+import { D1_TEST_WORKER, applyD1Migrations, readD1MigrationFiles } from './d1-test-migrations.js';
 
 const userId = 'user_alice';
 const householdId = 'org_family';
@@ -62,13 +62,7 @@ const dexies: MaalDatabase[] = [];
 beforeEach(async () => {
 	vi.useFakeTimers({ toFake: ['Date'] });
 	vi.setSystemTime(new Date(timestamp));
-	miniflare = new Miniflare({
-		modules: true,
-		script: 'export default { fetch() { return new Response("ok") } }',
-		compatibilityDate: '2026-07-15',
-		compatibilityFlags: ['nodejs_compat'],
-		d1Databases: ['DB']
-	});
+	miniflare = new Miniflare(D1_TEST_WORKER);
 	d1 = await miniflare.getD1Database('DB');
 	await applyD1Migrations(d1, await readD1MigrationFiles());
 	await d1.prepare('INSERT INTO users (workos_user_id) VALUES (?)').bind(userId).run();

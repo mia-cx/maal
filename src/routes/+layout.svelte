@@ -2,6 +2,7 @@
 	import { page } from '$app/state';
 	import { ModeWatcher } from 'mode-watcher';
 	import type { Snippet } from 'svelte';
+	import { getLocale } from '$lib/paraglide/runtime';
 	import { isPublicRoute } from '$lib/public-site';
 	import './layout.css';
 
@@ -38,4 +39,7 @@
 	{/await}
 {/if}
 
-{@render children()}
+<!-- A new language draws the page again, so names and dates that were made once follow it too. -->
+{#key getLocale()}
+	{@render children()}
+{/key}

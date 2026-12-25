@@ -30,14 +30,23 @@ import {
 	type SyncMutation,
 	type UserSyncEntityKind
 } from '$lib/sync/contracts.js';
-import { decodeUserSyncAggregate } from '$lib/sync/user-entities.js';
+import {
+	USER_SYNC_ENTITY_DESCRIPTORS,
+	decodeUserSyncAggregate,
+	type UserSyncEntityDescriptor
+} from '$lib/sync/user-entities.js';
 import { pruneSyncRetentionBatch } from '$lib/server/maintenance/sync-retention.js';
 
-import { isCatalogEntityKind, type CatalogRow } from '$lib/domain/taxonomy/schema.js';
+import {
+	isCatalogEntityKind,
+	type CatalogRow,
+	type UserFoodPreference
+} from '$lib/domain/taxonomy/schema.js';
 
 import {
 	CATALOG_TABLES,
 	CATALOG_TABLE_COLUMNS,
+	KEPT_FOOD_NAME_SQL,
 	activeHouseholdIds,
 	catalogRowFromD1,
 	refuseCatalogWrite,
@@ -74,7 +83,9 @@ import {
 	partStatements,
 	pickSnake,
 	repeatsPartId,
+	underStoredId,
 	upsertOwned,
+	withStoredId,
 	type RowOwner
 } from './owned-rows.js';
 import {
@@ -86,7 +97,7 @@ import {
 	recipeVersionRow,
 	sharedVersionStatements
 } from './recipe-versions.js';
-import { incomingWinsHistoricalConflict, type WinningClock } from './reconciliation.js';
+import { incomingWinsHistoricalConflict, winsMerge, type WinningClock } from './reconciliation.js';
 import { sharedChangeStatements } from './shared-changes.js';
 import {
 	syncEntityKey,
@@ -120,6 +131,7 @@ interface ChangeRow {
 
 interface ReceiptRow {
 	mutation_id: string;
+	entity_id: string;
 	status: 'accepted' | 'rejected';
 	sequence: number | null;
 	resulting_revision: number | null;
@@ -159,6 +171,7 @@ const USER_TABLE_COLUMNS = {
 		'id',
 		'workosUserId',
 		'foodId',
+		'foodName',
 		'preference',
 		'reason',
 		'schemaVersion',
@@ -1028,6 +1041,25 @@ export class D1UserSyncRepository implements UserSyncRepository {
 		});
 	}
 
+	/**
+	 * The name a preference is stored with, so its food stays known once its household is gone. A
+	 * device that sends none, such as an older app, doesn't take it away.
+	 */
+	private async preferredFoodName({
+		id,
+		workosUserId,
+		foodId,
+		foodName
+	}: UserFoodPreference): Promise<string | null> {
+		return this.database
+			.prepare(
+				`SELECT COALESCE(${KEPT_FOOD_NAME_SQL}, ?3,
+				  (SELECT food_name FROM user_food_preferences WHERE id = ?4 AND food_id = ?1)) AS name`
+			)
+			.bind(foodId, workosUserId, foodName ?? null, id)
+			.first<string>('name');
+	}
+
 	/** True when another commit moved the entity head or a guard, or stored this mutation first. */
 	private async raced(
 		input: UserCommitInput,
@@ -1057,13 +1089,14 @@ export class D1UserSyncRepository implements UserSyncRepository {
 		input: UserCommitInput,
 		held: readonly CommitGuard[] = []
 	): Promise<CommitResult | typeof COMMIT_RACED> {
+		const { mutationId, entityKind, entityId } = input.mutation;
 		const existingReceipt = await this.database
 			.prepare('SELECT * FROM sync_mutation_receipts WHERE mutation_id = ?')
-			.bind(input.mutation.mutationId)
+			.bind(mutationId)
 			.first<ReceiptRow>();
-		const { entityKind } = input.mutation;
 		if (existingReceipt) {
-			const receipt = receiptFromRow(existingReceipt, true);
+			const storedId = existingReceipt.entity_id;
+			const receipt = withStoredId(receiptFromRow(existingReceipt, true), entityId, storedId);
 			// A batch that committed but threw retries here; the write did land, so
 			// return the stored aggregate instead of null.
 			const aggregate =
@@ -1071,20 +1104,36 @@ export class D1UserSyncRepository implements UserSyncRepository {
 					? ((await readLatestChangedAggregate(
 							this.database,
 							input.actorUserId,
-							input.mutation.entityKind,
-							input.mutation.entityId
+							entityKind,
+							storedId
 						)) ??
 						(
 							await readSnapshotChanges(this.database, input.actorUserId, [
-								{
-									entityKind: input.mutation.entityKind,
-									entityId: input.mutation.entityId
-								}
+								{ entityKind, entityId: storedId }
 							])
 						)[0]?.aggregate)
 					: null;
 			return { receipt, aggregate: aggregate ?? null };
 		}
+		const descriptor: UserSyncEntityDescriptor = USER_SYNC_ENTITY_DESCRIPTORS[entityKind];
+		const { mutation, merges, guards } = await underStoredId(
+			this.database,
+			entityTable(entityKind)[0],
+			descriptor.uniqueKey,
+			input.mutation
+		);
+		const result = await this.commitStored({ ...input, mutation }, merges, [...held, ...guards]);
+		if (result === COMMIT_RACED) return result;
+		return { ...result, receipt: withStoredId(result.receipt, entityId, mutation.entityId) };
+	}
+
+	/** One commit of a mutation that names its record by the ID D1 has it under, if it has it. */
+	private async commitStored(
+		input: UserCommitInput,
+		merges: boolean,
+		held: readonly CommitGuard[]
+	): Promise<CommitResult | typeof COMMIT_RACED> {
+		const { entityKind } = input.mutation;
 		const rejected = async (code: string) => ({
 			receipt: await rejectMutation(
 				this.database,
@@ -1178,11 +1227,13 @@ export class D1UserSyncRepository implements UserSyncRepository {
 				// User audiences have no household setting, so they use the default threshold.
 				const recentEdit =
 					decodedIncoming.aggregate.deletedAt === null &&
-					isRecentEdit(
-						input.mutation.occurredAt,
-						input.receivedAt,
-						DEFAULT_STALENESS_THRESHOLD_MINUTES
-					);
+					// Made anew elsewhere, so it only has to be newer than the deletion.
+					(merges ||
+						isRecentEdit(
+							input.mutation.occurredAt,
+							input.receivedAt,
+							DEFAULT_STALENESS_THRESHOLD_MINUTES
+						));
 				if (!recentEdit) return rejected('tombstoned_entity');
 				reinstated = true;
 			}
@@ -1195,11 +1246,15 @@ export class D1UserSyncRepository implements UserSyncRepository {
 				? [...input.mutation.conflictGroups, 'deletion']
 				: [...input.mutation.conflictGroups];
 		const versionByGroup = new Map(versions.map((version) => [version.conflict_group, version]));
+		const happened = { ...input.mutation, receivedAt: input.receivedAt };
 		const acceptedGroups =
-			input.mode === 'live'
+			input.mode === 'live' && !merges
 				? mutationGroups
 				: mutationGroups.filter((group) => {
 						const version = versionByGroup.get(group);
+						if (merges) {
+							return !version || winsMerge(happened, version);
+						}
 						return incomingWinsHistoricalConflict(
 							version
 								? {
@@ -1241,6 +1296,11 @@ export class D1UserSyncRepository implements UserSyncRepository {
 			? mergeRecipe(current, decodedIncoming.aggregate, acceptedGroups, revision, clock)
 			: {
 					...decodedIncoming.aggregate,
+					...(entityKind === 'userFoodPreference' && {
+						foodName: await this.preferredFoodName(
+							decodedIncoming.aggregate as unknown as UserFoodPreference
+						)
+					}),
 					revision,
 					updatedAt: input.mutation.occurredAt,
 					conflictClocks: Object.fromEntries(acceptedGroups.map((group) => [group, clock]))

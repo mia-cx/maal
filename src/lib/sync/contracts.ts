@@ -74,14 +74,22 @@ export const PushRequestSchema = Schema.Struct({
 });
 export type PushRequest = typeof PushRequestSchema.Type;
 
+/**
+ * The ID the server holds the record under, when that isn't the one that was sent: another device
+ * made the same thing first (spec §8.2).
+ */
+const StoredIdField = { storedEntityId: Schema.optional(DomainIdSchema) };
+
 export const MutationReceiptSchema = Schema.Union(
 	Schema.Struct({
+		...StoredIdField,
 		mutationId: DomainIdSchema,
 		status: Schema.Literal('accepted', 'duplicate'),
 		sequence: CursorSchema,
 		resultingRevision: Schema.NonNegativeInt
 	}),
 	Schema.Struct({
+		...StoredIdField,
 		mutationId: DomainIdSchema,
 		status: Schema.Literal('rejected'),
 		sequence: Schema.Null,

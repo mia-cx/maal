@@ -32,7 +32,7 @@ import {
 	type SyncMutation
 } from '$lib/sync/contracts.js';
 import { commitBetweenReads } from './d1-interleave.js';
-import { applyD1Migrations, readD1MigrationFiles } from './d1-test-migrations.js';
+import { D1_TEST_WORKER, applyD1Migrations, readD1MigrationFiles } from './d1-test-migrations.js';
 
 const userId = 'user_alice';
 const timestamp = '2026-08-21T12:00:00.000Z' as const;
@@ -49,13 +49,7 @@ const liveMembership = (overrides: Partial<LiveWorkOSMembership> = {}): LiveWork
 });
 
 beforeEach(async () => {
-	miniflare = new Miniflare({
-		modules: true,
-		script: 'export default { fetch() { return new Response("ok") } }',
-		compatibilityDate: '2026-07-13',
-		compatibilityFlags: ['nodejs_compat'],
-		d1Databases: ['DB']
-	});
+	miniflare = new Miniflare(D1_TEST_WORKER);
 	database = await miniflare.getD1Database('DB');
 	await applyD1Migrations(database, await readD1MigrationFiles());
 });
