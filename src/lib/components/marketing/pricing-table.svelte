@@ -1,78 +1,67 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import type { BillingPrice, BillingPriceInterval } from '$lib/domain/billing/contracts.js';
-	import { Button } from '$lib/components/ui/button';
+	import type { BillingPrice } from '$lib/domain/billing/contracts.js';
+	import * as m from '$lib/paraglide/messages';
+	import { getLocale } from '$lib/paraglide/runtime';
 
-	const labels = { week: 'Weekly', month: 'Monthly', year: 'Yearly' } as const;
+	let { pricing, signedIn = false }: { pricing: readonly BillingPrice[]; signedIn?: boolean } =
+		$props();
 
-	let {
-		pricing,
-		signedIn = false,
-		brand = '#fe7156'
-	}: {
-		pricing: BillingPrice[];
-		signedIn?: boolean;
-		brand?: string;
-	} = $props();
+	const perInterval = {
+		week: m.landing_price_week,
+		month: m.landing_price_month,
+		year: m.landing_price_year
+	} as const;
 
+	// The page's locale, not the runtime's: the server and the browser must print the same price.
 	const money = (amount: number, currency: string): string =>
-		new Intl.NumberFormat(undefined, {
+		new Intl.NumberFormat(getLocale(), {
 			style: 'currency',
 			currency,
+			minimumFractionDigits: amount % 100 === 0 ? 0 : 2,
 			maximumFractionDigits: amount % 100 === 0 ? 0 : 2
 		}).format(amount / 100);
 
-	const intervalLabel = (interval: BillingPriceInterval, intervalCount: number): string => {
-		const label = intervalCount === 1 ? interval : `${interval}s`;
-		return intervalCount === 1 ? label : `${intervalCount} ${label}`;
-	};
-
-	const planUseCase = (label: string): string => {
-		if (label === 'Weekly') return 'Trying Maal without committing to a month.';
-		if (label === 'Yearly') return 'Households that already know meal planning is staying.';
-		return 'The normal rhythm for shared meal planning.';
-	};
-
 	const subscribeHref = resolve('/subscribe');
-	const loginHref = resolve(`/auth/login?returnTo=${encodeURIComponent(subscribeHref)}`);
+	// Not `subscribeHref`: on the server that is a relative path, which sign-in does not accept.
+	const loginHref = resolve('/auth/login?returnTo=%2Fsubscribe');
 </script>
 
 {#if pricing.length}
-	<div class="grid gap-4 md:grid-cols-3">
+	<ul>
 		{#each pricing as price (price.id)}
-			{@const label = labels[price.interval]}
-			<div class="flex flex-col rounded-xl border border-border bg-card p-5">
-				<div class="flex items-start justify-between gap-3">
-					<h3 class="text-xl font-bold">{label}</h3>
-					{#if price.interval === 'year'}
-						<span
-							class="rounded-full bg-[var(--brand)] px-2 py-0.5 text-[0.65rem] font-medium text-white"
-							style={`--brand:${brand}`}>Best value</span
-						>
-					{/if}
-				</div>
-				<p class="mt-4">
-					<span class="text-3xl font-bold">{money(price.amountMinor, price.currency)}</span>
-					<span class="text-sm text-muted-foreground">
-						/ {intervalLabel(price.interval, price.intervalCount)}</span
-					>
-				</p>
-				<p class="mt-3 min-h-12 text-sm leading-6 text-muted-foreground">
-					{planUseCase(label)}
-				</p>
-				<div class="mt-6 grid gap-2">
-					<Button
-						href={signedIn ? subscribeHref : loginHref}
-						size="lg"
-						class="bg-[var(--brand)] text-white hover:bg-[var(--brand)]/90"
-						style={`--brand:${brand}`}>Start subscription</Button
-					>
-				</div>
-			</div>
+			<li>
+				{perInterval[price.interval]({ price: money(price.amountMinor, price.currency) })}
+			</li>
 		{/each}
-	</div>
+	</ul>
+	<a href={signedIn ? subscribeHref : loginHref} data-sveltekit-reload>{m.landing_subscribe()}</a>
 {:else}
-	<p class="rounded-xl border border-border p-4 text-sm leading-6 text-muted-foreground">
-		Pricing is temporarily unavailable. Try again in a moment.
-	</p>
+	<p>{m.landing_prices_unavailable()}</p>
 {/if}
+
+<style>
+	ul {
+		margin-block: 1rem;
+		font-weight: 700;
+		font-variant-numeric: tabular-nums;
+	}
+	a {
+		display: inline-flex;
+		align-items: center;
+		min-height: 2.75rem;
+		padding: 0.75rem 1rem;
+		border: 1px solid var(--ink);
+		border-radius: 0.65rem;
+		font-size: 0.92rem;
+		font-weight: 700;
+		line-height: 1.25;
+	}
+	a:hover,
+	a:focus-visible {
+		background: #fce9de;
+	}
+	p {
+		margin-top: 1rem;
+	}
+</style>

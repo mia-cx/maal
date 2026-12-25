@@ -47,7 +47,8 @@ const fractions: Readonly<Record<string, number>> = {
 
 const fraction = `[${Object.keys(fractions).join('')}]`;
 const plain = String.raw`\d+(?:[.,'’]\d+)*`;
-const spaced = String.raw`\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?![.,]?\d)`;
+/** Digits grouped by spaces: "1 500". In "2 400-g cans" the 2 counts the cans. */
+const spaced = String.raw`\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?![.,]?\d|-\p{L})`;
 /** The words the app's languages put between the ends of a range: "2 to 3", "2 à 3", "2 of 3". */
 const rangeWords = 'to|or|tot|of|bis|oder|till|til|eller|à|a|ou|o';
 const range = String.raw`(?:\s*[-–—]\s*|\s+(?:${rangeWords})\s+)`;

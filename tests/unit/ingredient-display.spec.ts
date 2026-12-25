@@ -309,7 +309,8 @@ describe('recipes in their own language', () => {
 	test.each([
 		['1.500 g flour', 'nl-NL', '1.500 g flour'],
 		['1.500 g flour', 'en-GB', '1.500 g flour'],
-		['6 apples (1 500 g)', 'fr-FR', '12 apples (1 500 g)']
+		['6 apples (1 500 g)', 'fr-FR', '12 apples (1 500 g)'],
+		['2 400-g cans tomatoes', 'en-GB', '4 400-g cans tomatoes']
 	])('%s in no known language is not guessed for %s', async (line, locale, shown) => {
 		expect(await show(line, await reader(locale), { language: null, scale: 2 })).toBe(shown);
 	});

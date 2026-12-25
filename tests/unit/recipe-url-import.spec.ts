@@ -111,6 +111,23 @@ describe('recipe URL fetch safety', () => {
 			})
 		).rejects.toMatchObject({ code: 'response_too_large' });
 	});
+
+	test('times out when a page stalls halfway through its body', async () => {
+		const stallingFetch: typeof fetch = async (_input, init) =>
+			new Response(
+				new ReadableStream({
+					start(controller) {
+						controller.enqueue(new TextEncoder().encode('<html>'));
+						init?.signal?.addEventListener('abort', () => controller.error(new Error('aborted')), {
+							once: true
+						});
+					}
+				})
+			);
+		await expect(
+			fetchRecipePage('https://recipes.example/stalls', { fetcher: stallingFetch, timeoutMs: 10 })
+		).rejects.toMatchObject({ code: 'timeout' });
+	});
 });
 
 describe('recipe URL candidate boundary', () => {
