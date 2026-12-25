@@ -245,7 +245,8 @@ const unpaid = (householdId: string): BillingCapability => ({
 describe('background refresh of the open profile', () => {
 	/** Alice's profile is open and her refresh is waiting for the server when `meanwhile` runs. */
 	const refreshDuring = async (
-		meanwhile: (database: MaalDatabase, alice: Profile, bob: Profile) => Promise<unknown>
+		meanwhile: (database: MaalDatabase, alice: Profile, bob: Profile) => Promise<unknown>,
+		answer = () => authenticatedResponse(ALICE_SLOT, 'user_alice', 'Alicia', {})
 	) => {
 		const database = await openDatabase();
 		const alice = profile('user_alice', 'Alice');
@@ -257,7 +258,7 @@ describe('background refresh of the open profile', () => {
 		await refreshActiveProfileSlot(database, {
 			fetcher: async () => {
 				await meanwhile(database, alice, bob);
-				return authenticatedResponse(ALICE_SLOT, 'user_alice', 'Alicia', {});
+				return answer();
 			}
 		});
 		return { database, alice, bob };
@@ -336,6 +337,38 @@ describe('background refresh of the open profile', () => {
 		const { database } = await refreshDuring((database) => database.authSlots.delete(ALICE_SLOT));
 		expect(await database.authSlots.get(ALICE_SLOT)).toBeUndefined();
 	});
+
+	test.each([
+		{
+			since: 'signed out',
+			meanwhile: (database: MaalDatabase, alice: Profile): Promise<unknown> =>
+				finalizeProfileSignOut(database, alice.profileId),
+			sessionState: 'revoked',
+			authState: 'signedOut'
+		},
+		{
+			since: 'signed in again',
+			meanwhile: (database: MaalDatabase): Promise<unknown> =>
+				database.authSlots.update(ALICE_SLOT, { lastVerifiedAt: '2026-08-22T09:00:01.000Z' }),
+			sessionState: 'authenticated',
+			authState: 'authenticated'
+		},
+		{
+			since: 'done nothing',
+			meanwhile: async (): Promise<unknown> => undefined,
+			sessionState: 'reauthRequired',
+			authState: 'reauthRequired'
+		}
+	])(
+		'a refused refresh leaves $authState for someone who has $since',
+		async ({ meanwhile, sessionState, authState }) => {
+			const { database, alice } = await refreshDuring(meanwhile, () =>
+				Response.json({ schemaVersion: 1, authSlotId: ALICE_SLOT, status: 'reauthRequired' })
+			);
+			expect((await database.authSlots.get(ALICE_SLOT))?.sessionState).toBe(sessionState);
+			expect((await database.profiles.get(alice.profileId))?.authState).toBe(authState);
+		}
+	);
 });
 
 describe('auth callback projection', () => {

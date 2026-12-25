@@ -120,14 +120,28 @@ const safeLocale = (value: string): string => (Schema.is(LocaleSchema)(value) ? 
 const safeTimeZone = (value: string | null): string | null =>
 	value !== null && Schema.is(TimeZoneSchema)(value) ? value : null;
 
+type ProjectionPurpose = 'signIn' | 'refresh';
+
+/**
+ * Marks the slot and its profile. A `refresh` that was asked about a slot verified at `askedAt`
+ * says nothing about one that signed out or was verified since, so it leaves that alone and returns
+ * `null`.
+ */
 const markSlotState = async (
 	database: MaalDatabase,
 	authSlotId: AuthSlotId,
-	state: 'stale' | 'reauthRequired'
-): Promise<AuthProjectionOutcome> => {
+	state: 'stale' | 'reauthRequired',
+	purpose: ProjectionPurpose,
+	askedAt: string | null
+): Promise<AuthProjectionOutcome | null> => {
 	let profileId: string | null = null;
+	let outdated = false;
 	await database.transaction('rw', database.profiles, database.authSlots, async () => {
 		const slot = await database.authSlots.get(authSlotId);
+		outdated =
+			purpose === 'refresh' &&
+			(!slot || slot.sessionState === 'revoked' || slot.lastVerifiedAt !== askedAt);
+		if (outdated) return;
 		if (!slot) return;
 		profileId = slot.profileId;
 		await database.authSlots.update(authSlotId, {
@@ -136,7 +150,7 @@ const markSlotState = async (
 		});
 		await database.profiles.update(slot.profileId, { authState: state });
 	});
-	return { state, profileId, authSlotId };
+	return outdated ? null : { state, profileId, authSlotId };
 };
 
 /**
@@ -317,8 +331,6 @@ const upsertAuthenticatedSlot = async (
 		: null;
 };
 
-type ProjectionPurpose = 'signIn' | 'refresh';
-
 interface ProjectionOptions {
 	readonly fetcher?: Fetch;
 	readonly locale?: string;
@@ -368,8 +380,11 @@ const projectAuthSlot = async (
 	options: ProjectionOptions,
 	purpose: ProjectionPurpose
 ): Promise<AuthProjectionOutcome | null> => {
+	const askedAt = (await database.authSlots.get(authSlotId))?.lastVerifiedAt ?? null;
+	const mark = (state: 'stale' | 'reauthRequired') =>
+		markSlotState(database, authSlotId, state, purpose, askedAt);
 	const markUnavailable = async () => {
-		if (purpose === 'signIn') await markSlotState(database, authSlotId, 'stale');
+		if (purpose === 'signIn') await mark('stale');
 	};
 	const fetcher = options.fetcher ?? globalThis.fetch;
 	const endedBefore = await endedMembershipIds(database);
@@ -388,7 +403,7 @@ const projectAuthSlot = async (
 
 	if (!response.ok) {
 		if (response.status === 401 || response.status === 403) {
-			await markSlotState(database, authSlotId, 'reauthRequired');
+			await mark('reauthRequired');
 		} else {
 			await markUnavailable();
 		}
@@ -411,7 +426,7 @@ const projectAuthSlot = async (
 		throw new AuthSlotMetadataUnavailable({ authSlotId, status: response.status });
 	}
 	if (metadata.status !== 'authenticated') {
-		return markSlotState(database, authSlotId, metadata.status);
+		return mark(metadata.status);
 	}
 
 	try {
@@ -428,7 +443,7 @@ const projectAuthSlot = async (
 		);
 	} catch (cause) {
 		if (cause instanceof AuthSlotProjectionIdentityMismatch) {
-			await markSlotState(database, authSlotId, 'reauthRequired');
+			await mark('reauthRequired');
 		}
 		if (cause instanceof AuthSlotCapacityExceeded) {
 			// Revoke the ninth session, but retain its owner binding so reauthentication can be retried.
