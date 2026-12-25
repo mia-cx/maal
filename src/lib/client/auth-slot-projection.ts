@@ -14,6 +14,7 @@ import type { MaalDatabase } from '$lib/client/local/database.js';
 import { endedMembershipIds, separateSnapshots } from '$lib/client/local/households.js';
 import {
 	activeHouseholdKey,
+	markProfileReauthRequired,
 	pinResetKey,
 	profileLockKey,
 	signedOutAuthSlotId
@@ -269,6 +270,14 @@ const upsertAuthenticatedSlot = async (
 				});
 			}
 			await database.uiState.bulkPut(uiState);
+			// Signing in to an account that is being deleted only offers to restore it.
+			if (metadata.accountDeletion) {
+				await markProfileReauthRequired(
+					database,
+					metadata.authSlotId,
+					metadata.accountDeletion.recoverableUntil
+				);
+			}
 		}
 	);
 

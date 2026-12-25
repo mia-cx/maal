@@ -1,3 +1,5 @@
+import { ACCOUNT_DELETION_PENDING } from '$lib/domain/account-deletion.js';
+import { pendingAccountDeletion } from '$lib/server/account-deletion/status.js';
 import type { LiveWorkOSMembership } from '$lib/server/auth-slots/adapter.js';
 import { authSlotAdapterFor } from '$lib/server/auth-slots/index.js';
 import { expandWorkOSPermissions } from '$lib/domain/household/permissions.js';
@@ -146,11 +148,14 @@ export const authorizeMcpRequest = async (input: {
 	if (!key || key.revokedAt !== null || (key.expiresAt !== null && key.expiresAt <= now)) {
 		throw new McpAuthenticationError({ code: 'invalid_key' });
 	}
+	let deletion;
 	try {
 		await repository.touch(key.id, now);
+		deletion = await pendingAccountDeletion(input.environment.DB, key.ownerUserId);
 	} catch {
 		throw new McpAuthorizationUnavailable({ code: 'd1_unavailable' });
 	}
+	if (deletion) throw new McpAuthorizationError({ code: ACCOUNT_DELETION_PENDING });
 
 	let liveMemberships: readonly LiveWorkOSMembership[];
 	try {

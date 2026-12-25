@@ -26,17 +26,23 @@ export const createMaalCheckout = async (input: {
 		throw new BillingConflictError('household_deletion_pending');
 	}
 
+	// The customer goes with the account of the person it belonged to, and a late webhook can still
+	// write it back. Its ID in the key keeps Stripe from answering with that same customer again.
+	const customer = existing && (await input.stripe.customers.retrieve(existing.stripeCustomerId));
 	const customerId =
-		existing?.stripeCustomerId ??
-		(
-			await input.stripe.customers.create(
-				{
-					email: input.email,
-					metadata: { householdId: input.householdId, workosUserId: input.workosUserId }
-				},
-				{ idempotencyKey: `maal-customer:${input.householdId}` }
-			)
-		).id;
+		customer && !customer.deleted
+			? customer.id
+			: (
+					await input.stripe.customers.create(
+						{
+							email: input.email,
+							metadata: { householdId: input.householdId, workosUserId: input.workosUserId }
+						},
+						{
+							idempotencyKey: `maal-customer:${input.householdId}${customer ? `:${customer.id}` : ''}`
+						}
+					)
+				).id;
 	// Stripe, not the projection, decides: a lapsed subscription that Stripe still retries, or a
 	// completed checkout whose webhook has not landed, must be paid or cancelled, never doubled.
 	if ((await openStripeSubscriptions(input.stripe, customerId)).length > 0) {

@@ -449,6 +449,18 @@ export class HouseholdAdministrationRepository {
 		return subscription.subscriberUserId;
 	}
 
+	/** The household's members whose accounts are being deleted. */
+	async membersBeingDeleted(householdId: string): Promise<ReadonlySet<string>> {
+		const { results } = await this.database
+			.prepare(
+				`SELECT workos_user_id FROM account_deletion_requests WHERE workos_user_id IN (
+				  SELECT workos_user_id FROM household_memberships WHERE household_id = ?)`
+			)
+			.bind(householdId)
+			.all<{ workos_user_id: string }>();
+		return new Set(results.map(({ workos_user_id }) => workos_user_id));
+	}
+
 	async withMembershipMutationLock<A>(householdId: string, mutation: () => Promise<A>): Promise<A> {
 		const ownerToken = crypto.randomUUID();
 		const now = new Date().toISOString();

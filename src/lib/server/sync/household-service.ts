@@ -110,10 +110,12 @@ export const pushHouseholdSync = async (
 export const bootstrapHouseholdSync = async (
 	repository: HouseholdSyncRepository,
 	householdId: string,
-	request: HouseholdBootstrapRequest
+	request: HouseholdBootstrapRequest,
+	readerUserId?: string
 ): Promise<HouseholdBootstrapResponse> => {
 	const firstPage = request.afterEntityKey === null;
 	const page = await repository.bootstrap(householdId, {
+		...(readerUserId ? { readerUserId } : {}),
 		afterEntityKey: request.afterEntityKey,
 		limit: request.limit,
 		manifest: firstPage ? request.manifest : []
@@ -128,7 +130,8 @@ export const bootstrapHouseholdSync = async (
 		retainedFloor: page.retainedFloor,
 		bootstrapGeneration: page.bootstrapGeneration,
 		hasMore: page.nextEntityKey !== null,
-		nextEntityKey: page.nextEntityKey
+		nextEntityKey: page.nextEntityKey,
+		...(page.memberUserIds ? { memberUserIds: page.memberUserIds } : {})
 	};
 };
 
