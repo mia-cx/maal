@@ -1,0 +1,249 @@
+import { MCP_ACCESS_TOKEN_PREFIX, type MaalApiScope, type McpKeyPreset } from '../contracts.js';
+import { hashMcpKey, McpKeyRepository, randomMcpSecret } from '../keys.js';
+import { oauthError } from './contracts.js';
+
+const MINUTE_MS = 60_000;
+const DAY_MS = 24 * 60 * MINUTE_MS;
+const CODE_PREFIX = 'mcode_';
+const REFRESH_TOKEN_PREFIX = 'mrt_';
+/** Long enough to paste the address back into a terminal, as some command-line clients ask for. */
+export const CODE_LIFETIME_MS = 10 * MINUTE_MS;
+export const ACCESS_TOKEN_LIFETIME_MS = 60 * MINUTE_MS;
+/** An agent nobody uses for this long has to connect again. Every renewal starts it over. */
+export const CONNECTION_IDLE_LIFETIME_MS = 90 * DAY_MS;
+/**
+ * How long a refresh token still works after its first use. Clients renew twice at once, or lose the
+ * reply and try again. Any later use means someone else has a copy.
+ */
+export const REFRESH_RETRY_WINDOW_MS = MINUTE_MS;
+/** How long a used token stays on record to notice that second use. */
+const USED_TOKEN_RETENTION_MS = 7 * DAY_MS;
+const UNUSED_CLIENT_RETENTION_MS = 90 * DAY_MS;
+
+export interface OAuthTokenResponse {
+	readonly access_token: string;
+	readonly token_type: 'Bearer';
+	readonly expires_in: number;
+	readonly refresh_token: string;
+	readonly scope: string;
+}
+
+interface TokenRow {
+	connection_id: string;
+	resource: string;
+	redirect_uri: string | null;
+	code_challenge: string | null;
+	expires_at: string;
+	used_at: string | null;
+	owner_user_id: string;
+	oauth_client_id: string;
+	revoked_at: string | null;
+}
+
+const later = (now: string, milliseconds: number): string =>
+	new Date(Date.parse(now) + milliseconds).toISOString();
+
+const pkceChallenge = async (verifier: string): Promise<string> =>
+	btoa(
+		String.fromCharCode(
+			...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)))
+		)
+	)
+		.replaceAll('+', '-')
+		.replaceAll('/', '_')
+		.replaceAll('=', '');
+
+export class OAuthTokenRepository {
+	private readonly keys: McpKeyRepository;
+
+	constructor(private readonly database: D1Database) {
+		this.keys = new McpKeyRepository(database);
+	}
+
+	/** Stores what the person allowed and returns the one-time code the client trades for tokens. */
+	async approve(input: {
+		ownerUserId: string;
+		clientId: string;
+		clientName: string;
+		preset: McpKeyPreset | null;
+		scopes: readonly MaalApiScope[];
+		householdIds: readonly string[];
+		resource: string;
+		redirectUri: string;
+		codeChallenge: string;
+		now: string;
+	}): Promise<string> {
+		const expiresAt = later(input.now, CODE_LIFETIME_MS);
+		const connectionId = await this.keys.connect({ ...input, expiresAt });
+		const code = randomMcpSecret(CODE_PREFIX);
+		await this.database
+			.prepare(
+				`INSERT INTO mcp_oauth_tokens
+				 (token_hash, connection_id, kind, resource, redirect_uri, code_challenge, created_at,
+				  expires_at)
+				 VALUES (?, ?, 'code', ?, ?, ?, ?, ?)`
+			)
+			.bind(
+				await hashMcpKey(code),
+				connectionId,
+				input.resource,
+				input.redirectUri,
+				input.codeChallenge,
+				input.now,
+				expiresAt
+			)
+			.run();
+		return code;
+	}
+
+	async exchangeCode(input: {
+		code: string;
+		clientId: string;
+		redirectUri: string | undefined;
+		codeVerifier: string;
+		now: string;
+	}): Promise<OAuthTokenResponse> {
+		const refused = oauthError('invalid_grant', 'The code is wrong, used, or expired.');
+		const hash = await hashMcpKey(input.code);
+		const row = await this.find(hash, 'code');
+		if (
+			!row ||
+			row.oauth_client_id !== input.clientId ||
+			// OAuth 2.1 clients leave the redirect URI out here. When it is sent, it must match.
+			(input.redirectUri !== undefined && row.redirect_uri !== input.redirectUri) ||
+			row.code_challenge !== (await pkceChallenge(input.codeVerifier))
+		) {
+			throw refused;
+		}
+		const claimed = await this.database
+			.prepare(
+				`UPDATE mcp_oauth_tokens SET used_at = ?
+				 WHERE token_hash = ? AND used_at IS NULL AND expires_at > ? RETURNING token_hash`
+			)
+			.bind(input.now, hash, input.now)
+			.first<{ token_hash: string }>();
+		if (!claimed) {
+			// Not expired, so it was used before. Its tokens may be in the wrong hands.
+			if (row.expires_at > input.now) await this.disconnect(row, input.now);
+			throw refused;
+		}
+		return this.issue(row, input.now);
+	}
+
+	async refresh(input: {
+		refreshToken: string;
+		clientId: string;
+		now: string;
+	}): Promise<OAuthTokenResponse> {
+		const refused = oauthError('invalid_grant', 'The refresh token is wrong, used, or expired.');
+		const hash = await hashMcpKey(input.refreshToken);
+		const row = await this.find(hash, 'refresh');
+		if (!row || row.oauth_client_id !== input.clientId || row.expires_at <= input.now) {
+			throw refused;
+		}
+		if (row.used_at !== null && later(row.used_at, REFRESH_RETRY_WINDOW_MS) <= input.now) {
+			await this.disconnect(row, input.now);
+			throw refused;
+		}
+		// The first use ends every other unused token of this connection, so one line of tokens remains.
+		await this.database
+			.prepare(
+				`UPDATE mcp_oauth_tokens SET used_at = ?1
+				 WHERE connection_id = ?2 AND kind = 'refresh' AND used_at IS NULL
+				 AND EXISTS (SELECT 1 FROM mcp_oauth_tokens WHERE token_hash = ?3 AND used_at IS NULL)`
+			)
+			.bind(input.now, row.connection_id, hash)
+			.run();
+		return this.issue(row, input.now);
+	}
+
+	/** Ends the connection a code or token belongs to. Says nothing when it belongs to nobody. */
+	async revoke(token: string, clientId: string, now: string): Promise<void> {
+		const row = await this.find(await hashMcpKey(token));
+		if (row && row.oauth_client_id === clientId) await this.disconnect(row, now);
+	}
+
+	private find(hash: string, kind?: 'code' | 'refresh'): Promise<TokenRow | null> {
+		return this.database
+			.prepare(
+				`SELECT token.connection_id, token.resource, token.redirect_uri, token.code_challenge,
+				        token.expires_at, token.used_at, connection.owner_user_id,
+				        connection.oauth_client_id, connection.revoked_at
+				 FROM mcp_oauth_tokens token JOIN mcp_keys connection ON connection.id = token.connection_id
+				 WHERE token.token_hash = ?1 AND connection.revoked_at IS NULL
+				 AND (?2 IS NULL OR token.kind = ?2)`
+			)
+			.bind(hash, kind ?? null)
+			.first<TokenRow>();
+	}
+
+	private disconnect(row: TokenRow, now: string): Promise<boolean> {
+		return this.keys.revoke(row.owner_user_id, row.connection_id, now);
+	}
+
+	private async issue(row: TokenRow, now: string): Promise<OAuthTokenResponse> {
+		const accessToken = randomMcpSecret(MCP_ACCESS_TOKEN_PREFIX);
+		const refreshToken = randomMcpSecret(REFRESH_TOKEN_PREFIX);
+		const connectionExpiresAt = later(now, CONNECTION_IDLE_LIFETIME_MS);
+		const insert = this.database.prepare(
+			`INSERT INTO mcp_oauth_tokens
+			 (token_hash, connection_id, kind, resource, created_at, expires_at)
+			 VALUES (?, ?, ?, ?, ?, ?)`
+		);
+		await this.database.batch([
+			insert.bind(
+				await hashMcpKey(accessToken),
+				row.connection_id,
+				'access',
+				row.resource,
+				now,
+				later(now, ACCESS_TOKEN_LIFETIME_MS)
+			),
+			insert.bind(
+				await hashMcpKey(refreshToken),
+				row.connection_id,
+				'refresh',
+				row.resource,
+				now,
+				connectionExpiresAt
+			),
+			this.database
+				.prepare('UPDATE mcp_keys SET expires_at = ? WHERE id = ? AND revoked_at IS NULL')
+				.bind(connectionExpiresAt, row.connection_id)
+		]);
+		const connection = await this.keys.byId(row.owner_user_id, row.connection_id);
+		if (!connection || connection.revokedAt !== null) {
+			throw oauthError('invalid_grant', 'This agent was disconnected.');
+		}
+		return {
+			access_token: accessToken,
+			token_type: 'Bearer',
+			expires_in: ACCESS_TOKEN_LIFETIME_MS / 1_000,
+			refresh_token: refreshToken,
+			scope: connection.scopes.join(' ')
+		};
+	}
+}
+
+/** Deletes ended connections, spent tokens, and client registrations nobody connects with. */
+export const purgeEndedMcpSignIns = async (database: D1Database, now: string): Promise<void> => {
+	await database.batch([
+		database
+			.prepare('DELETE FROM mcp_oauth_tokens WHERE expires_at <= ? OR used_at <= ?')
+			.bind(now, later(now, -USED_TOKEN_RETENTION_MS)),
+		database
+			.prepare(
+				`DELETE FROM mcp_keys WHERE oauth_client_id IS NOT NULL
+				 AND (revoked_at IS NOT NULL OR expires_at <= ?)`
+			)
+			.bind(now),
+		database
+			.prepare(
+				`DELETE FROM mcp_oauth_clients WHERE COALESCE(last_used_at, created_at) <= ?
+				 AND NOT EXISTS (
+				   SELECT 1 FROM mcp_keys WHERE mcp_keys.oauth_client_id = mcp_oauth_clients.id
+				 )`
+			)
+			.bind(later(now, -UNUSED_CLIENT_RETENTION_MS))
+	]);
+};

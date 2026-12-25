@@ -30,6 +30,8 @@ const expectedTableNames = [
 	'households',
 	'mcp_key_households',
 	'mcp_keys',
+	'mcp_oauth_clients',
+	'mcp_oauth_tokens',
 	'meal_appliance_requirements',
 	'meal_check_ins',
 	'meal_classifications',

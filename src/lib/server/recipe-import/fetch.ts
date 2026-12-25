@@ -41,7 +41,7 @@ const publicIpv4 = ([a, b, c]: [number, number, number, number]): boolean => {
 	return a < 224;
 };
 
-const parseIpv6Groups = (hostname: string): number[] | null => {
+export const parseIpv6Groups = (hostname: string): number[] | null => {
 	const halves = hostname.split('::');
 	if (halves.length > 2) return null;
 	const parse = (part: string): number | null =>
@@ -98,7 +98,7 @@ export const assertPublicRecipeUrl = (value: string, maxLength = 2_048): URL => 
 	return url;
 };
 
-const readLimitedText = async (response: Response, maxBytes: number): Promise<string> => {
+export const readLimitedText = async (response: Response, maxBytes: number): Promise<string> => {
 	const contentLength = Number(response.headers.get('content-length'));
 	if (Number.isFinite(contentLength) && contentLength > maxBytes) {
 		throw new RecipeImportFetchError('response_too_large');

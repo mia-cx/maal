@@ -70,6 +70,7 @@ const publicRecord = (id: string, revokedAt: string | null = null) => ({
 	expiresAt: null,
 	revokedAt,
 	lastUsedAt: null,
+	signedIn: false,
 	householdScope: { kind: 'households' as const, householdIds: ['org_kitchen'] }
 });
 

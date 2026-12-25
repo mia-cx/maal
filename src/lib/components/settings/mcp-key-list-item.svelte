@@ -26,11 +26,34 @@
 		<p class="truncate text-xs text-muted-foreground">
 			{presetLabel(keyRecord.preset)} · {keyRecord.householdScope.kind === 'all'
 				? 'All households'
-				: `${keyRecord.householdScope.householdIds.length} households`}
+				: keyRecord.householdScope.householdIds.length === 1
+					? '1 household'
+					: `${keyRecord.householdScope.householdIds.length} households`}
 			{#if keyRecord.revokedAt}
 				{m.settings_revoked()}{/if}
 		</p>
+		<p class="truncate text-xs text-muted-foreground">
+			{keyRecord.signedIn ? m.settings_agent_signed_in() : m.settings_agent_uses_key()} · {keyRecord.lastUsedAt
+				? m.settings_last_used({ date: new Date(keyRecord.lastUsedAt).toLocaleDateString() })
+				: m.settings_not_used_yet()}
+		</p>
 	</div>
+	{#if keyRecord.signedIn}
+		<Button
+			variant="outline"
+			size="sm"
+			disabled={revokingMcpKeyId === keyRecord.id}
+			aria-label={m.settings_disconnect_agent({ label: keyRecord.label })}
+			onclick={() => confirmRevokeMcpKey(keyRecord)}
+		>
+			{m.settings_disconnect()}
+		</Button>
+	{:else}
+		{@render keyActions()}
+	{/if}
+</li>
+
+{#snippet keyActions()}
 	<DropdownMenu.Root>
 		<DropdownMenu.Trigger>
 			{#snippet child({ props })}
@@ -58,4 +81,4 @@
 			</DropdownMenu.Item>
 		</DropdownMenu.Content>
 	</DropdownMenu.Root>
-</li>
+{/snippet}

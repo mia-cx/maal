@@ -14,6 +14,7 @@ import {
 	reconcilePendingPayerCleanups,
 	reconcileStaleTrialClaims
 } from '$lib/server/billing/index.js';
+import { purgeEndedMcpSignIns } from '$lib/server/mcp/oauth/tokens.js';
 
 import { runScheduledSyncRetention } from './sync-retention.js';
 
@@ -93,6 +94,7 @@ export const runScheduledMaintenance = async (
 	);
 	const serverNow = retention[0]?.serverNow;
 	if (!serverNow) throw new TypeError('Scheduled retention did not return D1 server time.');
+	await purgeEndedMcpSignIns(database, serverNow);
 	// Accounts go first, because they hand the households they leave empty to the household purge.
 	const accountResult = await purgeDeletedAccounts({
 		database,

@@ -13,6 +13,7 @@ import {
 	accountDeletionStateValues,
 	deletionRequestStateValues,
 	mcpGrantModeValues,
+	mcpOAuthTokenKindValues,
 	mcpPresetValues,
 	stripeEventStateValues,
 	syncAudienceKindValues,
@@ -184,6 +185,10 @@ export const billingAuditEvents = sqliteTable(
 	]
 );
 
+/**
+ * Everything an agent can use to reach a person's data: a key they pasted, or a connection the agent
+ * got by signing in. A connection has an `oauthClientId`, and a `keyHash` no key matches.
+ */
 export const mcpKeys = sqliteTable(
 	'mcp_keys',
 	{
@@ -199,7 +204,8 @@ export const mcpKeys = sqliteTable(
 		createdAt: createdAt(),
 		expiresAt: text('expires_at'),
 		revokedAt: text('revoked_at'),
-		lastUsedAt: text('last_used_at')
+		lastUsedAt: text('last_used_at'),
+		oauthClientId: text('oauth_client_id')
 	},
 	(table) => [
 		uniqueIndex('mcp_keys_hash_unique').on(table.keyHash),
@@ -224,6 +230,45 @@ export const mcpKeyHouseholds = sqliteTable(
 			.references(() => households.householdId, { onDelete: 'cascade' })
 	},
 	(table) => [primaryKey({ columns: [table.keyId, table.householdId] })]
+);
+
+/** Clients that registered themselves. A client whose ID is a web address has no row. */
+export const mcpOAuthClients = sqliteTable(
+	'mcp_oauth_clients',
+	{
+		id: text('id').primaryKey(),
+		secretHash: text('secret_hash'),
+		name: text('name').notNull(),
+		redirectUris: text('redirect_uris').notNull(),
+		createdAt: createdAt(),
+		lastUsedAt: text('last_used_at')
+	},
+	(table) => [
+		check('mcp_oauth_clients_redirect_uris_json_check', sql`json_valid(${table.redirectUris})`)
+	]
+);
+
+/** Hashes of the codes and tokens given to a connection. A used one stays, to notice a second use. */
+export const mcpOAuthTokens = sqliteTable(
+	'mcp_oauth_tokens',
+	{
+		tokenHash: text('token_hash').primaryKey(),
+		connectionId: text('connection_id')
+			.notNull()
+			.references(() => mcpKeys.id, { onDelete: 'cascade' }),
+		kind: text('kind', { enum: mcpOAuthTokenKindValues }).notNull(),
+		resource: text('resource').notNull(),
+		redirectUri: text('redirect_uri'),
+		codeChallenge: text('code_challenge'),
+		createdAt: createdAt(),
+		expiresAt: text('expires_at').notNull(),
+		usedAt: text('used_at')
+	},
+	(table) => [
+		index('mcp_oauth_tokens_connection_idx').on(table.connectionId),
+		index('mcp_oauth_tokens_expiry_idx').on(table.expiresAt),
+		enumCheck('mcp_oauth_tokens_kind_check', table.kind, mcpOAuthTokenKindValues)
+	]
 );
 
 export const syncChanges = sqliteTable(
