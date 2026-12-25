@@ -9,20 +9,17 @@
 		!saved
 			? ''
 			: !saved.cooked
-				? 'Skipped. That happens.'
+				? 'Marked as skipped'
 				: saved.cookTime && saved.cookTime !== recipeMinutes
-					? `My Menu now says ${saved.cookTime} minutes for this pasta, not ${recipeMinutes}.`
-					: 'Saved with the recipe.'
+					? `Tomato pasta takes you ${saved.cookTime} minutes`
+					: 'Check-in saved'
 	);
 </script>
 
 <section class="check-in">
 	<div class="copy">
 		<h2>How did it go?</h2>
-		<p>
-			After dinner, tell Maal if you'd make it again and how long it really took. My Menu then shows
-			your own average cooking time, not the recipe's.
-		</p>
+		<p>My Menu then shows how long each recipe takes in your household.</p>
 	</div>
 	<p class="outcome" role="status">{outcome}</p>
 	<div class="form">

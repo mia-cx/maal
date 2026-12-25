@@ -41,7 +41,7 @@
 				<span class="slot">
 					<span class="reel">
 						{#each phrases as phrase, index (phrase)}
-							<span class="phrase" aria-hidden={index > 0 || undefined}
+							<span class="phrase" style="--index: {index}" aria-hidden={index > 0 || undefined}
 								>{phrase}{#if index < phrases.length - 1}<span class="comma">{separator}</span
 									>{/if}</span
 							>
@@ -71,9 +71,10 @@
 
 <style>
 	.hero {
-		--type: clamp(2.7rem, min(8.2vw, 11.6svh), 8.5rem);
-		--slot: calc(var(--type) * 2.2);
+		/* Every phrase fits on one line from tablet width up. */
+		--type: clamp(2.7rem, min(5.6vw, 11.6svh), 5.4rem);
 		--wheel: clamp(11rem, min(17vw, 26svh), 17rem);
+		--rest: 2.6s;
 		background: var(--brand-salmon);
 		color: #fff;
 	}
@@ -92,13 +93,13 @@
 	h1 {
 		font-size: var(--type);
 		letter-spacing: -0.045em;
-		line-height: 1.02;
+		line-height: 1.08;
 		text-wrap: wrap;
 	}
 	h1 span {
 		display: block;
 	}
-	/* Without scroll scenes, the other phrases follow as one small paragraph. */
+	/* Without motion, the other phrases follow as one small paragraph. */
 	.reel {
 		font-size: clamp(1.1rem, 2vw, 1.5rem);
 		letter-spacing: -0.01em;
@@ -108,7 +109,7 @@
 		margin-bottom: 1rem;
 		font-size: var(--type);
 		letter-spacing: -0.045em;
-		line-height: 1.02;
+		line-height: 1.08;
 	}
 	.phrase:not(:first-child) {
 		display: inline;
@@ -155,6 +156,30 @@
 	}
 
 	@media (prefers-reduced-motion: no-preference) {
+		/* All phrases share one grid cell, so the tallest one reserves the space and nothing moves. */
+		.reel {
+			display: grid;
+		}
+		.phrase,
+		.phrase:not(:first-child) {
+			display: block;
+			grid-area: 1 / 1;
+			margin: 0;
+			font-size: var(--type);
+			letter-spacing: -0.045em;
+			line-height: 1.08;
+			opacity: 0;
+			/* The first phrase starts at rest, so the headline is complete at first paint. */
+			animation: swap calc(var(--count) * var(--rest)) var(--ease-smooth-out) infinite;
+			animation-delay: calc(var(--index) * var(--rest) - 0.4s);
+		}
+		h1 .comma {
+			display: none;
+		}
+		h1:hover .phrase {
+			animation-play-state: paused;
+		}
+
 		/* The plates roll in from the right: one turn moves a plate by its own circumference. */
 		.arrive {
 			animation: arrive 1100ms var(--ease-smooth-out) both;
@@ -163,50 +188,40 @@
 			animation: spin 1100ms var(--ease-smooth-out) both;
 		}
 
+		/* They roll on while the hero scrolls away. */
 		@supports (animation-timeline: view()) {
 			.hero {
 				view-timeline: --hero block;
-				height: calc(100svh + var(--count) * 17svh);
 			}
-			.stage {
-				position: sticky;
-				top: 0;
-				height: 100svh;
-			}
-			.slot {
-				height: var(--slot);
-				overflow: clip;
-			}
-			.phrase,
-			.phrase:not(:first-child) {
-				display: block;
-				height: var(--slot);
-				margin: 0;
-				font-size: var(--type);
-				letter-spacing: -0.045em;
-				line-height: 1.02;
-			}
-			h1 .comma {
-				display: none;
-			}
-			.reel {
-				animation: reel linear both;
-				animation-timeline: --hero;
-				animation-range: contain 0% contain 100%;
-			}
-			.roll {
+			.roll,
+			.wheel {
 				animation: roll linear both;
 				animation-timeline: --hero;
-				animation-range: contain 0% contain 100%;
+				animation-range: exit 0% exit 100%;
 			}
 			.wheel {
-				animation: turn linear both;
-				animation-timeline: --hero;
-				animation-range: contain 0% contain 100%;
+				animation-name: turn;
 			}
 		}
 	}
 
+	/* 11 phrases, so each one has 9% of the cycle: in, rest, out. */
+	@keyframes swap {
+		0% {
+			opacity: 0;
+			transform: translateY(0.3em);
+		}
+		1.3%,
+		8.2% {
+			opacity: 1;
+			transform: none;
+		}
+		9.1%,
+		100% {
+			opacity: 0;
+			transform: translateY(-0.3em);
+		}
+	}
 	@keyframes arrive {
 		from {
 			transform: translateX(calc(var(--wheel) * 3.1416));
@@ -219,64 +234,12 @@
 	}
 	@keyframes roll {
 		to {
-			transform: translateX(calc(var(--wheel) * -4.7124));
+			transform: translateX(calc(var(--wheel) * -1.5708));
 		}
 	}
 	@keyframes turn {
 		to {
-			transform: rotate(-540deg);
-		}
-	}
-	/* Each phrase rests, then the next one takes its place. */
-	@keyframes reel {
-		0%,
-		5% {
-			transform: translateY(0);
-		}
-		9%,
-		14% {
-			transform: translateY(calc(var(--slot) * -1));
-		}
-		18%,
-		23% {
-			transform: translateY(calc(var(--slot) * -2));
-		}
-		27%,
-		32% {
-			transform: translateY(calc(var(--slot) * -3));
-		}
-		36%,
-		41% {
-			transform: translateY(calc(var(--slot) * -4));
-		}
-		45%,
-		50% {
-			transform: translateY(calc(var(--slot) * -5));
-		}
-		54%,
-		59% {
-			transform: translateY(calc(var(--slot) * -6));
-		}
-		63%,
-		68% {
-			transform: translateY(calc(var(--slot) * -7));
-		}
-		72%,
-		77% {
-			transform: translateY(calc(var(--slot) * -8));
-		}
-		81%,
-		87% {
-			transform: translateY(calc(var(--slot) * -9));
-		}
-		93%,
-		100% {
-			transform: translateY(calc(var(--slot) * -10));
-		}
-	}
-	@media (max-width: 40rem) {
-		.hero {
-			--slot: calc(var(--type) * 3.2);
+			transform: rotate(-180deg);
 		}
 	}
 </style>

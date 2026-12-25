@@ -2,11 +2,6 @@
 	import MealPlate from '$lib/components/dashboard/meal-plate.svelte';
 	import { sampleDish, type DishName } from './sample-week';
 
-	const steps = [
-		{ tool: 'list_household_plan', result: 'Wednesday is busy. Three nights are open.' },
-		{ tool: 'list_user_recipes', result: 'Finds what you already cook.' },
-		{ tool: 'create_household_meals', result: 'Puts three dinners on the table.' }
-	];
 	const added: [day: string, dish: DishName][] = [
 		['Mon', 'noodles'],
 		['Tue', 'tacos'],
@@ -18,17 +13,12 @@
 	<div class="copy">
 		<h2>Or hand it to your agent</h2>
 		<p>
-			A household subscription lets an AI agent work on your plan through MCP. You make the key, and
-			you choose what it can read and change.
+			A household subscription lets you create an MCP key. You choose what your agent can read and
+			change.
 		</p>
 	</div>
 	<div class="chat">
 		<p class="ask">We're out on Wednesday. Plan three quick dinners from my recipes.</p>
-		<ol>
-			{#each steps as { tool, result } (tool)}
-				<li><code>{tool}</code><span>{result}</span></li>
-			{/each}
-		</ol>
 		<div class="served">
 			{#each added as [day, dish] (day)}
 				{@const { title, image, cookTimeMinutes } = sampleDish(dish)}
@@ -66,26 +56,11 @@
 		font-weight: 600;
 		line-height: 1.4;
 	}
-	ol {
-		margin-block: 2rem;
-	}
-	li {
-		display: grid;
-		gap: 0.25rem;
-		border-top: 1px solid var(--border);
-		padding-block: 1rem;
-	}
-	code {
-		font-size: 0.9375rem;
-		font-weight: 600;
-	}
-	li span {
-		color: var(--muted-foreground);
-	}
 	.served {
 		display: grid;
 		grid-template-columns: repeat(3, minmax(0, 1fr));
 		gap: clamp(0.75rem, 2vw, 1.5rem);
+		margin-top: 3rem;
 	}
 	.served-meal {
 		font-family: var(--font-display);
@@ -110,7 +85,6 @@
 	@media (prefers-reduced-motion: no-preference) {
 		@supports (animation-timeline: view()) {
 			.ask,
-			li,
 			.served-meal {
 				animation: arrive linear both;
 				animation-timeline: view();

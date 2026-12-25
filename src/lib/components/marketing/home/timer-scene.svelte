@@ -8,12 +8,7 @@
 <section class="timer">
 	<div class="stage">
 		<h2>When do I start cooking?</h2>
-		<ol>
-			<li>Dinner is at 18:30.</li>
-			<li>Shakshuka cooks for 25 minutes.</li>
-			<li>So you start at 18:05. Maal counts back for you.</li>
-			<li>Every plate wears its cooking time around the rim. A full ring is an hour.</li>
-		</ol>
+		<p>Set dinner for 18:30 and Maal works back 25 minutes to 18:05. A full ring is an hour.</p>
 		<svg class="dial" viewBox="-134 -122 268 252" aria-hidden="true">
 			<g class="marks">
 				{#each minutes as minute (minute)}
@@ -55,9 +50,8 @@
 		margin-inline: auto;
 		padding-block: 6rem;
 	}
-	ol {
-		display: grid;
-		gap: 1rem;
+	p {
+		max-width: 32rem;
 		font-family: var(--font-display);
 		font-size: clamp(1.25rem, 2.1vw, 1.9rem);
 		font-weight: 500;
@@ -113,7 +107,7 @@
 		h2 {
 			align-self: end;
 		}
-		ol {
+		p {
 			align-self: start;
 		}
 		.dial {
@@ -125,7 +119,7 @@
 		@supports (animation-timeline: view()) {
 			.timer {
 				view-timeline: --timer block;
-				height: 380svh;
+				height: 240svh;
 			}
 			.stage {
 				position: sticky;
@@ -133,75 +127,21 @@
 				height: 100svh;
 				padding-block: 5rem 2rem;
 			}
-			ol {
-				display: grid;
-			}
-			/* One step at a time, all in the same spot, so nothing moves around them. */
-			li {
-				grid-area: 1 / 1;
-				animation: step linear both;
-				animation-timeline: --timer;
-			}
-			li:nth-child(1) {
-				animation-name: first-step;
-				animation-range: contain 0% contain 24%;
-			}
-			li:nth-child(2) {
-				animation-range: contain 22% contain 50%;
-			}
-			li:nth-child(3) {
-				animation-range: contain 48% contain 74%;
-			}
-			li:nth-child(4) {
-				animation-name: last-step;
-				animation-range: contain 72% contain 84%;
-			}
 			.arc {
 				animation: count-back linear both;
 				animation-timeline: --timer;
-				animation-range: contain 20% contain 54%;
+				animation-range: contain 4% contain 50%;
 			}
 			.turning {
 				animation: turn-up linear both;
 				animation-timeline: --timer;
-				animation-range: contain 74% contain 92%;
+				animation-range: contain 64% contain 90%;
 			}
 			.marks {
 				animation: fade linear both;
 				animation-timeline: --timer;
-				animation-range: contain 74% contain 86%;
+				animation-range: contain 64% contain 82%;
 			}
-		}
-	}
-	@keyframes first-step {
-		80% {
-			opacity: 1;
-			transform: none;
-		}
-		to {
-			opacity: 0;
-			transform: translateY(-1.5rem);
-		}
-	}
-	@keyframes step {
-		from {
-			opacity: 0;
-			transform: translateY(1.5rem);
-		}
-		18%,
-		84% {
-			opacity: 1;
-			transform: none;
-		}
-		to {
-			opacity: 0;
-			transform: translateY(-1.5rem);
-		}
-	}
-	@keyframes last-step {
-		from {
-			opacity: 0;
-			transform: translateY(1.5rem);
 		}
 	}
 	/* The arc starts at half past and winds back to five past. */
