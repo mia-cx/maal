@@ -19,12 +19,24 @@ interface Invocation {
 
 const SEND_TIMEOUT_MS = 2_000;
 
-/**
- * The request or scheduled run being handled. It is global because the Worker holds this file twice:
- * in SvelteKit's bundle and in its own entry point.
- */
-const shared = globalThis as typeof globalThis & { maalInvocation?: AsyncLocalStorage<Invocation> };
-const invocations = (shared.maalInvocation ??= new AsyncLocalStorage<Invocation>());
+const HOUR_MS = 3_600_000;
+/** Per Worker instance. A device that resends a batch the server can't store fails on every try. */
+const REPORTS_PER_HOUR = 5;
+
+interface Reports {
+	/** The request or scheduled run being handled. */
+	readonly invocations: AsyncLocalStorage<Invocation>;
+	hourStart: number;
+	sentThisHour: number;
+}
+
+/** Global, because the Worker holds this file twice: in SvelteKit's bundle and in its entry point. */
+const shared = globalThis as typeof globalThis & { maalErrorReports?: Reports };
+const reports = (shared.maalErrorReports ??= {
+	invocations: new AsyncLocalStorage(),
+	hourStart: 0,
+	sentThisHour: 0
+});
 
 /** Lets `reportError` work inside `run`. Without a `SENTRY_DSN`, it only runs `run`. */
 export const withErrorReports = async <Result>(
@@ -32,7 +44,7 @@ export const withErrorReports = async <Result>(
 	run: () => Result | Promise<Result>
 ): Promise<Result> => {
 	if (!env.SENTRY_DSN) return run();
-	return invocations.run({ env, ctx }, async () => {
+	return reports.invocations.run({ env, ctx }, async () => {
 		try {
 			return await run();
 		} catch (error) {
@@ -44,8 +56,15 @@ export const withErrorReports = async <Result>(
 
 /** Sends an error to Sentry after the response, so that nobody waits for it. */
 export const reportError = (error: unknown): void => {
-	const invocation = invocations.getStore();
+	const invocation = reports.invocations.getStore();
 	if (!invocation) return;
+	const now = Date.now();
+	if (now - reports.hourStart >= HOUR_MS) {
+		reports.hourStart = now;
+		reports.sentThisHour = 0;
+	}
+	if (reports.sentThisHour >= REPORTS_PER_HOUR) return;
+	reports.sentThisHour += 1;
 	const { env, ctx } = invocation;
 	// One client per error: a Worker may not finish one request's network call in another request.
 	const client = new CloudflareClient({

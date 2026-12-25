@@ -17,6 +17,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	vi.useRealTimers();
 	vi.unstubAllGlobals();
 	vi.unstubAllEnvs();
 	vi.restoreAllMocks();
@@ -67,14 +68,11 @@ const cleaned = (filename: string) => {
 };
 
 describe('errors in the Worker', () => {
-	const handle = async (env: Record<string, string>) => {
+	const handle = async (env: Record<string, string>, run = withErrorReports) => {
 		const waiting: Promise<unknown>[] = [];
-		const answer = withErrorReports(
-			{ env, ctx: { waitUntil: (promise) => void waiting.push(promise) } },
-			() => {
-				throw failedQuery('save (file:///srv/peanut/worker.js:12:34)');
-			}
-		);
+		const answer = run({ env, ctx: { waitUntil: (promise) => void waiting.push(promise) } }, () => {
+			throw failedQuery('save (file:///srv/peanut/worker.js:12:34)');
+		});
 		await expect(answer).rejects.toThrow(DrizzleQueryError);
 		await Promise.all(waiting);
 	};
@@ -91,6 +89,24 @@ describe('errors in the Worker', () => {
 		await handle({});
 		reportError(new Error('outside a request'));
 		expect(send).not.toHaveBeenCalled();
+	});
+
+	it('sends at most 5 errors an hour, counted over both copies of the file in the Worker', async () => {
+		const copy = await import('$lib/server/observability/report-error.js');
+		expect(copy.withErrorReports).not.toBe(withErrorReports);
+		const hour = 3_600_000;
+		const start = Date.now() + 2 * hour;
+		vi.useFakeTimers({ toFake: ['Date'], now: start });
+
+		for (let attempt = 0; attempt < 4; attempt += 1) {
+			await handle({ SENTRY_DSN: DSN });
+			await handle({ SENTRY_DSN: DSN }, copy.withErrorReports);
+		}
+		expect(send).toHaveBeenCalledTimes(5);
+
+		vi.setSystemTime(start + hour);
+		await handle({ SENTRY_DSN: DSN });
+		expect(send).toHaveBeenCalledTimes(6);
 	});
 
 	it('answers as usual when Sentry is unreachable', async () => {

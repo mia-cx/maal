@@ -137,7 +137,10 @@ jobs:
           pnpm exec sentry sourcemap upload mia-cx/maal .svelte-kit/cloudflare/_app --release "$SHA" --url-prefix '~/_app/' --no-rewrite
 
       - name: Keep source maps off the site
-        run: find .svelte-kit/cloudflare -name '*.map' -delete
+        run: |
+          find .svelte-kit/cloudflare -name '*.map' -delete
+          # The service worker can't install when a file it wants to store is gone.
+          if grep -F '.js.map' .svelte-kit/cloudflare/service-worker.js; then exit 1; fi
 
       # D1 keeps 30 days of Time Travel; this bookmark restores the database to just before the migration.
       - name: Record a recovery bookmark
