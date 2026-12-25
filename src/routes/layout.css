@@ -199,8 +199,7 @@ label:has(> input.sr-only:focus-visible) {
 	box-shadow: none;
 }
 
-/* An input inside a group or a styled label is one control with it, so only the outer one shows the ring. */
-[data-slot='input-group-control']:focus-visible,
+/* An input inside a styled label is one control with it, so only the outer one shows the ring. */
 label > input.sr-only:focus-visible {
 	outline: none;
 }

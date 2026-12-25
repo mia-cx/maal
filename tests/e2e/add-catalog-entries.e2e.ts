@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 const databaseName = 'maal-v2:production';
 
@@ -96,6 +96,16 @@ const readSaved = async (name: string) => {
 	return saved;
 };
 
+/**
+ * The outlines of the search input and of the field around it. The production build merges CSS rules
+ * and once gave both a ring, which the component tests cannot see.
+ */
+const focusRings = (page: Page) =>
+	page.getByPlaceholder('Search foods').evaluate((input) => {
+		const outlineOf = (element: Element) => getComputedStyle(element).outlineStyle;
+		return { input: outlineOf(input), field: outlineOf(input.closest('[role="group"]')!) };
+	});
+
 test('adds a missing food and unit while editing a recipe offline', async ({ context, page }) => {
 	await page.goto('/menu');
 	await expect(page.getByRole('button', { name: 'Add recipe' })).toBeVisible();
@@ -118,6 +128,7 @@ test('adds a missing food and unit while editing a recipe offline', async ({ con
 	await page.getByRole('button', { name: 'Ingredient 1', exact: true }).focus();
 	await page.keyboard.type('chili crisp, to serve');
 	await expect(page.getByRole('option', { name: 'Add “chili crisp”' })).toBeVisible();
+	expect(await focusRings(page)).toEqual({ input: 'none', field: 'solid' });
 	await page.keyboard.press('Tab');
 	await expect(
 		page.getByRole('checkbox', { name: 'Add this food for this household only' })
