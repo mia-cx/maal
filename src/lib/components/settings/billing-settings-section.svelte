@@ -31,8 +31,7 @@
 		householdName,
 		workosUserId,
 		localOnly,
-		transferCandidates,
-		showHeading = true
+		transferCandidates
 	}: {
 		database: MaalDatabase;
 		profileId: string;
@@ -41,7 +40,6 @@
 		workosUserId: string;
 		localOnly: boolean;
 		transferCandidates: readonly { workosUserId: string; name: string }[];
-		showHeading?: boolean;
 	} = $props();
 
 	let capability = $state<BillingCapability | null>(null);
@@ -200,61 +198,41 @@
 	};
 </script>
 
-<section
-	class="grid gap-4"
-	class:border-t={showHeading}
-	class:border-border={showHeading}
-	class:pt-4={showHeading}
-	aria-label={m.settings_billing()}
->
-	{#if showHeading}
-		<div class="grid gap-1">
-			<h2 class="text-sm font-medium">{m.settings_billing()}</h2>
-			<p class="text-xs text-muted-foreground">
-				{m.billing_plan_adds_services_for_household({ householdName })}
-			</p>
-		</div>
-	{:else}
-		<p class="text-xs text-muted-foreground">
-			{m.billing_plan_adds_services_for_household({ householdName })}
-		</p>
-	{/if}
-
+<section class="grid gap-8" aria-label={m.settings_billing()}>
 	{#if localOnly}
-		<p class="text-xs text-muted-foreground">
+		<p class="max-w-prose text-pretty">
 			{m.billing_connect_household_before_subscribing({ householdName })}
 		</p>
 	{:else}
-		<div class="flex flex-wrap items-center justify-between gap-3 py-2">
-			<div class="min-w-0">
-				<p class="truncate text-xs font-medium">{householdName} · {m.billing_current()}</p>
-				<p class="truncate text-xs text-muted-foreground">{capabilityLabel}</p>
+		<div class="grid gap-4">
+			<div class="grid gap-1">
+				<p class="truncate text-muted-foreground">{householdName}</p>
+				<p class="font-display text-2xl leading-tight font-bold tracking-tight">
+					{capabilityLabel}
+				</p>
+				{#if capability?.state === 'grace'}
+					<p class="mt-1 max-w-prose text-pretty">{m.billing_grace_notice()}</p>
+				{:else if !householdHasPlan}
+					<p class="mt-1 max-w-prose text-pretty">{m.billing_what_you_get()}</p>
+				{/if}
 			</div>
 			<div class="flex flex-wrap gap-2">
-				{#if ownsBilling}
-					<Button variant="secondary" size="sm" disabled={busy} onclick={() => void portal()}>
-						{busy ? m.billing_opening() : m.billing_manage_subscriptions()}
-					</Button>
-				{/if}
 				{#if canManage && !householdHasPlan && prices.length === 0}
-					<Button variant="secondary" size="sm" disabled={busy} onclick={() => void refresh()}>
+					<Button disabled={busy} onclick={() => void refresh()}>
 						{busy ? m.settings_loading_billing() : m.billing_see_plans()}
 					</Button>
 				{:else if !ownsBilling}
-					<Button variant="secondary" size="sm" disabled={busy} onclick={() => void refresh()}>
+					<Button variant="secondary" disabled={busy} onclick={() => void refresh()}>
 						{busy ? m.settings_loading_billing() : m.settings_refresh()}
+					</Button>
+				{/if}
+				{#if ownsBilling}
+					<Button variant="secondary" disabled={busy} onclick={() => void portal()}>
+						{busy ? m.billing_opening() : m.billing_manage_subscriptions()}
 					</Button>
 				{/if}
 			</div>
 		</div>
-
-		{#if capability?.state === 'grace'}
-			<p
-				class="rounded-md border border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground"
-			>
-				{m.billing_grace_notice()}
-			</p>
-		{/if}
 
 		{#if canManage && !householdHasPlan && prices.length > 0}
 			<BillingPlanPicker
@@ -267,11 +245,11 @@
 		{/if}
 
 		{#if ownsBilling && transferCandidates.length > 0}
-			<div class="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
-				<label class="grid gap-1 text-xs font-medium">
+			<div class="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
+				<label class="grid gap-1.5 text-sm font-semibold">
 					{m.billing_transfer_ownership()}
 					<Select.Root type="single" bind:value={selectedTransferUserId}>
-						<Select.Trigger class="!h-9 w-full text-sm">
+						<Select.Trigger>
 							{transferCandidates.find(({ workosUserId: id }) => id === selectedTransferUserId)
 								?.name ?? m.billing_choose_household_manager()}
 						</Select.Trigger>
@@ -292,5 +270,5 @@
 		{/if}
 	{/if}
 
-	{#if error}<p class="text-xs text-destructive" aria-live="polite">{error}</p>{/if}
+	{#if error}<p class="text-sm text-destructive" role="alert">{error}</p>{/if}
 </section>

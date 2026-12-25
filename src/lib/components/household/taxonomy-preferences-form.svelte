@@ -280,12 +280,12 @@
 							{locale}
 							canKeep
 							bind:value={override.preferredUnitAlias}
-							label={m.household_your_name()}
+							label={m.household_our_name()}
 							options={view.unitOptions.unitAliasOptions.filter(
 								({ of }) => of === override.baseUnit
 							)}
 							disabled={fieldDisabled}
-							placeholder={m.household_your_name()}
+							placeholder={m.household_our_name()}
 							searchPlaceholder={m.household_search_units()}
 							onadd={override.baseUnit ? addNameFor('unit', override.baseUnit) : undefined}
 						/>
@@ -307,7 +307,7 @@
 				<legend class="sr-only">{m.menu_ingredients()}</legend>
 				{#each ingredientOverrideRows as override (override.id)}
 					<div
-						class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_2.75rem] gap-2 @min-[34rem]/group:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.7fr)_2.75rem]"
+						class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_2.75rem] gap-2 @min-[34rem]/group:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.8fr)_2.75rem]"
 					>
 						<SearchCombobox
 							bind:value={override.baseFood}
@@ -323,11 +323,11 @@
 							{locale}
 							canKeep
 							bind:value={override.preferredFoodAlias}
-							label={m.household_your_name()}
+							label={m.household_our_name()}
 							class="@max-[34rem]/group:order-last"
 							options={foods.foodAliasOptions.filter(({ of }) => of === override.baseFood)}
 							disabled={fieldDisabled}
-							placeholder={m.household_your_name()}
+							placeholder={m.household_our_name()}
 							searchPlaceholder={m.household_search_foods()}
 							onadd={override.baseFood && foods.foodOptions.length > 0
 								? addNameFor('food', override.baseFood)
@@ -335,11 +335,11 @@
 						/>
 						<SearchCombobox
 							bind:value={override.preferredMeasureUnit}
-							label={m.household_measure_in()}
+							label={m.household_unit()}
 							class="@max-[34rem]/group:order-last"
 							options={view.unitOptions.measureUnitOptions}
 							disabled={fieldDisabled}
-							placeholder={m.household_measure_in()}
+							placeholder={m.household_unit()}
 							searchPlaceholder={m.household_search_units()}
 						/>
 						{@render removeButton(() => removeIngredientOverrideRow(override.id))}

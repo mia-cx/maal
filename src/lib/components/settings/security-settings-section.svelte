@@ -1,8 +1,12 @@
 <script lang="ts">
 	import type { AuthSlotRecord } from '$lib/client/local/records.js';
 	import type { Profile } from '$lib/domain/household/contracts.js';
+	import ProfileAvatar from '$lib/components/profile-avatar.svelte';
+	import SettingsGroup from '$lib/components/settings-group.svelte';
 	import { Button } from '$lib/components/ui/button/index.js';
 	import { Input } from '$lib/components/ui/input/index.js';
+	import * as m from '$lib/paraglide/messages.js';
+	import { getLocale } from '$lib/paraglide/runtime.js';
 
 	let {
 		profile,
@@ -13,12 +17,11 @@
 		message,
 		error,
 		reauthHref,
-		addProfileHref,
 		onsavepin,
 		onremovepin,
 		onlock
 	}: {
-		profile: Profile | null;
+		profile: Profile;
 		slot: AuthSlotRecord | null;
 		pin: string;
 		currentPin: string;
@@ -26,106 +29,98 @@
 		message: string | null;
 		error: string | null;
 		reauthHref: string | null;
-		addProfileHref: string;
 		onsavepin: () => void | Promise<void>;
 		onremovepin: () => void | Promise<void>;
 		onlock: () => void | Promise<void>;
 	} = $props();
 
+	const hasPin = $derived(profile.lockPolicy === 'pin');
 	const sessionLabel = $derived(
-		!profile
-			? 'No active profile'
-			: profile.authState === 'authenticated'
-				? 'Signed in'
-				: profile.authState === 'signedOut'
-					? 'Signed out locally'
-					: 'Reauthentication needed'
+		profile.authState === 'authenticated'
+			? m.settings_signed_in()
+			: profile.authState === 'signedOut'
+				? m.settings_signed_out()
+				: m.settings_session_ended()
+	);
+	const lastChecked = $derived(
+		slot?.lastVerifiedAt
+			? new Intl.DateTimeFormat(getLocale(), { dateStyle: 'medium', timeStyle: 'short' }).format(
+					new Date(slot.lastVerifiedAt)
+				)
+			: null
 	);
 </script>
 
-<div class="grid max-w-lg gap-5 text-sm">
-	<section class="grid gap-3">
-		<div class="grid gap-1">
-			<h3 class="text-xs font-medium">Retained account session</h3>
-			<p class="text-xs text-muted-foreground">
-				Each profile keeps its own path-scoped session. Switching profiles does not replace it.
-			</p>
-		</div>
-		<div
-			class="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border px-3 py-2"
-		>
-			<div class="min-w-0">
-				<p class="truncate text-xs font-medium">{profile?.displayName ?? 'No active profile'}</p>
-				<p class="truncate text-xs text-muted-foreground">
-					{sessionLabel}{slot?.lastVerifiedAt
-						? ` · checked ${new Date(slot.lastVerifiedAt).toLocaleString()}`
-						: ''}
-				</p>
-			</div>
-			{#if reauthHref}
-				<Button variant="secondary" size="sm" href={reauthHref}>Reauthenticate</Button>
-			{/if}
-		</div>
-		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-		<a class="w-fit text-xs font-medium underline underline-offset-4" href={addProfileHref}>
-			Add another signed-in profile
-		</a>
-	</section>
+{#snippet pinField(
+	label: string,
+	autocomplete: 'current-password' | 'new-password',
+	value: string,
+	onvalue: (value: string) => void
+)}
+	<label class="grid min-w-0 content-end gap-1.5 text-sm font-semibold">
+		{label}
+		<Input
+			type="password"
+			inputmode="numeric"
+			pattern="[0-9][0-9][0-9][0-9][0-9]?[0-9]?[0-9]?[0-9]?"
+			maxlength={8}
+			placeholder={m.settings_pin_rule()}
+			{autocomplete}
+			bind:value={() => value, onvalue}
+		/>
+	</label>
+{/snippet}
 
-	{#if profile}
-		<section class="grid gap-3 border-t border-border pt-4">
-			<div class="grid gap-1">
-				<h3 class="text-xs font-medium">Profile PIN</h3>
-				<p class="text-xs text-muted-foreground">
-					A PIN is a casual gate on this device, not encryption. Background sync can continue.
+<SettingsGroup title={m.settings_sign_in()}>
+	<div class="flex flex-wrap items-center gap-x-3 gap-y-3">
+		<ProfileAvatar name={profile.displayName} src={profile.profilePictureUrl} />
+		<div class="min-w-0 flex-1 basis-40 leading-snug">
+			<p class="font-medium">{sessionLabel}</p>
+			{#if lastChecked}
+				<p class="text-sm text-muted-foreground">
+					{m.settings_last_checked({ date: lastChecked })}
 				</p>
-			</div>
-			{#if profile.lockPolicy === 'pin'}
-				<Input
-					type="password"
-					inputmode="numeric"
-					pattern="[0-9][0-9][0-9][0-9][0-9]?[0-9]?[0-9]?[0-9]?"
-					maxlength={8}
-					placeholder="Current PIN"
-					bind:value={currentPin}
-					autocomplete="current-password"
-					aria-label="Current profile PIN"
-				/>
 			{/if}
-			<form
-				class="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]"
-				onsubmit={(event) => {
-					event.preventDefault();
-					void onsavepin();
-				}}
-			>
-				<Input
-					type="password"
-					inputmode="numeric"
-					pattern="[0-9][0-9][0-9][0-9][0-9]?[0-9]?[0-9]?[0-9]?"
-					maxlength={8}
-					placeholder="4 to 8 numbers"
-					bind:value={pin}
-					autocomplete="new-password"
-					aria-label="New profile PIN"
-				/>
-				<Button type="submit" disabled={busy || pin.length < 4}>
-					{busy ? 'Saving…' : profile.lockPolicy === 'pin' ? 'Change PIN' : 'Set PIN'}
+		</div>
+		{#if reauthHref}
+			<Button href={reauthHref}>{m.settings_sign_in_again()}</Button>
+		{/if}
+	</div>
+</SettingsGroup>
+
+<SettingsGroup title={m.settings_pin()}>
+	<p class="max-w-prose text-pretty text-muted-foreground">{m.settings_pin_explained()}</p>
+	<form
+		class="grid gap-4"
+		onsubmit={(event) => {
+			event.preventDefault();
+			void onsavepin();
+		}}
+	>
+		<div class="grid gap-3 sm:grid-cols-2">
+			{#if hasPin}
+				{@render pinField(m.settings_current_pin(), 'current-password', currentPin, (value) => {
+					currentPin = value;
+				})}
+			{/if}
+			{@render pinField(m.settings_new_pin(), 'new-password', pin, (value) => {
+				pin = value;
+			})}
+		</div>
+		{#if message}<p class="text-sm text-muted-foreground" role="status">{message}</p>{/if}
+		{#if error}<p class="text-sm text-destructive" role="alert">{error}</p>{/if}
+		<div class="flex flex-wrap gap-2">
+			<Button type="submit" disabled={busy || pin.length < 4}>
+				{busy ? m.settings_saving() : hasPin ? m.settings_change_pin() : m.settings_set_pin()}
+			</Button>
+			{#if hasPin}
+				<Button variant="secondary" disabled={busy} onclick={() => onremovepin()}>
+					{m.settings_remove_pin()}
 				</Button>
-			</form>
-			{#if profile.lockPolicy === 'pin'}
-				<div class="flex flex-wrap gap-2">
-					<Button type="button" variant="secondary" disabled={busy} onclick={() => onlock()}>
-						Lock now
-					</Button>
-					<Button type="button" variant="ghost" disabled={busy} onclick={() => onremovepin()}>
-						Remove PIN
-					</Button>
-				</div>
+				<Button variant="ghost" disabled={busy} onclick={() => onlock()}>
+					{m.settings_lock_now()}
+				</Button>
 			{/if}
-		</section>
-	{/if}
-
-	{#if message}<p class="text-xs text-muted-foreground" aria-live="polite">{message}</p>{/if}
-	{#if error}<p class="text-xs text-destructive" role="alert">{error}</p>{/if}
-</div>
+		</div>
+	</form>
+</SettingsGroup>

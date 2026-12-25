@@ -128,9 +128,11 @@
 	);
 	const leaveDisabledReason = $derived(
 		membership?.directoryManaged
-			? 'Directory-managed members must leave through the identity provider.'
+			? m.household_leave_managed_elsewhere()
 			: membership?.roleSlug === 'admin' && activeAdminCount <= 1
-				? 'You are the last manager. Add another manager or delete the household instead.'
+				? household?.deletionState === 'recoverable'
+					? null
+					: m.household_leave_last_manager()
 				: null
 	);
 	const localeOptions = $derived([
@@ -638,7 +640,7 @@
 						{#each appliances as appliance (appliance.appliance)}
 							<label
 								class={[
-									'inline-flex h-11 cursor-pointer items-center rounded-full px-5 text-[0.9375rem] font-semibold transition-colors select-none',
+									'relative inline-flex h-11 cursor-pointer items-center rounded-full px-5 text-[0.9375rem] font-semibold transition-colors select-none',
 									appliance.available
 										? 'bg-foreground text-background'
 										: 'bg-field hover:bg-field-hover'
@@ -713,7 +715,8 @@
 							{leaveDisabledReason}
 						</p>
 					{/if}
-					{@render outcome('leaving')}
+					<!-- An open dialog shows the failure itself. -->
+					{#if !leaveHouseholdOpen && !deleteHouseholdOpen}{@render outcome('leaving')}{/if}
 				</SettingsGroup>
 			{/if}
 		</div>

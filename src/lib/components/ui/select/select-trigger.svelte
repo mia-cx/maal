@@ -19,7 +19,7 @@
 	data-slot="select-trigger"
 	data-size={size}
 	class={cn(
-		'flex h-11 w-full items-center justify-between gap-2 rounded-control bg-field px-4 text-left text-base whitespace-nowrap transition-colors hover:bg-field-hover disabled:cursor-not-allowed disabled:opacity-60 data-placeholder:text-muted-foreground data-[size=sm]:h-9 data-[size=sm]:w-fit data-[size=sm]:text-sm data-[size=sm]:font-medium [&_svg]:pointer-events-none [&_svg]:shrink-0',
+		'flex h-11 w-full items-center justify-between gap-2 rounded-control bg-field px-4 text-left text-base font-normal whitespace-nowrap transition-colors hover:bg-field-hover disabled:cursor-not-allowed disabled:opacity-60 data-placeholder:text-muted-foreground data-[size=sm]:h-9 data-[size=sm]:pointer-coarse:h-11 data-[size=sm]:w-fit data-[size=sm]:text-sm data-[size=sm]:font-medium [&_svg]:pointer-events-none [&_svg]:shrink-0',
 		className
 	)}
 	{...restProps}

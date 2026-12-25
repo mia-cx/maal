@@ -188,7 +188,8 @@
 					onpointerdown={startSidebarResize}
 				></button>
 			{/if}
-			<Sidebar.Inset class="min-w-0 overflow-hidden bg-background text-foreground">
+			<!-- Clip, not hidden: a hidden box still scrolls to a focused control and takes the header along. -->
+			<Sidebar.Inset class="min-w-0 overflow-clip bg-background text-foreground">
 				{#if navigatingWithinApp}
 					<div class="fixed top-0 right-0 left-0 z-[70] h-0.5 overflow-hidden bg-transparent">
 						<div

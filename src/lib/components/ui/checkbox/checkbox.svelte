@@ -17,7 +17,7 @@
 	bind:ref
 	data-slot="checkbox"
 	class={cn(
-		'peer relative flex size-5 shrink-0 items-center justify-center rounded-[0.4375rem] border-2 border-muted-foreground/60 transition-colors after:absolute after:-inset-3 hover:border-foreground disabled:cursor-not-allowed disabled:opacity-50 data-checked:border-foreground data-checked:bg-foreground data-checked:text-background data-indeterminate:border-foreground data-indeterminate:bg-foreground data-indeterminate:text-background',
+		'peer relative flex size-5 shrink-0 items-center justify-center rounded-[0.4375rem] border-2 border-muted-foreground/60 transition-colors after:absolute after:-inset-3.5 hover:border-foreground disabled:cursor-not-allowed disabled:opacity-50 data-checked:border-foreground data-checked:bg-foreground data-checked:text-background data-indeterminate:border-foreground data-indeterminate:bg-foreground data-indeterminate:text-background',
 		className
 	)}
 	bind:checked

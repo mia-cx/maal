@@ -61,31 +61,24 @@
 	const restore = () => run(() => restoreAccount(database, slot), accountRequestMessage);
 </script>
 
-<section
-	aria-label="Delete account"
-	class="mt-5 grid max-w-lg gap-3 border-t border-border pt-4 text-sm"
->
+<section aria-label="Delete account" class="grid justify-items-start gap-4">
 	{#if recoverableUntil && restorable}
-		<p class="text-xs text-muted-foreground">
+		<p class="text-base font-medium">
 			This account will be deleted on {formatDeletionDate(recoverableUntil)}.
 		</p>
-		<Button class="w-fit" size="sm" disabled={pending} onclick={() => void restore()}>
+		<Button disabled={pending} onclick={() => void restore()}>
 			{pending ? 'Restoring…' : 'Restore account'}
 		</Button>
 	{:else if recoverableUntil}
-		<p class="text-xs text-muted-foreground">
+		<p class="max-w-prose text-base text-pretty">
 			This account was deleted on {formatDeletionDate(recoverableUntil)}. Its data on this device
 			stays until you remove the profile.
 		</p>
 	{:else if signInHref}
-		<Button class="w-fit" variant="secondary" size="sm" href={signInHref}>
-			Sign in to delete account
-		</Button>
+		<Button variant="secondary" href={signInHref}>Sign in to delete account</Button>
 	{:else}
 		<Button
-			class="w-fit"
 			variant="destructive"
-			size="sm"
 			onclick={() => {
 				error = null;
 				exported = null;
@@ -96,9 +89,9 @@
 		</Button>
 	{/if}
 	{#if error && !confirmOpen}
-		<p class="text-xs text-destructive" role="alert">{error}</p>
+		<p class="text-sm text-destructive" role="alert">{error}</p>
 		{#if signInHref}
-			<Button class="w-fit" variant="secondary" size="sm" href={signInHref}>Sign in</Button>
+			<Button variant="secondary" href={signInHref}>Sign in</Button>
 		{/if}
 	{/if}
 </section>
