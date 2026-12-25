@@ -24,7 +24,8 @@ const PublicMcpKeySchema = Schema.Struct({
 	expiresAt: NullableString,
 	revokedAt: NullableString,
 	lastUsedAt: NullableString,
-	signedIn: Schema.Boolean,
+	// Missing from a Worker that is older than this page, during a deploy. It only knew pasted keys.
+	signedIn: Schema.optionalWith(Schema.Boolean, { default: () => false }),
 	householdScope: Schema.Union(
 		Schema.Struct({ kind: Schema.Literal('all') }),
 		Schema.Struct({ kind: Schema.Literal('households'), householdIds: Schema.Array(Schema.String) })

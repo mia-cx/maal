@@ -32,7 +32,7 @@ const loadChoices = async (input: Parameters<typeof connectChoices>[0]) => {
 
 /** Sends the person back with their answer. Each request gets one, so a second submit stops here. */
 const returnToClient = (location: string | null): never => {
-	if (!location) error(409, m.connect_already_answered());
+	if (!location) error(409, m.connect_already_answered_help());
 	redirect(303, location);
 };
 

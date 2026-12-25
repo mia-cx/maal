@@ -636,7 +636,7 @@ describe('the connect page', () => {
 		await expect(browser.submit(consent, secondAnswer, fields)).resolves.toMatchObject({
 			kind: 'refused',
 			status: 409,
-			message: expect.stringContaining('already answered')
+			message: expect.stringContaining('connect again')
 		});
 		const [connections, , codes] = JSON.parse(await databaseText()) as unknown[][];
 		const expected = firstAnswer === 'connect' ? 1 : 0;
