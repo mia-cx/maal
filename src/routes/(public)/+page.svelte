@@ -11,28 +11,27 @@
 	import ServingsScene from '$lib/components/marketing/home/servings-scene.svelte';
 	import TimerScene from '$lib/components/marketing/home/timer-scene.svelte';
 	import ZoomOut from '$lib/components/marketing/home/zoom-out.svelte';
-	import { getBrowserDatabase } from '$lib/client/local/browser.js';
-	import { readActiveProfile } from '$lib/client/local/profiles.js';
 	import PricingTable from '$lib/components/marketing/pricing-table.svelte';
 	import PublicHead from '$lib/components/public-head.svelte';
 	import WordmarkLogo from '$lib/components/wordmark-logo.svelte';
 	import * as m from '$lib/paraglide/messages';
-	import { getLocale } from '$lib/paraglide/runtime';
+	import { getLocale, localizeHref } from '$lib/paraglide/runtime';
 	import { alternatesFor, canonicalOrigin } from '$lib/public-site';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
 	let signedIn = $state(false);
 
-	onMount(() => {
-		void getBrowserDatabase()
-			.then(readActiveProfile)
-			.then((profile) => {
-				signedIn = profile?.authState === 'authenticated';
-			})
-			// Without local data the subscribe link goes through sign-in, which is right for a new visitor.
-			.catch(() => {});
-	});
+	const readSignedIn = async () => {
+		const [{ getBrowserDatabase }, { readActiveProfile }] = await Promise.all([
+			import('$lib/client/local/browser.js'),
+			import('$lib/client/local/profiles.js')
+		]);
+		const profile = await readActiveProfile(await getBrowserDatabase());
+		signedIn = profile?.authState === 'authenticated';
+	};
+	// Without local data the subscribe link goes through sign-in, which is right for a new visitor.
+	onMount(() => void readSignedIn().catch(() => {}));
 
 	const languages = {
 		en: 'English',
@@ -104,12 +103,14 @@
 
 <PublicHead {title} {description} {canonical} {alternates} {structuredData} />
 
-<div class="home" lang="en" {@attach animateCursors}>
+<div class="home" {@attach animateCursors}>
 	<header>
-		<a class="logo" href={resolve('/')} aria-label="Maal home"><WordmarkLogo class="h-6 w-20" /></a>
-		<nav aria-label="Main">
-			<a href="#pricing">Pricing</a>
-			<a class="open" href={resolve('/plan')} data-sveltekit-reload>Open the planner</a>
+		<a class="logo" href={resolve(localizeHref('/') as '/')} aria-label={m.landing_home()}>
+			<WordmarkLogo class="h-6 w-20" />
+		</a>
+		<nav aria-label={m.landing_nav()}>
+			<a href="#pricing">{m.landing_pricing()}</a>
+			<a class="open" href={resolve('/plan')} data-sveltekit-reload>{m.landing_open()}</a>
 		</nav>
 	</header>
 
@@ -119,8 +120,8 @@
 
 		<section class="board">
 			<div class="copy">
-				<h2>Not every meal needs a day</h2>
-				<p>Hold a meal under "No day yet" and drag it onto a day.</p>
+				<h2>{m.landing_board_title()}</h2>
+				<p>{m.landing_board_body({ tray: m.plan_no_day_yet() })}</p>
 			</div>
 			<DemoBoard />
 		</section>
@@ -131,36 +132,34 @@
 		<ZoomOut />
 
 		<section class="offline">
-			<h2>Works offline</h2>
-			<p class="lines">
-				Your plan and recipes stay on your device. Export them to a file whenever you want.
-			</p>
+			<h2>{m.landing_offline_title()}</h2>
+			<p class="lines">{m.landing_offline_body()}</p>
 		</section>
 
 		<AgentScene />
 
 		<section class="pricing" id="pricing">
-			<h2>Free on one device</h2>
+			<h2>{m.landing_pricing_title()}</h2>
 			<div class="plans">
 				<div>
-					<h3>On one device</h3>
-					<p class="free">Free</p>
+					<h3>{m.landing_device()}</h3>
+					<p class="free">{m.landing_free()}</p>
 					<ul>
-						<li>Unlimited meals and recipes</li>
-						<li>Check-ins and your own cooking times</li>
-						<li>Works offline after you sign in once</li>
-						<li>Export to a file, and import it again</li>
+						<li>{m.landing_free_meals()}</li>
+						<li>{m.landing_free_check_ins()}</li>
+						<li>{m.landing_free_offline()}</li>
+						<li>{m.landing_free_export()}</li>
 					</ul>
 				</div>
 				<div>
-					<h3>For the household</h3>
+					<h3>{m.landing_household()}</h3>
 					<PricingTable pricing={data.prices} {signedIn} />
 					<ul>
-						<li>30 days free on the monthly plan, if you and your household never had a trial</li>
-						<li>One price for the whole household</li>
-						<li>Sync across all your devices</li>
-						<li>Import recipes from a link</li>
-						<li>Connect your own AI agent</li>
+						<li>{m.landing_paid_trial()}</li>
+						<li>{m.landing_paid_price()}</li>
+						<li>{m.landing_paid_sync()}</li>
+						<li>{m.landing_paid_import()}</li>
+						<li>{m.landing_paid_agent()}</li>
 					</ul>
 				</div>
 			</div>
@@ -174,10 +173,10 @@
 			<a href="mailto:support@maal.is">support@maal.is</a>
 			<a href="https://github.com/mia-cx/maal">GitHub</a>
 		</div>
-		<nav aria-label="Legal">
-			<a href={resolve('/legal/privacy')}>Privacy policy</a>
-			<a href={resolve('/legal/terms')}>Terms of use</a>
-			<a href={resolve('/legal/cookies')}>Cookie policy</a>
+		<nav aria-label={m.landing_legal()}>
+			<a href={resolve('/legal/privacy')}>{m.landing_privacy()}</a>
+			<a href={resolve('/legal/terms')}>{m.landing_terms()}</a>
+			<a href={resolve('/legal/cookies')}>{m.landing_cookies()}</a>
 		</nav>
 		<nav aria-label={m.landing_languages()}>
 			{#each alternates as { locale: language, href } (language)}

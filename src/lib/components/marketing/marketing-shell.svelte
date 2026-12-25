@@ -6,11 +6,13 @@
 	import StickyHeader from './sticky-header.svelte';
 	import WordmarkLogo from '$lib/components/wordmark-logo.svelte';
 	import { Button } from '$lib/components/ui/button';
+	import { localizeHref } from '$lib/paraglide/runtime';
 
 	let { children }: { children: Snippet } = $props();
 
 	const brand = '#fe7156';
 	const startPlanningHref = resolve('/auth/login');
+	const homeHref = resolve(localizeHref('/') as '/');
 </script>
 
 <div
@@ -20,7 +22,7 @@
 		<StickyHeader>
 			{#snippet logo()}
 				<Anchor
-					href={resolve('/')}
+					href={homeHref}
 					aria-label="Maal home"
 					showIcon={false}
 					class="text-[var(--brand)] dark:text-foreground"
@@ -31,7 +33,7 @@
 			{/snippet}
 			{#snippet actions()}
 				<nav class="hidden items-center gap-6 text-xs font-medium text-muted-foreground md:flex">
-					<Anchor href={resolve('/#pricing')} showIcon={false}>Pricing</Anchor>
+					<Anchor href="{homeHref}#pricing" showIcon={false}>Pricing</Anchor>
 				</nav>
 				<Button
 					href={startPlanningHref}

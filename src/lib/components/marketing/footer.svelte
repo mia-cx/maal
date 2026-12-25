@@ -2,10 +2,11 @@
 	import { resolve } from '$app/paths';
 	import Anchor from '$lib/components/marketing/anchor.svelte';
 	import WordmarkLogo from '$lib/components/wordmark-logo.svelte';
+	import { localizeHref } from '$lib/paraglide/runtime';
 	import GithubIcon from '@lucide/svelte/icons/github';
 
 	const year = new Date().getFullYear();
-	const landingHref = (fragment: string) => `${resolve('/')}${fragment}`;
+	const landingHref = (fragment: string) => `${resolve(localizeHref('/') as '/')}${fragment}`;
 </script>
 
 <footer class="border-t border-border py-14 md:py-16">
@@ -48,7 +49,7 @@
 			<h2 class="font-semibold">Sitemap</h2>
 			<ul class="mt-2 space-y-1 text-muted-foreground">
 				<li>
-					<Anchor href={resolve('/')}>Home</Anchor>
+					<Anchor href={landingHref('')}>Home</Anchor>
 				</li>
 				<li>
 					<Anchor href={landingHref('#pricing')}>Pricing</Anchor>

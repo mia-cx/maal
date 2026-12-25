@@ -1,32 +1,36 @@
 <script lang="ts">
 	import MealPlate from '$lib/components/dashboard/meal-plate.svelte';
-	import { sampleDish, type DishName } from './sample-week';
+	import * as m from '$lib/paraglide/messages';
+	import { getLocale } from '$lib/paraglide/runtime';
+	import { demoWeek, sampleDish, type DishName } from './sample-week';
 
-	const days: { day: string; dish?: DishName; text?: string }[] = [
-		{ day: 'Monday', dish: 'pasta' },
-		{ day: 'Tuesday', text: 'Moved to Thursday' },
-		{ day: 'Wednesday', dish: 'pizza' },
-		{ day: 'Thursday', dish: 'soup' },
-		{ day: 'Friday', dish: 'tacos', text: 'Skipped' },
-		{ day: 'Saturday', dish: 'roast' },
-		{ day: 'Sunday' }
+	/** Monday to Sunday. The soup rolls over from Tuesday to Thursday. */
+	const evenings: { dish?: DishName; rolls?: boolean; skipped?: boolean; text?: string }[] = [
+		{ dish: 'pasta' },
+		{ text: m.landing_week_moved() },
+		{ dish: 'pizza' },
+		{ dish: 'soup', rolls: true },
+		{ dish: 'tacos', skipped: true, text: m.plan_skipped() },
+		{ dish: 'roast' },
+		{}
 	];
+	const weekday = new Intl.DateTimeFormat(getLocale(), { weekday: 'long' });
 </script>
 
 <!-- The table slides past as you scroll, one evening at a time. -->
 <section class="week">
 	<div class="stage">
-		<h2>A week that goes sideways</h2>
+		<h2>{m.landing_week_title()}</h2>
 		<div class="window">
 			<ol class="table">
-				{#each days as { day, dish, text } (day)}
+				{#each evenings as { dish, rolls, skipped, text }, index (index)}
 					{@const meal = dish && sampleDish(dish)}
 					<li>
-						<h3>{day}</h3>
+						<h3>{weekday.format(demoWeek[index])}</h3>
 						<div class="place">
 							{#if !meal}
 								<MealPlate state="setting" class="w-full" />
-							{:else if day === 'Thursday'}
+							{:else if rolls}
 								<div class="base"><MealPlate state="setting" class="w-full" /></div>
 								<div class="soup">
 									<div class="spin">
@@ -43,7 +47,7 @@
 									title={meal.title}
 									image={meal.image}
 									cookMinutes={meal.cookTimeMinutes}
-									state={day === 'Friday' ? 'skipped' : 'served'}
+									state={skipped ? 'skipped' : 'served'}
 									class="w-full"
 								/>
 							{/if}
@@ -94,6 +98,10 @@
 	}
 	h3 {
 		font-size: clamp(1.4rem, 2.4vw, 2.2rem);
+	}
+	/* Many languages write weekdays in lower case. */
+	h3::first-letter {
+		text-transform: uppercase;
 	}
 	.place {
 		position: relative;

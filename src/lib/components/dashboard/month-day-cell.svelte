@@ -1,5 +1,6 @@
 <script lang="ts">
 	import * as m from '$lib/paraglide/messages';
+	import { getLocale } from '$lib/paraglide/runtime';
 	import { cn } from '$lib/utils.js';
 	import { getScheduleContext } from './schedule-context';
 	import { onMount, tick, untrack } from 'svelte';
@@ -51,7 +52,7 @@
 	let lastMeasurementKey = '';
 
 	const schedule = getScheduleContext();
-	const monthName = new Intl.DateTimeFormat('en', { month: 'short' });
+	const monthName = new Intl.DateTimeFormat(getLocale(), { month: 'short' });
 	const dayKey = $derived(dateKey(day));
 	const today = $derived(isToday(day, schedule.now()));
 	const isInMonth = $derived(isSameMonth(day, anchorDate));
