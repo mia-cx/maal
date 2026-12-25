@@ -495,40 +495,25 @@ export const updateRecipeFromEditor = async (
 };
 
 /**
- * Changes only a recipe's picture, while `if` holds for the recipe as it is stored then. Otherwise,
- * or once the recipe is gone, nothing changes.
+ * Changes only a recipe's picture. It syncs with the rest of the header, like any other edit of it.
  */
 export const replaceRecipePicture = async (
 	database: MaalDatabase,
 	context: RecipeCommandContext,
 	recipeId: string,
-	imageUrl: string,
-	condition: { readonly if: (current: RecipeAggregate) => boolean }
+	imageUrl: string
 ): Promise<void> => {
-	let skipped = false;
-	try {
-		await executeRecipeCommand(
-			database,
-			context,
-			recipeId,
-			['header'],
-			{ recipeId, conflictGroups: ['header'], patch: { imageUrl } },
-			(current) => {
-				const stored = current as StoredRecipe | undefined;
-				skipped = !stored || !isRecipeAggregate(stored) || !condition.if(stored);
-				if (!skipped) {
-					const operation = 'replace recipe picture';
-					return { ...requireOwnedRecipe(current, context.ownerUserId, operation), imageUrl };
-				}
-				throw new LocalDecodeError({
-					operation: 'replace recipe picture',
-					message: 'The recipe has another picture now.'
-				});
-			}
-		);
-	} catch (error) {
-		if (!skipped) throw error;
-	}
+	await executeRecipeCommand(
+		database,
+		context,
+		recipeId,
+		['header'],
+		{ recipeId, conflictGroups: ['header'], patch: { imageUrl } },
+		(current) => ({
+			...requireOwnedRecipe(current, context.ownerUserId, 'replace recipe picture'),
+			imageUrl
+		})
+	);
 };
 
 const importedCandidateCommand = (

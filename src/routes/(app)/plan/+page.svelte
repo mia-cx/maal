@@ -232,28 +232,20 @@
 		date?: string
 	): Promise<Meal> => {
 		if (!database || !view) throw new Error('Local recipe storage is still opening.');
-		const { defaultMealServings, householdTimeZone, userId } = view;
+		const { defaultMealServings, householdTimeZone } = view;
 		const opened = database;
 		const context = await commandContext();
-		const { meal } = await saveWithPicture(
-			database,
-			{
-				authSlotId: context.authSlotId,
-				ownerUserId: userId,
-				originDeviceId: context.originDeviceId
-			},
-			{
-				recipeId: recipe.id,
-				picture,
-				save: () =>
-					createRecipeAndPlanMeal(opened, context, recipeMenuItemToEditorPatch(recipe), {
-						date: date ?? null,
-						sortOrder: null,
-						plannedYield: defaultMealServings
-					}),
-				onfailed: (cause) => (error = pictureErrorMessage(cause))
-			}
-		);
+		const { meal } = await saveWithPicture(database, {
+			recipeId: recipe.id,
+			picture,
+			save: () =>
+				createRecipeAndPlanMeal(opened, context, recipeMenuItemToEditorPatch(recipe), {
+					date: date ?? null,
+					sortOrder: null,
+					plannedYield: defaultMealServings
+				}),
+			onfailed: (cause) => (error = pictureErrorMessage(cause))
+		});
 		return mealAggregateToScheduleMeal(meal, undefined, householdTimeZone);
 	};
 

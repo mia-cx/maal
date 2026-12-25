@@ -51,10 +51,10 @@
 		onupload &&
 			(async (file: File): Promise<string | undefined> => {
 				const before = picture;
-				const photo = onupload(file);
+				const photo = { file, address: onupload(file) };
 				picture = photo;
 				try {
-					const address = await photo;
+					const address = await photo.address;
 					return picture === photo ? address : undefined;
 				} catch (error) {
 					if (picture !== photo) return;

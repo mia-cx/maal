@@ -103,7 +103,7 @@
 			);
 		};
 		pictureError = null;
-		await saveWithPicture(database, context, {
+		await saveWithPicture(database, {
 			recipeId: recipe.id,
 			picture,
 			save: async () => ({ recipe: await write() }),

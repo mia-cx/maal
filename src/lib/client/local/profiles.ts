@@ -10,7 +10,7 @@ import {
 import { ProfileSchema, type Profile } from '$lib/domain/household/contracts.js';
 import { StoredMealSchema, isRecipeFollowingMeal } from '$lib/domain/meals/schema.js';
 import type { CatalogRow } from '$lib/domain/taxonomy/schema.js';
-import { removeUnusedPictures } from '$lib/client/pictures/store.js';
+import { removeUnusedPictures, waitingPhotoKey } from '$lib/client/pictures/store.js';
 import { PHOTO_CACHE } from '$lib/pwa/photo-cache.js';
 
 import { catalogIdsInUse } from './catalog-usage.js';
@@ -401,6 +401,7 @@ export const removeProfileFromDevice = async (
 			)
 		);
 		await ownRecipes.delete();
+		await database.meta.bulkDelete(ownRecipeIds.map((id) => waitingPhotoKey(String(id))));
 		await database.recipeVersions
 			.where('recipeId')
 			.anyOf(ownRecipeIds)

@@ -41,6 +41,10 @@ export const savePicture = async (
 	return pictureAddress(id);
 };
 
+/** Where `meta` keeps the photo a saved recipe still waits for (`save-with-picture.ts`). */
+export const WAITING_PHOTO_PREFIX = 'recipeWaitingForPhoto:';
+export const waitingPhotoKey = (recipeId: string): string => `${WAITING_PHOTO_PREFIX}${recipeId}`;
+
 /** What to tell someone about a photo that could not be stored. */
 export const pictureErrorMessage = (error: unknown): string =>
 	error instanceof Error ? error.message : 'Could not upload that photo.';

@@ -19,9 +19,10 @@ export type RecipeInstructionItem = {
 
 /**
  * What happened to the picture in the editor: nothing, a choice that is in `image`, or a photo that is
- * still being prepared and resolves to the value for `image`.
+ * still being prepared. Its `address` resolves to the value for `image`.
  */
-export type PictureChoice = 'unchanged' | 'chosen' | Promise<string>;
+export type PictureChoice =
+	'unchanged' | 'chosen' | { readonly file: File; readonly address: Promise<string> };
 
 export type RecipeMenuItem = {
 	id: string;

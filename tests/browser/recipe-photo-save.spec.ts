@@ -1,11 +1,14 @@
+import Dexie from 'dexie';
 import { uuidv7 } from 'uuidv7';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 
-import { getBrowserDatabase } from '$lib/client/local/browser.js';
+import { clearBrowserDatabasePromises, getBrowserDatabase } from '$lib/client/local/browser.js';
 import type { MaalDatabase } from '$lib/client/local/database.js';
+import { removeProfileFromDevice } from '$lib/client/local/profiles.js';
 import { createRecipeFromEditor, readRecipeLibrary } from '$lib/client/recipes/index.js';
+import { attachWaitingPhotos } from '$lib/client/recipes/save-with-picture.js';
 import { drawings } from '$lib/menu/recipe-image.js';
 import MenuPage from '../../src/routes/(app)/menu/+page.svelte';
 import '../../src/routes/layout.css';
@@ -18,6 +21,9 @@ let database: MaalDatabase;
 let finishPhoto: () => void;
 
 beforeEach(async () => {
+	// Other test files share the default database, so each test here gets one of its own.
+	vi.stubEnv('VITE_MAAL_DATABASE_ENVIRONMENT', `photo-save-${crypto.randomUUID()}`);
+	clearBrowserDatabasePromises();
 	database = await getBrowserDatabase();
 	await database.profiles.put({
 		profileId,
@@ -57,6 +63,7 @@ beforeEach(async () => {
 	}
 	const read = globalThis.createImageBitmap;
 	const ready = Promise.withResolvers<void>();
+	expect(database.name).toContain('photo-save-');
 	finishPhoto = ready.resolve;
 	vi.spyOn(globalThis, 'createImageBitmap').mockImplementation((async (file: Blob) => {
 		await ready.promise;
@@ -67,11 +74,10 @@ beforeEach(async () => {
 
 afterEach(async () => {
 	vi.restoreAllMocks();
-	await Promise.all(
-		[database.recipes, database.recipeVersions, database.pictures, database.outbox].map((table) =>
-			table.clear()
-		)
-	);
+	vi.unstubAllEnvs();
+	clearBrowserDatabasePromises();
+	database.close();
+	await Dexie.delete(database.name);
 });
 
 const open = (title: string) => page.getByRole('button', { name: `Open ${title}` }).click();
@@ -193,6 +199,30 @@ test('a photo for a recipe that was closed without saving lands nowhere', async 
 	expect(await stored('Stew')).toMatchObject({ imageUrl: null });
 });
 
+const keptPhotos = () => database.meta.where('key').startsWith('recipeWaitingForPhoto:').count();
+
+test('a photo survives a tab that closes before it is ready', async () => {
+	await open('Soup');
+	await pickPhoto();
+	await save();
+	// The closed tab never finishes it, and the next start finds the file.
+	expect(await keptPhotos()).toBe(1);
+	vi.restoreAllMocks();
+	await attachWaitingPhotos(database);
+	expect((await stored('Soup'))?.imageUrl).toMatch(/^maal-image:/);
+	expect(await keptPhotos()).toBe(0);
+});
+
+test('a photo that is not ready leaves the device with its profile', async () => {
+	await open('Soup');
+	await pickPhoto();
+	await save();
+	await removeProfileFromDevice(database, profileId);
+	expect(await keptPhotos()).toBe(0);
+	await finishPhotoAndSettle();
+	expect(await database.recipes.count()).toBe(0);
+});
+
 test('a photo that turns out unusable after the save says so', async () => {
 	await open('Soup');
 	await title.fill('Tomato soup');
@@ -201,4 +231,5 @@ test('a photo that turns out unusable after the save says so', async () => {
 	finishPhoto();
 	await expect.element(page.getByRole('alert')).toHaveTextContent(/can't read this file/);
 	expect(await stored('Tomato soup')).toMatchObject({ imageUrl: null });
+	expect(await keptPhotos()).toBe(0);
 });
