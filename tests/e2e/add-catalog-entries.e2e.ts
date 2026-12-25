@@ -106,22 +106,37 @@ const focusRings = (page: Page) =>
 		return { input: outlineOf(input), field: outlineOf(input.closest('[role="group"]')!) };
 	});
 
-/** Waits until a store on the device holds `text`, however slow the machine is. */
+/** The open food list. A failure prints both, so it shows whether letters or options are missing. */
+const foodList = (page: Page) =>
+	page.evaluate(() => ({
+		typed: document.querySelector<HTMLInputElement>('input[placeholder^="Search foods"]')?.value,
+		options: [...document.querySelectorAll('[role="option"]')].map((option) =>
+			option.textContent?.trim()
+		)
+	}));
+
+/**
+ * Waits until a store on the device holds `text`, however slow the machine is. It loops in the page,
+ * because `waitForFunction` does not await an async check: the promise itself counts as true.
+ */
 const whenStored = (page: Page, store: string, text: string) =>
-	page.waitForFunction(
+	page.evaluate(
 		async ([name, store, text]) => {
 			const database = await new Promise<IDBDatabase>((resolve, reject) => {
 				const request = indexedDB.open(name);
 				request.onsuccess = () => resolve(request.result);
 				request.onerror = () => reject(request.error);
 			});
-			const rows = await new Promise<unknown[]>((resolve, reject) => {
-				const request = database.transaction(store).objectStore(store).getAll();
-				request.onsuccess = () => resolve(request.result);
-				request.onerror = () => reject(request.error);
-			});
+			const isStored = async () => {
+				const rows = await new Promise<unknown[]>((resolve, reject) => {
+					const request = database.transaction(store).objectStore(store).getAll();
+					request.onsuccess = () => resolve(request.result);
+					request.onerror = () => reject(request.error);
+				});
+				return JSON.stringify(rows).includes(text);
+			};
+			while (!(await isStored())) await new Promise((resolve) => setTimeout(resolve, 50));
 			database.close();
-			return JSON.stringify(rows).includes(text);
 		},
 		[databaseName, store, text] as const
 	);
@@ -151,7 +166,9 @@ test('adds a missing food and unit while editing a recipe offline', async ({ con
 	// The keyboard alone: type on the field, keep the food at home, and add it.
 	await page.getByRole('button', { name: 'Ingredient 1', exact: true }).focus();
 	await page.keyboard.type('chili crisp, to serve');
-	await expect(page.getByRole('option', { name: 'Add “chili crisp”' })).toBeVisible();
+	await expect
+		.poll(() => foodList(page))
+		.toEqual({ typed: 'chili crisp, to serve', options: ['Add “chili crisp”'] });
 	expect(await focusRings(page)).toEqual({ input: 'none', field: 'solid' });
 	await page.keyboard.press('Tab');
 	await expect(
