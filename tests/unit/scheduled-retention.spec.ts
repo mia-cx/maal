@@ -6,7 +6,12 @@ import {
 	readD1ServerNow,
 	runScheduledSyncRetention
 } from '$lib/server/maintenance/index.js';
-import { D1UserSyncRepository, pullUserSync } from '$lib/server/sync/index.js';
+import {
+	D1HouseholdSyncRepository,
+	D1UserSyncRepository,
+	pullHouseholdSync,
+	pullUserSync
+} from '$lib/server/sync/index.js';
 import { applyD1Migrations, readD1MigrationFiles } from './d1-test-migrations.js';
 
 let miniflare: Miniflare;
@@ -259,6 +264,68 @@ describe('scheduled D1 sync retention', () => {
 			_tag: 'SyncBootstrapRequired',
 			retainedFloor: latest
 		});
+	});
+
+	test('sends a device to bootstrap when the cleanup runs in the middle of its pull', async () => {
+		const seed = async (audienceKind: 'user' | 'household', audienceId: string) => {
+			const insert = (mutationId: string, receivedAt?: string) =>
+				insertChange({
+					audienceKind,
+					audienceId,
+					mutationId: `${audienceKind}_${mutationId}`,
+					receivedAt
+				});
+			const lastSeen = await insert('last_seen');
+			await insert('missed_edit');
+			const latest = await insert('recent_edit', '2026-08-21T00:00:00.000Z');
+			await insertScope(audienceKind, audienceId, latest);
+			return { lastSeen, latest };
+		};
+		/** The database, with the cleanup finishing right before a pull reads its changes. */
+		const cleaningUp = (audienceKind: 'user' | 'household') =>
+			({
+				prepare: (sql: string) =>
+					!sql.includes('SELECT * FROM sync_changes')
+						? database.prepare(sql)
+						: {
+								bind: (...values: unknown[]) => ({
+									all: async () => {
+										await pruneSyncRetentionBatch(database, {
+											audienceKind,
+											now: '2026-08-22T00:00:00.000Z',
+											changeCutoff: '2026-05-24T00:00:00.000Z'
+										});
+										return database
+											.prepare(sql)
+											.bind(...values)
+											.all();
+									}
+								})
+							}
+			}) as unknown as D1Database;
+		const request = {
+			protocolVersion: 1,
+			deviceId: '01990c69-7f00-7000-8000-000000000001',
+			limit: 10
+		} as const;
+
+		const user = await seed('user', 'user_alice');
+		await expect(
+			pullUserSync(new D1UserSyncRepository(cleaningUp('user')), 'user_alice', {
+				...request,
+				audience: { kind: 'user', id: 'user_alice' },
+				after: user.lastSeen
+			})
+		).rejects.toMatchObject({ _tag: 'SyncBootstrapRequired', retainedFloor: user.latest });
+
+		const household = await seed('household', 'org_family');
+		await expect(
+			pullHouseholdSync(new D1HouseholdSyncRepository(cleaningUp('household')), 'org_family', {
+				...request,
+				audience: { kind: 'household', id: 'org_family' },
+				after: household.lastSeen
+			})
+		).rejects.toMatchObject({ _tag: 'SyncBootstrapRequired', retainedFloor: household.latest });
 	});
 
 	test('prunes a full scheduled batch within the D1 limit of 100 bound parameters', async () => {
