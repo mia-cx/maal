@@ -1,43 +1,19 @@
-import { Schema } from 'effect';
-
-import { CURRENT_SCHEMA_VERSION } from '$lib/domain/contracts/versions.js';
-
+import type { Unit, UnitAlias } from './schema.js';
 import {
-	FoodAliasSchema,
-	FoodSchema,
-	FoodWeightSchema,
-	UnitAliasSchema,
-	UnitSchema,
-	type Food,
-	type FoodAlias,
-	type FoodWeight,
-	type Unit,
-	type UnitAlias
-} from './schema.js';
+	buildFoodAliases,
+	buildFoods,
+	buildFoodWeights,
+	buildUnitAliases,
+	seedAliasId,
+	shippedAt
+} from './seed/rows.js';
 
-export const GLOBAL_TAXONOMY_SEED_VERSION = 1 as const;
+/** The units and names that shipped first, before the foods. */
+const shipped = /* @__PURE__ */ shippedAt('2026-08-21T00:00:00.000Z', 'reference');
 
-const seededAt = '2026-08-21T00:00:00.000Z' as const;
+type UnitRow = Pick<Unit, 'id' | 'baseUnitId' | 'toBaseFactor' | 'toBaseOffset'>;
 
-/** The catalog fields of a row that ships with the app. */
-const shipped = {
-	status: 'in_production',
-	source: 'reference',
-	submittedByUserId: null,
-	correctsId: null,
-	schemaVersion: CURRENT_SCHEMA_VERSION,
-	revision: 1,
-	createdAt: seededAt,
-	updatedAt: seededAt,
-	deletedAt: null,
-	conflictClocks: {}
-} as const;
-
-export const GLOBAL_FOOD_SEED: readonly Food[] = [];
-export const GLOBAL_FOOD_ALIAS_SEED: readonly FoodAlias[] = [];
-export const GLOBAL_FOOD_WEIGHT_SEED: readonly FoodWeight[] = [];
-
-const unitRows: readonly Pick<Unit, 'id' | 'baseUnitId' | 'toBaseFactor' | 'toBaseOffset'>[] = [
+const firstUnits = [
 	{ id: 'grams', baseUnitId: 'grams', toBaseFactor: 1, toBaseOffset: 0 },
 	{ id: 'kilograms', baseUnitId: 'grams', toBaseFactor: 1000, toBaseOffset: 0 },
 	{ id: 'milligrams', baseUnitId: 'grams', toBaseFactor: 0.001, toBaseOffset: 0 },
@@ -83,9 +59,39 @@ const unitRows: readonly Pick<Unit, 'id' | 'baseUnitId' | 'toBaseFactor' | 'toBa
 		toBaseFactor: 0.555555555555556,
 		toBaseOffset: -17.7777777777778
 	}
+] as const satisfies readonly UnitRow[];
+
+/**
+ * Local sizes, and units that came with the starter foods. A Dutch "ons" is 100 g and a German
+ * "Pfund" 500 g. `unit-names.ts` says where a plain "cup", "pint" or "tablespoon" means one of these.
+ */
+const starterUnits = [
+	{ id: 'metric_cups', baseUnitId: 'milliliters', toBaseFactor: 250, toBaseOffset: 0 },
+	{ id: 'australian_tablespoons', baseUnitId: 'milliliters', toBaseFactor: 20, toBaseOffset: 0 },
+	{ id: 'dessertspoons', baseUnitId: 'milliliters', toBaseFactor: 10, toBaseOffset: 0 },
+	{ id: 'uk_fluid_ounces', baseUnitId: 'milliliters', toBaseFactor: 28.4130625, toBaseOffset: 0 },
+	{ id: 'uk_pints', baseUnitId: 'milliliters', toBaseFactor: 568.26125, toBaseOffset: 0 },
+	{ id: 'hectograms', baseUnitId: 'grams', toBaseFactor: 100, toBaseOffset: 0 },
+	{ id: 'metric_pounds', baseUnitId: 'grams', toBaseFactor: 500, toBaseOffset: 0 },
+	{ id: 'sticks', baseUnitId: 'sticks', toBaseFactor: 1, toBaseOffset: 0 },
+	{ id: 'glasses', baseUnitId: 'glasses', toBaseFactor: 1, toBaseOffset: 0 },
+	{ id: 'cubes', baseUnitId: 'cubes', toBaseFactor: 1, toBaseOffset: 0 },
+	{ id: 'blocks', baseUnitId: 'blocks', toBaseFactor: 1, toBaseOffset: 0 }
+] as const satisfies readonly UnitRow[];
+
+export type UnitId = (typeof firstUnits | typeof starterUnits)[number]['id'];
+
+const buildUnits = (): readonly Unit[] => [
+	...firstUnits.map((unit) => ({ ...shipped, ...unit })),
+	...starterUnits.map((unit) => ({
+		...shippedAt('2026-12-25T00:00:00.000Z', 'reference'),
+		...unit
+	}))
 ];
 
-export const GLOBAL_UNIT_SEED: readonly Unit[] = unitRows.map((unit) => ({ ...shipped, ...unit }));
+const baseUnitIdOf = (unitId: string): string =>
+	(firstUnits.find(({ id }) => id === unitId) ?? starterUnits.find(({ id }) => id === unitId))
+		?.baseUnitId ?? unitId;
 
 type AliasSeedGroup = readonly [
 	unitId: string,
@@ -215,89 +221,31 @@ const pluralByAlias: Readonly<Record<string, string>> = {
 	zakje: 'zakjes'
 };
 
-const baseByUnit = new Map(GLOBAL_UNIT_SEED.map((unit) => [unit.id, unit.baseUnitId]));
-const aliasId = (locale: string, unitId: string, index: number): string =>
-	`unit_alias_seed_${locale.toLowerCase().replaceAll('-', '_')}_${unitId}_${index}`;
-
-export const GLOBAL_UNIT_ALIAS_SEED: readonly UnitAlias[] = aliasGroups.flatMap(
-	([unitId, locale, aliases, defaultAlias]) =>
+const buildFirstUnitAliases = (): readonly UnitAlias[] =>
+	aliasGroups.flatMap(([unitId, locale, aliases, defaultAlias]) =>
 		aliases.map((alias, index) => ({
 			...shipped,
-			id: aliasId(locale, unitId, index),
+			id: seedAliasId('unit', locale, unitId, index),
 			unitId,
-			baseUnitId: baseByUnit.get(unitId) ?? unitId,
+			baseUnitId: baseUnitIdOf(unitId),
 			alias,
 			pluralAlias: pluralByAlias[alias] ?? null,
 			locale,
 			sourceDomain: null,
 			defaultForLocale: alias === defaultAlias
 		}))
-);
+	);
 
-export const validateGlobalTaxonomySeed = (): void => {
-	const foods = Schema.decodeUnknownSync(Schema.Array(FoodSchema))(GLOBAL_FOOD_SEED);
-	const foodAliases = Schema.decodeUnknownSync(Schema.Array(FoodAliasSchema))(
-		GLOBAL_FOOD_ALIAS_SEED
-	);
-	const units = Schema.decodeUnknownSync(Schema.Array(UnitSchema))(GLOBAL_UNIT_SEED);
-	const unitAliases = Schema.decodeUnknownSync(Schema.Array(UnitAliasSchema))(
-		GLOBAL_UNIT_ALIAS_SEED
-	);
-	const foodWeights = Schema.decodeUnknownSync(Schema.Array(FoodWeightSchema))(
-		GLOBAL_FOOD_WEIGHT_SEED
-	);
-	const unitById = new Map(units.map((unit) => [unit.id, unit]));
-	if (unitById.size !== units.length) throw new TypeError('Global unit seed IDs must be unique.');
-	for (const unit of units) {
-		if (!unitById.has(unit.baseUnitId)) {
-			throw new TypeError('Every global unit must reference an existing base unit.');
-		}
-	}
-	for (const food of foods) {
-		if (
-			food.defaultMeasureUnitId !== null &&
-			unitById.get(food.defaultMeasureUnitId)?.baseUnitId !== food.defaultMeasureBaseUnitId
-		) {
-			throw new TypeError('Every global food default measure must reference a valid unit pair.');
-		}
-	}
-	const foodIds = new Set(foods.map(({ id }) => id));
-	const weightKeys = new Set<string>();
-	for (const { foodId, unitId } of foodWeights) {
-		if (!foodIds.has(foodId) || !unitById.has(unitId)) {
-			throw new TypeError('Every global food weight must reference a known food and unit.');
-		}
-		const key = `${foodId}\u0000${unitId}`;
-		if (weightKeys.has(key)) throw new TypeError('A food can only have one weight per unit.');
-		weightKeys.add(key);
-	}
-	const defaultFoodAliases = new Set<string>();
-	for (const alias of foodAliases) {
-		if (
-			unitById.get(alias.defaultMeasureUnitId ?? '')?.baseUnitId !==
-				alias.defaultMeasureBaseUnitId &&
-			alias.defaultMeasureUnitId !== null
-		) {
-			throw new TypeError('Every global food alias measure must reference a valid unit pair.');
-		}
-		if (alias.defaultForLocale) {
-			const key = `${alias.foodId}\u0000${alias.locale}`;
-			if (defaultFoodAliases.has(key))
-				throw new TypeError('A food can only have one locale default.');
-			defaultFoodAliases.add(key);
-		}
-	}
-	const defaultUnitAliases = new Set<string>();
-	for (const alias of unitAliases) {
-		if (unitById.get(alias.unitId)?.baseUnitId !== alias.baseUnitId) {
-			throw new TypeError('Every global unit alias must reference a valid unit pair.');
-		}
-		if (alias.defaultForLocale) {
-			const key = `${alias.baseUnitId}\u0000${alias.locale}`;
-			if (defaultUnitAliases.has(key)) {
-				throw new TypeError('A unit family can only have one locale default.');
-			}
-			defaultUnitAliases.add(key);
-		}
-	}
-};
+const buildAllUnitAliases = (): readonly UnitAlias[] => [
+	...buildFirstUnitAliases(),
+	...buildUnitAliases(baseUnitIdOf)
+];
+
+// The names take 100 KB, too much for the first download, so the app loads this module only to
+// install it. The markers let the bundler drop a plain import of it where nothing is used.
+// `pnpm perf:budget` fails when it ends up in the first download anyway.
+export const GLOBAL_UNIT_SEED = /* @__PURE__ */ buildUnits();
+export const GLOBAL_UNIT_ALIAS_SEED = /* @__PURE__ */ buildAllUnitAliases();
+export const GLOBAL_FOOD_SEED = /* @__PURE__ */ buildFoods(baseUnitIdOf);
+export const GLOBAL_FOOD_ALIAS_SEED = /* @__PURE__ */ buildFoodAliases();
+export const GLOBAL_FOOD_WEIGHT_SEED = /* @__PURE__ */ buildFoodWeights();

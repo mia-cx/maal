@@ -2,15 +2,7 @@ import Dexie, { type Table } from 'dexie';
 import { uuidv7 } from 'uuidv7';
 
 import { LocalMigrationError } from '$lib/domain/contracts/errors.js';
-import {
-	GLOBAL_FOOD_ALIAS_SEED,
-	GLOBAL_FOOD_SEED,
-	GLOBAL_FOOD_WEIGHT_SEED,
-	GLOBAL_TAXONOMY_SEED_VERSION,
-	GLOBAL_UNIT_ALIAS_SEED,
-	GLOBAL_UNIT_SEED,
-	validateGlobalTaxonomySeed
-} from '$lib/domain/taxonomy/global-seed.js';
+import { GLOBAL_TAXONOMY_SEED_VERSION } from '$lib/domain/taxonomy/seed/version.js';
 import type {
 	Food,
 	FoodAlias,
@@ -178,7 +170,14 @@ const readExistingNativeDatabaseVersion = async (name: string): Promise<number |
 	});
 };
 
-export const openMaalDatabase = async (environment: string): Promise<MaalDatabase> => {
+/**
+ * Opens this device's database. A new app version may bring thousands of foods and units. Pass
+ * `waitForCatalog: false` to get the database at once and let them follow.
+ */
+export const openMaalDatabase = async (
+	environment: string,
+	{ waitForCatalog = true }: { waitForCatalog?: boolean } = {}
+): Promise<MaalDatabase> => {
 	const name = getMaalDatabaseName(environment);
 	const existingNativeVersion = await readExistingNativeDatabaseVersion(name);
 	if (existingNativeVersion !== null && existingNativeVersion > CURRENT_DATABASE_VERSION * 10) {
@@ -212,7 +211,13 @@ export const openMaalDatabase = async (environment: string): Promise<MaalDatabas
 			}
 			if (records.length > 0) await database.meta.bulkPut(records);
 		});
-		await installGlobalTaxonomySeed(database);
+		const installing = installGlobalTaxonomySeed(database);
+		if (waitForCatalog) await installing;
+		else {
+			installing.catch((error: unknown) => {
+				console.warn('The foods and units are not installed yet. The next start retries.', error);
+			});
+		}
 		return database;
 	} catch {
 		database.close();
@@ -223,31 +228,32 @@ export const openMaalDatabase = async (environment: string): Promise<MaalDatabas
 	}
 };
 
+/** Few enough rows to write between two frames. */
+const SEED_BATCH_ROWS = 500;
+
+/**
+ * Brings this device's catalog up to the one this version of the app ships. It writes in batches, so
+ * the page stays responsive, and records the version last, so an interrupted install starts over.
+ */
 export const installGlobalTaxonomySeed = async (database: MaalDatabase): Promise<void> => {
-	validateGlobalTaxonomySeed();
-	await database.transaction(
-		'rw',
-		[
-			database.meta,
-			database.units,
-			database.unitAliases,
-			database.foods,
-			database.foodAliases,
-			database.foodWeights
-		],
-		async () => {
-			const current = await database.meta.get('taxonomySeedVersion');
-			if (current?.value === GLOBAL_TAXONOMY_SEED_VERSION) return;
-			await database.units.bulkPut([...GLOBAL_UNIT_SEED]);
-			await database.unitAliases.bulkPut([...GLOBAL_UNIT_ALIAS_SEED]);
-			await database.foods.bulkPut([...GLOBAL_FOOD_SEED]);
-			await database.foodAliases.bulkPut([...GLOBAL_FOOD_ALIAS_SEED]);
-			await database.foodWeights.bulkPut([...GLOBAL_FOOD_WEIGHT_SEED]);
-			await database.meta.put({
-				key: 'taxonomySeedVersion',
-				value: GLOBAL_TAXONOMY_SEED_VERSION,
-				updatedAt: nowUtc()
-			});
+	const installed = await database.meta.get('taxonomySeedVersion');
+	if (installed?.value === GLOBAL_TAXONOMY_SEED_VERSION) return;
+
+	// The seed holds thousands of names, so a device downloads it only to install it.
+	const seed = await import('$lib/domain/taxonomy/global-seed.js');
+	const install = async <T>(table: Table<T, string>, rows: readonly T[]): Promise<void> => {
+		for (let start = 0; start < rows.length; start += SEED_BATCH_ROWS) {
+			await table.bulkPut(rows.slice(start, start + SEED_BATCH_ROWS));
 		}
-	);
+	};
+	await install(database.units, seed.GLOBAL_UNIT_SEED);
+	await install(database.unitAliases, seed.GLOBAL_UNIT_ALIAS_SEED);
+	await install(database.foods, seed.GLOBAL_FOOD_SEED);
+	await install(database.foodWeights, seed.GLOBAL_FOOD_WEIGHT_SEED);
+	await install(database.foodAliases, seed.GLOBAL_FOOD_ALIAS_SEED);
+	await database.meta.put({
+		key: 'taxonomySeedVersion',
+		value: GLOBAL_TAXONOMY_SEED_VERSION,
+		updatedAt: nowUtc()
+	});
 };
