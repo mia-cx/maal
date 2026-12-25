@@ -11,6 +11,7 @@ import type { MaalDatabase } from '$lib/client/local/database.js';
 import { decodedOrNull } from '$lib/client/local/decode-rows.js';
 import { markProfileReauthRequired } from '$lib/client/local/profiles.js';
 import type { OutboxRecord } from '$lib/client/local/records.js';
+import { readPlanGrants, setPlanGrant } from '$lib/client/plan-grants.js';
 import {
 	CURRENT_PROTOCOL_VERSION,
 	CURRENT_SCHEMA_VERSION
@@ -664,36 +665,53 @@ export const createUserSyncCoordinator = (
 		const householdIds = memberships.map(({ householdId }) => householdId);
 		const permissions = memberships.map(({ permissions }) => permissions);
 		const capabilities = await options.database.billingCapabilities.bulkGet(householdIds);
+		const grants = await readPlanGrants(options.database, options.workosUserId);
 		return {
 			householdIds,
-			fingerprint: JSON.stringify([permissions, capabilities]),
+			fingerprint: JSON.stringify([permissions, capabilities, grants]),
 			decision: JSON.stringify([
 				permissions,
-				capabilities.map((capability) => capability && { ...capability, stale: undefined })
+				capabilities.map((capability) => capability && { ...capability, stale: undefined }),
+				grants
 			])
 		};
 	};
 
-	const markTerminal = async (error: unknown, requestDecision: string): Promise<void> => {
+	/** `false` when the session was renewed after the refused request, which is then worth a retry. */
+	const markTerminal = async (
+		error: unknown,
+		requestDecision: string,
+		verifiedAt: string | null
+	): Promise<boolean> => {
 		if (error instanceof SyncUnauthenticated) {
+			const refused = await markProfileReauthRequired(options.database, options.authSlotId, {
+				verifiedAt,
+				accountRecoverableUntil: error.recoverableUntil
+			});
+			if (!refused) return false;
 			terminalBlocked = true;
 			currentState = 'reauthRequired';
-			await markProfileReauthRequired(options.database, options.authSlotId, error.recoverableUntil);
 		} else {
 			currentState = 'blocked';
-			const { memberships, billingCapabilities } = options.database;
+			const { authSlots, memberships, billingCapabilities } = options.database;
 			// One transaction, so a refresh lands wholly before the denial (and outranks it) or after
 			// it (and changes the fingerprint).
 			deniedCapability = await options.database.transaction(
 				'rw',
 				memberships,
 				billingCapabilities,
+				authSlots,
 				async () => {
 					const { householdIds, decision } = await capabilityInputs();
 					if (decision !== requestDecision) return null;
 					// Only this user's households decide this scope; other profiles' households are untouched.
 					for (const householdId of householdIds) {
 						await billingCapabilities.update(householdId, { stale: true });
+						// The Worker checked for a live grant and found none.
+						if (error instanceof SyncCapabilityDenied) {
+							const ownSlot = authSlots.where('authSlotId').equals(options.authSlotId);
+							await setPlanGrant(ownSlot, householdId, undefined);
+						}
 					}
 					return (await capabilityInputs()).fingerprint;
 				}
@@ -708,6 +726,7 @@ export const createUserSyncCoordinator = (
 					? String(error.code)
 					: 'sync_blocked'
 		});
+		return true;
 	};
 
 	const perform = async (): Promise<UserSyncRunState> => {
@@ -717,6 +736,8 @@ export const createUserSyncCoordinator = (
 		const capability = await resolveCapability(options.database, options.workosUserId, now());
 		if (!capability.enabled) return (currentState = 'disabled');
 		const request = await capabilityInputs();
+		const verifiedAt =
+			(await options.database.authSlots.get(options.authSlotId))?.lastVerifiedAt ?? null;
 		if (deniedCapability !== null) {
 			if (request.fingerprint === deniedCapability) return (currentState = 'blocked');
 			deniedCapability = null;
@@ -761,8 +782,7 @@ export const createUserSyncCoordinator = (
 			schedule(backfilledThrough === null ? FOREGROUND_PULL_INTERVAL_MS : BACKFILL_INTERVAL_MS);
 			return currentState;
 		} catch (error) {
-			if (isTerminal(error)) {
-				await markTerminal(error, request.decision);
+			if (isTerminal(error) && (await markTerminal(error, request.decision, verifiedAt))) {
 				return currentState;
 			}
 			await options.database.syncScopes.update(['user', options.workosUserId], {

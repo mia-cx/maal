@@ -12,6 +12,7 @@ import { decodedOrNull } from '$lib/client/local/decode-rows.js';
 import { endAbsentMemberships, endLocalMembership } from '$lib/client/local/households.js';
 import { markProfileReauthRequired } from '$lib/client/local/profiles.js';
 import type { OutboxRecord } from '$lib/client/local/records.js';
+import { setPlanGrant } from '$lib/client/plan-grants.js';
 import {
 	CURRENT_PROTOCOL_VERSION,
 	CURRENT_SCHEMA_VERSION
@@ -740,12 +741,21 @@ export const createHouseholdSyncCoordinator = (
 		});
 	};
 
-	const markTerminal = async (error: SyncUnauthenticated | SyncPermissionDenied): Promise<void> => {
-		terminalBlocked = true;
+	/** `false` when the session was renewed after the refused request, which is then worth a retry. */
+	const markTerminal = async (
+		error: SyncUnauthenticated | SyncPermissionDenied,
+		verifiedAt: string | null
+	): Promise<boolean> => {
 		if (error instanceof SyncUnauthenticated) {
+			const refused = await markProfileReauthRequired(options.database, options.authSlotId, {
+				verifiedAt,
+				accountRecoverableUntil: error.recoverableUntil
+			});
+			if (!refused) return false;
+			terminalBlocked = true;
 			currentState = 'reauthRequired';
-			await markProfileReauthRequired(options.database, options.authSlotId, error.recoverableUntil);
 		} else {
+			terminalBlocked = true;
 			currentState = 'blocked';
 			if (error.code === 'membership_required' || error.code === 'workos_membership_missing') {
 				await markMembershipRevoked(error.code);
@@ -755,6 +765,7 @@ export const createHouseholdSyncCoordinator = (
 			state: 'blocked',
 			lastErrorCode: error.code
 		});
+		return true;
 	};
 
 	const perform = async (): Promise<HouseholdSyncRunState> => {
@@ -768,6 +779,8 @@ export const createHouseholdSyncCoordinator = (
 			now()
 		);
 		if (!capability.enabled) return (currentState = 'disabled');
+		const verifiedAt =
+			(await options.database.authSlots.get(options.authSlotId))?.lastVerifiedAt ?? null;
 		const acquired = await acquireSyncLease(options.database, {
 			scopeKind: 'household',
 			scopeId: options.householdId,
@@ -820,16 +833,32 @@ export const createHouseholdSyncCoordinator = (
 			return currentState;
 		} catch (error) {
 			if (error instanceof SyncCapabilityDenied) {
-				await options.database.billingCapabilities.update(options.householdId, {
-					state: 'disabled',
-					stale: false,
-					validUntil: utc(now())
-				});
+				// Refused with neither a household plan nor this person's grant. Another profile's grant
+				// in the same household is its own and stays.
+				await options.database.transaction(
+					'rw',
+					options.database.billingCapabilities,
+					options.database.authSlots,
+					async () => {
+						await options.database.billingCapabilities.update(options.householdId, {
+							state: 'disabled',
+							stale: false,
+							validUntil: utc(now())
+						});
+						await setPlanGrant(
+							options.database.authSlots.where('authSlotId').equals(options.authSlotId),
+							options.householdId,
+							undefined
+						);
+					}
+				);
 				currentState = 'disabled';
 				return currentState;
 			}
-			if (error instanceof SyncUnauthenticated || error instanceof SyncPermissionDenied) {
-				await markTerminal(error);
+			if (
+				(error instanceof SyncUnauthenticated || error instanceof SyncPermissionDenied) &&
+				(await markTerminal(error, verifiedAt))
+			) {
 				return currentState;
 			}
 			await options.database.syncScopes.update(['household', options.householdId], {

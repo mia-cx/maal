@@ -2,6 +2,8 @@ import { Schema } from 'effect';
 
 import { UtcInstantSchema } from '$lib/domain/contracts/primitives.js';
 
+import { PlanGrantSchema } from './grants.js';
+
 export const stripeSubscriptionStatusValues = [
 	'incomplete',
 	'incomplete_expired',
@@ -52,6 +54,8 @@ export type BillingPrice = typeof BillingPriceSchema.Type;
 export const BillingProjectionEnvelopeSchema = Schema.Struct({
 	schemaVersion: Schema.Literal(1),
 	capability: BillingCapabilitySchema,
+	/** The WorkOS grant the person asking has in this household; left out when there is none. */
+	planGrant: Schema.optional(PlanGrantSchema),
 	prices: Schema.Array(BillingPriceSchema),
 	trialAvailable: Schema.Boolean,
 	trialUnavailableReason: Schema.NullOr(
