@@ -81,7 +81,8 @@ describe('local MCP key adapter', () => {
 		);
 
 		await expect(listMcpKeys(database, profileId, fetcher)).resolves.toMatchObject([
-			{ id: 'key_one', label: 'Kitchen agent' }
+			// The Worker's answer names no sign-in, as before agents could sign in: a pasted key.
+			{ id: 'key_one', label: 'Kitchen agent', signedIn: false }
 		]);
 		expect(fetcher).toHaveBeenCalledWith(
 			'/api/auth-slots/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/mcp-keys',
@@ -90,8 +91,10 @@ describe('local MCP key adapter', () => {
 		const stored = await database.mcpKeySummaries.get('key_one');
 		expect(stored).toMatchObject({ ownerUserId: 'user_alice', grantMode: 'selected' });
 		expect(JSON.stringify(stored)).not.toContain('mk_');
+		// A record this device saved back then has no such field either.
+		await database.mcpKeySummaries.update('key_one', { signedIn: undefined });
 		await expect(listCachedMcpKeys(database, profileId)).resolves.toMatchObject([
-			{ id: 'key_one' }
+			{ id: 'key_one', signedIn: false }
 		]);
 	});
 

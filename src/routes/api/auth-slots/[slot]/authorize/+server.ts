@@ -68,7 +68,7 @@ export const GET: RequestHandler = async (event) => {
 	}
 };
 
-function parsePurpose(value: string | null): AuthFlowPurpose {
+function parsePurpose(value: string | null): Exclude<AuthFlowPurpose, 'connect-agent'> {
 	if (value === null || value === 'add-profile') return 'add-profile';
 	if (value === 'reauthenticate') return value;
 	error(400, 'Unknown authentication purpose');

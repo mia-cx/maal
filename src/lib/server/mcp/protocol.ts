@@ -89,7 +89,7 @@ export const handleMcpPost = async (input: {
 			...(input.membershipProvider ? { membershipProvider: input.membershipProvider } : {})
 		});
 	} catch (cause) {
-		return mcpAuthorizationResponse(cause);
+		return mcpAuthorizationResponse(cause, new URL(input.request.url).origin);
 	}
 	const limiter = input.limiter ?? input.environment.RECIPE_URL_RATE_LIMIT;
 	if (!limiter) {

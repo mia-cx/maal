@@ -598,6 +598,37 @@ after a successfully paid period. Other statuses disable remote service.
 `mcp_key_households`: `(key_id, household_id)` PK for selected mode. `all` dynamically means every current and
 future household that also passes membership, role, and active-plan checks.
 
+An agent connects with a key someone pastes, or by signing in with OAuth. A sign-in makes a **connection**: an
+`mcp_keys` row with an `oauth_client_id`, always for selected households, whose `key_hash` matches no key. So
+one check decides for both at every request: revoked, expired, account deletion, live WorkOS membership, role,
+and plan. Maal issues the tokens itself, and WorkOS only signs the person in.
+[How MCP clients sign in](../research/mcp-client-auth.md) says what each client needs and why.
+
+- **Addresses:** the `401` of `/mcp` names `/.well-known/oauth-protected-resource/mcp`, which leads to
+  `/.well-known/oauth-authorization-server`, `/authorize`, `/token`, `/register`, and `/revoke`. The Worker
+  answers all but `/authorize` before SvelteKit, which refuses form posts without an `Origin` header.
+- **Clients:** a client ID is the web address of the client's own description, or a row in `mcp_oauth_clients`
+  from `/register`. The description is read only from a public `https` host, without redirects, within 5
+  seconds and 10 KB. Redirect addresses must match exactly, except the port on the person's own computer.
+- **Consent:** the person always signs in again, because a local profile may be locked with a PIN. The page
+  names the client, its website when that vouches for the name, and where the person goes next. There are two
+  levels, and the page names everything each includes: read-only gives every `:read` scope, and full access
+  gives every scope. Read-only is always preselected, and a household only when there is just one. Full access
+  is offered only to a client that names no scopes or a known `:write` scope. The request and the sign-in live
+  10 minutes in sealed cookies of that browser. A request takes one answer, claimed in `mcp_oauth_answers`
+  together with the connection, so a second submit changes nothing.
+- **Tokens:** `mcp_oauth_tokens` holds SHA-256 hashes only. A code works once, within 10 minutes, with PKCE
+  S256. An access token works for 1 hour, only at the `/mcp` address that issued it. A refresh token is
+  replaced at every use and lives 90 days. For 1 minute after its first use it returns the same replacement
+  again, for clients that renew twice at once or lost the answer. The replacement is an HMAC of the used token,
+  so a retry needs no readable copy in D1. Any later use, or a second use of a code, ends the connection.
+- **Scripts:** the client credentials grant takes the client ID `maal-mcp-key` and an MCP key as the secret,
+  and returns that key as the token.
+- **Limits:** 20 requests a minute per network to `/authorize` and `/register`, and 300 to `/token` and
+  `/revoke`, because one chat app renews for many people from a few addresses.
+- **Cleanup:** the nightly job deletes ended connections, spent tokens after 7 days, registrations that never
+  connected after 7 days, and other registrations 90 days after their last use.
+
 User-recipe MCP tools require their recipe scope plus membership in at least one household with active/grace
 Maal service. Household tools additionally require the specific target household to pass the grant,
 membership, role, and plan intersection.

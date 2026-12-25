@@ -47,6 +47,7 @@ erDiagram
     users ||--o{ billing_subscriptions : subscribes
     users ||--o{ mcp_keys : owns
     mcp_keys ||--o{ mcp_key_households : grants
+    mcp_keys ||--o{ mcp_oauth_tokens : issues
     households ||--o{ mcp_key_households : scopes
 
     users ||--o{ sync_devices : authenticates
