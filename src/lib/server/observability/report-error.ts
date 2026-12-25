@@ -5,12 +5,15 @@ import { CloudflareClient, createTransport, Scope } from '@sentry/cloudflare';
 
 import { reportOptions } from '$lib/error-reports.js';
 
+/** The deploy sets these. `Env` lists only what `wrangler.jsonc` holds. */
+type ReportingEnvironment = Partial<Env> & {
+	readonly SENTRY_DSN?: string;
+	readonly SENTRY_ENVIRONMENT?: string;
+	readonly SENTRY_RELEASE?: string;
+};
+
 interface Invocation {
-	readonly env: {
-		readonly SENTRY_DSN?: string;
-		readonly SENTRY_ENVIRONMENT?: string;
-		readonly SENTRY_RELEASE?: string;
-	};
+	readonly env: ReportingEnvironment;
 	readonly ctx: Pick<ExecutionContext, 'waitUntil'>;
 }
 
@@ -58,7 +61,7 @@ export const reportError = (error: unknown): void => {
 				const { status } = await fetch(options.url, {
 					method: 'POST',
 					headers: options.headers,
-					body,
+					body: body as BodyInit,
 					signal: AbortSignal.timeout(SEND_TIMEOUT_MS)
 				});
 				return { statusCode: status };
