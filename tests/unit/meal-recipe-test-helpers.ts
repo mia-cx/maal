@@ -36,8 +36,11 @@ import {
 	pushHouseholdSync,
 	pushUserSync
 } from '$lib/server/sync/index.js';
-import { ServerSyncBootstrapRequired } from '$lib/server/sync/errors.js';
-import { SyncBootstrapRequired } from '$lib/sync/contracts.js';
+import {
+	ServerSyncBootstrapRequired,
+	ServerSyncMalformedRequest
+} from '$lib/server/sync/errors.js';
+import { SyncBootstrapRequired, SyncTransportError } from '$lib/sync/contracts.js';
 
 import { applyD1Migration, readD1MigrationFiles } from './d1-test-migrations.js';
 import { createMcpTestDatabase } from './mcp-test-helpers.js';
@@ -96,6 +99,22 @@ const environment = {
 	isSaveDataEnabled: () => false,
 	on: () => () => undefined
 };
+
+/** Handles a request with changes as the endpoint does: it refuses a big or malformed one as a whole. */
+const overHttp =
+	<Request, Response>(handle: (request: Request) => Promise<Response>) =>
+	async (_slot: string, request: Request): Promise<Response> => {
+		const refuse = (code: string) =>
+			new SyncTransportError({ code, message: 'Refused.', retryable: false });
+		if (new TextEncoder().encode(JSON.stringify(request)).byteLength > 1024 * 1024) {
+			throw refuse('body_too_large');
+		}
+		try {
+			return await handle(request);
+		} catch (error) {
+			throw error instanceof ServerSyncMalformedRequest ? refuse(error.code) : error;
+		}
+	};
 
 /**
  * One member's device, signed in and paid, whose user and household coordinators talk to the real
@@ -166,9 +185,9 @@ const openDevice = async (
 	const users = new D1UserSyncRepository(database);
 	const userTransport: UserSyncTransport = {
 		pull: async (_slot, request) => pullUserSync(users, member.userId, request),
-		push: async (_slot, request) => pushUserSync(users, member.userId, request),
+		push: overHttp((request) => pushUserSync(users, member.userId, request)),
 		bootstrap: async (_slot, request) => bootstrapUserSync(users, member.userId, request),
-		backfill: async (_slot, request) => backfillUserSync(users, member.userId, request)
+		backfill: overHttp((request) => backfillUserSync(users, member.userId, request))
 	};
 	const households = new D1HouseholdSyncRepository(database);
 	/** The household’s pulled pages, and whether the answer to the next push gets lost. */
@@ -184,15 +203,16 @@ const openDevice = async (
 				throw error;
 			}
 		},
-		push: async (_slot, request) => {
+		push: overHttp(async (request) => {
 			const answer = await pushHouseholdSync(households, householdId, member.userId, request);
 			if (!traffic.losesAnswer) return answer;
 			traffic.losesAnswer = false;
 			throw new Error('The answer got lost.');
-		},
+		}),
 		bootstrap: async (_slot, request) => bootstrapHouseholdSync(households, householdId, request),
-		backfill: async (_slot, request) =>
+		backfill: overHttp((request) =>
 			backfillHouseholdSync(households, householdId, member.userId, request)
+		)
 	};
 	const userSync = createUserSyncCoordinator({
 		database: local,

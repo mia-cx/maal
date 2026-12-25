@@ -1,7 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
 	check,
-	foreignKey,
 	index,
 	integer,
 	real,
@@ -30,7 +29,6 @@ import {
 	nutrientValues
 } from './enums.js';
 import { households, users } from './identity.js';
-import { foods, units } from './taxonomy.js';
 
 export const recipes = sqliteTable(
 	'recipes',
@@ -125,7 +123,8 @@ export const recipeIngredients = sqliteTable(
 		sourceAmountText: text('source_amount_text'),
 		sourceUnitLabel: text('source_unit_label'),
 		sourceFoodLabel: text('source_food_label').notNull(),
-		foodId: text('food_id').references(() => foods.id, { onDelete: 'set null' }),
+		/** Like every ID of a food or unit in a recipe or meal, it has no foreign key (spec §5.5). */
+		foodId: text('food_id'),
 		/** The amount in `unit_id`, as the recipe gives it. `quantity_max` ends a range ("2–3 cups"). */
 		quantity: real('quantity'),
 		quantityMax: real('quantity_max'),
@@ -137,11 +136,6 @@ export const recipeIngredients = sqliteTable(
 	},
 	(table) => [
 		uniqueIndex('recipe_ingredients_recipe_line_unique').on(table.recipeId, table.lineIndex),
-		foreignKey({
-			columns: [table.unitId, table.baseUnitId],
-			foreignColumns: [units.id, units.baseUnitId],
-			name: 'recipe_ingredients_unit_base_fk'
-		}).onDelete('set null'),
 		index('recipe_ingredients_food_idx').on(table.foodId),
 		check('recipe_ingredients_line_nonnegative', nonNegative(table.lineIndex)),
 		check('recipe_ingredients_unit_pair_check', nullablePair(table.unitId, table.baseUnitId)),
@@ -191,11 +185,6 @@ export const recipeInstructionEvents = sqliteTable(
 		createdAt: createdAt()
 	},
 	(table) => [
-		foreignKey({
-			columns: [table.unitId, table.baseUnitId],
-			foreignColumns: [units.id, units.baseUnitId],
-			name: 'recipe_instruction_events_unit_base_fk'
-		}).onDelete('set null'),
 		index('recipe_instruction_events_instruction_idx').on(table.recipeInstructionId),
 		enumCheck('recipe_instruction_events_kind_check', table.kind, instructionEventKindValues),
 		check(
@@ -309,11 +298,6 @@ export const recipeNutritionFacts = sqliteTable(
 	},
 	(table) => [
 		uniqueIndex('recipe_nutrition_facts_unique').on(table.recipeId, table.schemaOrgProperty),
-		foreignKey({
-			columns: [table.unitId, table.baseUnitId],
-			foreignColumns: [units.id, units.baseUnitId],
-			name: 'recipe_nutrition_facts_unit_base_fk'
-		}).onDelete('set null'),
 		enumCheck('recipe_nutrition_facts_nutrient_check', table.nutrient, nutrientValues),
 		check('recipe_nutrition_facts_unit_pair_check', nullablePair(table.unitId, table.baseUnitId)),
 		check('recipe_nutrition_facts_confidence_range', confidenceRange(table.confidence))

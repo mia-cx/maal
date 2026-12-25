@@ -205,6 +205,8 @@ export const UserFoodPreferenceSchema = Schema.Struct({
 	 * person leaves it. The Worker fills it in, and keeps it when a device sends none (spec §5.5).
 	 */
 	foodName: Schema.optional(Schema.NullOr(NonEmptyStringSchema)),
+	/** The household that `foodName` comes from. It decides which agents may read the name. */
+	foodHouseholdId: Schema.optional(Schema.NullOr(NonEmptyStringSchema)),
 	preference: FoodPreferenceValueSchema,
 	reason: Schema.NullOr(NonEmptyStringSchema)
 });

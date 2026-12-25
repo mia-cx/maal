@@ -662,6 +662,7 @@
 	"sync_a_meal": "un repas",
 	"sync_a_check_in": "un bilan",
 	"sync_a_preference": "une préférence",
+	"sync_a_food_or_unit": "un aliment ou une unité",
 	"sync_household_settings": "les réglages du foyer",
 	"sync_household_appliances": "les appareils de cuisine",
 	"sync_not_saved": "Votre modification n’a pas été enregistrée\u00a0: {name}.",

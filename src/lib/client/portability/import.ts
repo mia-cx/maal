@@ -1,7 +1,12 @@
 import { Schema } from 'effect';
 import { uuidv7 } from 'uuidv7';
 
-import { catalogIdsInUse } from '$lib/client/local/catalog-usage.js';
+import {
+	catalogIdsInUse,
+	knownFoodDisplay,
+	knownUnitDisplay,
+	unlinkUnknownRows
+} from '$lib/client/local/catalog-usage.js';
 import { runTrackedLocalCommit } from '$lib/client/local/commit-activity.js';
 import {
 	catalogReady,
@@ -27,12 +32,21 @@ import {
 	uploadedPictureId
 } from '$lib/domain/pictures.js';
 import type { PortableArchive } from '$lib/domain/portability/schema.js';
-import { catalogOwner, type CatalogRow } from '$lib/domain/taxonomy/schema.js';
-import { RecipeAggregateSchema } from '$lib/domain/recipes/schema.js';
+import {
+	catalogOwner,
+	isShippedId,
+	type CatalogRow,
+	type UserFoodDisplayPreference,
+	type UserFoodPreference,
+	type UserUnitDisplayPreference
+} from '$lib/domain/taxonomy/schema.js';
+import type { StoredMeal } from '$lib/domain/meals/schema.js';
+import { RecipeAggregateSchema, type StoredRecipe } from '$lib/domain/recipes/schema.js';
 import {
 	RecipeVersionSchema,
 	newestContentVersion,
-	recipeVersion
+	recipeVersion,
+	type RecipeVersion
 } from '$lib/domain/recipes/versions.js';
 import {
 	HOUSEHOLD_SYNC_ENTITY_DESCRIPTORS,
@@ -145,7 +159,14 @@ const portableValue = (value: unknown): unknown => {
 		Object.entries(value)
 			.filter(
 				([key]) =>
-					!['conflictClocks', 'revision', 'schemaVersion', 'searchTokens', 'foodName'].includes(key)
+					![
+						'conflictClocks',
+						'revision',
+						'schemaVersion',
+						'searchTokens',
+						'foodName',
+						'foodHouseholdId'
+					].includes(key)
 			)
 			.toSorted(([left], [right]) => left.localeCompare(right))
 			.map(([key, field]) => [key, portableValue(field)])
@@ -338,6 +359,7 @@ const remapTaxonomyRow = (
 	row.id = newId;
 	if (row.workosUserId === exporterWorkosUserId) row.workosUserId = importerWorkosUserId;
 	row.householdId = mapId(householdIds, row.householdId);
+	row.foodHouseholdId = mapId(householdIds, row.foodHouseholdId);
 	for (const field of [
 		'foodId',
 		'unitId',
@@ -748,6 +770,31 @@ const validatePlannedReferences = async (
 		idsFor('foodAliases'),
 		idsFor('unitAliases')
 	]);
+	// A damaged ID is neither random nor one that ships with the app. It never had a row, so it says
+	// nothing about the rest of the archive: the link goes, and a line keeps its own words.
+	const catalogIds = [foodIds, unitIds, foodAliasIds, unitAliasIds];
+	const isPossible = (id: string) => !isShippedId(id) || catalogIds.some((ids) => ids.has(id));
+	const repair = <Row extends object>(
+		store: PortableImportStore,
+		repaired: (row: Row) => Row | null
+	): void => {
+		const rows = state.writes.get(store)?.flatMap((row) => repaired(row as Row) ?? []);
+		if (rows) state.writes.set(store, rows.map(asRecord));
+	};
+	repair('recipes', (row: StoredRecipe) => unlinkUnknownRows(row, isPossible));
+	repair('meals', (row: StoredMeal) => unlinkUnknownRows(row, isPossible));
+	repair('recipeVersions', (row: RecipeVersion) =>
+		row.recipe === null ? row : { ...row, recipe: unlinkUnknownRows(row.recipe, isPossible) }
+	);
+	repair('userFoodPreferences', (row: UserFoodPreference) =>
+		isPossible(row.foodId) || typeof row.foodName === 'string' ? row : null
+	);
+	for (const store of ['userFoodDisplayPreferences', 'householdFoodDisplayPreferences'] as const) {
+		repair(store, (row: UserFoodDisplayPreference) => knownFoodDisplay(row, isPossible));
+	}
+	for (const store of ['userUnitDisplayPreferences', 'householdUnitDisplayPreferences'] as const) {
+		repair(store, (row: UserUnitDisplayPreference) => knownUnitDisplay(row, isPossible));
+	}
 	const requireReference = (
 		value: unknown,
 		available: ReadonlySet<string>,
