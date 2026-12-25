@@ -47,12 +47,14 @@ const lines = (value: unknown, field: string): string[] | undefined => {
 	return value.map((item) => item.trim()).filter(Boolean);
 };
 
+/** `language` is what the recipe these lines belong to is written in, when that is known. */
 export const candidateFromToolRecipe = (
 	value: Record<string, unknown>,
-	now = new Date().toISOString() as `${string}Z`
+	now = new Date().toISOString() as `${string}Z`,
+	language: string | null = null
 ): RecipeImportedCandidate => {
 	const ingredientLines = lines(value.ingredients, 'ingredients') ?? [];
-	const reader = createRecipeReader(SHIPPED_CATALOG, { language: null, lines: ingredientLines });
+	const reader = createRecipeReader(SHIPPED_CATALOG, { language, lines: ingredientLines });
 	return Schema.decodeUnknownSync(RecipeImportedCandidateSchema)({
 		savedFromHouseholdId: null,
 		title: requiredText(value.title, 'recipe.title'),
@@ -158,7 +160,8 @@ export const patchRecipe = (
 			...(patch.ingredients !== undefined ? { ingredients: patch.ingredients } : {}),
 			...(patch.instructions !== undefined ? { instructions: patch.instructions } : {})
 		},
-		now
+		now,
+		recipe.sourceLanguage
 	);
 	const imagePatch = patch.imageUrl !== undefined ? patch.imageUrl : patch.image;
 	const nextCandidate: RecipeImportedCandidate = {
@@ -278,7 +281,8 @@ export const patchMeal = (
 			...(patch.ingredients !== undefined ? { ingredients: patch.ingredients } : {}),
 			...(patch.instructions !== undefined ? { instructions: patch.instructions } : {})
 		},
-		now
+		now,
+		meal.sourceLanguage
 	);
 	return Schema.decodeUnknownSync(MealAggregateSchema)({
 		...meal,

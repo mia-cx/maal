@@ -9,6 +9,8 @@ import { fromBaseQuantity, toBaseQuantity } from '$lib/domain/taxonomy/conversio
 import {
 	COUNT_FAMILIES,
 	COUNT_UNIT_ID,
+	CUSTOMARY_UNITS,
+	METRIC_UNITS,
 	VOLUME_FAMILY,
 	WEIGHT_FAMILY
 } from '$lib/domain/taxonomy/regional-units.js';
@@ -198,7 +200,7 @@ const choose = (
 
 /**
  * The units someone reads `family` in, best list first. Settings have room for one unit per family,
- * so one chosen unit brings the regional units it is used with: kilograms with grams, and spoons
+ * so one chosen unit brings the units it is used with: grams with kilograms, and the region's spoons
  * for an amount that is already in spoons. Several chosen units are taken as the complete list.
  */
 const unitLists = (
@@ -211,16 +213,22 @@ const unitLists = (
 	const only = units[chosen[0] ?? ''];
 	if (!only) return [regional];
 	if (chosen.length > 1) return [chosen, regional];
-	const companions = regional.filter((unitId) => {
-		const unit = units[unitId];
-		return (
-			unit !== undefined &&
-			!chosen.includes(unitId) &&
-			(isDecimal(unit) === isDecimal(only) ||
-				(isSpoon(unit) && source !== undefined && isSpoon(source)))
-		);
-	});
-	return [[...chosen, ...companions], regional];
+	const othersLike = (unitIds: readonly string[], matches: (unit: UnitConversion) => boolean) =>
+		unitIds.filter((unitId) => {
+			const unit = units[unitId];
+			return unit !== undefined && !chosen.includes(unitId) && matches(unit);
+		});
+	const sameSystem = (unit: UnitConversion) => isDecimal(unit) === isDecimal(only);
+	const regionalCompanions = othersLike(regional, sameSystem);
+	const companions =
+		regionalCompanions.length > 0
+			? regionalCompanions
+			: othersLike((isDecimal(only) ? METRIC_UNITS : CUSTOMARY_UNITS)[family] ?? [], sameSystem);
+	const spoons =
+		source && isSpoon(source)
+			? othersLike(regional, (unit) => isSpoon(unit) && !sameSystem(unit))
+			: [];
+	return [[...chosen, ...companions, ...spoons], regional];
 };
 
 const choiceRank = ({ unitChoices }: MeasurePreferences, family: string): number => {

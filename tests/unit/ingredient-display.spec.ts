@@ -215,6 +215,8 @@ describe('amounts in the reader’s units', () => {
 		['½ cayenne pepper', 1 / 8, 'en-US', '1/16 cayenne pepper'],
 		['1 cup rice ($0.50)', 2, 'en-US', '2 cups rice ($1.00)'],
 		['2 (14 oz) cans tomatoes', 2, 'en-US', '4 (14 oz) cans tomatoes'],
+		['2 cans tomatoes (400 g each)', 2, 'en-GB', '4 cans tomatoes (400 g each)'],
+		['2 cans tomatoes (800 g total)', 2, 'en-GB', '4 cans tomatoes (1.6 kg total)'],
 		['2 x 400g tins tomatoes', 2, 'en-GB', '4 x 400 g tins tomatoes'],
 		['1 cup plus 2 tbsp rice', 2, 'en-US', '2 cups plus ¼ cup rice'],
 		['1/2 cup (1 stick) butter', 2, 'en-US', '1 cup (2 stick) butter'],
@@ -263,7 +265,9 @@ describe('whose units', () => {
 			'1 tsp salt'
 		],
 		['only cups chosen', '1 tsp salt', [{ ...person, unitId: 'cups' }], '1 tsp salt'],
-		['only grams chosen', '1500 g beef', [{ ...household, ...grams }], '1500 g beef']
+		['only grams chosen', '1500 g beef', [{ ...household, ...grams }], '1500 g beef'],
+		// American regional units have no grams, but kilograms still bring them.
+		['only kilograms chosen', '500 g beef', [{ ...household, unitId: 'kilograms' }], '500 g beef']
 	])('with %s, %s', async (_, line, choices, shown) => {
 		expect(await show(line, await reader('en-US', choices))).toBe(shown);
 	});
@@ -295,6 +299,14 @@ describe('recipes in their own language', () => {
 	])('%s in %s reads %s', async (line, language, shown) => {
 		expect(await show(line, await reader('nl-NL'), { language })).toBe(shown);
 	});
+
+	test('an amount nobody can read for certain means the same to every reader', async () => {
+		for (const locale of ['nl-NL', 'en-GB']) {
+			expect(await show('1.500 g flour', await reader(locale), { language: null })).toBe(
+				'1.500 g flour'
+			);
+		}
+	});
 });
 
 test('shows temperatures in the reader’s unit', async () => {
@@ -305,6 +317,9 @@ test('shows temperatures in the reader’s unit', async () => {
 			dutch
 		)
 	).toBe('Preheat to 205°C, then cook at 175°C. Finish at 190°C or 150-175°C.');
+	expect(convertInstructionTemperatures('Bake at 350°F-375°F. Freeze at -4°F.', dutch)).toBe(
+		'Bake at 175°C-190°C. Freeze at -20°C.'
+	);
 	expect(convertInstructionTemperatures('Bake at 200°C.', await reader('en-US'))).toBe(
 		'Bake at 390°F.'
 	);

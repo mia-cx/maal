@@ -418,8 +418,8 @@ Preferences are personal or household records:
   uses, such as grams and kilograms.
 
 **Showing amounts.** A family's units come from the user, else the household, else the region of the household's
-locale. One chosen unit also brings the regional units that go with it, such as kilograms with grams; several
-are the complete list. An amount already in a listed unit stays as the recipe has it, and spoons stay spoons.
+locale. One chosen unit also brings the units that go with it, such as grams with kilograms; several are the
+complete list. An amount already in a listed unit stays as the recipe has it, and spoons stay spoons.
 Otherwise it moves to the listed unit it reads best in, rounded as a cook writes it. A volume moves to weight
 when the food has a weight and the reader weighs rather than uses cups, except when the food's default unit is
 a metric volume, which marks a liquid. Without a weight it stays in its family. Nothing converted is stored.

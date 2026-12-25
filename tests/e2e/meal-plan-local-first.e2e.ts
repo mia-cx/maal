@@ -737,7 +737,7 @@ test.describe('meal sheet', () => {
 		await page.getByRole('spinbutton', { name: 'Serves' }).fill('4');
 		await expect(page.getByText('14 oz boneless chicken thighs')).toBeVisible();
 		await page.getByRole('spinbutton', { name: 'Serves' }).fill('8');
-		await expect(page.getByText('28 oz boneless chicken thighs')).toBeVisible();
+		await expect(page.getByText('1¾ lb boneless chicken thighs')).toBeVisible();
 		await closeMealPreview(page);
 
 		await page.goto('/menu');

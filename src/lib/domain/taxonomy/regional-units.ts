@@ -10,27 +10,27 @@ export const COUNT_FAMILIES: readonly string[] = [COUNT_UNIT_ID, 'pieces'];
 
 type RegionalUnits = Readonly<Record<string, readonly string[]>>;
 
-const metric: RegionalUnits = {
+export const METRIC_UNITS: RegionalUnits = {
 	[WEIGHT_FAMILY]: ['grams', 'kilograms'],
 	[VOLUME_FAMILY]: ['milliliters', 'liters', 'tablespoons', 'teaspoons'],
 	[TEMPERATURE_FAMILY]: ['celsius']
 };
 const metricWithDeciliters: RegionalUnits = {
-	...metric,
+	...METRIC_UNITS,
 	[VOLUME_FAMILY]: ['milliliters', 'deciliters', 'liters', 'tablespoons', 'teaspoons']
 };
 const metricWithCups: RegionalUnits = {
-	...metric,
+	...METRIC_UNITS,
 	[VOLUME_FAMILY]: ['cups', 'milliliters', 'liters', 'tablespoons', 'teaspoons']
 };
-const customary: RegionalUnits = {
+export const CUSTOMARY_UNITS: RegionalUnits = {
 	[WEIGHT_FAMILY]: ['ounces', 'pounds'],
 	[VOLUME_FAMILY]: ['cups', 'tablespoons', 'teaspoons'],
 	[TEMPERATURE_FAMILY]: ['fahrenheit']
 };
 
 const byRegion: Readonly<Record<string, RegionalUnits>> = {
-	US: customary,
+	US: CUSTOMARY_UNITS,
 	CA: metricWithCups,
 	AU: metricWithCups,
 	NZ: metricWithCups,
@@ -44,8 +44,8 @@ const byRegion: Readonly<Record<string, RegionalUnits>> = {
 /** The units people cook with where `locale` is used, per family, the main one first. */
 export const regionalUnitsFor = (locale: string): RegionalUnits => {
 	try {
-		return byRegion[new Intl.Locale(locale).maximize().region ?? ''] ?? metric;
+		return byRegion[new Intl.Locale(locale).maximize().region ?? ''] ?? METRIC_UNITS;
 	} catch {
-		return metric;
+		return METRIC_UNITS;
 	}
 };

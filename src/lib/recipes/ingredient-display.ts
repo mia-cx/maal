@@ -32,6 +32,8 @@ interface Context {
 	readonly preferences: MeasurePreferences;
 	readonly reader: MeasureReader;
 	readonly scale: number;
+	/** Scales the amounts a text calls a total, where `scale` leaves sizes alone. */
+	readonly totalScale?: number;
 }
 
 /** A measure, and the recipe's own word for its unit. */
@@ -43,6 +45,9 @@ interface WrittenMeasure {
 /** The line gives a size per piece, which more pieces do not change: "400 g each". */
 const perPiece =
 	/(?:^|[^\p{L}])(?:each|per|elk|à|chacune?|cada|ciascun[oa]|je|styck)(?:$|[^\p{L}])/iu;
+/** The amount is for all pieces together: "800 g total", "in totaal 800 g". */
+const totalAfter = /^[^(),;\d]*(?:tota|gesamt)/iu;
+const totalBefore = /(?:tota|gesamt)[^(),;\d]*$/iu;
 /** Opens the same amount in another unit: "1 cup (240 ml) milk", "250g/9oz flour". */
 const opensAlternative = /^\s*(?:\(\s*(?:(?:about|approx\.?|ca\.?|circa)\s+|[~±])?|[/|]\s*)/iu;
 /** What can stand between the amount and the food: "(400 g)" or "x 400 g". */
@@ -88,7 +93,7 @@ const fillsBrackets = (before: string, after: string): boolean =>
  * scales only when it says the main amount again or `isWholeLine` says it may be that amount.
  */
 const rewriteAmounts = (text: string, context: Context, isWholeLine = false): string => {
-	const { reader, scale } = context;
+	const { reader } = context;
 	let result = '';
 	let position = 0;
 	for (const { index } of text.matchAll(/[\p{Nd}\p{No}]/gu)) {
@@ -100,6 +105,8 @@ const rewriteAmounts = (text: string, context: Context, isWholeLine = false): st
 
 		const end = price ? index + price.length : read!.end;
 		const written = text.slice(index, end);
+		const isTotal = totalAfter.test(text.slice(end)) || totalBefore.test(before);
+		const scale = isTotal ? (context.totalScale ?? context.scale) : context.scale;
 		result += text.slice(position, index);
 		position = end;
 		if (price) {
@@ -110,7 +117,7 @@ const rewriteAmounts = (text: string, context: Context, isWholeLine = false): st
 				(scale !== 1 && (isWholeLine || fillsBrackets(before, text.slice(end)))))
 		) {
 			const measure = { ...read.amount, unitId: read.unitId };
-			result += showMeasure({ measure, unitText: read.unitText }, context);
+			result += showMeasure({ measure, unitText: read.unitText }, { ...context, scale });
 		} else {
 			result += written;
 		}
@@ -175,12 +182,11 @@ const displayIngredient = (line: IngredientLine, context: Context): string => {
 	}
 
 	const givesSizes = !isAmount && (line.sourceUnitLabel !== null || perPiece.test(label));
-	const sizes = { ...context, scale: 1 };
+	const sizes = { ...context, scale: 1, totalScale: scale };
 	const described =
 		rewriteAmounts(before, isAmount ? context : sizes) +
 		rewriteAmounts(nameFood(label, line.foodId, preferences), givesSizes ? sizes : context);
-	const amount = showMeasure(main, { preferences, scale }, line.foodId);
-	return `${amount} ${described.trim()}`;
+	return `${showMeasure(main, { preferences, scale }, line.foodId)} ${described.trim()}`;
 };
 
 /** Shows the lines of one recipe, read in the recipe's language, for `scale` times its servings. */
@@ -194,9 +200,6 @@ export const displayIngredients = (
 ): string[] => {
 	const names = ingredientUnitNames(preferences.unitNames, preferences.units);
 	const text = lines.map(({ originalText }) => originalText);
-	const reader = createMeasureReader(
-		names,
-		recipeLanguage(language, text, names) ?? preferences.locale
-	);
+	const reader = createMeasureReader(names, recipeLanguage(language, text, names));
 	return lines.map((line) => displayIngredient(line, { preferences, reader, scale }));
 };
