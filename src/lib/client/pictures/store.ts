@@ -1,10 +1,13 @@
-import { uuidv7 } from 'uuidv7';
-
 import { asLocalCommitError } from '$lib/client/local/commands.js';
 import { runTrackedLocalCommit } from '$lib/client/local/commit-activity.js';
 import type { MaalDatabase } from '$lib/client/local/database.js';
 import type { UtcInstant } from '$lib/domain/contracts/primitives.js';
-import { PICTURE_SCHEME, pictureAddress, uploadedPictureId } from '$lib/domain/pictures.js';
+import {
+	PICTURE_SCHEME,
+	newPictureId,
+	pictureAddress,
+	uploadedPictureId
+} from '$lib/domain/pictures.js';
 
 import { shrinkPicture } from './shrink.js';
 
@@ -21,7 +24,7 @@ export const savePicture = async (
 	uploadUserId: string
 ): Promise<string> => {
 	const blob = await shrinkPicture(file);
-	const id = uuidv7();
+	const id = await newPictureId(uploadUserId, await blob.arrayBuffer());
 	try {
 		await runTrackedLocalCommit(database.name, 'save picture', () =>
 			database.pictures.add({

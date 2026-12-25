@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "fc41e6fe-fc90-4e34-8e1e-81189379f67d",
+  "id": "6b17b57a-d35c-497b-ab9a-19d30809532a",
   "prevId": "48c9ffc3-75db-4f27-b99c-36ae2bae09ea",
   "tables": {
     "household_appliances": {
@@ -2263,6 +2263,13 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
+        },
+        "owner_user_id": {
+          "name": "owner_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {
@@ -2270,6 +2277,13 @@
           "name": "household_pictures_picture_idx",
           "columns": [
             "picture_id"
+          ],
+          "isUnique": false
+        },
+        "household_pictures_owner_idx": {
+          "name": "household_pictures_owner_idx",
+          "columns": [
+            "owner_user_id"
           ],
           "isUnique": false
         }
@@ -2288,27 +2302,28 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "household_pictures_picture_id_pictures_id_fk": {
-          "name": "household_pictures_picture_id_pictures_id_fk",
+        "household_pictures_owner_user_id_users_workos_user_id_fk": {
+          "name": "household_pictures_owner_user_id_users_workos_user_id_fk",
           "tableFrom": "household_pictures",
-          "tableTo": "pictures",
+          "tableTo": "users",
           "columnsFrom": [
-            "picture_id"
+            "owner_user_id"
           ],
           "columnsTo": [
-            "id"
+            "workos_user_id"
           ],
-          "onDelete": "cascade",
+          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
-        "household_pictures_household_id_picture_id_pk": {
+        "household_pictures_household_id_picture_id_owner_user_id_pk": {
           "columns": [
             "household_id",
-            "picture_id"
+            "picture_id",
+            "owner_user_id"
           ],
-          "name": "household_pictures_household_id_picture_id_pk"
+          "name": "household_pictures_household_id_picture_id_owner_user_id_pk"
         }
       },
       "uniqueConstraints": {},

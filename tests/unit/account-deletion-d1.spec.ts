@@ -1,7 +1,6 @@
 import type { RequestEvent } from '@sveltejs/kit';
 import type { Miniflare } from 'miniflare';
 import type Stripe from 'stripe';
-import { uuidv7 } from 'uuidv7';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 const listActiveMemberships = vi.hoisted(() => vi.fn(async () => [] as unknown[]));
@@ -30,7 +29,7 @@ import {
 	createRecipeAggregate,
 	followRecipeAsMeal
 } from '$lib/server/domain/remote-port.js';
-import { pictureAddress } from '$lib/domain/pictures.js';
+import { newPictureId, pictureAddress } from '$lib/domain/pictures.js';
 import { runScheduledMaintenance } from '$lib/server/maintenance/index.js';
 import { storePicture } from '$lib/server/pictures/store.js';
 import { McpKeyRepository, authorizeMcpRequest } from '$lib/server/mcp/index.js';
@@ -408,8 +407,8 @@ describe('purging a deleted account', () => {
 		await addHousehold(shared, [alice, bob]);
 		const port = new D1RemoteDomainPort(database, MCP_TEST_DEVICE);
 		const saveWithPicture = async (title: string) => {
-			const picture = uuidv7();
-			const bytes = new Uint8Array([1, 2, 3]).buffer;
+			const bytes = new TextEncoder().encode(title).buffer;
+			const picture = await newPictureId(alice, bytes);
 			await storePicture(
 				{ database, bucket: await images() },
 				{ id: picture, ownerUserId: alice, contentType: 'image/webp', bytes, now: requestedAt }

@@ -38,9 +38,7 @@ const planTransfers = async (database: MaalDatabase): Promise<PictureTransfers> 
 			return {
 				authSlotId,
 				workosUserId,
-				canUpload:
-					own.enabled &&
-					memberships.some(({ permissions }) => permissions.includes('recipes:write')),
+				canUpload: own.enabled,
 				canRead: own.enabled || households.some(({ enabled }) => enabled)
 			};
 		})
@@ -86,7 +84,7 @@ const upload = async (
 		headers: { 'content-type': picture.blob.type },
 		body: picture.blob
 	});
-	// A conflict means the server has this picture from someone else, such as after a restore.
+	// A conflict means the picture is not this person's to send, which no later try changes.
 	if (!response.ok && response.status !== 409) return false;
 	await database.pictures.update(id, { uploadUserId: undefined });
 	return true;
@@ -116,11 +114,14 @@ const download = async (
 	return false;
 };
 
-/** Runs in one tab at a time. The tab that holds the lock sees the same changes, so others skip. */
-const inOneTab = async (run: () => Promise<void>): Promise<void> => {
+/**
+ * Runs in one tab at a time. The others wait for their turn, because the tab in front can close or
+ * fail before it is done. What it did finish is skipped then.
+ */
+const inOneTab = async (signal: AbortSignal, run: () => Promise<void>): Promise<void> => {
 	if (!navigator.locks) return run();
-	await navigator.locks.request('maal-pictures', { ifAvailable: true }, async (lock) => {
-		if (lock) await run();
+	await navigator.locks.request('maal-pictures', { signal }, run).catch((error: unknown) => {
+		if (!signal.aborted) throw error;
 	});
 };
 
@@ -138,6 +139,7 @@ export const startPictureSync = (
 	let running = false;
 	let changed = false;
 	let stopped = false;
+	const stopping = new AbortController();
 	let timer: ReturnType<typeof setTimeout> | undefined;
 
 	const attempt = async (id: string, transfer: () => Promise<boolean>): Promise<void> => {
@@ -168,9 +170,10 @@ export const startPictureSync = (
 		try {
 			while (changed && !stopped) {
 				changed = false;
-				const { uploads, downloads, authSlotIds } = transfers;
-				if (uploads.length + downloads.length === 0) continue;
-				await inOneTab(async () => {
+				if (transfers.uploads.length + transfers.downloads.length === 0) continue;
+				await inOneTab(stopping.signal, async () => {
+					// Read after the wait, which can take as long as another tab's transfers.
+					const { uploads, downloads, authSlotIds } = transfers;
 					for (const item of uploads) {
 						await attempt(item.id, () => upload(database, fetcher, item));
 					}
@@ -200,6 +203,7 @@ export const startPictureSync = (
 
 	return () => {
 		stopped = true;
+		stopping.abort();
 		clearTimeout(timer);
 		subscription.unsubscribe();
 		globalThis.removeEventListener?.('online', online);

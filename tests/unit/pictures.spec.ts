@@ -20,6 +20,7 @@ import {
 } from '$lib/client/portability/index.js';
 import { createRecipeFromEditor } from '$lib/client/recipes/index.js';
 import {
+	newPictureId,
 	pictureAddress,
 	pictureType,
 	uploadedPictureId,
@@ -48,10 +49,14 @@ afterEach(async () => {
 	}
 });
 
-/** A device with one signed-in person, who has the plan when `plan` is set. */
+/** A device with one signed-in person, who has the plan when `plan` is set. `signIn` adds another. */
 const openDevice = async (userId: string, { plan = false } = {}) => {
 	const database = await openMaalDatabase(`pictures-${crypto.randomUUID()}`);
 	databases.push(database);
+	return signIn(database, userId, { plan });
+};
+
+const signIn = async (database: MaalDatabase, userId: string, { plan = false } = {}) => {
 	const profileId = uuidv7();
 	await database.profiles.put({
 		profileId,
@@ -132,8 +137,9 @@ const addRecipe = (database: MaalDatabase, ownerUserId: string, image: string) =
 		}
 	);
 
+let addedAt = Date.parse(at);
 const addPicture = async (database: MaalDatabase, uploadUserId: string): Promise<string> => {
-	const id = uuidv7();
+	const id = await newPictureId(uploadUserId, PICTURE.buffer, (addedAt += 1));
 	const blob = new Blob([PICTURE], { type: 'image/webp' });
 	await database.pictures.put({ id, blob, createdAt: at, uploadUserId });
 	return id;
@@ -199,6 +205,41 @@ test('someone else’s backup brings a picture of the importer’s own', async (
 	expect(await target.database.pictures.count()).toBe(1);
 });
 
+test('a restore on a shared device leaves someone else’s picture theirs', async () => {
+	const phone = await openDevice('user_alice');
+	const id = await addPicture(phone.database, 'user_alice');
+	await addRecipe(phone.database, 'user_alice', pictureAddress(id));
+	const backup = await exportPortableArchive(phone.database, phone.profileId);
+
+	// Alice's recipe is on the tablet already, and its picture is not.
+	const { database } = await openDevice('user_alice');
+	const [recipe] = await phone.database.recipes.toArray();
+	await database.recipes.put(recipe!);
+	const bob = await signIn(database, 'user_bob');
+	await restore(backup, bob);
+
+	expect(await uploadUserOf(database, id)).toBe('user_alice');
+	const copy = (await database.recipes.where({ ownerUserId: 'user_bob' }).first())?.imageUrl;
+	expect(copy).not.toBe(pictureAddress(id));
+	expect(await uploadUserOf(database, uploadedPictureId(copy)!)).toBe('user_bob');
+});
+
+test('a backup cannot put another file under the ID of someone’s picture', async () => {
+	const mallory = await openDevice('user_mallory');
+	const id = await newPictureId('user_alice', PICTURE.buffer);
+	await addRecipe(mallory.database, 'user_mallory', pictureAddress(id));
+	const forged = new Blob([PICTURE.with(-1, 9)], { type: 'image/webp' });
+	await mallory.database.pictures.put({ id, blob: forged, createdAt: at });
+	const backup = await exportPortableArchive(mallory.database, mallory.profileId);
+
+	const { database, profileId } = await openDevice('user_alice');
+	await addRecipe(database, 'user_alice', pictureAddress(id));
+	await restore(backup, { database, profileId });
+	expect(await database.pictures.get(id)).toBeUndefined();
+	const pictures = await database.pictures.toArray();
+	expect(pictures).toHaveLength(1);
+});
+
 test('an export says how many pictures are not on this device', async () => {
 	const { database, profileId } = await openDevice('user_alice');
 	await addRecipe(database, 'user_alice', pictureAddress(uuidv7()));
@@ -228,17 +269,34 @@ test('without the plan nothing is requested', async () => {
 	expect(fetcher).not.toHaveBeenCalled();
 });
 
-test('someone who may only read recipes does not try to upload', async () => {
+const uploadUserOf = async (database: MaalDatabase, id: string) =>
+	(await database.pictures.get(id))?.uploadUserId;
+
+test('someone’s own picture uploads whatever their role in the household', async () => {
 	const { database } = await openDevice('user_alice', { plan: true });
-	await database.memberships.update('membership-user_alice', {
-		permissions: ['recipes:read', 'meals:read']
-	});
+	await database.memberships.update('membership-user_alice', { permissions: ['meals:read'] });
 	const id = await addPicture(database, 'user_alice');
 	await addRecipe(database, 'user_alice', pictureAddress(id));
-	const fetcher = vi.fn<typeof fetch>();
-	stopSync = startPictureSync(database, fetcher);
+	stopSync = startPictureSync(database, async () => new Response(null, { status: 204 }));
+	await vi.waitFor(async () => expect(await uploadUserOf(database, id)).toBeUndefined());
+});
+
+test('another tab takes over when the uploading one closes before it is done', async () => {
+	const { database } = await openDevice('user_alice', { plan: true });
+	const id = await addPicture(database, 'user_alice');
+	await addRecipe(database, 'user_alice', pictureAddress(id));
+	const unfinished = Promise.withResolvers<Response>();
+	const firstTab = vi.fn<typeof fetch>(() => unfinished.promise);
+	const closeFirstTab = startPictureSync(database, firstTab);
+	await vi.waitFor(() => expect(firstTab).toHaveBeenCalled());
+
+	const secondTab = vi.fn<typeof fetch>(async () => new Response(null, { status: 204 }));
+	stopSync = startPictureSync(database, secondTab);
 	await new Promise((resolve) => setTimeout(resolve, 100));
-	expect(fetcher).not.toHaveBeenCalled();
+	expect(secondTab).not.toHaveBeenCalled();
+	closeFirstTab();
+	unfinished.reject(new Error('The tab closed.'));
+	await vi.waitFor(async () => expect(await uploadUserOf(database, id)).toBeUndefined());
 });
 
 test('with the plan a picture reaches another device', async () => {

@@ -1,7 +1,7 @@
 /**
  * An uploaded picture. A recipe or meal holds its address in `imageUrl`, and the bytes live apart:
  * on the device in the `pictures` store, and with a subscription in R2. A picture never changes, so
- * a new upload gets a new ID.
+ * a new upload gets a new ID (`newPictureId`).
  */
 export const PICTURE_SCHEME = 'maal-image:';
 
@@ -23,6 +23,43 @@ export const uploadedPictureId = (image: unknown): string | undefined => {
 	if (typeof image !== 'string' || !image.startsWith(PICTURE_SCHEME)) return;
 	const id = image.slice(PICTURE_SCHEME.length);
 	return isPictureId(id) ? id : undefined;
+};
+
+const MARKER_OF_VERSION_7 = 0x70;
+const MARKER_OF_UUID_VARIANT = 0x80;
+
+/**
+ * The ID of a picture `ownerUserId` adds: a UUIDv7 with the time, and in place of its 74 random bits
+ * a hash of the owner and the bytes. So an ID names one file of one person. Whoever learns it can't
+ * put another file under it or claim it as theirs.
+ */
+export const newPictureId = async (
+	ownerUserId: string,
+	bytes: ArrayBuffer,
+	addedAt = Date.now()
+): Promise<string> => {
+	const owner = new TextEncoder().encode(`${ownerUserId}\0`);
+	const signed = new Uint8Array(owner.byteLength + bytes.byteLength);
+	signed.set(owner);
+	signed.set(new Uint8Array(bytes), owner.byteLength);
+	const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', signed)).slice(0, 10);
+	hash[0] = (hash[0]! & 0x0f) | MARKER_OF_VERSION_7;
+	hash[2] = (hash[2]! & 0x3f) | MARKER_OF_UUID_VARIANT;
+	const hex = [...hash].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+	return (addedAt.toString(16).padStart(12, '0') + hex).replace(
+		/^(.{8})(.{4})(.{4})(.{4})(.{12})$/,
+		'$1-$2-$3-$4-$5'
+	);
+};
+
+/** Whether `ownerUserId` added the picture `id` with exactly these bytes. */
+export const isPictureOf = async (
+	id: string,
+	ownerUserId: string,
+	bytes: ArrayBuffer
+): Promise<boolean> => {
+	const addedAt = Number.parseInt(id.replace('-', '').slice(0, 12), 16);
+	return isPictureId(id) && id === (await newPictureId(ownerUserId, bytes, addedAt));
 };
 
 interface Section {

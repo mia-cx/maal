@@ -11,7 +11,7 @@ export const pictures = sqliteTable(
 		ownerUserId: text('owner_user_id').references(() => users.workosUserId, {
 			onDelete: 'set null'
 		}),
-		/** The last upload, or when a household started waiting for one from someone who left. */
+		/** The last upload. */
 		uploadedAt: text('uploaded_at').notNull(),
 		/** Set while the nightly job deletes the file. Nobody sees the picture any more. */
 		deletingSince: text('deleting_since')
@@ -24,19 +24,26 @@ export const pictures = sqliteTable(
 	]
 );
 
-/** The pictures a household keeps seeing in its meals after their owner left (spec §7.6). */
+/**
+ * The pictures a household may show in its own meals, each shared by its owner (spec §7.6). A meal can
+ * arrive before its picture, so a row can wait for an upload. The upload removes the rows that name
+ * someone else as the owner.
+ */
 export const householdPictures = sqliteTable(
 	'household_pictures',
 	{
 		householdId: text('household_id')
 			.notNull()
 			.references(() => households.householdId, { onDelete: 'cascade' }),
-		pictureId: text('picture_id')
-			.notNull()
-			.references(() => pictures.id, { onDelete: 'cascade' })
+		pictureId: text('picture_id').notNull(),
+		/** Null once their account is gone. */
+		ownerUserId: text('owner_user_id').references(() => users.workosUserId, {
+			onDelete: 'set null'
+		})
 	},
 	(table) => [
-		primaryKey({ columns: [table.householdId, table.pictureId] }),
-		index('household_pictures_picture_idx').on(table.pictureId)
+		primaryKey({ columns: [table.householdId, table.pictureId, table.ownerUserId] }),
+		index('household_pictures_picture_idx').on(table.pictureId),
+		index('household_pictures_owner_idx').on(table.ownerUserId)
 	]
 );

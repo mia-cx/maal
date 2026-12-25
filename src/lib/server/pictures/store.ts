@@ -1,4 +1,10 @@
-import { MAX_PICTURES_PER_PERSON, PICTURE_SCHEME, type PictureType } from '$lib/domain/pictures.js';
+import {
+	MAX_PICTURES_PER_PERSON,
+	PICTURE_SCHEME,
+	isPictureOf,
+	uploadedPictureId,
+	type PictureType
+} from '$lib/domain/pictures.js';
 import { JSON_IDS, queryAll } from '$lib/server/sync/d1-snapshot.js';
 
 /** A picture can reach the server before the recipe that shows it, so a new one is never unused yet. */
@@ -10,14 +16,12 @@ const DELETE_BATCH_SIZE = 1_000;
 const ADDRESS = `'${PICTURE_SCHEME}' || p.id`;
 
 /**
- * Whether a household may see picture `p` in its own meals. Naming a picture gives no access to it:
- * its owner must be a member, or have been one while a meal there used it.
+ * Whether the picture was shared with a household for its own meals. A meal that names a picture
+ * gives no access to it by itself. Only true shares are left once a picture is uploaded.
  */
-const sharedWith = (householdId: string): string => `(
-	EXISTS (SELECT 1 FROM household_memberships owner WHERE owner.household_id = ${householdId}
-	 AND owner.workos_user_id = p.owner_user_id AND owner.status = 'active')
-	OR EXISTS (SELECT 1 FROM household_pictures kept
-	 WHERE kept.household_id = ${householdId} AND kept.picture_id = p.id))`;
+const sharedWith = (householdId: string, pictureId: string): string =>
+	`EXISTS (SELECT 1 FROM household_pictures shared
+	 WHERE shared.household_id = ${householdId} AND shared.picture_id = ${pictureId})`;
 
 const objectKey = (id: string): string => `pictures/${id}`;
 
@@ -42,8 +46,8 @@ export const pictureOwner = async (
 };
 
 /**
- * Which of `householdIds` show the picture: in a meal's own content, or in a version of a recipe a
- * meal there follows.
+ * Which of `householdIds` show the picture: in a meal's own content, once it was shared for that, or
+ * in a version of a member's recipe that a meal there follows.
  */
 export const householdsShowing = async (
 	database: D1Database,
@@ -54,13 +58,14 @@ export const householdsShowing = async (
 		await queryAll<{ household_id: string }>(
 			database,
 			`SELECT h.value AS household_id FROM json_each(?1) h JOIN pictures p ON p.id = ?2
-			 WHERE ${sharedWith('h.value')} AND (
-			  EXISTS (SELECT 1 FROM meals m WHERE m.image_url = ${ADDRESS}
-			   AND m.household_id = h.value AND m.deleted_at IS NULL)
-			  OR EXISTS (SELECT 1 FROM recipe_versions v JOIN meals m ON m.followed_recipe_id = v.recipe_id
-			   WHERE v.recipe ->> '$.imageUrl' = ${ADDRESS}
-			   AND v.owner_user_id = p.owner_user_id
-			   AND m.household_id = h.value AND m.deleted_at IS NULL))`,
+			 WHERE (${sharedWith('h.value', 'p.id')} AND EXISTS (SELECT 1 FROM meals m
+			   WHERE m.image_url = ${ADDRESS} AND m.household_id = h.value AND m.deleted_at IS NULL))
+			  OR EXISTS (SELECT 1 FROM recipe_versions v
+			   JOIN meals m ON m.followed_recipe_id = v.recipe_id
+			   JOIN household_memberships owner ON owner.household_id = m.household_id
+			    AND owner.workos_user_id = v.owner_user_id AND owner.status = 'active'
+			   WHERE v.recipe ->> '$.imageUrl' = ${ADDRESS} AND v.owner_user_id = p.owner_user_id
+			   AND m.household_id = h.value AND m.deleted_at IS NULL)`,
 			JSON.stringify(householdIds),
 			id
 		)
@@ -69,7 +74,7 @@ export const householdsShowing = async (
 /**
  * Stores a picture for its owner. The row goes first, so R2 never holds a picture nothing lists, and
  * sending a picture again renews it, so the nightly job leaves it alone until its bytes are in R2.
- * The first file stays: whoever sees a picture in a meal never sees it change.
+ * The ID proves who the owner is and which bytes belong to it, so nobody can take or change one.
  */
 export const storePicture = async (
 	{ database, bucket }: { readonly database: D1Database; readonly bucket: R2Bucket },
@@ -80,8 +85,9 @@ export const storePicture = async (
 		readonly bytes: ArrayBuffer;
 		readonly now: string;
 	}
-): Promise<'stored' | 'taken' | 'limit_reached' | 'being_deleted'> => {
+): Promise<'stored' | 'not_yours' | 'limit_reached' | 'being_deleted'> => {
 	const { id, ownerUserId, contentType, bytes, now } = picture;
+	if (!(await isPictureOf(id, ownerUserId, bytes))) return 'not_yours';
 	await database.batch([
 		database
 			.prepare('INSERT INTO users (workos_user_id) VALUES (?) ON CONFLICT DO NOTHING')
@@ -94,11 +100,19 @@ export const storePicture = async (
 				 ON CONFLICT(id) DO UPDATE SET uploaded_at = excluded.uploaded_at
 				  WHERE owner_user_id = excluded.owner_user_id AND deleting_since IS NULL`
 			)
-			.bind(id, ownerUserId, now, MAX_PICTURES_PER_PERSON)
+			.bind(id, ownerUserId, now, MAX_PICTURES_PER_PERSON),
+		// Someone else can have named the picture in a meal before it was here.
+		database
+			.prepare(
+				`DELETE FROM household_pictures WHERE picture_id = ?1 AND owner_user_id IS NOT ?2
+				 AND EXISTS (SELECT 1 FROM pictures WHERE id = ?1 AND owner_user_id = ?2)`
+			)
+			.bind(id, ownerUserId)
 	]);
 	const row = await readRow(database, id);
 	if (!row) return 'limit_reached';
-	if (row.owner_user_id !== ownerUserId) return 'taken';
+	// The owner is gone from the row once their account is deleted.
+	if (row.owner_user_id !== ownerUserId) return 'not_yours';
 	if (row.deleting_since !== null) return 'being_deleted';
 	if (!(await bucket.head(objectKey(id)))) {
 		await bucket.put(objectKey(id), bytes, { httpMetadata: { contentType } });
@@ -110,41 +124,66 @@ export const readPicture = (bucket: R2Bucket, id: string): Promise<R2ObjectBody 
 	bucket.get(objectKey(id));
 
 /**
- * Keeps the leavers' pictures for a household whose meals show them. Run it in the batch that ends
- * the memberships, after the meals that followed their recipes became copies (spec §4.3).
+ * Leaves out a share by someone who is not the picture's owner. Before the upload nobody can tell, so
+ * `storePicture` removes the false ones then.
  */
-export const keepLeaverPicturesStatements = (
+const OWNER_AGREES = `NOT EXISTS (SELECT 1 FROM pictures p
+	WHERE p.id = shares.picture_id AND p.owner_user_id IS NOT shares.owner_user_id)`;
+
+/**
+ * Shares the picture of a meal's own content with its household. That takes the picture's owner: they
+ * write the meal, or a meal there already follows their recipe with that picture. Run it before the
+ * meal is written, in the same batch, because that meal may be the one that follows the recipe.
+ */
+export const shareMealPictureStatements = (
 	database: D1Database,
 	input: {
 		readonly householdId: string;
-		readonly leaverUserIds: readonly string[];
-		readonly now: string;
+		readonly actorUserId: string;
+		readonly imageUrl: unknown;
 	}
 ): D1PreparedStatement[] => {
-	const leavers = JSON.stringify(input.leaverUserIds);
+	const id = uploadedPictureId(input.imageUrl);
+	if (!id) return [];
 	return [
-		// A leaver's device may still have to send a picture. Its row reserves the ID for them, and only
-		// a recipe of their own counts, because a meal can name anyone's picture.
 		database
 			.prepare(
-				`INSERT INTO pictures (id, owner_user_id, uploaded_at)
-				 SELECT DISTINCT substr(m.image_url, ${PICTURE_SCHEME.length + 1}), v.owner_user_id, ?
-				 FROM meals m JOIN recipe_versions v ON v.recipe ->> '$.imageUrl' = m.image_url
-				 WHERE v.owner_user_id IN (${JSON_IDS}) AND m.household_id = ?
-				  AND m.image_url LIKE '${PICTURE_SCHEME}%'
+				`INSERT INTO household_pictures (household_id, picture_id, owner_user_id)
+				 SELECT ?1, picture_id, owner_user_id FROM (
+				  SELECT ?2 AS picture_id, ?3 AS owner_user_id
+				  UNION SELECT ?2, v.owner_user_id FROM recipe_versions v
+				   JOIN meals m ON m.followed_recipe_id = v.recipe_id
+				   WHERE v.recipe ->> '$.imageUrl' = '${PICTURE_SCHEME}' || ?2
+				   AND m.household_id = ?1 AND m.deleted_at IS NULL
+				 ) shares WHERE ${OWNER_AGREES}
 				 ON CONFLICT DO NOTHING`
 			)
-			.bind(input.now, leavers, input.householdId),
-		database
-			.prepare(
-				`INSERT INTO household_pictures (household_id, picture_id)
-				 SELECT DISTINCT m.household_id, p.id FROM pictures p JOIN meals m ON m.image_url = ${ADDRESS}
-				 WHERE p.owner_user_id IN (${JSON_IDS}) AND m.household_id = ?
-				 ON CONFLICT DO NOTHING`
-			)
-			.bind(leavers, input.householdId)
+			.bind(input.householdId, id, input.actorUserId)
 	];
 };
+
+/**
+ * Shares the pictures of the leavers' recipes that the household's meals follow, because those meals
+ * become copies (spec §4.3). Run it before that, in the batch that ends the memberships.
+ */
+export const shareLeaverPicturesStatement = (
+	database: D1Database,
+	householdId: string,
+	leaverUserIds: readonly string[]
+): D1PreparedStatement =>
+	database
+		.prepare(
+			`INSERT INTO household_pictures (household_id, picture_id, owner_user_id)
+			 SELECT household_id, picture_id, owner_user_id FROM (
+			  SELECT DISTINCT m.household_id, v.owner_user_id,
+			   substr(v.recipe ->> '$.imageUrl', ${PICTURE_SCHEME.length + 1}) AS picture_id
+			  FROM meals m JOIN recipe_versions v ON v.recipe_id = m.followed_recipe_id
+			  WHERE m.household_id = ? AND m.deleted_at IS NULL AND v.owner_user_id IN (${JSON_IDS})
+			  AND v.recipe ->> '$.imageUrl' LIKE '${PICTURE_SCHEME}%'
+			 ) shares WHERE ${OWNER_AGREES}
+			 ON CONFLICT DO NOTHING`
+		)
+		.bind(householdId, JSON.stringify(leaverUserIds));
 
 /**
  * Deletes the pictures no recipe, recipe version, or meal uses any more. It looks at what is left
@@ -157,20 +196,25 @@ export const deleteUnusedPictures = async (
 	now: string
 ): Promise<number> => {
 	const uploadedBefore = new Date(Date.parse(now) - UNUSED_AFTER_MS).toISOString();
-	await database
-		.prepare(
-			`UPDATE pictures AS p SET deleting_since = ? WHERE p.uploaded_at < ?
-			 AND p.deleting_since IS NULL
-			 AND NOT EXISTS (SELECT 1 FROM recipes r
-			  WHERE r.image_url = ${ADDRESS} AND r.owner_user_id = p.owner_user_id)
-			 AND NOT EXISTS (SELECT 1 FROM recipe_versions v
-			  WHERE v.recipe ->> '$.imageUrl' = ${ADDRESS}
-			  AND v.owner_user_id = p.owner_user_id)
-			 AND NOT EXISTS (SELECT 1 FROM meals m
-			  WHERE m.image_url = ${ADDRESS} AND ${sharedWith('m.household_id')})`
-		)
-		.bind(now, uploadedBefore)
-		.run();
+	await database.batch([
+		database.prepare(
+			`DELETE FROM household_pictures WHERE NOT EXISTS (SELECT 1 FROM meals m
+			 WHERE m.image_url = '${PICTURE_SCHEME}' || household_pictures.picture_id
+			 AND m.household_id = household_pictures.household_id)`
+		),
+		database
+			.prepare(
+				`UPDATE pictures AS p SET deleting_since = ? WHERE p.uploaded_at < ?
+				 AND p.deleting_since IS NULL
+				 AND NOT EXISTS (SELECT 1 FROM recipes r
+				  WHERE r.image_url = ${ADDRESS} AND r.owner_user_id = p.owner_user_id)
+				 AND NOT EXISTS (SELECT 1 FROM recipe_versions v
+				  WHERE v.recipe ->> '$.imageUrl' = ${ADDRESS}
+				  AND v.owner_user_id = p.owner_user_id)
+				 AND NOT EXISTS (SELECT 1 FROM household_pictures WHERE picture_id = p.id)`
+			)
+			.bind(now, uploadedBefore)
+	]);
 	let deleted = 0;
 	for (;;) {
 		const marked = (

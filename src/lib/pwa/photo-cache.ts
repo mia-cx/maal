@@ -58,9 +58,9 @@ const keep = (url: string, response: Response): Promise<void> =>
 	}));
 
 /** The photo as a response this worker can read, or null when the website does not give one. */
-const readablePhoto = async (url: string): Promise<Response | null> => {
+const readablePhoto = async (url: string, cache?: RequestCache): Promise<Response | null> => {
 	try {
-		const response = await fetch(url, { mode: 'cors', credentials: 'omit' });
+		const response = await fetch(url, { mode: 'cors', credentials: 'omit', cache });
 		const isPhoto = response.ok && response.headers.get('content-type')?.startsWith('image/');
 		return isPhoto ? response : null;
 	} catch {
@@ -70,7 +70,8 @@ const readablePhoto = async (url: string): Promise<Response | null> => {
 
 /** Replaces a stored photo with what its website shows now. The old one stays when that fails. */
 const refresh = async (url: string): Promise<void> => {
-	const photo = await readablePhoto(url);
+	// The browser keeps photos too, so it has to ask whether its own copy is still the latest.
+	const photo = await readablePhoto(url, 'no-cache');
 	if (photo) await keep(url, photo);
 };
 

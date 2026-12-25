@@ -27,6 +27,7 @@ import {
 } from '$lib/sync/household-contracts.js';
 import { decodeHouseholdSyncAggregate } from '$lib/sync/household-entities.js';
 import { pruneSyncRetentionBatch } from '$lib/server/maintenance/sync-retention.js';
+import { shareMealPictureStatements } from '$lib/server/pictures/store.js';
 
 import {
 	COMMIT_RACED,
@@ -1416,6 +1417,13 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 					 VALUES (?, 1, 1, ?, ?) ON CONFLICT(workos_user_id) DO NOTHING`
 				)
 				.bind(input.actorUserId, input.receivedAt, input.receivedAt),
+			...(isMeal
+				? shareMealPictureStatements(this.database, {
+						householdId: input.householdId,
+						actorUserId: input.actorUserId,
+						imageUrl: decodedResult.aggregate.imageUrl
+					})
+				: []),
 			...normalizedStatements(
 				this.database,
 				input.householdId,

@@ -106,9 +106,11 @@ test('a recipe made while planning a meal can have an uploaded photo', async () 
 test('a photo that changed on its website shows its new version a day later', async () => {
 	const url = 'https://example.test/soup.png';
 	let version = 'old';
-	vi.spyOn(globalThis, 'fetch').mockImplementation(
-		async () => new Response(version, { headers: { 'content-type': 'image/png' } })
-	);
+	const fetcher = vi
+		.spyOn(globalThis, 'fetch')
+		.mockImplementation(
+			async () => new Response(version, { headers: { 'content-type': 'image/png' } })
+		);
 	const show = async (): Promise<string> => {
 		const work: Promise<unknown>[] = [];
 		const response = await answerPhoto(new Request(url), (task) => work.push(task));
@@ -123,5 +125,7 @@ test('a photo that changed on its website shows its new version a day later', as
 	vi.spyOn(Date, 'now').mockReturnValue(tomorrow);
 	// The stored copy shows at once, and the next time shows what the website has now.
 	expect(await show()).toBe('old');
+	// The browser's own copy can be as old, so it has to ask the website.
+	expect(fetcher).toHaveBeenLastCalledWith(url, expect.objectContaining({ cache: 'no-cache' }));
 	expect(await show()).toBe('new');
 });

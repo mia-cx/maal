@@ -30,7 +30,6 @@ export const putPicture = async (input: PictureRequest, request: Request): Promi
 		database,
 		workosUserId: actor.workosUserId,
 		activeWorkOSMemberships: actor.activeMemberships,
-		permission: 'recipes:write',
 		now
 	});
 	if (!isPictureId(id)) return refuse(400, 'picture_id_invalid');
@@ -50,7 +49,8 @@ export const putPicture = async (input: PictureRequest, request: Request): Promi
 	if (result === 'limit_reached') return refuse(429, 'picture_limit_reached');
 	// The device sends it again once the nightly job is done with the old file.
 	if (result === 'being_deleted') return refuse(503, 'picture_being_deleted');
-	return result === 'taken' ? refuse(409, 'picture_taken') : new Response(null, { status: 204 });
+	if (result === 'not_yours') return refuse(409, 'picture_not_yours');
+	return new Response(null, { status: 204 });
 };
 
 /** Whether one of the person's households has the plan, lets them see meals, and shows the picture. */
@@ -84,7 +84,6 @@ export const getPicture = async (input: PictureRequest): Promise<Response> => {
 			database,
 			workosUserId: actor.workosUserId,
 			activeWorkOSMemberships: actor.activeMemberships,
-			permission: 'recipes:read',
 			now
 		});
 	} else if (!(await showsInHousehold(input))) {

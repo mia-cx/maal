@@ -20,7 +20,12 @@ import {
 	householdWritePermission
 } from '$lib/domain/household/permissions.js';
 import { sameRecipeContent } from '$lib/domain/meals/recipe-following.js';
-import { pictureAddress, uploadedPictureId } from '$lib/domain/pictures.js';
+import {
+	isPictureOf,
+	newPictureId,
+	pictureAddress,
+	uploadedPictureId
+} from '$lib/domain/pictures.js';
 import type { PortableArchive } from '$lib/domain/portability/schema.js';
 import { catalogOwner, type CatalogRow } from '$lib/domain/taxonomy/schema.js';
 import { RecipeAggregateSchema } from '$lib/domain/recipes/schema.js';
@@ -902,9 +907,10 @@ const planRecipeVersions = async (
 };
 
 /**
- * Brings the archived pictures that the planned records, or records here already, show. A picture on
- * the server has one owner, so records that become the importer's own take a copy of someone else's
- * picture under a new ID.
+ * Brings the archived pictures that the planned records, or records here already, show. Records that
+ * become the importer's own take a copy of someone else's picture under an ID of the importer's. Any
+ * other picture stays its owner's: it uploads later only as theirs, if they use this device too. From
+ * someone else's archive it must also prove whose it is, so a made-up file never stands in for it.
  */
 const planPictures = async (
 	database: MaalDatabase,
@@ -920,18 +926,29 @@ const planPictures = async (
 		)
 	];
 	const meals = state.writes.get('meals') ?? [];
+	const becomeOwn = [
+		...(fromSomeoneElse ? recipes : []),
+		...meals.filter((meal) => input.newHouseholdIds.has(text(meal.householdId)))
+	];
+	const usersHere = (await database.profiles.toArray()).map(({ workosUserId }) => workosUserId);
 	const copies = new Map<string, string>();
-	if (fromSomeoneElse) {
-		const becomeOwn = meals.filter((meal) => input.newHouseholdIds.has(text(meal.householdId)));
-		for (const row of [...recipes, ...becomeOwn]) {
-			const id = uploadedPictureId(row.imageUrl);
-			if (!id) continue;
-			const copy = copies.get(id) ?? uuidv7();
-			copies.set(id, copy);
-			row.imageUrl = pictureAddress(copy);
+	const archivedIds = new Map<string, string>();
+	for (const row of becomeOwn) {
+		const id = uploadedPictureId(row.imageUrl);
+		if (!id) continue;
+		const blob = archive.pictures?.get(id);
+		if (!blob) {
+			// The importer can't fetch someone else's picture, so the record has none.
+			if (fromSomeoneElse) row.imageUrl = null;
+			continue;
 		}
+		const bytes = await blob.arrayBuffer();
+		if (await isPictureOf(id, input.importerUserId, bytes)) continue;
+		const copy = copies.get(id) ?? (await newPictureId(input.importerUserId, bytes));
+		copies.set(id, copy);
+		archivedIds.set(copy, id);
+		row.imageUrl = pictureAddress(copy);
 	}
-	const archivedIds = new Map([...copies].map(([archivedId, copy]) => [copy, archivedId]));
 	// A record that is here already can miss its picture, such as after a download that never finished.
 	const shown = await picturesInUse(database);
 	for (const { imageUrl } of [...recipes, ...meals]) {
@@ -941,11 +958,17 @@ const planPictures = async (
 	for (const id of shown) {
 		const blob = archive.pictures?.get(archivedIds.get(id) ?? id);
 		if (!blob || (await database.pictures.get(id))) continue;
+		const bytes = await blob.arrayBuffer();
+		let owner: string | undefined;
+		for (const userId of new Set([...usersHere, archive.manifest.exporterWorkosUserId])) {
+			if (await isPictureOf(id, userId, bytes)) owner = userId;
+		}
+		if (owner === undefined && fromSomeoneElse) continue;
 		addWrite(state, 'pictures', {
 			id,
 			blob,
 			createdAt: new Date().toISOString(),
-			uploadUserId: input.importerUserId
+			...(owner !== undefined && usersHere.includes(owner) ? { uploadUserId: owner } : {})
 		} satisfies Omit<PictureRecord, 'createdAt'> & { createdAt: string });
 	}
 };

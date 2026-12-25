@@ -287,7 +287,8 @@ within the recipe.
 It syncs in the `header` group like any other field, and a meal copy takes it along. A drawing, link, or upload
 that can't be shown leaves the design for recipes without a picture.
 
-An upload is a UUIDv7 and a file, and it never changes: a new photo gets a new ID. The device draws the photo
+An upload is a UUIDv7 and a file, and it never changes: a new photo gets a new ID. In place of random bits, the
+ID holds a hash of the owner's user ID and the file, so it names one file of one person. The device draws the photo
 again before it stores it, with a longest side of at most 1,600 px, as WebP at quality 80. Safari can't write
 WebP, so it stores a JPEG at the same quality. Drawing it again removes the location and every other piece of
 metadata, and the device, the archive reader, and the Worker all refuse a file that has any. A file the browser
@@ -698,18 +699,24 @@ D1 transaction. D1 sequence—not request/client time—wins routine live confli
 
 - `pictures`: `id` PK, nullable `owner_user_id`, `uploaded_at`, nullable `deleting_since`. R2 holds the file and
   its type under `pictures/<id>`, which names no person. Deleting the owner's `users` row sets the owner to null.
-- `household_pictures`: PK `(household_id, picture_id)`; the pictures a household keeps after their owner left.
-  When one has not uploaded yet, the batch that ends the membership adds its `pictures` row for the leaver, but
-  only when a recipe of the leaver's own names it.
+- `household_pictures`: PK `(household_id, picture_id, owner_user_id)`; the pictures shared with a household for
+  the content of its own meals. Deleting the owner's `users` row sets the owner to null here too.
 
-A stored picture never changes. Its owner can send it again, and the first file stays.
+An upload is accepted only when its ID matches the sender and the file (§5.2). So a stored picture never changes
+or changes hands, and sending it again is harmless.
+
+**Sharing.** Only a picture's owner shares it with a household. The batch that stores a meal with content of its
+own shares the meal's picture when its owner writes the meal, or when a meal there already follows their recipe
+with that picture. A departure does the same for the meals it turns into copies (§4.3). A meal can arrive before
+its picture, so such a row names who claims to be the owner, and the upload removes the rows that name anyone
+else. The nightly job removes a row once no meal in the household names its picture.
 
 **Who may see one.** The Worker decides on every request, and naming a picture never gives access to it:
 
-- its owner, who uploaded it;
-- a current member of a household whose live meal shows it, in its own content or through a version of a recipe
-  it follows. The picture's owner must be an active member there, or `household_pictures` must list it. So a
-  recipe or meal someone writes with another person's picture ID in it shows them nothing.
+- its owner, whatever their role in a household (§4.2);
+- a current member of a household whose live meal shows it: in its own content, when the picture is shared with
+  that household, or through a version of a recipe it follows, when the picture's owner owns that recipe and is
+  an active member there.
 
 Both need the Maal plan. Everyone else gets the same `404` as for a picture that does not exist.
 
@@ -717,7 +724,7 @@ Both need the Maal plan. Everyone else gets the same `404` as for a picture that
 or JPEG without metadata, to its last byte.
 
 **Deletion.** The last step of the nightly job deletes every picture whose last upload is more than 7 days ago
-and that no recipe or version of its owner and no meal of a household that may see it uses. It looks at what the
+and that no recipe or version of its owner and no meal of a household it is shared with uses. It looks at what the
 other purges left, so deleting a recipe for good, an account, or a household needs no picture step of its own. One
 statement finds these pictures and sets `deleting_since`, so a use that commits at the same time either keeps its
 picture or comes after the deletion. Then the job deletes the file and last the row, so an interrupted run finds
@@ -935,7 +942,7 @@ A picture travels beside the sync protocol, because its bytes don't fit an envel
 - **Order.** A recipe can arrive before its picture. The device tries again after 30 seconds, then after twice as
   long each time, up to an hour, and at once when it comes online.
 - **Cost.** Transfers start on a local change, never on a poll, and without the plan there are none. One tab runs
-  them at a time.
+  them at a time, and the others wait to take over.
 
 ## 9. Import and export
 
@@ -951,9 +958,10 @@ V1 portable archives are unencrypted ZIP files with:
 - `picture-<id>.webp` or `.jpg` for each uploaded picture the archived records show.
 
 Pictures go in newest first until the archive reaches its size limit, and the export says how many did not fit
-or are not on the device yet. An importer who is not the exporter gets copies of the pictures under new IDs for
-the records that become their own, because a picture on the server has one owner. An import also brings a
-picture that a record already on the device shows and the device does not have.
+or are not on the device yet. Records that become the importer's own get copies of other people's
+pictures under IDs of the importer's, because a picture has one owner. An import also brings a picture that a
+record already on the device shows and the device does not have. Such a picture stays its owner's, and from
+someone else's archive only a file that matches its ID counts.
 
 The active user may export everything they can see, including complete accessible household snapshots and
 recoverable deleted recipes. `meals.json` holds both meal kinds. A recipe-following meal stays a reference
