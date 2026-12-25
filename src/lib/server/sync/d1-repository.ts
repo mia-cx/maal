@@ -30,11 +30,7 @@ import {
 	type SyncMutation,
 	type UserSyncEntityKind
 } from '$lib/sync/contracts.js';
-import {
-	USER_SYNC_ENTITY_DESCRIPTORS,
-	decodeUserSyncAggregate,
-	type UserSyncEntityDescriptor
-} from '$lib/sync/user-entities.js';
+import { decodeUserSyncAggregate } from '$lib/sync/user-entities.js';
 import { pruneSyncRetentionBatch } from '$lib/server/maintenance/sync-retention.js';
 
 import { isCatalogEntityKind, type CatalogRow } from '$lib/domain/taxonomy/schema.js';
@@ -78,7 +74,6 @@ import {
 	partStatements,
 	pickSnake,
 	repeatsPartId,
-	underStoredId,
 	upsertOwned,
 	type RowOwner
 } from './owned-rows.js';
@@ -91,7 +86,7 @@ import {
 	recipeVersionRow,
 	sharedVersionStatements
 } from './recipe-versions.js';
-import { incomingWinsHistoricalConflict, isNewer, type WinningClock } from './reconciliation.js';
+import { incomingWinsHistoricalConflict, type WinningClock } from './reconciliation.js';
 import { sharedChangeStatements } from './shared-changes.js';
 import {
 	syncEntityKey,
@@ -1057,22 +1052,14 @@ export class D1UserSyncRepository implements UserSyncRepository {
 
 	/** One commit of `input`; the batch also holds only while every guard in `held` does. */
 	private async attemptCommit(
-		sent: UserCommitInput,
+		input: UserCommitInput,
 		held: readonly CommitGuard[] = []
 	): Promise<CommitResult | typeof COMMIT_RACED> {
 		const existingReceipt = await this.database
 			.prepare('SELECT * FROM sync_mutation_receipts WHERE mutation_id = ?')
-			.bind(sent.mutation.mutationId)
+			.bind(input.mutation.mutationId)
 			.first<ReceiptRow>();
-		const { entityKind } = sent.mutation;
-		const descriptor: UserSyncEntityDescriptor = USER_SYNC_ENTITY_DESCRIPTORS[entityKind];
-		const { mutation, merges, guards } = await underStoredId(
-			this.database,
-			entityTable(entityKind)[0],
-			descriptor.uniqueKey,
-			sent.mutation
-		);
-		const input = { ...sent, mutation };
+		const { entityKind } = input.mutation;
 		if (existingReceipt) {
 			const receipt = receiptFromRow(existingReceipt, true);
 			// A batch that committed but threw retries here; the write did land, so
@@ -1188,13 +1175,11 @@ export class D1UserSyncRepository implements UserSyncRepository {
 				// User audiences have no household setting, so they use the default threshold.
 				const recentEdit =
 					decodedIncoming.aggregate.deletedAt === null &&
-					// Made anew elsewhere, so it only has to be newer than the deletion.
-					(merges ||
-						isRecentEdit(
-							input.mutation.occurredAt,
-							input.receivedAt,
-							DEFAULT_STALENESS_THRESHOLD_MINUTES
-						));
+					isRecentEdit(
+						input.mutation.occurredAt,
+						input.receivedAt,
+						DEFAULT_STALENESS_THRESHOLD_MINUTES
+					);
 				if (!recentEdit) return rejected('tombstoned_entity');
 				reinstated = true;
 			}
@@ -1208,13 +1193,10 @@ export class D1UserSyncRepository implements UserSyncRepository {
 				: [...input.mutation.conflictGroups];
 		const versionByGroup = new Map(versions.map((version) => [version.conflict_group, version]));
 		const acceptedGroups =
-			input.mode === 'live' && !merges
+			input.mode === 'live'
 				? mutationGroups
 				: mutationGroups.filter((group) => {
 						const version = versionByGroup.get(group);
-						if (merges) {
-							return !version || isNewer(input.mutation.occurredAt, version.winning_occurred_at);
-						}
 						return incomingWinsHistoricalConflict(
 							version
 								? {
@@ -1286,9 +1268,8 @@ export class D1UserSyncRepository implements UserSyncRepository {
 			? await activeHouseholdIds(this.database, input.actorUserId)
 			: [];
 		const ownership = ownershipGuards(input.actorUserId, entityKind, decodedResult.aggregate);
-		const allGuards: CommitGuard[] = [
+		const guards: CommitGuard[] = [
 			...ownership,
-			...guards,
 			...held,
 			...(committed?.guards ?? []),
 			// A household the submitter leaves before this commits must not receive the row.
@@ -1334,7 +1315,7 @@ export class D1UserSyncRepository implements UserSyncRepository {
 					}
 				}),
 				head,
-				guards: allGuards,
+				guards,
 				tombstoneExpiresAt
 			}),
 			this.database
@@ -1432,7 +1413,7 @@ export class D1UserSyncRepository implements UserSyncRepository {
 			await this.database.batch(statements);
 		} catch (error) {
 			if (!(await guardsHold(this.database, ownership))) return rejected(notOwnedCode(entityKind));
-			if (await this.raced(input, head, allGuards)) return COMMIT_RACED;
+			if (await this.raced(input, head, guards)) return COMMIT_RACED;
 			throw error;
 		}
 		const receipt = await this.database

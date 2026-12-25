@@ -16,6 +16,7 @@ import {
 	routeSlotId,
 	taggedErrorResponse
 } from '$lib/server/auth-slots';
+import { readStoredMemberships } from '$lib/server/household-administration/memberships.js';
 import type { RequestHandler } from './$types';
 
 // The retained cookie is scoped to this exact slash-terminated path.
@@ -59,14 +60,17 @@ export const GET: RequestHandler = async (event) => {
 		if (!database) throw new TypeError('D1 is unavailable.');
 		const now = new Date().toISOString() as `${string}Z`;
 		const accountDeletion = await pendingAccountDeletion(database, result.user.id);
-		const households = accountDeletion
-			? []
-			: await discoverActiveHouseholds({
-					database,
-					workosUserId: result.user.id,
-					liveMemberships: await adapter.listActiveMemberships(result.user.id),
-					now
-				});
+		const discover = async () => {
+			const asked = await readStoredMemberships(database, { workosUserId: result.user.id });
+			return discoverActiveHouseholds({
+				database,
+				workosUserId: result.user.id,
+				liveMemberships: await adapter.listActiveMemberships(result.user.id),
+				asked,
+				now
+			});
+		};
+		const households = accountDeletion ? [] : await discover();
 
 		return metadataResponse({
 			schemaVersion: 1,

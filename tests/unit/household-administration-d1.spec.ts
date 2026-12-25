@@ -193,10 +193,15 @@ const bootstrapHousehold = async (
 		workosUserId: aliceId,
 		householdId,
 		membership: alice,
+		asked: [],
 		settings: { name: 'Canal kitchen', locale: 'en-NL', timezone: 'Europe/Amsterdam' },
 		now
 	});
-	await repository.projectMemberships(householdId, [alice, bob], now);
+	await repository.projectMemberships(
+		[alice, bob],
+		await repository.storedMemberships(householdId),
+		now
+	);
 	return { alice, bob };
 };
 
@@ -537,9 +542,7 @@ describe('household administration Worker service', () => {
 		const listMemberships = identity.listMemberships.bind(identity);
 		identity.listMemberships = async (householdId) => {
 			const members = await listMemberships(householdId);
-			now = '2026-08-22T09:00:00.000Z';
 			await repository.markMembershipRevoked(membershipId, now);
-			now = '2026-08-22T09:00:01.000Z';
 			return members;
 		};
 	};

@@ -186,6 +186,37 @@ interface MeasuredPart {
 	readonly baseUnitId: string | null;
 }
 
+/** The parts of a recipe or meal that can name a food or a unit. */
+interface CatalogParts {
+	readonly ingredients: readonly (MeasuredPart & { readonly foodId: string | null })[];
+	readonly instructionEvents: readonly MeasuredPart[];
+	readonly nutritionFacts: readonly MeasuredPart[];
+}
+
+/** `aggregate` with only the foods and units that `keeps` accepts. The words of the others stay. */
+export const keepingCatalogRows = <A extends CatalogParts>(
+	aggregate: A,
+	keeps: {
+		readonly food: (id: string) => boolean;
+		readonly unit: (id: string, baseId?: string | null) => boolean;
+	}
+): A => {
+	const isKept = ({ unitId, baseUnitId }: MeasuredPart) =>
+		unitId === null || keeps.unit(unitId, baseUnitId);
+	const withKeptUnit = <B extends MeasuredPart>(part: B): B =>
+		isKept(part) ? part : { ...part, unitId: null, baseUnitId: null };
+	return {
+		...aggregate,
+		ingredients: aggregate.ingredients.map((line) => ({
+			...withKeptUnit(line),
+			foodId: line.foodId !== null && keeps.food(line.foodId) ? line.foodId : null
+		})),
+		// An amount in a step can't lose its unit, so the step keeps only its text.
+		instructionEvents: aggregate.instructionEvents.filter(isKept),
+		nutritionFacts: aggregate.nutritionFacts.map(withKeptUnit)
+	};
+};
+
 /**
  * `meals` without the foods and units D1 does not hold; their words stay. A recipe version is stored
  * as it came, so it can name one. For copies the Worker makes itself, which have to succeed: a
@@ -213,20 +244,12 @@ export const withStoredCatalogRows = async (
 			JSON.stringify([...new Set(units)])
 		).then((rows) => new Map(rows.map((row) => [row.id, row.base_unit_id])))
 	]);
-	const isStored = ({ unitId, baseUnitId }: MeasuredPart) =>
-		unitId === null || storedUnits.get(unitId) === baseUnitId;
-	const withStoredUnit = <A extends MeasuredPart>(part: A): A =>
-		isStored(part) ? part : { ...part, unitId: null, baseUnitId: null };
-	return meals.map((meal) => ({
-		...meal,
-		ingredients: meal.ingredients.map((line) => ({
-			...withStoredUnit(line),
-			foodId: line.foodId !== null && storedFoods.has(line.foodId) ? line.foodId : null
-		})),
-		// An amount in a step can't lose its unit, so the step keeps only its text.
-		instructionEvents: meal.instructionEvents.filter(isStored),
-		nutritionFacts: meal.nutritionFacts.map(withStoredUnit)
-	}));
+	return meals.map((meal) =>
+		keepingCatalogRows(meal, {
+			food: (id) => storedFoods.has(id),
+			unit: (id, baseId) => storedUnits.get(id) === baseId
+		})
+	);
 };
 
 export const activeHouseholdIds = async (

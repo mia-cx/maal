@@ -24,8 +24,6 @@ export interface HouseholdSyncEntityDescriptor {
 	readonly store: AggregateStoreName;
 	readonly schema: Schema.Schema.AnyNoContext;
 	readonly conflictGroups: readonly string[];
-	/** As for a personal record: the fields only one record can have the same (spec §8.2). */
-	readonly uniqueKey?: readonly string[];
 }
 
 export const HOUSEHOLD_SYNC_ENTITY_DESCRIPTORS = {
@@ -36,29 +34,21 @@ export const HOUSEHOLD_SYNC_ENTITY_DESCRIPTORS = {
 	foodAlias: { store: 'foodAliases', schema: FoodAliasSchema, conflictGroups: ['row'] },
 	foodWeight: { store: 'foodWeights', schema: FoodWeightSchema, conflictGroups: ['row'] },
 	meal: { store: 'meals', schema: StoredMealSchema, conflictGroups: MEAL_CONFLICT_GROUPS },
-	meal_check_in: {
-		store: 'mealCheckIns',
-		schema: MealCheckInSchema,
-		conflictGroups: ['response'],
-		uniqueKey: ['mealId', 'reporterUserId']
-	},
+	meal_check_in: { store: 'mealCheckIns', schema: MealCheckInSchema, conflictGroups: ['response'] },
 	householdAppliance: {
 		store: 'householdAppliances',
 		schema: HouseholdApplianceSchema,
-		conflictGroups: ['row'],
-		uniqueKey: ['householdId', 'appliance']
+		conflictGroups: ['row']
 	},
 	householdFoodDisplayPreference: {
 		store: 'householdFoodDisplayPreferences',
 		schema: HouseholdFoodDisplayPreferenceSchema,
-		conflictGroups: ['row'],
-		uniqueKey: ['householdId', 'foodId', 'locale']
+		conflictGroups: ['row']
 	},
 	householdUnitDisplayPreference: {
 		store: 'householdUnitDisplayPreferences',
 		schema: HouseholdUnitDisplayPreferenceSchema,
-		conflictGroups: ['row'],
-		uniqueKey: ['householdId', 'locale', 'preferredUnitId']
+		conflictGroups: ['row']
 	}
 } as const satisfies Record<HouseholdSyncEntityKind, HouseholdSyncEntityDescriptor>;
 

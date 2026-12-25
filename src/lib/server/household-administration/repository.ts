@@ -10,7 +10,6 @@ import { expandWorkOSPermissions } from '$lib/domain/household/permissions.js';
 import { BillingRepository } from '$lib/server/billing/repository.js';
 import { billingOwnerMayLeave } from '$lib/server/billing/transfer.js';
 import {
-	JSON_IDS,
 	MAX_COMMIT_ATTEMPTS,
 	assertStatement,
 	type CommitGuard
@@ -19,7 +18,11 @@ import { departureCopies, endLeftoverLinks } from '$lib/server/sync/household-d1
 
 import { HouseholdAdministrationError, asHouseholdAdministrationError } from './errors.js';
 import type { IdentityMembership } from './identity.js';
-import { prepareToJoin } from './joining.js';
+import {
+	membershipStatements,
+	readStoredMemberships,
+	type StoredMembership
+} from './memberships.js';
 
 interface HouseholdRow {
 	household_id: string;
@@ -262,6 +265,7 @@ export class HouseholdAdministrationRepository {
 		workosUserId: string;
 		householdId: string;
 		membership: IdentityMembership;
+		asked: readonly StoredMembership[];
 		settings: CreateRemoteHouseholdRequest;
 		now: string;
 	}): Promise<void> {
@@ -295,13 +299,7 @@ export class HouseholdAdministrationRepository {
 						input.now,
 						input.now
 					),
-				this.membershipStatement(input.membership, input.now),
-				...(await prepareToJoin(
-					this.database,
-					input.workosUserId,
-					[{ membershipId: input.membership.id, householdId: input.householdId }],
-					input.now
-				))
+				...(await membershipStatements(this.database, [input.membership], input.asked, input.now))
 			]);
 		} catch (cause) {
 			throw asHouseholdAdministrationError(cause, 'projection_write_failed');
@@ -309,56 +307,44 @@ export class HouseholdAdministrationRepository {
 	}
 
 	/**
-	 * Stores the household's members as WorkOS listed them at `asOf`, a time from before that list was
-	 * asked for, and ends the membership of everyone it leaves out. Someone who joined or left after
-	 * `asOf` stays as they are, because the list can't know about them.
+	 * Stores the household's members as WorkOS listed them, where `asked` is what was stored before
+	 * that, and ends the membership of everyone the list leaves out. Someone who joined or left
+	 * meanwhile stays as they are, because the list can't know about them.
 	 */
 	async projectMemberships(
-		householdId: string,
 		memberships: readonly IdentityMembership[],
-		asOf: string
+		asked: readonly StoredMembership[],
+		now: string
 	): Promise<void> {
 		try {
-			const statements: D1PreparedStatement[] = [];
-			for (const membership of memberships) {
-				const joining = [{ membershipId: membership.id, householdId }];
-				statements.push(
-					this.database
-						.prepare('INSERT INTO users (workos_user_id) VALUES (?) ON CONFLICT DO NOTHING')
-						.bind(membership.workosUserId),
-					this.membershipStatement(membership, asOf),
-					...(await prepareToJoin(this.database, membership.workosUserId, joining, asOf))
-				);
-			}
+			const statements = await membershipStatements(this.database, memberships, asked, now);
 			if (statements.length > 0) await this.database.batch(statements);
 		} catch (cause) {
 			throw asHouseholdAdministrationError(cause, 'projection_write_failed');
 		}
-		const { results: gone } = await this.database
-			.prepare(
-				`SELECT membership_id FROM household_memberships
-				 WHERE household_id = ? AND status = 'active' AND last_verified_at <= ?
-				 AND membership_id NOT IN (${JSON_IDS})`
-			)
-			.bind(householdId, asOf, JSON.stringify(memberships.map(({ id }) => id)))
-			.all<{ membership_id: string }>();
-		for (const { membership_id } of gone) await this.endMembership(membership_id, asOf, asOf);
+		const listed = new Set(memberships.map(({ workosUserId }) => workosUserId));
+		for (const { membershipId, workosUserId, active, revision } of asked) {
+			if (active && !listed.has(workosUserId)) {
+				await this.endMembership(membershipId, now, revision);
+			}
+		}
 	}
 
-	async projectMembership(membership: IdentityMembership, now: string): Promise<void> {
+	/** The household's memberships as they are now. Read them before asking WorkOS about one. */
+	storedMemberships(householdId: string): Promise<readonly StoredMembership[]> {
+		return readStoredMemberships(this.database, { householdId });
+	}
+
+	/** Stores one membership WorkOS answered with, where `asked` is what was stored before that. */
+	async projectMembership(
+		membership: IdentityMembership,
+		asked: readonly StoredMembership[],
+		now: string
+	): Promise<void> {
 		try {
-			await this.database.batch([
-				this.database
-					.prepare('INSERT INTO users (workos_user_id) VALUES (?) ON CONFLICT DO NOTHING')
-					.bind(membership.workosUserId),
-				this.membershipStatement(membership, now),
-				...(await prepareToJoin(
-					this.database,
-					membership.workosUserId,
-					[{ membershipId: membership.id, householdId: membership.householdId }],
-					now
-				))
-			]);
+			await this.database.batch(
+				await membershipStatements(this.database, [membership], asked, now)
+			);
 		} catch (cause) {
 			throw asHouseholdAdministrationError(cause, 'projection_write_failed');
 		}
@@ -373,23 +359,24 @@ export class HouseholdAdministrationRepository {
 	 * leaver's recipes into meal copies (spec §4.3). The batch writes nothing unless the membership is
 	 * still the one that was read, its household is still there, and nothing the copies were planned
 	 * from changed. Then everything is read again, and a membership that is gone needs nothing more:
-	 * someone who joined again has a new one. With `verifiedBy`, one that was verified after it stays.
+	 * someone who joined again has a new one. With `revision`, one that changed since then stays.
 	 */
-	private async endMembership(
-		membershipId: string,
-		now: string,
-		verifiedBy: string | null = null
-	): Promise<void> {
+	private async endMembership(membershipId: string, now: string, revision?: number): Promise<void> {
 		for (let attempt = 1; ; attempt += 1) {
 			const membership = await this.database
 				.prepare(
-					`SELECT household_id, workos_user_id, status, last_verified_at, updated_at
+					`SELECT household_id, workos_user_id, status, revision
 					 FROM household_memberships WHERE membership_id = ?`
 				)
 				.bind(membershipId)
-				.first<MembershipRow>();
+				.first<{
+					household_id: string;
+					workos_user_id: string;
+					status: string;
+					revision: number;
+				}>();
 			if (!membership) return;
-			if (verifiedBy !== null && membership.last_verified_at > verifiedBy) return;
+			if (revision !== undefined && membership.revision !== revision) return;
 			const { household_id: householdId, workos_user_id: leaverUserId } = membership;
 			if (membership.status !== 'active') {
 				await endLeftoverLinks(this.database, {
@@ -408,8 +395,8 @@ export class HouseholdAdministrationRepository {
 				sql: `(SELECT COUNT(*) FROM household_memberships m
 					JOIN households h ON h.household_id = m.household_id
 					WHERE m.membership_id = ? AND m.household_id = ? AND m.workos_user_id = ?
-					AND m.status = 'active' AND m.last_verified_at = ?)`,
-				binds: [membershipId, householdId, leaverUserId, membership.last_verified_at],
+					AND m.status = 'active' AND m.revision = ?)`,
+				binds: [membershipId, householdId, leaverUserId, membership.revision],
 				value: 1
 			};
 			try {
@@ -417,9 +404,8 @@ export class HouseholdAdministrationRepository {
 					assertStatement(this.database, [sameMembership, copies.guard]),
 					this.database
 						.prepare(
-							// updated_at is when the member left.
 							`UPDATE household_memberships SET status = 'revoked', last_verified_at = ?,
-							  updated_at = ? WHERE membership_id = ?`
+							  updated_at = ?, revision = revision + 1 WHERE membership_id = ?`
 						)
 						.bind(now, now, membershipId),
 					...copies.statements
@@ -484,37 +470,5 @@ export class HouseholdAdministrationRepository {
 				.bind(householdId, ownerToken)
 				.run();
 		}
-	}
-
-	/** Stores a membership as WorkOS had it at `now`. A row that was verified later stays as it is. */
-	private membershipStatement(membership: IdentityMembership, now: string): D1PreparedStatement {
-		return this.database
-			.prepare(
-				`INSERT INTO household_memberships
-				 (membership_id, household_id, workos_user_id, role_slug, permissions, status,
-				  directory_managed, workos_created_at, last_verified_at, updated_at)
-				 VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)
-				 ON CONFLICT(household_id, workos_user_id) DO UPDATE SET
-				  membership_id = excluded.membership_id,
-				  role_slug = excluded.role_slug,
-				  permissions = excluded.permissions,
-				  status = 'active',
-				  directory_managed = excluded.directory_managed,
-				  workos_created_at = excluded.workos_created_at,
-				  last_verified_at = excluded.last_verified_at,
-				  updated_at = excluded.updated_at
-				 WHERE excluded.last_verified_at >= household_memberships.last_verified_at`
-			)
-			.bind(
-				membership.id,
-				membership.householdId,
-				membership.workosUserId,
-				membership.roleSlug,
-				JSON.stringify(membership.permissions),
-				membership.directoryManaged ? 1 : 0,
-				membership.createdAt,
-				now,
-				now
-			);
 	}
 }

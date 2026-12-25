@@ -114,41 +114,6 @@ export const ownedRowGuard = (
 	value: 0
 });
 
-/**
- * A pushed record under the ID it has in D1. Another device can have made the same thing, such as a
- * check-in on the same meal, under an ID of its own. Then the stored ID stays and the two merge
- * (spec §8.2): `merges` is true, and the push only wins when it is newer. The guard holds while no
- * other row has the record's unique key, so of two that arrive at once, the second finds the first.
- */
-export const underStoredId = async <M extends { entityId: string; aggregate: unknown }>(
-	database: D1Database,
-	table: string,
-	uniqueKey: readonly string[] | undefined,
-	mutation: M
-): Promise<{
-	readonly mutation: M;
-	readonly merges: boolean;
-	readonly guards: readonly CommitGuard[];
-}> => {
-	const aggregate = mutation.aggregate as Record<string, unknown>;
-	const key = pickSnake(aggregate, uniqueKey ?? []);
-	const values = Object.values(key);
-	if (values.length === 0 || values.includes(null)) return { mutation, merges: false, guards: [] };
-	const holder = `SELECT id FROM ${assertIdentifier(table)} WHERE ${Object.keys(key)
-		.map((column) => `${assertIdentifier(column)} = ?`)
-		.join(' AND ')} AND id <> ?`;
-	const stored = await database
-		.prepare(holder)
-		.bind(...values, mutation.entityId)
-		.first<{ id: string }>();
-	const id = stored?.id ?? mutation.entityId;
-	return {
-		mutation: { ...mutation, entityId: id, aggregate: { ...aggregate, id } },
-		merges: stored !== null,
-		guards: [{ sql: `(EXISTS (${holder}))`, binds: [...values, id], value: 0 }]
-	};
-};
-
 /** True while every guard still returns the value it has to. */
 export const guardsHold = async (
 	database: D1Database,

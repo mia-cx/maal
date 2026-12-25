@@ -300,19 +300,25 @@ const remapMeal = (
 	return row;
 };
 
-const UNIQUE_KEYS = new Map<string, readonly string[]>(
-	(
-		[
-			...Object.values(USER_SYNC_ENTITY_DESCRIPTORS),
-			...Object.values(HOUSEHOLD_SYNC_ENTITY_DESCRIPTORS)
-		] as readonly (UserSyncEntityDescriptor | HouseholdSyncEntityDescriptor)[]
-	).flatMap(({ store, uniqueKey }) => (uniqueKey ? [[store, uniqueKey] as const] : []))
-);
-
 const naturalKey = (store: PortableImportStore, row: Record<string, unknown>): string | null => {
-	const fields = UNIQUE_KEYS.get(store);
-	if (!fields || fields.some((field) => row[field] === null)) return null;
-	return fields.map((field) => text(row[field])).join('\u0000');
+	switch (store) {
+		case 'householdAppliances':
+			return `${text(row.householdId)}\u0000${text(row.appliance)}`;
+		case 'userFoodPreferences':
+			return `${text(row.workosUserId)}\u0000${text(row.foodId)}`;
+		case 'userFoodDisplayPreferences':
+			return `${text(row.workosUserId)}\u0000${text(row.foodId)}\u0000${text(row.locale)}`;
+		case 'householdFoodDisplayPreferences':
+			return `${text(row.householdId)}\u0000${text(row.foodId)}\u0000${text(row.locale)}`;
+		case 'userUnitDisplayPreferences':
+			return `${text(row.workosUserId)}\u0000${text(row.locale)}\u0000${text(row.preferredUnitId)}`;
+		case 'householdUnitDisplayPreferences':
+			return `${text(row.householdId)}\u0000${text(row.locale)}\u0000${text(row.preferredUnitId)}`;
+		case 'mealCheckIns':
+			return row.mealId === null ? null : `${text(row.mealId)}\u0000${text(row.reporterUserId)}`;
+		default:
+			return null;
+	}
 };
 
 const remapTaxonomyRow = (

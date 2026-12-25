@@ -41,11 +41,7 @@ import {
 	type HouseholdSyncEntityKind,
 	type HouseholdSyncMutation
 } from '$lib/sync/household-contracts.js';
-import {
-	HOUSEHOLD_SYNC_ENTITY_DESCRIPTORS,
-	decodeHouseholdSyncAggregate,
-	type HouseholdSyncEntityDescriptor
-} from '$lib/sync/household-entities.js';
+import { decodeHouseholdSyncAggregate } from '$lib/sync/household-entities.js';
 import { pruneSyncRetentionBatch } from '$lib/server/maintenance/sync-retention.js';
 
 import {
@@ -80,7 +76,6 @@ import {
 	partStatements,
 	pickSnake,
 	repeatsPartId,
-	underStoredId,
 	upsertOwned,
 	withFreePartIds,
 	type RowOwner
@@ -105,7 +100,7 @@ import {
 	requireCatalogRows,
 	withStoredCatalogRows
 } from './catalog.js';
-import { incomingWinsHistoricalConflict, isNewer, type WinningClock } from './reconciliation.js';
+import { incomingWinsHistoricalConflict, type WinningClock } from './reconciliation.js';
 import { sharedSnapshot } from './shared-changes.js';
 import {
 	householdSyncEntityKey,
@@ -1103,21 +1098,22 @@ const linkEndingStatements = async (
 	});
 };
 
-/** The leaver's stored recipes, by ID. */
-const readLeaverRecipes = async (
+/** Someone's stored recipes, by ID, each with the sequence of its last change. */
+const readOwnRecipes = async (
 	database: D1Database,
-	leaverUserId: string,
+	ownerUserId: string,
 	recipeIds: readonly string[]
-): Promise<Map<string, RecipeAggregate>> => {
+): Promise<Map<string, { readonly recipe: RecipeAggregate; readonly sequence: number }>> => {
 	const changes = await new D1UserSyncRepository(database).readEntities(
-		leaverUserId,
+		ownerUserId,
 		[...new Set(recipeIds)].map((entityId) => ({ entityKind: 'recipe' as const, entityId }))
 	);
 	return new Map(
-		changes
-			.map(({ aggregate }) => aggregate)
-			.filter(Schema.is(RecipeAggregateSchema))
-			.map((recipe) => [recipe.id, recipe])
+		changes.flatMap(({ aggregate, sequence }) =>
+			Schema.is(RecipeAggregateSchema)(aggregate)
+				? [[aggregate.id, { recipe: aggregate, sequence }] as const]
+				: []
+		)
 	);
 };
 
@@ -1173,7 +1169,7 @@ export const departureCopies = async (
 			return [meal.id, version?.recipe];
 		})
 	);
-	const recipes = await readLeaverRecipes(
+	const recipes = await readOwnRecipes(
 		database,
 		leaverUserId,
 		meals.filter(({ id }) => !shown.get(id)).map(({ sourceRecipeId }) => sourceRecipeId)
@@ -1183,7 +1179,7 @@ export const departureCopies = async (
 			householdId,
 			links: meals.map((meal) => ({
 				meal,
-				recipe: shown.get(meal.id) ?? recipes.get(meal.sourceRecipeId)
+				recipe: shown.get(meal.id) ?? recipes.get(meal.sourceRecipeId)?.recipe
 			})),
 			actorUserId: leaverUserId,
 			receivedAt
@@ -1202,10 +1198,10 @@ export const departureCopies = async (
 
 /**
  * Leftover links: live meals that follow a recipe of someone who is not an active member of their
- * household, with when that person left. `within` narrows down the meals.
+ * household. `within` narrows down the meals.
  */
 const leftoverLinksSql = (within: string): string => `SELECT f.id AS meal_id, f.household_id,
-	f.followed_recipe_id AS recipe_id, f.owner_user_id, hm.updated_at AS left_at
+	f.followed_recipe_id AS recipe_id, f.owner_user_id
 	FROM (SELECT m.id, m.household_id, m.followed_recipe_id, COALESCE(
 	  (SELECT owner_user_id FROM recipes WHERE id = m.followed_recipe_id),
 	  (SELECT owner_user_id FROM recipe_versions WHERE recipe_id = m.followed_recipe_id LIMIT 1)
@@ -1215,36 +1211,51 @@ const leftoverLinksSql = (within: string): string => `SELECT f.id AS meal_id, f.
 	 AND hm.workos_user_id = f.owner_user_id
 	WHERE hm.status IS NOT 'active'`;
 
-/** The latest content D1 received of the recipe of the leftover link `l`, before its owner left. */
+/**
+ * The sequence of the last household change that the owner of the leftover link `l` made, or 0. Only
+ * a member makes those, and every edit the household received is one. So what D1 stored before it was
+ * stored before the owner left, whatever any clock said.
+ */
+const LAST_AS_MEMBER_SQL = `MAX(
+	COALESCE((SELECT c.seq FROM sync_changes c
+	 WHERE c.audience_kind = 'household' AND c.audience_id = l.household_id
+	  AND c.actor_user_id = l.owner_user_id ORDER BY c.seq DESC LIMIT 1), 0),
+	COALESCE((SELECT MAX(v.last_sequence) FROM sync_entity_versions v
+	 WHERE v.audience_kind = 'household' AND v.audience_id = l.household_id
+	  AND v.winning_actor_user_id = l.owner_user_id), 0))`;
+
+/** The latest content of the recipe of the leftover link `l` that D1 stored before `l.member_until`. */
 const LAST_SHARED_RECIPE_SQL = `(SELECT recipe FROM (
-	SELECT r.recipe AS recipe, v.winning_received_at AS received_at FROM recipe_versions r
+	SELECT r.recipe AS recipe, v.last_sequence AS sequence FROM recipe_versions r
 	 JOIN sync_entity_versions v ON v.audience_kind = 'user' AND v.audience_id = r.owner_user_id
 	  AND v.entity_kind = 'recipeVersion' AND v.entity_id = r.id
 	 WHERE r.recipe_id = l.recipe_id AND r.recipe IS NOT NULL
 	UNION ALL
-	SELECT json_extract(c.payload, '$.payload.aggregate'), c.received_at FROM sync_changes c
+	SELECT json_extract(c.payload, '$.payload.aggregate'), c.seq FROM sync_changes c
 	 WHERE c.audience_kind = 'user' AND c.audience_id = l.owner_user_id
 	  AND c.entity_kind = 'recipe' AND c.entity_id = l.recipe_id
 	  AND json_extract(c.payload, '$.payload.aggregate.ingredients') IS NOT NULL
-	) WHERE received_at <= l.left_at ORDER BY received_at DESC LIMIT 1)`;
+	) WHERE sequence < l.member_until ORDER BY sequence DESC LIMIT 1)`;
 
 const decodeRecipe = Schema.decodeUnknownOption(Schema.parseJson(RecipeAggregateSchema));
 
+/** A copy can take many statements, and D1 limits how many one request may run. */
+const LEFTOVER_LINKS_PER_BATCH = 10;
+
 /**
- * Ends the household's leftover links, or only those to `ownerUserId`'s recipes. Each meal becomes a
- * copy of the latest content D1 received before the owner left, which is all the household was ever
- * sent. One query reads that content with its time, so no later edit can slip in. A departure
- * leaves no such link itself. Those of before that rule end each night, and before their owner
- * becomes an active member again, which would share everything they edited while away.
+ * Ends one batch of the household's leftover links, or only of those to `ownerUserId`'s recipes, and
+ * returns how many are left. Each meal becomes a copy of the latest content D1 stored while the owner
+ * was a member. When neither a version nor the change log still has that, the recipe's own row
+ * serves, if it hasn't changed since. The batch fails when that row changes meanwhile.
  */
-export const endLeftoverLinks = async (
+const endSomeLeftoverLinks = async (
 	database: D1Database,
 	input: {
 		readonly householdId: string;
 		readonly ownerUserId?: string;
 		readonly receivedAt: string;
 	}
-): Promise<void> => {
+): Promise<number> => {
 	const { householdId, ownerUserId, receivedAt } = input;
 	const leftover = `${leftoverLinksSql('m.household_id = ?')}
 		${ownerUserId === undefined ? '' : 'AND f.owner_user_id = ?'}`;
@@ -1256,50 +1267,118 @@ export const endLeftoverLinks = async (
 	});
 	for (let attempt = 1; ; attempt += 1) {
 		const head = await readCommitGuard(database, HOUSEHOLD_HEAD_SQL, householdId);
-		const rows = await queryAll<{ meal_id: string; recipe: string | null }>(
+		const rows = await queryAll<{
+			meal_id: string;
+			recipe_id: string;
+			owner_user_id: string | null;
+			member_until: number;
+			recipe: string | null;
+			total: number;
+		}>(
 			database,
-			`SELECT l.meal_id, ${LAST_SHARED_RECIPE_SQL} AS recipe FROM (${leftover}) l`,
-			...binds
+			`SELECT l.*, ${LAST_SHARED_RECIPE_SQL} AS recipe FROM (
+			  SELECT l.*, ${LAST_AS_MEMBER_SQL} AS member_until, COUNT(*) OVER () AS total
+			  FROM (${leftover}) l ORDER BY l.meal_id LIMIT ?) l`,
+			...binds,
+			LEFTOVER_LINKS_PER_BATCH
 		);
-		if (rows.length === 0) return;
+		if (rows.length === 0) return 0;
 		const recipes = new Map(
 			rows.map(({ meal_id, recipe }) => [meal_id, Option.getOrUndefined(decodeRecipe(recipe))])
 		);
+		const unchanged: CommitGuard[] = [];
+		const bare = rows.filter(({ meal_id }) => recipes.get(meal_id) === undefined);
+		for (const [owner, links] of Map.groupBy(bare, ({ owner_user_id }) => owner_user_id)) {
+			if (owner === null) continue;
+			const own = await readOwnRecipes(
+				database,
+				owner,
+				links.map(({ recipe_id }) => recipe_id)
+			);
+			for (const { meal_id, recipe_id, member_until } of links) {
+				const stored = own.get(recipe_id);
+				if (stored === undefined || stored.sequence >= member_until) continue;
+				recipes.set(meal_id, stored.recipe);
+				unchanged.push({
+					sql: entityHeadSql('user'),
+					binds: [owner, 'recipe', recipe_id],
+					value: stored.sequence
+				});
+			}
+		}
 		const meals = await readFollowingMeals(database, householdId, [...recipes.keys()]);
 		const statements = await linkEndingStatements(database, {
 			householdId,
 			links: meals.map((meal) => ({ meal, recipe: recipes.get(meal.id) })),
-			actorUserId: ownerUserId ?? householdId,
+			// Not the owner: they aren't a member, and their last change tells until when they were.
+			actorUserId: householdId,
 			receivedAt
 		});
+		const { total } = rows[0]!;
+		const left = total - rows.length;
 		try {
 			await database.batch([
-				assertStatement(database, [head, remaining(rows.length)]),
+				assertStatement(database, [head, remaining(total), ...unchanged]),
 				...statements,
-				assertStatement(database, [remaining(0)])
+				assertStatement(database, [remaining(left)])
 			]);
-			return;
+			return left;
 		} catch (error) {
 			if (attempt === MAX_COMMIT_ATTEMPTS) throw error;
 		}
 	}
 };
 
-/** Ends the leftover links of up to `limit` households. One that fails never holds up the others. */
+/**
+ * Ends the leftover links to `ownerUserId`'s recipes in the household. A departure leaves none
+ * itself. Those from before that rule end each night, and before their owner becomes an active
+ * member again, which would share everything they edited while away.
+ */
+export const endLeftoverLinks = async (
+	database: D1Database,
+	input: {
+		readonly householdId: string;
+		readonly ownerUserId: string;
+		readonly receivedAt: string;
+	}
+): Promise<void> => {
+	let left: number;
+	do left = await endSomeLeftoverLinks(database, input);
+	while (left > 0);
+};
+
+const LEFTOVER_LINKS_JOB = 'leftover_links';
+
+/**
+ * The nightly part: ends one batch of leftover links in each of up to `limit` households. It goes on
+ * after the household where the last night stopped, whether or not that one failed, so none can hold
+ * up the others.
+ */
 export const endAllLeftoverLinks = async (
 	database: D1Database,
 	receivedAt: string,
-	limit = 100
+	limit = 20
 ): Promise<{ readonly ended: number; readonly failed: number }> => {
 	const households = await queryAll<{ household_id: string }>(
 		database,
-		`SELECT DISTINCT household_id FROM (${leftoverLinksSql('1 = 1')}) LIMIT ?`,
+		`SELECT household_id FROM (${leftoverLinksSql('1 = 1')}) GROUP BY household_id
+		 ORDER BY household_id <= COALESCE(
+		  (SELECT position FROM maintenance_cursors WHERE job = ?), ''), household_id LIMIT ?`,
+		LEFTOVER_LINKS_JOB,
 		limit
 	);
 	const result = { ended: 0, failed: 0 };
 	for (const { household_id: householdId } of households) {
+		// Stored first, so a household that ends the whole run doesn't get the next night as well.
+		await database
+			.prepare(
+				`INSERT INTO maintenance_cursors (job, position) VALUES (?, ?)
+				 ON CONFLICT(job) DO UPDATE SET position = excluded.position`
+			)
+			.bind(LEFTOVER_LINKS_JOB, householdId)
+			.run();
 		try {
-			await endLeftoverLinks(database, { householdId, receivedAt });
+			await endSomeLeftoverLinks(database, { householdId, receivedAt });
 			result.ended += 1;
 		} catch (cause) {
 			result.failed += 1;
@@ -1480,25 +1559,12 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 	}
 
 	private async attemptCommit(
-		sent: HouseholdCommitInput
+		input: HouseholdCommitInput
 	): Promise<CommitResult | typeof COMMIT_RACED> {
 		const existingReceipt = await this.database
 			.prepare('SELECT * FROM sync_mutation_receipts WHERE mutation_id = ?')
-			.bind(sent.mutation.mutationId)
+			.bind(input.mutation.mutationId)
 			.first<ReceiptRow>();
-		const descriptor: HouseholdSyncEntityDescriptor =
-			HOUSEHOLD_SYNC_ENTITY_DESCRIPTORS[sent.mutation.entityKind];
-		const {
-			mutation,
-			merges,
-			guards: keyGuards
-		} = await underStoredId(
-			this.database,
-			ENTITY_TABLES[sent.mutation.entityKind],
-			descriptor.uniqueKey,
-			sent.mutation
-		);
-		const input = { ...sent, mutation };
 		if (existingReceipt) {
 			const receipt = receiptFromRow(existingReceipt, true);
 			// A batch that committed but threw retries here; the write did land, so
@@ -1594,22 +1660,17 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 		if (
 			reinstated &&
 			(decodedIncoming.aggregate.deletedAt !== null ||
-				// Made anew elsewhere, so it only has to be newer than the deletion.
-				(!merges &&
-					!isRecentEdit(input.mutation.occurredAt, input.receivedAt, stalenessThresholdMinutes)))
+				!isRecentEdit(input.mutation.occurredAt, input.receivedAt, stalenessThresholdMinutes))
 		) {
 			return rejected('tombstoned_entity');
 		}
 
 		const versionByGroup = new Map(versions.map((version) => [version.conflict_group, version]));
 		const winningGroups =
-			input.mode === 'live' && !merges
+			input.mode === 'live'
 				? [...input.mutation.conflictGroups]
 				: input.mutation.conflictGroups.filter((group) => {
 						const version = versionByGroup.get(group);
-						if (merges) {
-							return !version || isNewer(input.mutation.occurredAt, version.winning_occurred_at);
-						}
 						return incomingWinsHistoricalConflict(
 							version
 								? {
@@ -1720,7 +1781,7 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 			input.mutation.entityKind,
 			decodedResult.aggregate
 		);
-		const guards = [...ownership, ...keyGuards, ...following.guards, ...cooked.guards];
+		const guards = [...ownership, ...following.guards, ...cooked.guards];
 		const payload = JSON.stringify({
 			schemaVersion: CURRENT_SCHEMA_VERSION,
 			payload: {

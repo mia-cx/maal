@@ -15,6 +15,7 @@ import {
 	type AuthSlotAdapter
 } from '$lib/server/auth-slots/index.js';
 import { pendingAccountDeletion } from '$lib/server/account-deletion/status.js';
+import { readStoredMemberships } from '$lib/server/household-administration/memberships.js';
 
 import { mcpHouseholds } from '../authorization.js';
 import { MAAL_API_SCOPES, type MaalApiScope, type McpEffectiveHousehold } from '../contracts.js';
@@ -228,12 +229,14 @@ export const connectChoices = async (input: {
 	if (await pendingAccountDeletion(input.database, input.userId)) {
 		return { kind: 'account-deletion' };
 	}
+	const asked = await readStoredMemberships(input.database, { workosUserId: input.userId });
 	const liveMemberships = await input.adapter.listActiveMemberships(input.userId);
 	// Like any sign-in, this brings Maal's copy of the person's households up to date first.
 	await discoverActiveHouseholds({
 		database: input.database,
 		workosUserId: input.userId,
 		liveMemberships,
+		asked,
 		now
 	});
 	const households = await mcpHouseholds({

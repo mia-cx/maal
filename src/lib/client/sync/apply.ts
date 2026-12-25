@@ -4,9 +4,7 @@ import type { OutboxRecord, SyncScopeRecord } from '$lib/client/local/records.js
 import {
 	decodeUserSyncAggregate,
 	syncsForUser,
-	USER_SYNC_ENTITY_DESCRIPTORS,
-	type DecodedUserSyncAggregate,
-	type UserSyncEntityDescriptor
+	USER_SYNC_ENTITY_DESCRIPTORS
 } from '$lib/sync/user-entities.js';
 import type {
 	BootstrapResponse,
@@ -20,7 +18,6 @@ import type {
 import { storeSyncedAggregate } from './versions.js';
 import { pruneAcknowledgedOutbox, recordServerChanges, scopeOutbox } from './outbox.js';
 import { noteReinstatement } from './reinstatements.js';
-import { adoptStoredIds } from './stored-ids.js';
 
 /** The auth slot and user a coordinator applies server changes for. */
 export interface UserApplyScope {
@@ -34,24 +31,6 @@ const storeAggregate = storeSyncedAggregate;
 
 const pendingUserOutbox = (database: MaalDatabase, workosUserId: string): Promise<OutboxRecord[]> =>
 	scopeOutbox(database, 'user', workosUserId);
-
-const adoptUserIds = (
-	database: MaalDatabase,
-	{ authSlotId, workosUserId }: UserApplyScope,
-	received: readonly DecodedUserSyncAggregate[],
-	now: Date
-): Promise<void> =>
-	adoptStoredIds(
-		database,
-		{ authSlotId, scopeKind: 'user', scopeId: workosUserId },
-		received.map((record) => {
-			const { uniqueKey }: UserSyncEntityDescriptor =
-				USER_SYNC_ENTITY_DESCRIPTORS[record.entityKind];
-			return { ...record, uniqueKey };
-		}),
-		() => true,
-		now
-	);
 
 const decodedChanges = (
 	workosUserId: string,
@@ -84,12 +63,15 @@ export const applyUserPullPage = async (
 	if (response.changes.some(({ sequence }) => sequence > response.throughSequence)) {
 		throw new TypeError('A sync page cannot advance behind one of its changes.');
 	}
-	const tables = decoded.map(({ store }) => database.table(store));
+	const tables = [
+		...decoded.map(({ store }) => database.table(store)),
+		database.foods,
+		database.units
+	];
 	await database.transaction(
 		'rw',
 		[...new Set(tables), database.outbox, database.syncScopes, database.reinstatements],
 		async () => {
-			await adoptUserIds(database, scope, decoded, now);
 			const pending = await pendingUserOutbox(database, workosUserId);
 			const pendingKeys = new Set(pending.map((row) => keyFor(row.entityKind, row.aggregateId)));
 			const pendingByKey = Map.groupBy(pending, (row) => keyFor(row.entityKind, row.aggregateId));
@@ -173,6 +155,8 @@ export const applyUserMutationReceipts = async (
 		...resolved.flatMap(({ authoritative }) =>
 			authoritative ? [database.table(authoritative.store)] : []
 		),
+		database.foods,
+		database.units,
 		database.outbox
 	]);
 	await database.transaction('rw', [...tables], async () => {
@@ -219,7 +203,11 @@ export const applyUserBootstrap = async (
 	const { workosUserId } = scope;
 	// Bootstrap pages use a stable entity-key order for pagination, not commit order.
 	const decoded = decodedChanges(workosUserId, response.aggregates, false);
-	const tables = [...new Set(decoded.map(({ store }) => database.table(store)))];
+	const tables = [
+		...decoded.map(({ store }) => database.table(store)),
+		database.foods,
+		database.units
+	];
 	for (const instruction of response.instructions) {
 		tables.push(database.table(USER_SYNC_ENTITY_DESCRIPTORS[instruction.entityKind].store));
 	}
@@ -227,7 +215,6 @@ export const applyUserBootstrap = async (
 		'rw',
 		[...new Set(tables), database.outbox, database.syncScopes, database.reinstatements],
 		async () => {
-			await adoptUserIds(database, scope, decoded, now);
 			const pending = await pendingUserOutbox(database, workosUserId);
 			const pendingKeys = new Set(pending.map((row) => keyFor(row.entityKind, row.aggregateId)));
 			const current = await database.syncScopes.get(['user', workosUserId]);

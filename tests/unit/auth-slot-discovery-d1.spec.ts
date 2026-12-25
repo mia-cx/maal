@@ -3,8 +3,13 @@ import { Miniflare } from 'miniflare';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
 import { HouseholdDiscoveryEntrySchema } from '$lib/domain/household/administration.js';
-import { discoverActiveHouseholds } from '$lib/server/auth-slots/discovery.js';
+import { discoverActiveHouseholds as discover } from '$lib/server/auth-slots/discovery.js';
+import { readStoredMemberships } from '$lib/server/household-administration/memberships.js';
 import { applyD1Migrations, readD1MigrationFiles } from './d1-test-migrations.js';
+
+/** A sign-in that nothing happens during. */
+const discoverActiveHouseholds = async (input: Omit<Parameters<typeof discover>[0], 'asked'>) =>
+	discover({ ...input, asked: await readStoredMemberships(input.database, input) });
 
 let miniflare: Miniflare;
 let database: D1Database;

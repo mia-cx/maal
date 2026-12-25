@@ -13,6 +13,8 @@ import {
 	stripeEvents
 } from '$lib/server/db/schema/index.js';
 
+import { releasePurgedReferences } from './purge-references.js';
+
 export type BillingSubscriptionRow = typeof billingSubscriptions.$inferSelect;
 export type BillingTrialClaimRow = typeof billingTrialClaims.$inferSelect;
 export type HouseholdDeletionRow = typeof householdDeletionRequests.$inferSelect;
@@ -82,8 +84,9 @@ const HOUSEHOLD_PURGE_STATEMENTS = [
 				SELECT rowid FROM ${table} WHERE household_id = ?1 ORDER BY rowid LIMIT ?2
 			)`
 	),
-	// An amount in a step can't lose its unit, so where someone's recipe or another household's meal
-	// uses one, the step keeps only its text.
+	// `releasePurgedReferences` already took the units out of everything that syncs. This is for a row
+	// no sync commit could change, so the purge always finishes. An amount in a step can't lose its
+	// unit, so the step keeps only its text.
 	...['recipe', 'meal'].map(
 		(owner) =>
 			`DELETE FROM ${owner}_instruction_events WHERE rowid IN (
@@ -616,6 +619,9 @@ export class BillingRepository {
 			.bind(householdId, HOUSEHOLD_PURGE_CLAIM_CODE, purgedAt)
 			.first<{ present: number }>();
 		if (!claim) return { complete: false, rowsDeleted: 0 };
+		if (!(await releasePurgedReferences(this.database, householdId))) {
+			return { complete: false, rowsDeleted: 0 };
+		}
 
 		let rowsDeleted = await deleteInOrder(
 			this.database,

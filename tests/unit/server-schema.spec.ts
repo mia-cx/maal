@@ -28,6 +28,7 @@ const expectedTableNames = [
 	'household_memberships',
 	'household_unit_display_overrides',
 	'households',
+	'maintenance_cursors',
 	'mcp_key_households',
 	'mcp_keys',
 	'mcp_oauth_answers',

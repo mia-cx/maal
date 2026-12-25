@@ -179,9 +179,13 @@ units, whatever their role there. Without a plan or grant, nothing syncs.
   the check-ins whose version D1 lacks, the newest version there is, or the recipe itself. When D1 has none of
   these, the meal keeps its place in the plan without a recipe, with the last title it had itself, or “Meal”.
   A leftover link is a meal that still follows a recipe of someone who isn't an active member. It ends the
-  same way, with the latest content D1 received before that person left, because later edits were never shared.
-  That happens in the nightly job, and before any join, refresh, or sign-in makes the person an active member
-  again.
+  same way, with the latest content D1 stored before that person left, because later edits were never shared.
+  The order in D1 tells what came before, never a clock: only a member changes the household, so what has a
+  lower sequence than their last household change was stored while they were one. This happens before any join,
+  refresh, or sign-in makes the person an active member again, and at night. The nightly job does a part of
+  each household, and goes on after the one where it stopped the night before.
+  An answer from WorkOS can arrive after the membership changed. Every write to a membership raises its
+  `revision`. The Worker reads the stored ones before it asks WorkOS, and leaves alone what changed since.
 - **Membership revoked on this device:** retain a read-only detached snapshot. It can be exported or
   explicitly forked with new IDs; it never uploads under the former household identity. When a local
   profile's membership ends, the device copies that household's meals of the profile's recipes, locally
@@ -197,7 +201,9 @@ units, whatever their role there. Without a plan or grant, nothing syncs.
   again, their frozen copy is deleted and they see the live household.
 - **Delete household:** cancel and refund billing first, then enter 30-day recoverable deletion. Remote access
   stops immediately. Recovery does not recreate a subscription. Final purge removes household content and
-  the WorkOS organization while retaining only required financial/idempotency audit identifiers.
+  the WorkOS organization while retaining only required financial/idempotency audit identifiers. A recipe, or
+  another household's meal, that used its foods or units first gets an ordinary server change that takes them
+  out and keeps the words, so its history, its devices, and its row agree.
 - **Delete account:** someone who pays for a household cancels or transfers billing first, and the only admin
   of other members appoints another. The account then enters 30-day recoverable deletion. Only its
   `account_deletion_requests` row changes, so a restore brings back everything. Every authenticated route
@@ -709,11 +715,6 @@ one kind the same ID is rejected as `part_id_repeated`, because D1 can hold only
 ### 8.2 Ordering and reconciliation
 
 - Routine live mutations resolve latest-wins by committed D1 sequence within their named conflict group.
-- Some records have a unique key besides their ID: a check-in its meal and reporter, an appliance its
-  household and kind, a preference its owner, food or unit, and locale. Two devices that make one while apart
-  give it two IDs. The first ID in D1 stays, and the record with the later event time wins under it, on the
-  Worker and on the device. An older one that was still unsent is rejected as `historical_loser`. The sync
-  descriptors name the keys.
 - A recipe version is only ever inserted. The same version from another device gets a `duplicate` receipt.
 - Bootstrap/backfill compare the original UTC event `occurredAt`. If contenders differ by more than the
   staleness threshold (§8.5), later event time wins regardless of upload order. Within the threshold, D1
