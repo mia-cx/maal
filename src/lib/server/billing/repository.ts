@@ -75,7 +75,6 @@ const HOUSEHOLD_PURGE_STATEMENTS = [
 		'household_food_display_overrides',
 		'household_unit_display_overrides',
 		'food_weights',
-		'food_aliases',
 		'unit_aliases',
 		'mcp_key_households',
 		'billing_subscriptions'
@@ -97,11 +96,15 @@ const HOUSEHOLD_PURGE_STATEMENTS = [
 				AND NOT ${isSynced(owner)} ORDER BY event.rowid LIMIT ?2
 			)`
 	),
-	// Deleting these clears them wherever they are used, which no device would hear of. A unit goes
-	// before the unit it is based on.
-	`DELETE FROM foods WHERE rowid IN (
-		SELECT rowid FROM foods WHERE household_id = ?1 ORDER BY rowid LIMIT ?2
-	) AND NOT ${STILL_REFERENCED_SQL}`,
+	// Deleting these clears them wherever they are used, which no device would hear of. A food goes
+	// before its names, because a food that has to wait still needs them. A unit goes before the unit
+	// it is based on.
+	...['foods', 'food_aliases'].map(
+		(table) =>
+			`DELETE FROM ${table} WHERE rowid IN (
+				SELECT rowid FROM ${table} WHERE household_id = ?1 ORDER BY rowid LIMIT ?2
+			) AND NOT ${STILL_REFERENCED_SQL}`
+	),
 	`DELETE FROM units WHERE rowid IN (
 		SELECT rowid FROM units WHERE household_id = ?1 ORDER BY id = base_unit_id, rowid LIMIT ?2
 	) AND NOT ${STILL_REFERENCED_SQL}`,

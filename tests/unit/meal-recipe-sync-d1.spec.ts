@@ -1693,12 +1693,9 @@ describe('what outlives a purged household whose unit it used', () => {
 			now: new Date().toISOString(),
 			deleteWorkOSOrganization: async () => undefined
 		});
-	/** Alice's recipe, saved from a household that is about to go, with its unit in a line and a step. */
-	const recipeWithMug = async () => {
-		const device = await openDevice(alice);
-		const { id } = await saveRecipe(device);
-		await device.sync();
-		await d1.batch([
+	/** A household whose time to recover is over, with the foods and units that `catalog` inserts. */
+	const storeExpiredHousehold = (...catalog: string[]) =>
+		d1.batch([
 			d1.prepare("INSERT INTO households (household_id, name) VALUES ('org_gone', 'Gone')"),
 			d1.prepare(
 				`INSERT INTO household_deletion_requests
@@ -1706,11 +1703,17 @@ describe('what outlives a purged household whose unit it used', () => {
 				 VALUES ('org_gone', '${alice.userId}', 'recoverable', 0, '2000-01-01T00:00:00.000Z',
 				  '2000-02-01T00:00:00.000Z')`
 			),
-			d1.prepare(
-				`INSERT INTO units (id, base_unit_id, to_base_factor, source, household_id)
-				 VALUES ('mug', 'mug', 1, 'community', 'org_gone')`
-			)
+			...catalog.map((statement) => d1.prepare(statement))
 		]);
+	/** Alice's recipe, saved from a household that is about to go, with its unit in a line and a step. */
+	const recipeWithMug = async () => {
+		const device = await openDevice(alice);
+		const { id } = await saveRecipe(device);
+		await device.sync();
+		await storeExpiredHousehold(
+			`INSERT INTO units (id, base_unit_id, to_base_factor, source, household_id)
+			 VALUES ('mug', 'mug', 1, 'community', 'org_gone')`
+		);
 		const stored = (await port().getUserRecipe(alice.userId, id))!;
 		const recipe: RecipeAggregate = {
 			...stored,
@@ -1868,6 +1871,102 @@ describe('what outlives a purged household whose unit it used', () => {
 		await device.sync();
 		await expect(heldRecipe(device, recipe.id)).resolves.toMatchObject({
 			ingredients: [{ unitId: null, baseUnitId: null }, { foodId: 'crisp' }]
+		});
+	});
+
+	describe('a food someone can’t eat', () => {
+		const avoid = (userId: string) => {
+			const now = new Date().toISOString() as `${string}Z`;
+			return port().writeUserFoodPreference({
+				actorUserId: userId,
+				aggregate: {
+					id: uuidv7(),
+					workosUserId: userId,
+					foodId: 'crisp',
+					preference: 'disallowed',
+					reason: 'Allergy',
+					schemaVersion: 1,
+					revision: 0,
+					createdAt: now,
+					updatedAt: now,
+					deletedAt: null,
+					conflictClocks: {}
+				}
+			});
+		};
+		const storeCrisp = () =>
+			storeExpiredHousehold(
+				`INSERT INTO foods (id, source, household_id, default_measure_unit_id, default_measure_base_unit_id)
+				 VALUES ('crisp', 'community', 'org_gone', NULL, NULL)`,
+				`INSERT INTO food_aliases (id, food_id, alias, locale, source, household_id, default_for_locale)
+				 VALUES ('crisp-en', 'crisp', 'Peanut crisp', 'en', 'community', 'org_gone', 1),
+				  ('crisp-nl', 'crisp', 'Pindakoek', 'nl', 'community', 'org_gone', 1)`
+			);
+		/** What someone avoids: the names of the food, in their own profile. */
+		const avoidedBy = async (userId: string) => {
+			const { userFoodPreferences, foods, foodAliases } = await port().getUserFoodProfile(userId);
+			expect(foods).toHaveLength(userFoodPreferences.length);
+			return userFoodPreferences.map(({ foodId, preference, reason }) => ({
+				names: foodAliases.flatMap((row) => (row.foodId === foodId ? row.alias : [])).toSorted(),
+				preference,
+				reason
+			}));
+		};
+		const allergy = {
+			names: ['Peanut crisp', 'Pindakoek'],
+			preference: 'disallowed',
+			reason: 'Allergy'
+		};
+
+		test('stays known by its name for everyone, on every device', async () => {
+			const device = await openDevice(alice);
+			await storeCrisp();
+			await Promise.all([avoid(alice.userId), avoid(bob.userId)]);
+			await device.sync();
+			// The food is copied, and then the run fails.
+			await d1
+				.prepare(
+					`CREATE TRIGGER broken BEFORE UPDATE ON user_food_preferences
+					 BEGIN SELECT RAISE(ABORT, 'broken'); END`
+				)
+				.run();
+			await expect(purge()).resolves.toMatchObject({ purged: [], pending: ['org_gone'] });
+			await d1.prepare('DROP TRIGGER broken').run();
+
+			await expect(purge()).resolves.toMatchObject({ purged: ['org_gone'] });
+
+			await expect(avoidedBy(alice.userId)).resolves.toEqual([allergy]);
+			await expect(avoidedBy(bob.userId)).resolves.toEqual([allergy]);
+			for (const held of [device, await openDevice(alice)]) {
+				await held.sync();
+				const [preference, ...others] = await held.database.userFoodPreferences.toArray();
+				expect(others).toEqual([]);
+				expect(preference).toMatchObject({ preference: 'disallowed', reason: 'Allergy' });
+				await expect(held.database.foods.get(preference!.foodId)).resolves.toMatchObject({
+					submittedByUserId: alice.userId,
+					deletedAt: null
+				});
+				const names = (await held.database.foodAliases.toArray()).filter(
+					({ foodId }) => foodId === preference!.foodId
+				);
+				expect(names.map(({ alias }) => alias).toSorted()).toEqual(allergy.names);
+			}
+		});
+
+		test('makes the household wait when it is noted while the purge runs', async () => {
+			await storeCrisp();
+			await avoid(alice.userId);
+			const claimed = async () =>
+				(await d1
+					.prepare("SELECT 1 FROM household_deletion_requests WHERE state = 'requested'")
+					.first()) !== null;
+			await expect(purge(afterNextBatch(() => avoid(bob.userId), claimed))).resolves.toMatchObject({
+				purged: [],
+				pending: ['org_gone']
+			});
+
+			await expect(purge()).resolves.toMatchObject({ purged: ['org_gone'] });
+			await expect(avoidedBy(bob.userId)).resolves.toEqual([allergy]);
 		});
 	});
 
