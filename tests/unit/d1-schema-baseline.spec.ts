@@ -10,6 +10,7 @@ import {
 } from '$lib/domain/taxonomy/global-seed.js';
 
 import {
+	D1_TEST_WORKER,
 	applyD1Migration,
 	applyD1Migrations,
 	readD1MigrationFiles,
@@ -21,13 +22,7 @@ const SCHEMA_FINGERPRINT = '89e761b90c7f9739d8d155dcb92e800a5d5d43957a2c94b82fb3
 const instances: Miniflare[] = [];
 
 const createDatabase = async (): Promise<D1Database> => {
-	const miniflare = new Miniflare({
-		modules: true,
-		script: 'export default { fetch() { return new Response("ok") } }',
-		compatibilityDate: '2026-07-15',
-		compatibilityFlags: ['nodejs_compat'],
-		d1Databases: ['DB']
-	});
+	const miniflare = new Miniflare(D1_TEST_WORKER);
 	instances.push(miniflare);
 	return miniflare.getD1Database('DB');
 };

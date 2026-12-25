@@ -14,7 +14,7 @@ import { authenticateSyncSlot } from '$lib/server/sync/auth.js';
 import { handleUserSyncRequest } from '$lib/server/sync/http.js';
 
 import { commitBeforeBatch, commitBetweenReads } from './d1-interleave.js';
-import { applyD1Migrations, readD1MigrationFiles } from './d1-test-migrations.js';
+import { D1_TEST_WORKER, applyD1Migrations, readD1MigrationFiles } from './d1-test-migrations.js';
 
 // Signing in needs WorkOS. Everything after it runs for real.
 vi.mock('$lib/server/sync/auth.js', () => ({ authenticateSyncSlot: vi.fn() }));
@@ -44,13 +44,7 @@ let miniflare: Miniflare;
 let database: D1Database;
 
 beforeAll(async () => {
-	miniflare = new Miniflare({
-		modules: true,
-		script: 'export default { fetch() { return new Response("ok") } }',
-		compatibilityDate: '2026-07-15',
-		compatibilityFlags: ['nodejs_compat'],
-		d1Databases: ['DB']
-	});
+	miniflare = new Miniflare(D1_TEST_WORKER);
 	database = await miniflare.getD1Database('DB');
 	await applyD1Migrations(database, await readD1MigrationFiles());
 });
@@ -108,9 +102,10 @@ interface Write {
 	readonly groups?: readonly string[];
 	/** The household it is sent to; a personal record without one. */
 	readonly household?: string;
+	readonly occurredAt?: string;
 }
 
-const mutationOf = ({ entityKind, aggregate, groups }: Write) => ({
+const mutationOf = ({ entityKind, aggregate, groups, occurredAt = at }: Write) => ({
 	schemaVersion: 1,
 	mutationId: uuidv7(),
 	originDeviceId: deviceId,
@@ -118,7 +113,7 @@ const mutationOf = ({ entityKind, aggregate, groups }: Write) => ({
 	entityId: entityKind === 'household' ? aggregate.householdId : aggregate.id,
 	conflictGroups: groups ?? ['row'],
 	operation: aggregate.deletedAt === null ? 'upsert' : 'delete',
-	occurredAt: at,
+	occurredAt,
 	aggregate
 });
 
@@ -824,6 +819,62 @@ describe('two writes at once', () => {
 		});
 		await expect(send(attacker, [mine], { target })).resolves.toEqual([REFUSED]);
 		expect(await everything()).toEqual(before);
+	});
+});
+
+/** Two devices that make the same thing while apart give it two IDs. */
+describe('two IDs for one thing', () => {
+	const dinner = meal(FAMILY);
+	const cases: Record<string, () => Write> = {
+		'check-in': () => checkIn(FAMILY, 'alice', idOf(dinner)),
+		...Object.fromEntries(
+			Object.keys(PERSONAL)
+				.filter((kind) => kind.endsWith('Preference'))
+				.map((kind) => [kind, () => personal(kind, 'alice')])
+		),
+		...Object.fromEntries(
+			Object.keys(HOUSEHOLD)
+				.filter((kind) => kind.startsWith('household'))
+				.map((kind) => [kind, () => kept(kind, FAMILY)])
+		)
+	};
+	const after = (minutes: number) => new Date(Date.parse(at) + minutes * 60_000).toISOString();
+	const storedOf = async ({ entityKind, household }: Write) => {
+		const { body } = await request('alice', 'bootstrap', household, {
+			manifest: [],
+			afterEntityKey: null,
+			limit: 100
+		});
+		return (
+			body.aggregates as { entityKind: string; entityId: string; occurredAt: string }[]
+		).flatMap((change) =>
+			change.entityKind === entityKind ? [[change.entityId, change.occurredAt]] : []
+		);
+	};
+
+	test.each(Object.keys(cases))('%s: the newer one wins, under the stored ID', async (name) => {
+		const make = cases[name]!;
+		const [first, newer, older] = [
+			make(),
+			{ ...make(), occurredAt: after(0.5) },
+			{ ...make(), occurredAt: after(0.25) }
+		];
+		await send('alice', [dinner]);
+		await expect(send('alice', [first])).resolves.toEqual(['accepted']);
+
+		const next = first.household ? meal(FAMILY) : recipe('alice');
+		await expect(send('alice', [newer, next])).resolves.toEqual(['accepted', 'accepted']);
+		await expect(send('alice', [older])).resolves.toEqual(['historical_loser']);
+		await expect(storedOf(first)).resolves.toEqual([[idOf(first), newer.occurredAt]]);
+	});
+
+	test.each(Object.keys(cases))('%s: also when both arrive at once', async (name) => {
+		const make = cases[name]!;
+		const [first, newer] = [make(), { ...make(), occurredAt: after(0.5) }];
+		await send('alice', [dinner]);
+		const target = commitBeforeBatch(database, () => send('alice', [first]));
+		await expect(send('alice', [newer], { target })).resolves.toEqual(['accepted']);
+		await expect(storedOf(first)).resolves.toEqual([[idOf(first), newer.occurredAt]]);
 	});
 });
 

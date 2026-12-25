@@ -35,7 +35,7 @@ import {
 	d1UserSyncCapabilityAuthorizer,
 	handleUserSyncRequest
 } from '$lib/server/sync/index.js';
-import { applyD1Migrations, readD1MigrationFiles } from './d1-test-migrations.js';
+import { D1_TEST_WORKER, applyD1Migrations, readD1MigrationFiles } from './d1-test-migrations.js';
 import type { HouseholdPermission } from '$lib/domain/household/contracts.js';
 import type { LiveWorkOSMembership } from '$lib/server/auth-slots/adapter.js';
 
@@ -82,13 +82,7 @@ const insertMembership = (membershipId: string, userId: string) =>
 
 beforeEach(async () => {
 	authenticateSyncSlot.mockResolvedValue(mallory);
-	miniflare = new Miniflare({
-		modules: true,
-		script: 'export default { fetch() { return new Response("ok") } }',
-		compatibilityDate: '2026-07-15',
-		compatibilityFlags: ['nodejs_compat'],
-		d1Databases: ['DB']
-	});
+	miniflare = new Miniflare(D1_TEST_WORKER);
 	database = await miniflare.getD1Database('DB');
 	await applyD1Migrations(database, await readD1MigrationFiles());
 	await database

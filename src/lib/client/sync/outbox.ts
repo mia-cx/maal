@@ -37,6 +37,23 @@ export const scopeOutbox = (
 		.anyOf(statuses.map((status) => [scopeKind, scopeId, status]))
 		.toArray();
 
+/**
+ * The rows whose auth slot can still send them. The others wait for their profile to sign in again,
+ * and don't count until then. Needs `authSlots` in the surrounding transaction.
+ */
+export const syncableRows = async (
+	database: MaalDatabase,
+	rows: readonly OutboxRecord[]
+): Promise<OutboxRecord[]> => {
+	const slots = await database.authSlots.bulkGet([
+		...new Set(rows.map(({ authSlotId }) => authSlotId))
+	]);
+	const live = new Set(
+		slots.flatMap((slot) => (slot && slot.sessionState !== 'revoked' ? [slot.authSlotId] : []))
+	);
+	return rows.filter(({ authSlotId }) => live.has(authSlotId));
+};
+
 /** Oldest first: the order a scope's local intent happened in. */
 export const byOccurrence = (left: OutboxRecord, right: OutboxRecord): number =>
 	Date.parse(left.occurredAt) - Date.parse(right.occurredAt) ||

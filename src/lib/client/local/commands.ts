@@ -13,7 +13,8 @@ import {
 	MutableAggregateSchema,
 	OutboxMutationSchema,
 	UtcInstantSchema,
-	type ScopeKind
+	type ScopeKind,
+	type UtcInstant
 } from '$lib/domain/contracts/primitives.js';
 import { CURRENT_SCHEMA_VERSION } from '$lib/domain/contracts/schema.js';
 import {
@@ -59,6 +60,8 @@ export interface AdditionalOutboxMutation {
 	aggregateId: string;
 	conflictGroup: string;
 	operation: 'upsert' | 'delete';
+	/** Set when a notice about the command's own mutation already tells the person enough. */
+	withoutNotice?: true;
 }
 
 export interface LocalCommand {
@@ -236,7 +239,7 @@ const commitPreparedCommand = async (
 		aggregates.push(next);
 	}
 
-	const mutationInputs = [
+	const mutationInputs: AdditionalOutboxMutation[] = [
 		{
 			mutationId,
 			entityKind: command.entityKind,
@@ -246,7 +249,7 @@ const commitPreparedCommand = async (
 		},
 		...(command.additionalMutations ?? [])
 	];
-	const outboxRecords = mutationInputs.map((input): OutboxRecord => {
+	const outboxRecords = mutationInputs.map(({ withoutNotice, ...input }): OutboxRecord => {
 		const mutation = decode(
 			OutboxMutationSchema,
 			{
@@ -264,8 +267,12 @@ const commitPreparedCommand = async (
 		return {
 			...mutation,
 			status: 'pending',
-			nextAttemptAt: occurredAt,
-			attempts: 0
+			// Due at once, also when it had to get a later time than this device's clock gives.
+			nextAttemptAt: new Date(
+				Math.min(Date.parse(occurredAt), Date.now())
+			).toISOString() as UtcInstant,
+			attempts: 0,
+			...(withoutNotice && { withoutNotice })
 		};
 	});
 	await database.outbox.bulkAdd(outboxRecords);

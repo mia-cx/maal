@@ -2,6 +2,17 @@ import { createHash } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { convertV4MiniflareOptions } from 'miniflare';
+
+/** Options for a `Miniflare` that holds one empty D1 database, bound as `DB`. */
+export const D1_TEST_WORKER = convertV4MiniflareOptions({
+	modules: true,
+	script: 'export default { fetch() { return new Response("ok") } }',
+	compatibilityDate: '2026-07-15',
+	compatibilityFlags: ['nodejs_compat'],
+	d1Databases: ['DB']
+});
+
 export interface D1MigrationFile {
 	readonly name: string;
 	readonly source: string;
