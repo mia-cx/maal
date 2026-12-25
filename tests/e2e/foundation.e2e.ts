@@ -38,6 +38,44 @@ test('reading the homepage installs nothing on the device', async ({ page }) => 
 	await expect.poll(databases).toHaveLength(1);
 });
 
+for (const path of ['/', '/legal/privacy']) {
+	test(`the header lies flat on top of ${path} and floats once it scrolls`, async ({ page }) => {
+		await page.goto(path);
+		const header = page.locator('header').filter({ has: page.getByLabel('Maal home') });
+		const pill = header.locator('.pill');
+		const heading = page.getByRole('heading', { level: 1 });
+		await expect(pill).toHaveCSS('opacity', '0');
+		const before = (await heading.boundingBox())!;
+
+		await page.mouse.move(600, 400);
+		await page.mouse.wheel(0, 150);
+		await expect(pill).not.toHaveCSS('opacity', '0');
+		await page.mouse.wheel(0, 350);
+		await expect(pill).toHaveCSS('opacity', '1');
+		// The page only scrolled. Nothing in it made room for the header.
+		await expect.poll(async () => (await heading.boundingBox())!.y).toBe(before.y - 500);
+
+		await page.mouse.wheel(0, -500);
+		await expect(pill).toHaveCSS('opacity', '0');
+	});
+}
+
+test('the header goes on without its blur where frames come late', async ({ page }) => {
+	// Every frame says that it came three times later than it did.
+	await page.addInitScript(() => {
+		const request = window.requestAnimationFrame.bind(window);
+		window.requestAnimationFrame = (callback) => request((time) => callback(time * 3));
+	});
+	await page.goto('/');
+	const band = page.locator('header .band').first();
+	await expect(band).toBeVisible();
+	await page.mouse.move(600, 400);
+	await expect(async () => {
+		await page.mouse.wheel(0, 20);
+		await expect(band).toBeHidden({ timeout: 100 });
+	}).toPass({ timeout: 10_000 });
+});
+
 test.describe('homepage demo on a phone', () => {
 	test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
 
