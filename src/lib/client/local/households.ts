@@ -374,6 +374,10 @@ export const endLocalMembership = async (
 	}
 };
 
+/** The memberships that ended on this device, by ID. */
+export const endedMembershipIds = async (database: MaalDatabase): Promise<ReadonlySet<string>> =>
+	new Set(await database.memberships.filter(({ status }) => status === 'detached').primaryKeys());
+
 /**
  * Call this before storing households and `memberships` the server confirmed, inside a transaction
  * over every table. Someone who is a member again sees the live household, so the copy they kept

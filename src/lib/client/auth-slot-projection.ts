@@ -11,7 +11,11 @@ import {
 	type AuthSlotStatus
 } from '$lib/auth-slots/index.js';
 import type { MaalDatabase } from '$lib/client/local/database.js';
-import { detachHouseholdSnapshot, separateSnapshots } from '$lib/client/local/households.js';
+import {
+	detachHouseholdSnapshot,
+	endedMembershipIds,
+	separateSnapshots
+} from '$lib/client/local/households.js';
 import {
 	activeHouseholdKey,
 	pinResetKey,
@@ -144,7 +148,9 @@ const upsertAuthenticatedSlot = async (
 	database: MaalDatabase,
 	metadata: Extract<AuthSlotMetadataType, { status: 'authenticated' }>,
 	options: { readonly locale: string; readonly timezone: string | null; readonly now: string },
-	purpose: ProjectionPurpose
+	purpose: ProjectionPurpose,
+	/** The memberships that had ended on this device before the server was asked. */
+	endedBefore: ReadonlySet<string>
 ): Promise<AuthProjectionOutcome | null> => {
 	const now = Schema.decodeUnknownSync(UtcInstantSchema)(options.now);
 	let projectedProfileId = '';
@@ -210,7 +216,12 @@ const upsertAuthenticatedSlot = async (
 			.filter((row) => queuedSlotIds.has(row.authSlotId) && row.status !== 'acknowledged')
 			.modify({ authSlotId: metadata.authSlotId });
 		await database.profiles.put(profile);
-		const discovered = metadata.households ?? [];
+		// A removal that completed while the server answered wins over that answer.
+		const endedNow = await endedMembershipIds(database);
+		const discovered = (metadata.households ?? []).filter(
+			({ membership: { membershipId } }) =>
+				!endedNow.has(membershipId) || endedBefore.has(membershipId)
+		);
 		await database.authSlots.put({
 			authSlotId: metadata.authSlotId,
 			profileId,
@@ -361,6 +372,7 @@ const projectAuthSlot = async (
 		if (purpose === 'signIn') await markSlotState(database, authSlotId, 'stale');
 	};
 	const fetcher = options.fetcher ?? globalThis.fetch;
+	const endedBefore = await endedMembershipIds(database);
 	let response: Response;
 	try {
 		response = await fetcher(`/api/auth-slots/${encodeURIComponent(authSlotId)}/`, {
@@ -411,7 +423,8 @@ const projectAuthSlot = async (
 				timezone: options.timezone ?? null,
 				now: options.now ?? new Date().toISOString()
 			},
-			purpose
+			purpose,
+			endedBefore
 		);
 	} catch (cause) {
 		if (cause instanceof AuthSlotProjectionIdentityMismatch) {
