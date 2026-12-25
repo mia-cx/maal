@@ -1849,11 +1849,84 @@ describe('what outlives a purged household whose unit it used', () => {
 		await device.sync();
 		await expect(heldRecipe(device, recipe.id)).resolves.toMatchObject({ ingredients: [mug] });
 
-		await writeRecipe(recipe, ['ingredients']);
+		// Another line has a food that only this device knows, from a household that doesn't sync.
+		const [line] = recipe.ingredients;
+		const other = {
+			...line!,
+			id: uuidv7(),
+			lineIndex: 1,
+			foodId: null,
+			unitId: null,
+			baseUnitId: null
+		};
+		await writeRecipe({ ...recipe, ingredients: [line!, other] }, ['ingredients']);
+		await device.sync();
+		await device.database.recipes.update(recipe.id, {
+			ingredients: [line!, { ...other, foodId: 'crisp' }]
+		});
 		await purge();
 		await device.sync();
 		await expect(heldRecipe(device, recipe.id)).resolves.toMatchObject({
-			ingredients: [{ unitId: null, baseUnitId: null }]
+			ingredients: [{ unitId: null, baseUnitId: null }, { foodId: 'crisp' }]
+		});
+	});
+
+	test('a household waits when an edit uses its unit again right after the cleanup', async () => {
+		const { device, recipe } = await recipeWithMug();
+		const claimed = async () =>
+			(await d1
+				.prepare("SELECT 1 FROM household_deletion_requests WHERE state = 'requested'")
+				.first()) !== null;
+		const editing = afterNextBatch(async () => {
+			await writeRecipe({ ...recipe, title: 'By the mug' }, [
+				'header',
+				'ingredients',
+				'instructions'
+			]);
+		}, claimed);
+
+		await expect(purge(editing)).resolves.toMatchObject({ purged: [], pending: ['org_gone'] });
+		const agree = async () => {
+			const row = (await port().getUserRecipe(alice.userId, recipe.id))!;
+			const payload = await d1
+				.prepare(
+					`SELECT payload FROM sync_changes WHERE audience_kind = 'user' AND entity_id = ?
+					 ORDER BY seq DESC LIMIT 1`
+				)
+				.bind(recipe.id)
+				.first<string>('payload');
+			const logged = (JSON.parse(payload!) as { payload: { aggregate: RecipeAggregate } }).payload
+				.aggregate;
+			for (const { ingredients, instructionEvents, savedFromHouseholdId } of [row, logged]) {
+				expect([
+					ingredients.map(({ unitId }) => unitId),
+					instructionEvents.map(({ unitId }) => unitId),
+					savedFromHouseholdId
+				]).toEqual([
+					row.ingredients.map(({ unitId }) => unitId),
+					row.instructionEvents.map(({ unitId }) => unitId),
+					row.savedFromHouseholdId
+				]);
+			}
+			return row;
+		};
+		await expect(agree()).resolves.toMatchObject({
+			ingredients: [mug],
+			instructionEvents: [mug],
+			savedFromHouseholdId: 'org_gone'
+		});
+
+		await expect(purge()).resolves.toMatchObject({ purged: ['org_gone'] });
+		await expect(agree()).resolves.toMatchObject({
+			title: 'By the mug',
+			ingredients: [{ unitId: null }],
+			instructionEvents: [],
+			savedFromHouseholdId: null
+		});
+		await device.sync();
+		await expect(heldRecipe(device, recipe.id)).resolves.toMatchObject({
+			title: 'By the mug',
+			ingredients: [{ unitId: null }]
 		});
 	});
 });

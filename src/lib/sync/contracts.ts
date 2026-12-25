@@ -33,12 +33,6 @@ export const RECIPE_NOT_OWNED = 'recipe_not_owned' as const;
 /** Rejects a recipe, version, or meal that gives two of its lines or other parts one ID (spec §8.1). */
 export const PART_ID_REPEATED = 'part_id_repeated' as const;
 
-/**
- * The device that changes made by a household's purge name as their origin. A recipe line without a
- * food or unit in such a change lost it for good. In any other, the server may just not have it yet.
- */
-export const HOUSEHOLD_PURGE_DEVICE_ID = '00000000-0000-7000-8000-000000000001' as const;
-
 /** Rejects a record whose stored row belongs to someone else, or to another household (spec §8.1). */
 export const RECORD_NOT_OWNED = 'record_not_owned' as const;
 

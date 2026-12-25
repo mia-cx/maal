@@ -1,17 +1,13 @@
 import type { MaalDatabase } from '$lib/client/local/database.js';
 import type { StoredRecipe } from '$lib/domain/recipes/schema.js';
-import { HOUSEHOLD_PURGE_DEVICE_ID } from '$lib/sync/contracts.js';
 
 /**
  * Keeps this device's links from a recipe's lines to foods and units where the server has none for
  * the same words. The server lacks what a household without sync keeps to itself, and those links
- * still work here. When the lines come from a household's purge, the server says they have none.
+ * still work here.
  */
 const withLocalLinks = (synced: StoredRecipe, local: StoredRecipe | undefined): StoredRecipe => {
 	if (!('ingredients' in synced) || !local || !('ingredients' in local)) return synced;
-	if (synced.conflictClocks.ingredients?.originDeviceId === HOUSEHOLD_PURGE_DEVICE_ID) {
-		return synced;
-	}
 	const localById = new Map(local.ingredients.map((line) => [line.id, line]));
 	return {
 		...synced,

@@ -12,8 +12,10 @@ import {
 	households,
 	stripeEvents
 } from '$lib/server/db/schema/index.js';
+import { assertStatement, type CommitGuard } from '$lib/server/sync/d1-snapshot.js';
+import { guardsHold } from '$lib/server/sync/owned-rows.js';
 
-import { releasePurgedReferences } from './purge-references.js';
+import { STILL_REFERENCED_SQL, isSynced, releasePurgedReferences } from './purge-references.js';
 
 export type BillingSubscriptionRow = typeof billingSubscriptions.$inferSelect;
 export type BillingTrialClaimRow = typeof billingTrialClaims.$inferSelect;
@@ -74,7 +76,6 @@ const HOUSEHOLD_PURGE_STATEMENTS = [
 		'household_unit_display_overrides',
 		'food_weights',
 		'food_aliases',
-		'foods',
 		'unit_aliases',
 		'mcp_key_households',
 		'billing_subscriptions'
@@ -84,19 +85,26 @@ const HOUSEHOLD_PURGE_STATEMENTS = [
 				SELECT rowid FROM ${table} WHERE household_id = ?1 ORDER BY rowid LIMIT ?2
 			)`
 	),
-	// `releasePurgedReferences` already took the units out of everything that synced. This is for a row
-	// that never did. An amount in a step can't lose its unit, so the step keeps only its text.
-	...['recipe', 'meal'].map(
+	// `releasePurgedReferences` takes the units out of everything that syncs. This is for a row that
+	// doesn't. An amount in a step can't lose its unit, so the step keeps only its text.
+	...(['recipe', 'meal'] as const).map(
 		(owner) =>
 			`DELETE FROM ${owner}_instruction_events WHERE rowid IN (
-				SELECT rowid FROM ${owner}_instruction_events
-				WHERE unit_id IN (SELECT id FROM units WHERE household_id = ?1) ORDER BY rowid LIMIT ?2
+				SELECT event.rowid FROM ${owner}_instruction_events event
+				JOIN ${owner}_instructions step ON step.id = event.${owner}_instruction_id
+				JOIN ${owner}s a ON a.id = step.${owner}_id
+				WHERE event.unit_id IN (SELECT id FROM units WHERE household_id = ?1)
+				AND NOT ${isSynced(owner)} ORDER BY event.rowid LIMIT ?2
 			)`
 	),
-	// A unit goes before the unit it is based on.
+	// Deleting these clears them wherever they are used, which no device would hear of. A unit goes
+	// before the unit it is based on.
+	`DELETE FROM foods WHERE rowid IN (
+		SELECT rowid FROM foods WHERE household_id = ?1 ORDER BY rowid LIMIT ?2
+	) AND NOT ${STILL_REFERENCED_SQL}`,
 	`DELETE FROM units WHERE rowid IN (
 		SELECT rowid FROM units WHERE household_id = ?1 ORDER BY id = base_unit_id, rowid LIMIT ?2
-	)`,
+	) AND NOT ${STILL_REFERENCED_SQL}`,
 	...[
 		'sync_mutation_receipts',
 		'sync_changes',
@@ -633,7 +641,8 @@ export class BillingRepository {
 		const detached = await this.database
 			.prepare(
 				`UPDATE recipes SET saved_from_household_id = NULL WHERE rowid IN (
-				 SELECT rowid FROM recipes WHERE saved_from_household_id = ? ORDER BY rowid LIMIT ?
+				 SELECT a.rowid FROM recipes a WHERE a.saved_from_household_id = ?
+				 AND NOT ${isSynced('recipe')} ORDER BY a.rowid LIMIT ?
 				)`
 			)
 			.bind(householdId, size - rowsDeleted)
@@ -641,7 +650,11 @@ export class BillingRepository {
 		rowsDeleted += detached.meta.changes;
 		if (rowsDeleted === size) return { complete: false, rowsDeleted };
 
+		// An edit can use a food or unit again after they were taken out. Then the next night does it.
+		const released: CommitGuard = { sql: STILL_REFERENCED_SQL, binds: [householdId], value: 0 };
+		if (!(await guardsHold(this.database, [released]))) return { complete: false, rowsDeleted };
 		await this.database.batch([
+			assertStatement(this.database, [released]),
 			this.database.prepare('DELETE FROM households WHERE household_id = ?').bind(householdId),
 			this.database
 				.prepare(

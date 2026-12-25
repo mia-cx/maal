@@ -146,8 +146,8 @@ export const membershipStatements = async (
 ): Promise<D1PreparedStatement[]> => {
 	const statements: D1PreparedStatement[] = [];
 	for (const [workosUserId, theirs] of Map.groupBy(answered, (one) => one.workosUserId)) {
-		/** The revision each stored membership has by the time the answer is stored. */
-		const expected = new Map<string, number>();
+		/** What each household's stored membership has to be by the time the answer is stored. */
+		const expected = new Map<string, { readonly id: string; readonly revision: number }>();
 		for (const { id, householdId } of theirs) {
 			const before = asked.find(
 				(stored) => stored.householdId === householdId && stored.workosUserId === workosUserId
@@ -156,13 +156,18 @@ export const membershipStatements = async (
 			const { membershipId, active, revision } = before;
 			const rejoined = active && membershipId !== id;
 			if (rejoined) await endMembership(database, membershipId, now, revision);
-			expected.set(householdId, rejoined ? revision + 1 : revision);
+			expected.set(householdId, {
+				id: membershipId,
+				revision: rejoined ? revision + 1 : revision
+			});
 		}
 		statements.push(
 			database
 				.prepare('INSERT INTO users (workos_user_id) VALUES (?) ON CONFLICT DO NOTHING')
 				.bind(workosUserId),
 			...theirs.map((membership) => {
+				// No revision is 0, so a row that appeared since is left alone.
+				const { id, revision } = expected.get(membership.householdId) ?? { id: '', revision: 0 };
 				return database
 					.prepare(
 						`INSERT INTO household_memberships AS stored
@@ -180,7 +185,7 @@ export const membershipStatements = async (
 						  last_verified_at = excluded.last_verified_at,
 						  updated_at = excluded.updated_at,
 						  revision = stored.revision + 1
-						 WHERE stored.revision = ?
+						 WHERE stored.membership_id = ? AND stored.revision = ?
 						  -- A new ID only takes the place of a membership that ended, with its copies.
 						  AND (stored.status <> 'active' OR stored.membership_id = excluded.membership_id)`
 					)
@@ -194,8 +199,8 @@ export const membershipStatements = async (
 						membership.createdAt,
 						now,
 						now,
-						// No revision is 0, so a row that appeared since is left alone.
-						expected.get(membership.householdId) ?? 0
+						id,
+						revision
 					);
 			}),
 			...(await joinStatements(database, workosUserId, theirs, now))
