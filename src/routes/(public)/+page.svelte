@@ -23,14 +23,11 @@
 
 	let { data }: { data: PageData } = $props();
 	let signedIn = $state(false);
+	let carrying = $state(false);
 
 	const readSignedIn = async () => {
-		const [{ getBrowserDatabase }, { readActiveProfile }] = await Promise.all([
-			import('$lib/client/local/browser.js'),
-			import('$lib/client/local/profiles.js')
-		]);
-		const profile = await readActiveProfile(await getBrowserDatabase());
-		signedIn = profile?.authState === 'authenticated';
+		const { isSignedInOnThisDevice } = await import('$lib/client/local/browser.js');
+		signedIn = await isSignedInOnThisDevice();
 	};
 	// Without local data the subscribe link goes through sign-in, which is right for a new visitor.
 	onMount(() => void readSignedIn().catch(() => {}));
@@ -93,7 +90,7 @@
 
 <PublicHead {title} {description} {canonical} {alternates} {structuredData} />
 
-<div class="home" {@attach animateCursors}>
+<div class="home" class:carrying {@attach animateCursors}>
 	<header>
 		<a class="logo" href={resolve(localizeHref('/') as '/')} aria-label={m.landing_home()}>
 			<WordmarkLogo class="h-6 w-20" />
@@ -113,7 +110,7 @@
 				<h2>{m.landing_board_title()}</h2>
 				<p>{m.landing_board_body({ tray: m.plan_no_day_yet() })}</p>
 			</div>
-			<DemoBoard />
+			<DemoBoard oncarry={(held) => (carrying = held)} />
 		</section>
 
 		<CrookedWeek />
@@ -216,7 +213,10 @@
 			--pose: point;
 			cursor: var(--point, pointer);
 		}
-		.home:has(:global([data-under-paw])) :global(:is(.hero, .hero *)) {
+		/* The cat and the board set these two themselves. A rule that looks for them with `:has()` makes
+		   the browser style the whole page again for every step of the cat. */
+		.home :global(.hero[data-under-paw]),
+		.home :global(.hero[data-under-paw] *) {
 			--draw-pointer: inline;
 			cursor: none !important;
 		}
@@ -227,7 +227,7 @@
 			--pose: grab;
 			cursor: var(--grab, grab);
 		}
-		.home:has(:global(.carried)) :global(*) {
+		.home.carrying :global(*) {
 			cursor: var(--grip, grabbing) !important;
 		}
 		.home .board :global([data-meal-card-id]:active) {

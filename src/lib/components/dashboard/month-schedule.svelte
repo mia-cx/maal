@@ -24,7 +24,8 @@
 		startOfWeek,
 		weekdayNames
 	} from './schedule-date';
-	import { sortScheduledMeals } from './schedule-ordering';
+	import { DrawInTurn } from './draw-in-turn.svelte';
+	import { mealsByDate } from './schedule-ordering';
 	import type { Meal, MealCheckInHandler, MealDropTarget } from './schedule-types';
 
 	const pageSizeWeeks = 6;
@@ -130,14 +131,21 @@
 
 	const displayDateForWeek = (weekStart: Date): Date => startOfDay(addDays(weekStart, 3));
 
-	const dayName = (date: Date): string =>
-		new Intl.DateTimeFormat('en', { weekday: 'long' }).format(date);
-	const mealsForDate = (date: Date): Meal[] => {
-		const key = dateKey(date);
-		return sortScheduledMeals(
-			plannedMeals.filter((meal) => meal.date === key || (!meal.date && meal.day === dayName(date)))
-		);
-	};
+	const byDate = $derived(mealsByDate(plannedMeals));
+	/** The top of the screen. The three weeks below it follow within a few frames. */
+	const topWeeks = $derived.by(() => {
+		const first = startOfWeek(anchorDate, weekStartsOn);
+		return new Set([dateKey(first), dateKey(addDays(first, 7))]);
+	});
+	/** Whole weeks, because an empty day takes nearly as long to draw as one with meals. */
+	const drawn = new DrawInTurn(
+		() => weeks.map((week) => ({ key: dateKey(week), cost: 7 })),
+		() => topWeeks
+	);
+	/** A day fits its meals to its height, so it waits until that is known and does it once. */
+	const daysToDraw = (week: Date): Date[] =>
+		contentHeight > 0 && drawn.has(dateKey(week)) ? daysForWeek(week) : [];
+	const noMeals: Meal[] = [];
 
 	const ensureDateLoaded = (date: Date) => {
 		const weekKey = dateKey(startOfWeek(date, weekStartsOn));
@@ -713,11 +721,11 @@
 						data-week-start={dateKey(week)}
 						class="grid min-h-0 grid-cols-[repeat(7,minmax(0,1fr))] gap-px border-t border-border py-1"
 					>
-						{#each daysForWeek(week) as day (dateKey(day))}
+						{#each daysToDraw(week) as day (dateKey(day))}
 							<MonthDayCell
 								{day}
 								{anchorDate}
-								meals={mealsForDate(day)}
+								meals={byDate.get(dateKey(day)) ?? noMeals}
 								{draggingMealId}
 								{draggedMeal}
 								{dropTarget}

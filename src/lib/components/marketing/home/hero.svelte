@@ -38,11 +38,21 @@
 	let selected = $state(0);
 	/** Someone points at the phrase or moves through the phrases with the keyboard. */
 	let held = $state(false);
-	let scrollY = $state(0);
-	let innerHeight = $state(0);
-	const rotates = $derived(!held && !prefersReducedMotion.current && scrollY <= innerHeight);
+	let hero: HTMLElement;
+	let inView = $state(true);
+	let visibilityState = $state<DocumentVisibilityState>('visible');
+	const rotates = $derived(
+		!held && !prefersReducedMotion.current && inView && visibilityState === 'visible'
+	);
 	const wrap = (index: number) => (index + seats.length) % seats.length;
 	const middle = Math.floor(seats.length / 2);
+
+	$effect(() => {
+		// Reading `scrollY` instead would make the browser lay out the whole page while it loads.
+		const observer = new IntersectionObserver(([entry]) => (inView = entry.isIntersecting));
+		observer.observe(hero);
+		return () => observer.disconnect();
+	});
 
 	$effect(() => {
 		if (!rotates) return;
@@ -53,7 +63,7 @@
 	});
 </script>
 
-<svelte:window bind:scrollY bind:innerHeight />
+<svelte:document bind:visibilityState />
 
 {#snippet arrow()}
 	<svg
@@ -69,7 +79,7 @@
 	</svg>
 {/snippet}
 
-<section class="hero">
+<section class="hero" bind:this={hero}>
 	<div class="invitation">
 		<h1
 			aria-label="{headline} {seats[selected][0]}."

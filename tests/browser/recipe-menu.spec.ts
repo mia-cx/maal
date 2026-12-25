@@ -40,19 +40,38 @@ test('preserves the approved recipe library and editor interactions', async () =
 });
 
 test('loads the next window of recipe cards as the list scrolls', async () => {
-	const recipes = Array.from({ length: 300 }, (_, index) => ({
+	// Many screens more than one scroll can fill, on any screen. Not a multiple of the step.
+	const recipes = Array.from({ length: 500 }, (_, index) => ({
 		...myMenuRecipes[0]!,
 		id: `scroll-recipe-${index}`,
 		title: `Scroll recipe ${index}`
 	}));
 	const screen = await render(MyMenuDashboard, { recipes });
+	// One phone screen, as in the app. Without a height nothing scrolls, and every recipe is in view.
+	screen.container.style.cssText = 'width: 390px; height: 700px';
 	const cards = screen.getByRole('button', { name: /^Open Scroll recipe/ });
 
-	await expect.poll(() => cards.elements().length).toBe(120);
+	const count = () => cards.elements().length;
+	/** The number of cards once it stays the same. How many steps fill a screen depends on its fonts. */
+	const settled = async () => {
+		let before = -1;
+		while (before !== count()) {
+			before = count();
+			await new Promise((resolve) => setTimeout(resolve, 300));
+		}
+		return before;
+	};
+
+	const first = await settled();
+	expect(first).toBeLessThan(recipes.length);
+	expect(first % 24).toBe(0);
 	expect(screen.getByRole('button', { name: /show more/i }).elements()).toHaveLength(0);
 
 	cards.elements().at(-1)!.scrollIntoView();
-	await expect.poll(() => cards.elements().length).toBe(240);
+	await expect.poll(count).toBeGreaterThan(first);
+	const next = await settled();
+	expect(next).toBeLessThan(recipes.length);
+	expect(next % 24).toBe(0);
 });
 
 test.each(['draft', 'existing'])(

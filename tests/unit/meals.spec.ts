@@ -321,6 +321,10 @@ describe('recipe-following meals', () => {
 		expect(meal.instructions[0]?.id).not.toBe(recipe.instructions[0]?.id);
 		expect(meal.instructionEvents[0]?.mealInstructionId).toBe(meal.instructions[0]?.id);
 
+		// Each look at the clock is a second later, as on a slow device with years of meals. Then the
+		// query pauses between any two records, and it still has to follow all it was made from.
+		let clock = 0;
+		vi.spyOn(performance, 'now').mockImplementation(() => (clock += 1_000));
 		const titles: string[] = [];
 		const subscription = liveMealCalendarRange(database, 'org_family', {
 			start: '2026-08-23',
@@ -332,6 +336,7 @@ describe('recipe-following meals', () => {
 			await vi.waitFor(() => expect(titles.at(-1)).toBe('Changed soup'));
 		} finally {
 			subscription.unsubscribe();
+			vi.mocked(performance.now).mockRestore();
 		}
 		expect(isRecipeFollowingMeal(await storedMeal(database, meal.id))).toBe(true);
 	});

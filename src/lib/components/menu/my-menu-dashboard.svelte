@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { ComponentProps } from 'svelte';
+	import { untrack, type ComponentProps } from 'svelte';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import SearchIcon from '@lucide/svelte/icons/search';
 
@@ -64,10 +64,14 @@
 	let lastSelectedRecipeId = $state<string | null>(null);
 	let recipeSearchQuery = $state('');
 	let selectedRecipeId = $state<string | null>(null);
-	/** Initial card window and the step each scroll adds; bounds the DOM for large libraries. */
-	const RECIPE_WINDOW_SIZE = 120;
+	/**
+	 * Initial card window and the step each scroll adds. A bigger screen gets the next step right
+	 * after the first, so this only bounds how many cards one search or scroll draws in one go.
+	 */
+	const RECIPE_WINDOW_SIZE = 24;
 	let displayedRecipeLimit = $state(RECIPE_WINDOW_SIZE);
-	let previousRecipeSearchQuery = '';
+	/** Follows the search field once a letter is on screen, so typing never waits for the results. */
+	let searchedQuery = $state('');
 	let screenScrollElement = $state<HTMLElement>();
 	let recipeScrollElement = $state<HTMLElement>();
 	let menuBarHeight = $state(0);
@@ -80,7 +84,7 @@
 		draftRecipe ?? recipes.find((recipe) => recipe.id === selectedRecipeId) ?? null
 	);
 	const rankedRecipeWindow = $derived(
-		rankRecipeWindow(recipes, recipeSearchQuery, displayedRecipeLimit)
+		rankRecipeWindow(recipes, searchedQuery, displayedRecipeLimit)
 	);
 	const displayedRecipes = $derived(rankedRecipeWindow.recipes);
 	const hasHiddenRecipes = $derived(rankedRecipeWindow.total > displayedRecipes.length);
@@ -89,9 +93,20 @@
 	);
 
 	$effect(() => {
-		if (recipeSearchQuery === previousRecipeSearchQuery) return;
-		previousRecipeSearchQuery = recipeSearchQuery;
-		displayedRecipeLimit = RECIPE_WINDOW_SIZE;
+		const query = recipeSearchQuery;
+		if (query === untrack(() => searchedQuery)) return;
+		// A frame draws the letter, and the timer inside it runs after that. The next letter cancels both.
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const frame = requestAnimationFrame(() => {
+			timer = setTimeout(() => {
+				searchedQuery = query;
+				displayedRecipeLimit = RECIPE_WINDOW_SIZE;
+			});
+		});
+		return () => {
+			cancelAnimationFrame(frame);
+			clearTimeout(timer);
+		};
 	});
 
 	// Re-created after every window growth, so it keeps loading while the sentinel stays in range.
@@ -246,7 +261,7 @@
 				</EmptyPlace>
 			{:else if displayedRecipes.length === 0}
 				<p class="py-16 text-center text-base text-muted-foreground">
-					{m.menu_no_recipes_match_query({ query: recipeSearchQuery })}
+					{m.menu_no_recipes_match_query({ query: searchedQuery })}
 				</p>
 			{:else}
 				<div

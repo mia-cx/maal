@@ -8,8 +8,10 @@ It draws itself when it appears. The parent needs `position: relative`.
 	/** A different `seed` gives a slightly different hand. */
 	let { seed = 0 }: { seed?: number } = $props();
 
-	let width = $state(0);
-	let height = $state(0);
+	/** The browser hands this over after its own layout. `clientWidth` would force one during loading. */
+	let box = $state.raw<DOMRectReadOnly>();
+	const width = $derived(Math.round(box?.width ?? 0));
+	const height = $derived(Math.round(box?.height ?? 0));
 
 	/** A fixed number from -1 to 1, so the same line always looks the same. */
 	const wobble = (index: number): number => Math.sin((seed + 1) * 12.9898 + index * 78.233);
@@ -28,7 +30,7 @@ It draws itself when it appears. The parent needs `position: relative`.
 	const duration = $derived(Math.round(300 + width * 0.35));
 </script>
 
-<span class="line" bind:clientWidth={width} bind:clientHeight={height} aria-hidden="true">
+<span class="line" bind:contentRect={box} aria-hidden="true">
 	{#if width > 0}
 		<svg {width} {height} viewBox="0 0 {width} {height}" style:--duration="{duration}ms">
 			<path d={path} pathLength="1" />

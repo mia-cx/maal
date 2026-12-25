@@ -3,7 +3,8 @@
 	import { onMount, tick } from 'svelte';
 	import { addDays, dailyScrollDays, dateFromKey, dateKey } from './schedule-date';
 	import DailyScheduleDay from './daily-schedule-day.svelte';
-	import { sortScheduledMeals } from './schedule-ordering';
+	import { DrawInTurn } from './draw-in-turn.svelte';
+	import { mealsByDate } from './schedule-ordering';
 	import type {
 		DailyScrollState,
 		Meal,
@@ -56,13 +57,24 @@
 	let restoringScroll = false;
 	let ignoreScrollPersistenceUntil = 0;
 
-	const dayName = (date: Date): string =>
-		new Intl.DateTimeFormat('en', { weekday: 'long' }).format(date);
+	/** More days than fit on one screen. */
+	const daysInView = 7;
+	const byDate = $derived(mealsByDate(plannedMeals));
+	/** Also the days above. They decide where the day on screen sits, so they can't get meals later. */
+	const daysUntilBelowScreen = $derived.by(() => {
+		const keys = days.map(dateKey);
+		return new Set(
+			keys.slice(0, keys.indexOf(dailyScroll?.date ?? dateKey(startDate)) + daysInView)
+		);
+	});
+	const drawn = new DrawInTurn(
+		() => days.map(dateKey).map((key) => ({ key, cost: byDate.get(key)?.length ?? 0 })),
+		() => daysUntilBelowScreen
+	);
+	const noMeals: Meal[] = [];
 	const mealsForDate = (date: Date): Meal[] => {
 		const key = dateKey(date);
-		return sortScheduledMeals(
-			plannedMeals.filter((meal) => meal.date === key || (!meal.date && meal.day === dayName(date)))
-		);
+		return (drawn.has(key) && byDate.get(key)) || noMeals;
 	};
 
 	const scrollToDate = async (date: Date, behavior: ScrollBehavior = 'auto', offset = 0) => {

@@ -3,7 +3,7 @@ import { uuidv7 } from 'uuidv7';
 
 import { householdAccessTables, type LocalCommand } from '$lib/client/local/commands.js';
 import type { MaalDatabase } from '$lib/client/local/database.js';
-import { decodeRows } from '$lib/client/local/decode-rows.js';
+import { decodeRows, isDeletedRow } from '$lib/client/local/decode-rows.js';
 import {
 	planMealCommand,
 	recipeProvenanceDetachCommands,
@@ -756,10 +756,9 @@ export const runRecipeRetention = async (
 		throw new TypeError('Recipe retention batch size must be between 1 and 100.');
 	}
 	const cutoff = Date.parse(now) - 30 * 86_400_000;
-	const { decoded: stored } = decodeRows(
-		StoredRecipeSchema,
-		await database.recipes.where('ownerUserId').equals(context.ownerUserId).toArray()
-	);
+	const rows = await database.recipes.where('ownerUserId').equals(context.ownerUserId).toArray();
+	// Every start runs this, and most recipes are not deleted, so those are not worth decoding.
+	const { decoded: stored } = decodeRows(StoredRecipeSchema, rows.filter(isDeletedRow));
 	const isPastRecovery = (record: StoredRecipe): boolean =>
 		isRecipeAggregate(record) &&
 		record.deletedAt !== null &&

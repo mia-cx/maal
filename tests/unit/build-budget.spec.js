@@ -2,8 +2,19 @@ import { describe, expect, it } from 'vitest';
 
 import {
 	collectStaticJavaScriptFiles,
-	findPageNodeIds
+	findPageNodeIds,
+	findPageWideHasSelectors
 } from '../../scripts/check-build-budget.mjs';
+
+it('finds the selectors that restyle a whole page, and only those', () => {
+	const pageWide =
+		'.group-has-badge\\:hidden:is(:where(.group\\/item):has([data-slot=badge]) *){display:none}';
+	const contained =
+		'html:has(.home) body{height:auto}.dish:has(.serve:hover) svg{top:0}.a *{top:0}';
+	expect(findPageWideHasSelectors(contained + pageWide)).toEqual([
+		'.group-has-badge\\:hidden:is(:where(.group\\/item):has([data-slot=badge]) *)'
+	]);
+});
 
 describe('initial SPA build budget', () => {
 	it('selects the layouts and leaf for the initial page', () => {

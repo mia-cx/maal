@@ -3,6 +3,7 @@
 	import ReinstatedBadge from '$lib/components/reinstated-badge.svelte';
 	import { cn } from '$lib/utils.js';
 	import CheckIcon from '@lucide/svelte/icons/check';
+	import { everyMinute } from './every-minute';
 	import { familiarityLabels } from './meal-labels';
 	import MealPlate from './meal-plate.svelte';
 	import { cookMinutes, formatMinutes, mealCanCheckIn, startCookingTime } from './meal-time';
@@ -49,7 +50,10 @@
 
 	const schedule = getScheduleContext();
 
-	let currentDate = $state(schedule.now());
+	const currentDate = $derived.by(() => {
+		everyMinute();
+		return schedule.now();
+	});
 	let pendingPointerId: number | null = null;
 	let dragStarted = false;
 	let suppressClick = false;
@@ -223,13 +227,7 @@
 		)
 	);
 
-	$effect(() => {
-		const interval = setInterval(() => (currentDate = schedule.now()), 60_000);
-		return () => {
-			clearInterval(interval);
-			clearLongPress();
-		};
-	});
+	$effect(() => clearLongPress);
 </script>
 
 {#snippet plate(size: string)}
