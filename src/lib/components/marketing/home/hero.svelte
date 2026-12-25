@@ -2,23 +2,35 @@
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { resolve } from '$app/paths';
 	import { ArrowRight } from '@lucide/svelte';
+	import * as m from '$lib/paraglide/messages';
 	import SketchedUnderline from '../sketched-underline.svelte';
 	import HeroCat from './hero-cat.svelte';
 	import HeroDish from './hero-dish.svelte';
 
 	const seats = [
-		['executive dysfunction', 'pot'],
-		['imperfect weeks', 'pizza'],
-		["people who can't meal plan", 'greens'],
-		['tab-hoarders', 'pancakes'],
-		['real life', 'burger'],
-		['low spoons', 'sushi'],
-		['households with moving parts', 'cake'],
-		['the 5PM food panic', 'taco'],
-		['fridge-staring season', 'dumplings'],
-		['people who live on backup meals', 'noodles'],
-		['decision fatigue', 'toast']
+		[m.landing_for_dysfunction(), 'pot'],
+		[m.landing_for_weeks(), 'pizza'],
+		[m.landing_for_planless(), 'greens'],
+		[m.landing_for_tabs(), 'pancakes'],
+		[m.landing_for_life(), 'burger'],
+		[m.landing_for_spoons(), 'sushi'],
+		[m.landing_for_households(), 'cake'],
+		[m.landing_for_panic(), 'taco'],
+		[m.landing_for_fridge(), 'dumplings'],
+		[m.landing_for_backup(), 'noodles'],
+		[m.landing_for_decisions(), 'toast']
 	] as const;
+	const start = m.landing_headline_start();
+	const end = m.landing_headline_end();
+	const headline = `${start} ${end}`;
+	/** Letters in the longer line when the phrase breaks into two as evenly as it can. */
+	const longerLine = (phrase: string) => {
+		const words = `${phrase}.`.split(' ');
+		const breaks = words.map((_, index) =>
+			Math.max(words.slice(0, index).join(' ').length, words.slice(index).join(' ').length)
+		);
+		return Math.min(...breaks);
+	};
 
 	/** How long a phrase stays before the next one. */
 	const PHRASE_MS = 4_000;
@@ -59,13 +71,17 @@
 
 <section class="hero">
 	<div class="invitation">
-		<h1 aria-label="Meal planning built for {seats[selected][0]}.">
-			Meal planning <span class="lead">built for</span>
+		<h1
+			aria-label="{headline} {seats[selected][0]}."
+			style:--letters={headline.length}
+			style:--line-letters={Math.max(start.length, end.length)}
+		>
+			{start} <span class="lead">{end}</span>
 			<span
 				class="slot"
 				role="radiogroup"
 				tabindex="-1"
-				aria-label="Meal planning built for"
+				aria-label={headline}
 				onpointerenter={() => (held = true)}
 				onpointerleave={() => (held = false)}
 				onfocusin={(event) => (held ||= (event.target as Element).matches(':focus-visible'))}
@@ -83,7 +99,11 @@
 					/>
 					<span class="choice" aria-hidden="true">
 						<label class="prev" for="seat-{wrap(index - 1)}">{@render arrow()}</label>
-						<span class="phrase" style:--letters={phrase.length}>
+						<span
+							class="phrase"
+							style:--letters={phrase.length}
+							style:--line-letters={longerLine(phrase)}
+						>
 							{phrase}.
 							<SketchedUnderline seed={index} />
 						</span>
@@ -92,8 +112,7 @@
 				{/each}
 			</span>
 		</h1>
-		<a href={resolve('/plan')} data-sveltekit-reload
-			>Start planning for free <ArrowRight size={20} /></a
+		<a href={resolve('/plan')} data-sveltekit-reload>{m.landing_start()} <ArrowRight size={20} /></a
 		>
 	</div>
 	<div class="table" aria-hidden="true">
@@ -139,7 +158,8 @@
 		padding: 1.5rem 0;
 	}
 	h1 {
-		font-size: min(7.25vw, 12svh, 8rem);
+		/* Each language gets one line, however long its headline is. */
+		font-size: min(7.25vw, 12svh, 8rem, calc(167vw / var(--letters)));
 		letter-spacing: var(--tracking-display);
 		line-height: 1.06;
 	}
@@ -250,7 +270,7 @@
 			--cat-size: min(59vw, 33svh);
 		}
 		h1 {
-			font-size: min(12vw, 7.15svh);
+			font-size: min(12vw, 7.15svh, calc(156vw / var(--line-letters)));
 		}
 		.lead {
 			display: block;
@@ -265,8 +285,8 @@
 			padding-inline: 0.5rem;
 		}
 		.phrase {
-			/* Two lines between the arrow targets, even on a narrow phone. */
-			font-size: min(1em, calc((100cqi - 88px) * 2.9 / var(--letters)));
+			/* Two lines between the arrow targets, in every language, even on a narrow phone. */
+			font-size: min(1em, calc((100cqi - 88px) * 1.7 / var(--line-letters)));
 			text-wrap: balance;
 		}
 		a {

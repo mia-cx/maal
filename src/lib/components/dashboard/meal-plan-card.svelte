@@ -64,7 +64,7 @@
 
 	const hasCheckIn = $derived(Boolean(meal.latestCheckIn));
 	const showCheckIn = $derived(Boolean(oncheckin && mealCanCheckIn(meal, currentDate)));
-	const checkInLabel = $derived(hasCheckIn ? 'Edit check-in' : 'Check in');
+	const checkInLabel = $derived(hasCheckIn ? m.plan_edit_check_in() : m.plan_check_in());
 	const cooking = $derived(cookMinutes(meal));
 	const prep = $derived(meal.prepTimeMinutes ?? 0);
 	const startTime = $derived(startCookingTime(meal));
@@ -388,7 +388,7 @@
 	<div
 		role="button"
 		tabindex="0"
-		aria-label={`Open ${meal.title}`}
+		aria-label={m.plan_open_meal({ title: meal.title })}
 		data-meal-card-id={meal.id}
 		data-layout={layout}
 		onpointerdown={startPickupCandidate}
