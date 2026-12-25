@@ -117,14 +117,15 @@
 									{m.app_household_copy()}
 								</span>
 							{/if}
+							<!-- Inside the item, because a menu may only hold items. -->
+							{#if view.household.householdId === failedHouseholdId}
+								<span role="alert" class="text-sm text-destructive" {@attach intoView}>
+									Could not switch households.
+								</span>
+							{/if}
 						</div>
 						{#if active}<CheckIcon />{/if}
 					</DropdownMenu.Item>
-					{#if view.household.householdId === failedHouseholdId}
-						<p role="alert" class="px-4 py-2 text-sm text-destructive" {@attach intoView}>
-							Could not switch households.
-						</p>
-					{/if}
 				{/each}
 				{#if households.length > 0}<DropdownMenu.Separator />{/if}
 				<DropdownMenu.Item onclick={() => goto(resolve('/household?create=1'))}>

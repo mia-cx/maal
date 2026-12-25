@@ -206,11 +206,10 @@
 	</DropdownMenu.Item>
 {/snippet}
 
+<!-- Goes inside the item, because a menu may only hold items. -->
 {#snippet problemAt(item: string)}
 	{#if menuError?.at === item}
-		<p role="alert" class="px-4 py-2 text-sm text-destructive" {@attach intoView}>
-			{menuError.text}
-		</p>
+		<span role="alert" class="text-sm text-destructive" {@attach intoView}>{menuError.text}</span>
 	{/if}
 {/snippet}
 
@@ -388,6 +387,7 @@
 										? 'Session check failed'
 										: (view.profile.email ?? 'Offline')}
 							</span>
+							{@render problemAt(view.profile.profileId)}
 						</div>
 						{#if active}
 							<CheckIcon />
@@ -395,7 +395,6 @@
 							<LockKeyholeIcon class="text-muted-foreground" />
 						{/if}
 					</DropdownMenu.Item>
-					{@render problemAt(view.profile.profileId)}
 				{/each}
 				{#if retainedSlotCount < MAX_AUTHENTICATED_SLOTS}
 					{@render linkItem(addProfileHref, PlusIcon, 'Add profile')}
@@ -434,18 +433,24 @@
 									m.notice_change_not_saved()
 								)}
 						>
-							<LockKeyholeIcon /> Lock profile
+							<LockKeyholeIcon />
+							<span class="grid min-w-0 leading-tight">
+								<span>Lock profile</span>
+								{@render problemAt('lock')}
+							</span>
 						</DropdownMenu.Item>
-						{@render problemAt('lock')}
 					{/if}
 					{#if (view.profile.authState === 'reauthRequired' || view.profile.authState === 'stale') && reauthHref(view)}
 						{@render linkItem(reauthHref(view)!, RefreshCwIcon, 'Reauthenticate')}
 					{/if}
 					{#if view.profile.authState !== 'signedOut'}
-						<DropdownMenu.Item closeOnSelect={false} onclick={() => void signOut(view)}
-							><LogOutIcon /> Sign out</DropdownMenu.Item
-						>
-						{@render problemAt('sign-out')}
+						<DropdownMenu.Item closeOnSelect={false} onclick={() => void signOut(view)}>
+							<LogOutIcon />
+							<span class="grid min-w-0 leading-tight">
+								<span>Sign out</span>
+								{@render problemAt('sign-out')}
+							</span>
+						</DropdownMenu.Item>
 					{/if}
 					<DropdownMenu.Item
 						variant="destructive"
