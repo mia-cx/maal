@@ -8,6 +8,7 @@
 import { Schema } from 'effect';
 import { uuidv7 } from 'uuidv7';
 
+import type { MealAggregate } from '$lib/domain/meals/schema.js';
 import {
 	CATALOG_ENTITY_KINDS,
 	CatalogSchemas,
@@ -178,6 +179,54 @@ export const requireCatalogRows = async (
 	const used = (key: 'foodId' | 'unitId') =>
 		new Set(ingredients.flatMap((ingredient) => ingredient[key] ?? []));
 	await readUsedRows(database, used('foodId'), used('unitId'));
+};
+
+interface MeasuredPart {
+	readonly unitId: string | null;
+	readonly baseUnitId: string | null;
+}
+
+/**
+ * `meals` without the foods and units D1 does not hold; their words stay. A recipe version is stored
+ * as it came, so it can name one. For copies the Worker makes itself, which have to succeed: a
+ * member's departure waits for them.
+ */
+export const withStoredCatalogRows = async (
+	database: D1Database,
+	meals: readonly MealAggregate[]
+): Promise<MealAggregate[]> => {
+	const foods = meals.flatMap(({ ingredients }) =>
+		ingredients.flatMap(({ foodId }) => foodId ?? [])
+	);
+	const units = meals
+		.flatMap((meal) => [...meal.ingredients, ...meal.instructionEvents, ...meal.nutritionFacts])
+		.flatMap(({ unitId }: MeasuredPart) => unitId ?? []);
+	const [storedFoods, storedUnits] = await Promise.all([
+		queryAll<{ id: string }>(
+			database,
+			`SELECT id FROM foods WHERE id IN (${JSON_IDS})`,
+			JSON.stringify([...new Set(foods)])
+		).then((rows) => new Set(rows.map(({ id }) => id))),
+		queryAll<{ id: string; base_unit_id: string }>(
+			database,
+			`SELECT id, base_unit_id FROM units WHERE id IN (${JSON_IDS})`,
+			JSON.stringify([...new Set(units)])
+		).then((rows) => new Map(rows.map((row) => [row.id, row.base_unit_id])))
+	]);
+	const isStored = ({ unitId, baseUnitId }: MeasuredPart) =>
+		unitId === null || storedUnits.get(unitId) === baseUnitId;
+	const withStoredUnit = <A extends MeasuredPart>(part: A): A =>
+		isStored(part) ? part : { ...part, unitId: null, baseUnitId: null };
+	return meals.map((meal) => ({
+		...meal,
+		ingredients: meal.ingredients.map((line) => ({
+			...withStoredUnit(line),
+			foodId: line.foodId !== null && storedFoods.has(line.foodId) ? line.foodId : null
+		})),
+		// An amount in a step can't lose its unit, so the step keeps only its text.
+		instructionEvents: meal.instructionEvents.filter(isStored),
+		nutritionFacts: meal.nutritionFacts.map(withStoredUnit)
+	}));
 };
 
 export const activeHouseholdIds = async (

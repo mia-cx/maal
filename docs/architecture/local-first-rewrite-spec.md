@@ -683,6 +683,14 @@ All endpoints use a versioned Effect envelope and the selected auth-slot URL.
 The Worker unseals the slot, trusts only its WorkOS subject, checks current membership and plan before reading
 domain D1 tables, and rejects owner/audience mismatch. Mutation IDs make retries idempotent.
 
+**Whose a stored row is, is what D1 says**, not what a pushed record names. A person writes only rows they own,
+a household only its own, a check-in only its reporter, and a recipe or meal only its own ingredients, steps,
+and other parts. A recipe also stays its owner's while a version of it remains. Every write names the owner in
+its SQL, and the batch commits only while no row it writes belongs to someone else. Otherwise nothing changes,
+no change is recorded, and the mutation gets a rejected receipt: `recipe_not_owned`,
+`catalog_row_not_editable`, or `record_not_owned`. The rest of the push goes on. `owned-rows.ts` holds the
+rule for live pushes, backfill, and MCP tools alike.
+
 ### 8.2 Ordering and reconciliation
 
 - Routine live mutations resolve latest-wins by committed D1 sequence within their named conflict group.
@@ -812,9 +820,10 @@ receiving new versions once no recipe-following meal there follows the recipe.
   the owner is still a member, so it never lands after the departure that copied the household's meals.
   The rejection carries no recipe content, and the device shows the §8.6 notice.
 - **Who may version.** The Worker rejects a version of a recipe that D1 holds, or holds versions of, under
-  another owner, with `recipe_not_owned`. Otherwise a member could version another member's followed
-  recipe and change what the household's meals show. A device never rewrites or deletes a version: a
-  push of an existing version ID, or a deletion of one, is rejected as `recipe_version_immutable`.
+  another owner, with `recipe_not_owned`, and one whose content is not that recipe. Otherwise a member could
+  version another member's followed recipe and change what the household's meals show. A device never
+  rewrites or deletes a version: a push of an existing version ID, or a deletion of one, is rejected as
+  `recipe_version_immutable`.
 - **Wire.** Household pulls and bootstrap pages carry `recipeVersion` changes with the complete version.
   They are pull-only: a household push of a `recipeVersion` is malformed.
 - **Order.** User and household scopes sync independently, so a meal can reach D1 before its recipe's
