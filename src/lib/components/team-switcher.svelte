@@ -21,7 +21,8 @@
 	import * as Sidebar from '$lib/components/ui/sidebar/index.js';
 	import { useSidebar } from '$lib/components/ui/sidebar/index.js';
 
-	let { database, label = 'Households' }: { database: MaalDatabase; label?: string } = $props();
+	let { database, label = m.settings_households() }: { database: MaalDatabase; label?: string } =
+		$props();
 	const sidebar = useSidebar();
 	let households = $state<readonly ProfileHouseholdView[]>([]);
 	let activeProfileId = $state<string | null>(null);
@@ -34,9 +35,13 @@
 			households[0] ??
 			null
 	);
-	const householdName = $derived(activeView?.household.name ?? 'No household');
+	const householdName = $derived(activeView?.household.name ?? m.household_none());
 	const householdMeta = $derived(
-		activeView?.detached ? m.app_household_copy() : activeView ? 'Household' : 'Create a household'
+		activeView?.detached
+			? m.app_household_copy()
+			: activeView
+				? m.app_household()
+				: m.app_create_household()
 	);
 
 	onMount(() => {
@@ -120,7 +125,7 @@
 							<!-- Inside the item, because a menu may only hold items. -->
 							{#if view.household.householdId === failedHouseholdId}
 								<span role="alert" class="text-sm text-destructive" {@attach intoView}>
-									Could not switch households.
+									{m.household_not_switched()}
 								</span>
 							{/if}
 						</div>
@@ -129,7 +134,8 @@
 				{/each}
 				{#if households.length > 0}<DropdownMenu.Separator />{/if}
 				<DropdownMenu.Item onclick={() => goto(resolve('/household?create=1'))}>
-					<PlusIcon /> New household
+					<PlusIcon />
+					{m.app_new_household()}
 				</DropdownMenu.Item>
 			</DropdownMenu.Content>
 		</DropdownMenu.Root>

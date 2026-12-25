@@ -5,9 +5,10 @@ import {
 	withoutJpegMetadata
 } from '$lib/domain/pictures.js';
 import * as m from '$lib/paraglide/messages';
+import { ReadableError } from '$lib/readable-error.js';
 
-/** A photo Maal can't use. Its message is the localized copy the editor shows. */
-export class PictureError extends Error {}
+/** A photo Maal can't use. The person can choose another one, so it is no error for Sentry. */
+export class PictureError extends ReadableError {}
 
 /** Reading a larger file can take all the memory a phone gives a page. Cameras stay well below it. */
 const MAX_PHOTO_MEGABYTES = 50;

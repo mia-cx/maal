@@ -21,6 +21,7 @@ import { requireCachedPermission } from '$lib/domain/household/permissions.js';
 
 import { resolveMeal } from '$lib/domain/meals/recipe-following.js';
 import { StoredMealSchema, isLiveMeal, isRecipeFollowingMeal } from '$lib/domain/meals/schema.js';
+import * as m from '$lib/paraglide/messages.js';
 
 import { catalogIdsInUse, collectCatalogIds, showsInHousehold } from './catalog-usage.js';
 import { executeLocalCommand } from './commands.js';
@@ -748,7 +749,7 @@ export const forkDetachedHouseholdSnapshot = async (
 		await database.households.add({
 			...household,
 			householdId: newHouseholdId,
-			name: input.name?.trim() || `${household.name} (local copy)`,
+			name: input.name?.trim() || m.household_copy_of({ name: household.name }),
 			createdByUserId: profile.workosUserId,
 			deletionState: 'active',
 			localOnly: true,

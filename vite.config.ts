@@ -32,7 +32,17 @@ const fewerFoodNames = [
 	}
 ];
 
+/**
+ * Only a build that reports errors makes source maps. The deploy sends them to Sentry and deletes
+ * the public ones. The server's stay linked, because Wrangler reads them when it bundles the Worker.
+ */
+const reportsErrors = Boolean(process.env.VITE_SENTRY_DSN);
+
 export default defineConfig({
+	environments: {
+		client: { build: { sourcemap: reportsErrors && 'hidden' } },
+		ssr: { build: { sourcemap: reportsErrors } }
+	},
 	plugins: [
 		tailwindcss(),
 		sveltekit({
@@ -91,6 +101,7 @@ export default defineConfig({
 					environment: 'node',
 					include: ['src/**/*.{test,spec}.{js,ts}', 'tests/unit/**/*.{test,spec}.{js,ts}'],
 					exclude: ['src/**/*.svelte.{test,spec}.{js,ts}', ...d1TestFiles],
+					setupFiles: ['tests/fixtures/english.ts'],
 					alias: fewerFoodNames,
 					// The first database a file opens also loads the catalog, which is slow on a busy machine.
 					testTimeout: 15_000,
@@ -103,6 +114,7 @@ export default defineConfig({
 					name: 'd1',
 					environment: 'node',
 					include: d1TestFiles,
+					setupFiles: ['tests/fixtures/english.ts'],
 					fileParallelism: false,
 					sequence: { groupOrder: 1 },
 					// These are integration checks, not five-second performance budgets.

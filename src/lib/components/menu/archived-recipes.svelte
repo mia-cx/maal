@@ -7,6 +7,7 @@
 
 	import * as m from '$lib/paraglide/messages';
 	import { getLocale } from '$lib/paraglide/runtime';
+	import { errorText } from '$lib/readable-error';
 	import MealPlate from '$lib/components/dashboard/meal-plate.svelte';
 	import { intoView } from '$lib/components/into-view.js';
 	import DeleteConfirmDialog from '$lib/components/delete-confirm-dialog.svelte';
@@ -89,7 +90,7 @@
 			clear();
 			deleteOpen = false;
 		} catch (cause) {
-			error = cause instanceof Error ? cause.message : m.menu_could_not_add_that_recipe();
+			error = errorText(cause, m.notice_change_not_saved());
 		} finally {
 			busy = false;
 		}

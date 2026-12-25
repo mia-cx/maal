@@ -1,10 +1,12 @@
 <script lang="ts">
 	import * as m from '$lib/paraglide/messages';
+	import { errorText } from '$lib/readable-error';
 	import UploadIcon from '@lucide/svelte/icons/upload';
 	import { intoView } from '$lib/components/into-view.js';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
-	import { drawings, isLinkImage, recipeImageSrc } from '$lib/menu/recipe-image';
+	import { drawingNames } from '$lib/menu/drawing-names';
+	import { drawingIds, drawingImage, isLinkImage, recipeImageSrc } from '$lib/menu/recipe-image';
 
 	/** Chooses a recipe's picture: a drawing from the library, a link, or an upload. The recipe's plate shows it live. */
 	let {
@@ -34,7 +36,7 @@
 			const picture = await onupload(file);
 			if (picture !== undefined) image = picture;
 		} catch (error) {
-			uploadError = error instanceof Error ? error.message : 'Could not upload that photo.';
+			uploadError = errorText(error, m.menu_photo_not_uploaded());
 		} finally {
 			uploading = false;
 		}
@@ -43,20 +45,21 @@
 
 <div role="group" aria-label={m.menu_picture()} class="grid gap-4">
 	<div class="grid grid-cols-[repeat(auto-fill,minmax(3.25rem,1fr))] gap-2">
-		{#each drawings as drawing (drawing.image)}
+		{#each drawingIds as id (id)}
+			{@const drawing = drawingImage(id)}
 			<button
 				type="button"
-				aria-label={drawing.name}
-				aria-pressed={image === drawing.image}
-				title={drawing.name}
+				aria-label={drawingNames[id]()}
+				aria-pressed={image === drawing}
+				title={drawingNames[id]()}
 				class={[
 					'aspect-square rounded-full bg-white p-1 ring-inset transition-shadow',
-					image === drawing.image ? 'ring-4 ring-brand' : 'ring-1 ring-border hover:ring-foreground'
+					image === drawing ? 'ring-4 ring-brand' : 'ring-1 ring-border hover:ring-foreground'
 				]}
-				onclick={() => (image = drawing.image)}
+				onclick={() => (image = drawing)}
 			>
 				<img
-					src={recipeImageSrc(drawing.image)}
+					src={recipeImageSrc(drawing)}
 					alt=""
 					loading="lazy"
 					class="size-full rounded-full object-cover"
@@ -76,11 +79,14 @@
 		</label>
 		{#if onupload}
 			<Button variant="secondary" disabled={uploading} onclick={() => fileInput.click()}>
-				<UploadIcon />
 				<!-- Both take their room, so the row stays as it is while a photo is prepared. -->
 				<span class="grid justify-items-center *:col-start-1 *:row-start-1">
-					<span class={uploading ? 'invisible' : undefined}>{m.menu_upload_photo()}</span>
-					<span class={uploading ? undefined : 'invisible'}>{m.menu_uploading()}</span>
+					{#each [{ label: m.menu_upload_photo(), shown: !uploading }, { label: m.menu_uploading(), shown: uploading }] as { label, shown } (label)}
+						<span class={['inline-flex items-center gap-2', !shown && 'invisible']}>
+							<UploadIcon />
+							{label}
+						</span>
+					{/each}
 				</span>
 			</Button>
 		{/if}

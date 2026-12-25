@@ -41,7 +41,7 @@
 				<Input
 					value={ingredient.amount}
 					oninput={(event) => updateIngredientAmount(ingredient.draftId, event.currentTarget.value)}
-					aria-label={`Ingredient ${index + 1} amount`}
+					aria-label={m.menu_ingredient_amount({ number: index + 1 })}
 					placeholder="2"
 				/>
 				<CatalogCombobox
@@ -50,7 +50,7 @@
 					freeText
 					value={ingredient.unit ?? ''}
 					onchange={(unit, unitId) => updateIngredientUnit(ingredient.draftId, unit, unitId)}
-					label={`Ingredient ${index + 1} unit`}
+					label={m.menu_ingredient_unit({ number: index + 1 })}
 					placeholder={m.menu_unit_placeholder_tablespoon()}
 					searchPlaceholder={m.household_search_units()}
 					options={$ingredientCatalogStore.units}
@@ -66,7 +66,7 @@
 					nameOf={foodIn}
 					value={ingredient.item}
 					onchange={(item, foodId) => updateIngredientItem(ingredient.draftId, item, foodId)}
-					label={`Ingredient ${index + 1}`}
+					label={m.menu_ingredient({ number: index + 1 })}
 					placeholder={m.menu_olive_oil()}
 					searchPlaceholder={m.household_search_foods()}
 					options={$ingredientCatalogStore.foods}

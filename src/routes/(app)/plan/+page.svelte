@@ -79,7 +79,7 @@
 		checkIns: [],
 		unreadable: { meals: [], checkIns: [], recipes: [] }
 	};
-	const readError = 'Your local meal plan could not be read.';
+	const readError = m.plan_not_read();
 	/** Scroll and mode changes arrive every frame; Dexie gets at most one write per interval. */
 	const uiStateWriteIntervalMs = 250;
 
@@ -283,7 +283,7 @@
 		const write = pendingUiStateWrite;
 		pendingUiStateWrite = null;
 		write?.().catch(() => {
-			error = 'Your schedule position could not be saved.';
+			error = m.plan_position_not_saved();
 		});
 	};
 
@@ -359,7 +359,7 @@
 				});
 			})
 			.catch(() => {
-				error = 'Your local meal plan could not be opened.';
+				error = m.billing_local_data_unavailable();
 			});
 		return () => {
 			subscription?.unsubscribe();
@@ -435,7 +435,7 @@
 	});
 </script>
 
-<svelte:head><title>Meal plan · Maal</title></svelte:head>
+<svelte:head><title>{m.settings_meal_plan()} · Maal</title></svelte:head>
 <svelte:window onpagehide={flushUiState} />
 
 {#if database}

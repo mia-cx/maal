@@ -204,7 +204,7 @@ const addRecipeToPool = async (page: Page) => {
 };
 
 const closeMealPreview = async (page: Page) => {
-	const close = page.getByRole('button', { name: 'Close meal preview' }).first();
+	const close = page.getByRole('button', { name: 'Close meal' }).first();
 	await expect(close).toBeVisible();
 	await page.keyboard.press('Escape');
 	await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -679,7 +679,7 @@ test.describe('meal sheet', () => {
 		await putRow(page, 'meals', { ...meal, deletedAt: '2026-08-24T11:00:00.000Z' });
 		await page.getByRole('button', { name: 'Save meal' }).click();
 
-		await expect(page.getByText('The meal is not available in this household.')).toBeVisible();
+		await expect(page.getByText('This meal isn’t in your plan anymore.')).toBeVisible();
 	});
 
 	test('rebinds temperature preferences after a locale change in another tab', async ({

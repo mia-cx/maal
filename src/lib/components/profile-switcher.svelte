@@ -170,7 +170,7 @@
 		runInMenu(
 			'sign-out',
 			() => signOutLocalProfile(database, view.profile.profileId),
-			'Sign-out needs a connection. Your local profile is still available.'
+			m.profile_sign_out_needs_connection()
 		);
 
 	const confirmRemoval = async () => {
@@ -181,7 +181,7 @@
 			await removeLocalProfileFromDevice(database, removeProfile.profile.profileId);
 			removeOpen = false;
 		} catch {
-			message = 'This profile could not be removed. Check the connection and try again.';
+			message = m.profile_not_removed();
 		} finally {
 			pending = false;
 		}
@@ -222,8 +222,10 @@
 <Dialog.Root bind:open={unlockOpen}>
 	<Dialog.Content class="sm:max-w-sm">
 		<Dialog.Header>
-			<Dialog.Title>Open {unlockProfile?.profile.displayName ?? 'profile'}</Dialog.Title>
-			<Dialog.Description>Enter this profile’s local PIN.</Dialog.Description>
+			<Dialog.Title
+				>{m.profile_open({ name: unlockProfile?.profile.displayName ?? '' })}</Dialog.Title
+			>
+			<Dialog.Description>{m.profile_enter_pin()}</Dialog.Description>
 		</Dialog.Header>
 		{#if unlockProfile}
 			<ProfileUnlockForm
@@ -242,7 +244,8 @@
 					removeOpen = true;
 				}}
 			>
-				<Trash2Icon /> Remove from this device
+				<Trash2Icon />
+				{m.profile_remove_from_device()}
 			</Button>
 		{/if}
 	</Dialog.Content>
@@ -251,11 +254,8 @@
 <Dialog.Root bind:open={manageOpen}>
 	<Dialog.Content class="sm:max-w-sm">
 		<Dialog.Header>
-			<Dialog.Title>Profile PIN</Dialog.Title>
-			<Dialog.Description>
-				This is a casual lock for a shared device, not encryption. Sync can continue while the
-				profile is locked.
-			</Dialog.Description>
+			<Dialog.Title>{m.profile_pin()}</Dialog.Title>
+			<Dialog.Description>{m.settings_pin_explained()}</Dialog.Description>
 		</Dialog.Header>
 		<form
 			class="grid gap-3"
@@ -270,10 +270,10 @@
 					inputmode="numeric"
 					pattern="[0-9][0-9][0-9][0-9][0-9]?[0-9]?[0-9]?[0-9]?"
 					maxlength={8}
-					placeholder="Current PIN"
+					placeholder={m.settings_current_pin()}
 					bind:value={currentPin}
 					autocomplete="current-password"
-					aria-label="Current PIN"
+					aria-label={m.settings_current_pin()}
 				/>
 			{/if}
 			<Input
@@ -281,10 +281,10 @@
 				inputmode="numeric"
 				pattern="[0-9][0-9][0-9][0-9][0-9]?[0-9]?[0-9]?[0-9]?"
 				maxlength={8}
-				placeholder="4 to 8 numbers"
+				placeholder={m.settings_pin_rule()}
 				bind:value={newPin}
 				autocomplete="new-password"
-				aria-label="New PIN"
+				aria-label={m.settings_new_pin()}
 			/>
 			{#if message}
 				<p class="text-sm text-destructive" role="alert" {@attach intoView}>{message}</p>
@@ -295,10 +295,11 @@
 						type="button"
 						variant="secondary"
 						disabled={pending}
-						onclick={() => void removePin()}>Remove PIN</Button
+						onclick={() => void removePin()}>{m.settings_remove_pin()}</Button
 					>
 				{/if}
-				<Button type="submit" disabled={pending || newPin.length < 4}>Save PIN</Button>
+				<Button type="submit" disabled={pending || newPin.length < 4}>{m.profile_save_pin()}</Button
+				>
 			</Dialog.Footer>
 		</form>
 	</Dialog.Content>
@@ -306,9 +307,9 @@
 
 <DeleteConfirmDialog
 	bind:open={removeOpen}
-	title={`Remove ${removeProfile?.profile.displayName ?? 'this profile'} from this device?`}
-	description="Private recipes, preferences, and unsent work for this profile will be removed. Household data stays when another local member can access it."
-	confirmLabel="Remove profile"
+	title={m.profile_remove_title({ name: removeProfile?.profile.displayName ?? '' })}
+	description={m.profile_remove_description()}
+	confirmLabel={m.profile_remove()}
 	busy={pending}
 	error={message || null}
 	onconfirm={confirmRemoval}
@@ -320,7 +321,7 @@
 				class="sm:mr-auto"
 				onclick={() => removeProfile && void openPortableData(removeProfile.profile.profileId)}
 			>
-				Export data first
+				{m.data_export_first()}
 			</Button>
 		{/if}
 	{/snippet}
@@ -347,13 +348,13 @@
 							/>
 							<div class="grid flex-1 text-start text-sm leading-tight wrap-anywhere">
 								<span class="font-medium">{activeView.profile.displayName}</span>
-								<span class="text-xs">{activeView.profile.email ?? 'Offline profile'}</span>
+								<span class="text-xs">{activeView.profile.email ?? m.profile_offline()}</span>
 							</div>
 						{:else}
 							<span class="grid size-9 shrink-0 place-items-center rounded-full bg-field"
 								><PlusIcon class="size-4" /></span
 							>
-							<span>Add a profile</span>
+							<span>{m.settings_add_profile()}</span>
 						{/if}
 						<ChevronsUpDownIcon class="ms-auto size-4" />
 					</Sidebar.MenuButton>
@@ -381,11 +382,9 @@
 						<div class="grid min-w-0 flex-1 leading-tight">
 							<span class="font-medium">{view.profile.displayName}</span>
 							<span class="text-sm text-muted-foreground">
-								{view.profile.authState === 'reauthRequired'
-									? 'Reauthentication needed'
-									: view.profile.authState === 'stale'
-										? 'Session check failed'
-										: (view.profile.email ?? 'Offline')}
+								{view.profile.authState === 'reauthRequired' || view.profile.authState === 'stale'
+									? m.settings_session_ended()
+									: (view.profile.email ?? m.profile_offline())}
 							</span>
 							{@render problemAt(view.profile.profileId)}
 						</div>
@@ -397,19 +396,20 @@
 					</DropdownMenu.Item>
 				{/each}
 				{#if retainedSlotCount < MAX_AUTHENTICATED_SLOTS}
-					{@render linkItem(addProfileHref, PlusIcon, 'Add profile')}
+					{@render linkItem(addProfileHref, PlusIcon, m.settings_add_profile())}
 				{:else}
 					<p class="px-4 py-2 text-sm text-pretty text-muted-foreground">
-						Eight profiles are already signed in on this device. Sign out of one to add another.
+						{m.profile_limit()}
 					</p>
 				{/if}
 				<TestProfile {database} as="menu" />
 				<DropdownMenu.Separator />
-				{@render linkItem('/settings/account', Settings2Icon, 'Settings')}
+				{@render linkItem('/settings/account', Settings2Icon, m.settings_settings())}
 				{#if activeProfile}
 					{@const view = activeProfile}
 					<DropdownMenu.Item onclick={() => void openPortableData(view.profile.profileId)}>
-						<PackageOpenIcon /> Import or export data
+						<PackageOpenIcon />
+						{m.data_title()}
 					</DropdownMenu.Item>
 					<DropdownMenu.Item
 						onclick={() => {
@@ -421,7 +421,7 @@
 						}}
 					>
 						<KeyRoundIcon />
-						{view.profile.lockPolicy === 'pin' ? 'Change profile PIN' : 'Set profile PIN'}
+						{view.profile.lockPolicy === 'pin' ? m.settings_change_pin() : m.settings_set_pin()}
 					</DropdownMenu.Item>
 					{#if view.profile.lockPolicy === 'pin'}
 						<DropdownMenu.Item
@@ -435,19 +435,19 @@
 						>
 							<LockKeyholeIcon />
 							<span class="grid min-w-0 leading-tight">
-								<span>Lock profile</span>
+								<span>{m.profile_lock()}</span>
 								{@render problemAt('lock')}
 							</span>
 						</DropdownMenu.Item>
 					{/if}
 					{#if (view.profile.authState === 'reauthRequired' || view.profile.authState === 'stale') && reauthHref(view)}
-						{@render linkItem(reauthHref(view)!, RefreshCwIcon, 'Reauthenticate')}
+						{@render linkItem(reauthHref(view)!, RefreshCwIcon, m.settings_sign_in_again())}
 					{/if}
 					{#if view.profile.authState !== 'signedOut'}
 						<DropdownMenu.Item closeOnSelect={false} onclick={() => void signOut(view)}>
 							<LogOutIcon />
 							<span class="grid min-w-0 leading-tight">
-								<span>Sign out</span>
+								<span>{m.profile_sign_out()}</span>
 								{@render problemAt('sign-out')}
 							</span>
 						</DropdownMenu.Item>
@@ -458,8 +458,11 @@
 							message = '';
 							removeProfile = view;
 							removeOpen = true;
-						}}><Trash2Icon /> Remove from this device</DropdownMenu.Item
+						}}
 					>
+						<Trash2Icon />
+						{m.profile_remove_from_device()}
+					</DropdownMenu.Item>
 				{/if}
 			</DropdownMenu.Content>
 		</DropdownMenu.Root>

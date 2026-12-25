@@ -53,6 +53,8 @@ import {
 	type RecipeAggregate
 } from '$lib/domain/recipes/schema.js';
 import { justAfter, type ContentVersion } from '$lib/domain/recipes/versions.js';
+import * as m from '$lib/paraglide/messages.js';
+import { ReadableError } from '$lib/readable-error.js';
 
 import { loadMealResolution, resolveLocalMeal, resolveLocalMealVersion } from './resolution.js';
 import { mealTombstone } from './retention.js';
@@ -126,10 +128,7 @@ const timeAfter = (
 const requireMeal = (record: unknown, householdId: string, operation: string): LiveMeal => {
 	const stored = decode(StoredMealSchema, record, operation);
 	if (!isLiveMeal(stored) || stored.householdId !== householdId || stored.deletedAt !== null) {
-		throw new LocalDecodeError({
-			operation,
-			message: 'The meal is not available in this household.'
-		});
+		throw new ReadableError(m.plan_meal_gone());
 	}
 	return stored;
 };
@@ -137,7 +136,7 @@ const requireMeal = (record: unknown, householdId: string, operation: string): L
 const requireRecipe = (record: unknown, operation: string): RecipeAggregate => {
 	const stored = decode(StoredRecipeSchema, record, operation);
 	if (!isRecipeAggregate(stored) || stored.deletedAt !== null) {
-		throw new LocalDecodeError({ operation, message: 'The recipe is not available.' });
+		throw new ReadableError(m.menu_recipe_gone());
 	}
 	return stored;
 };

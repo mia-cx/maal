@@ -88,7 +88,7 @@
 			mcpServerCopied = true;
 		} catch (cause) {
 			console.error('Failed to copy MCP server URL', cause);
-			mcpServerCopyError = 'Could not copy the MCP server address.';
+			mcpServerCopyError = m.settings_mcp_address_copy_failed();
 		}
 	};
 </script>

@@ -26,6 +26,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import * as Command from '$lib/components/ui/command';
 	import * as Popover from '$lib/components/ui/popover';
+	import * as m from '$lib/paraglide/messages.js';
 	import { normalizedAlias } from '$lib/taxonomy/aliases.js';
 	import { cn } from '$lib/utils.js';
 
@@ -35,9 +36,9 @@
 		label,
 		options,
 		disabled = false,
-		placeholder = 'Select option',
-		searchPlaceholder = 'Search...',
-		emptyText = 'No results found.',
+		placeholder = m.app_select_option(),
+		searchPlaceholder = m.app_search(),
+		emptyText = m.app_no_results(),
 		freeText = false,
 		nameOf = (text: string) => text.trim(),
 		onchange,

@@ -10,6 +10,7 @@ import {
 	AccountDeletionSchema,
 	type AccountDeletionBlockReason
 } from '$lib/domain/account-deletion.js';
+import * as m from '$lib/paraglide/messages.js';
 import { getLocale } from '$lib/paraglide/runtime.js';
 
 type Fetch = typeof globalThis.fetch;
@@ -71,21 +72,21 @@ export const restoreAccount = async (
 	);
 };
 
-const list = new Intl.ListFormat('en', { type: 'conjunction' });
-
 /** What the person reads when a request fails, naming what to do next. */
 export const accountRequestMessage = (cause: unknown): string => {
 	if (cause instanceof AccountDeletionBlocked) {
-		const households = list.format(cause.households);
+		const households = new Intl.ListFormat(getLocale(), { type: 'conjunction' }).format(
+			cause.households
+		);
 		return cause.reason === 'billing_owner_required'
-			? `You pay for ${households}. Cancel the plan or transfer billing first.`
-			: `You’re the only manager of ${households}. Make someone else a manager first.`;
+			? m.deletion_you_pay({ households })
+			: m.deletion_only_manager({ households });
 	}
 	if (cause instanceof AccountRequestFailed) {
-		if (cause.reason === 'signIn') return 'You’re signed out. Sign in again, then retry.';
-		if (cause.reason === 'expired') return 'This account can no longer be restored.';
+		if (cause.reason === 'signIn') return m.deletion_signed_out();
+		if (cause.reason === 'expired') return m.deletion_expired();
 	}
-	return 'Maal can’t be reached. Check your connection and try again.';
+	return m.app_unreachable();
 };
 
 export const formatDeletionDate = (date: Date): string =>

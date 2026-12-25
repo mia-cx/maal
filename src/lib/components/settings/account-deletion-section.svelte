@@ -12,6 +12,7 @@
 	import { intoView } from '$lib/components/into-view.js';
 	import { Button } from '$lib/components/ui/button/index.js';
 	import type { Profile } from '$lib/domain/household/contracts.js';
+	import * as m from '$lib/paraglide/messages.js';
 
 	let {
 		database,
@@ -52,7 +53,7 @@
 			async () => {
 				exported = exportedMessage(await downloadPortableArchive(database, profile.profileId));
 			},
-			() => 'Your data couldn’t be exported. Try again.'
+			() => m.data_export_failed()
 		);
 	const deleteAccount = () =>
 		run(async () => {
@@ -62,21 +63,21 @@
 	const restore = () => run(() => restoreAccount(database, slot), accountRequestMessage);
 </script>
 
-<section aria-label="Delete account" class="grid justify-items-start gap-4">
+<section aria-label={m.deletion_delete()} class="grid justify-items-start gap-4">
 	{#if recoverableUntil && restorable}
 		<p class="text-base font-medium">
-			This account will be deleted on {formatDeletionDate(recoverableUntil)}.
+			{m.deletion_will_be_deleted({ date: formatDeletionDate(recoverableUntil) })}
 		</p>
 		<Button disabled={pending} onclick={() => void restore()}>
-			{pending ? 'Restoring…' : 'Restore account'}
+			{pending ? m.deletion_restoring() : m.deletion_restore()}
 		</Button>
 	{:else if recoverableUntil}
 		<p class="max-w-prose text-base text-pretty">
-			This account was deleted on {formatDeletionDate(recoverableUntil)}. Its data on this device
-			stays until you remove the profile.
+			{m.deletion_was_deleted({ date: formatDeletionDate(recoverableUntil) })}.
+			{m.deletion_data_stays()}
 		</p>
 	{:else if signInHref}
-		<Button variant="secondary" href={signInHref}>Sign in to delete account</Button>
+		<Button variant="secondary" href={signInHref}>{m.deletion_sign_in_first()}</Button>
 	{:else}
 		<Button
 			variant="destructive"
@@ -86,22 +87,22 @@
 				confirmOpen = true;
 			}}
 		>
-			Delete account
+			{m.deletion_delete()}
 		</Button>
 	{/if}
 	{#if error && !confirmOpen}
 		<p class="text-sm text-destructive" role="alert" {@attach intoView}>{error}</p>
 		{#if signInHref}
-			<Button variant="secondary" href={signInHref}>Sign in</Button>
+			<Button variant="secondary" href={signInHref}>{m.app_sign_in()}</Button>
 		{/if}
 	{/if}
 </section>
 
 <DeleteConfirmDialog
 	bind:open={confirmOpen}
-	title={`Delete the account of ${profile.displayName}?`}
-	description="Sync and MCP access stop now, on every device. You can restore the account for 30 days. After that, your recipes, preferences, and check-ins are deleted for good. Other members of your household keep the meals you planned."
-	confirmLabel="Delete account"
+	title={m.deletion_title({ name: profile.displayName })}
+	description={m.deletion_explained()}
+	confirmLabel={m.deletion_delete()}
 	busy={pending}
 	{error}
 	status={exported}
@@ -112,7 +113,7 @@
 			class="sm:me-auto"
 			variant="secondary"
 			disabled={pending}
-			onclick={() => void exportData()}>Export data first</Button
+			onclick={() => void exportData()}>{m.data_export_first()}</Button
 		>
 	{/snippet}
 </DeleteConfirmDialog>

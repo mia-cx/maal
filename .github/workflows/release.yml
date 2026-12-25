@@ -5,8 +5,8 @@ name: Release
 #
 # There is no workflow-wide concurrency: GitHub replaces a pending run in a group with the newest
 # one, which would let an ordinary push cancel a release waiting behind another run. Each deploy
-# environment queues on its own in deploy.yml instead, where the newest pending deploy of the same
-# environment always contains the one it replaces.
+# environment queues on its own instead, staging together with its checks and production in deploy.yml,
+# where the newest pending deploy of the same environment always contains the one it replaces.
 on:
   push:
     branches:
@@ -143,10 +143,12 @@ jobs:
     name: Deploy to staging
     # A production redeploy leaves staging on main rather than rolling it back to the release.
     if: github.event_name == 'push'
-    # Staging deploys main as it stands when the deploy gets its slot, so a late or re-run push never rolls it back.
-    uses: ./.github/workflows/deploy.yml
-    with:
-      environment: staging
+    # Staging checks and deploys main as it stands when this gets its slot, so a late or re-run push never
+    # rolls it back. The name differs from the group in deploy.yml, which would otherwise wait for itself.
+    concurrency:
+      group: staging-checks-and-deploy
+      cancel-in-progress: false
+    uses: ./.github/workflows/staging.yml
     secrets: inherit
     permissions:
       contents: read

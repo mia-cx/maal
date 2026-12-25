@@ -82,7 +82,7 @@ test('the copy of a household still says which meals are missing once it opens',
 
 	render(HouseholdPage);
 	await page.getByRole('button', { name: 'Make editable copy' }).click();
-	await page.getByRole('dialog').getByRole('button', { name: 'Make local copy' }).click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Make copy' }).click();
 
 	await expect
 		.poll(async () => (await database.uiState.get(activeHouseholdKey(profileId)))?.value)

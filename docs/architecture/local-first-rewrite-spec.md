@@ -758,7 +758,7 @@ and that no recipe or version of its owner and no meal of a household it is shar
 other purges left, so deleting a recipe for good, an account, or a household needs no picture step of its own. One
 statement finds these pictures and sets `deleting_since`, so a use that commits at the same time either keeps its
 picture or comes after the deletion. Then the job deletes the file and last the row, so an interrupted run finds
-the picture again. An upload in between gets a `503`, and the device sends it again later. The 7 days cover an
+the picture again. An upload in between gets a `423`, and the device sends it again later. The 7 days cover an
 upload whose recipe has not synced yet.
 
 ## 8. Sync protocol

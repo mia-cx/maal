@@ -48,7 +48,7 @@ export const putPicture = async (input: PictureRequest, request: Request): Promi
 	});
 	if (result === 'limit_reached') return refuse(429, 'picture_limit_reached');
 	// The device sends it again once the nightly job is done with the old file.
-	if (result === 'being_deleted') return refuse(503, 'picture_being_deleted');
+	if (result === 'being_deleted') return refuse(423, 'picture_being_deleted');
 	if (result === 'not_yours') return refuse(409, 'picture_not_yours');
 	return new Response(null, { status: 204 });
 };

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import * as m from '$lib/paraglide/messages';
+	import { errorText } from '$lib/readable-error';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import * as Sheet from '$lib/components/ui/sheet';
 	import DeleteConfirmDialog from '$lib/components/delete-confirm-dialog.svelte';
@@ -397,7 +398,7 @@
 			// An import without a picture leaves a photo that is still being prepared.
 			if (importedRecipe.image || picture === 'unchanged') picture = 'chosen';
 		} catch (error) {
-			importError = error instanceof Error ? error.message : 'Could not import that recipe.';
+			importError = errorText(error, m.menu_recipe_not_imported());
 		} finally {
 			importBusy = false;
 		}
@@ -444,7 +445,7 @@
 			);
 			open = false;
 		} catch (error) {
-			saveError = error instanceof Error ? error.message : 'Could not save recipe.';
+			saveError = errorText(error, m.menu_recipe_not_saved());
 		} finally {
 			saveBusy = false;
 		}
@@ -465,7 +466,7 @@
 			deleteConfirmOpen = false;
 			open = false;
 		} catch (error) {
-			deleteError = error instanceof Error ? error.message : 'Could not delete recipe.';
+			deleteError = errorText(error, m.menu_recipe_not_archived());
 		} finally {
 			deleteBusy = false;
 		}

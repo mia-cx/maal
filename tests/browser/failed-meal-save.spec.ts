@@ -6,9 +6,10 @@ import ScheduleDashboard from '$lib/components/dashboard/schedule-dashboard.svel
 import { dateKey } from '$lib/components/dashboard/schedule-date.js';
 import type { Meal } from '$lib/components/dashboard/schedule-types.js';
 import { myMenuRecipes } from '$lib/components/menu/my-menu-fixtures.js';
+import { LocalQuotaExceededError } from '$lib/domain/contracts/errors.js';
 import '../../src/routes/layout.css';
 
-const storageFull = 'The device has no storage available.';
+const storageFull = 'This device has no storage left, so nothing was saved.';
 const leftovers: Meal = {
 	id: 'leftovers',
 	title: 'Leftovers night',
@@ -33,7 +34,9 @@ const props = {
 const failsOnce = <Result>(result: Result) =>
 	vi
 		.fn<(...input: unknown[]) => Promise<Result>>()
-		.mockRejectedValueOnce(new Error(storageFull))
+		.mockRejectedValueOnce(
+			new LocalQuotaExceededError({ operation: 'save', message: 'For developers only.' })
+		)
 		.mockImplementation(async () => result);
 const problem = page.getByRole('dialog').getByRole('alert');
 const addMeal = () => page.getByRole('button', { name: 'Add meal' }).last().click();

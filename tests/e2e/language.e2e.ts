@@ -59,6 +59,16 @@ test('a translated address opens the planner in that language, also offline', as
 	await expect(signIn(page, 'Anmelden')).toBeVisible();
 });
 
+test('a choice holds until the page closes when the browser stores nothing', async ({ page }) => {
+	await page.addInitScript(() => {
+		Storage.prototype.setItem = () => {
+			throw new DOMException('Blocked', 'QuotaExceededError');
+		};
+	});
+	await page.goto('/nl/plan');
+	await expect(signIn(page, 'Inloggen')).toBeVisible();
+});
+
 test.describe('on a Dutch device', () => {
 	test.use({ locale: 'nl-NL' });
 

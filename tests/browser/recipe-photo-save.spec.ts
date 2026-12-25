@@ -1,6 +1,6 @@
 import Dexie from 'dexie';
 import { uuidv7 } from 'uuidv7';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 
@@ -9,14 +9,18 @@ import type { MaalDatabase } from '$lib/client/local/database.js';
 import { removeProfileFromDevice } from '$lib/client/local/profiles.js';
 import { createRecipeFromEditor, readRecipeLibrary } from '$lib/client/recipes/index.js';
 import { attachWaitingPhotos } from '$lib/client/recipes/save-with-picture.js';
-import { drawings } from '$lib/menu/recipe-image.js';
+import { lostPhotoMessage } from '$lib/client/pictures/store.js';
+import { LocalQuotaExceededError } from '$lib/domain/contracts/errors.js';
+import * as m from '$lib/paraglide/messages.js';
+import { drawingNames } from '$lib/menu/drawing-names.js';
+import { drawingImage } from '$lib/menu/recipe-image.js';
 import MenuPage from '../../src/routes/(app)/menu/+page.svelte';
 import '../../src/routes/layout.css';
 
 /** The menu as someone uses it, on the real local database, with photos that are ready on demand. */
 const ownerUserId = 'user_alice';
 const profileId = 'profile-alice';
-const drawing = drawings[0]!;
+const drawing = { name: drawingNames.pasta(), image: drawingImage('pasta') };
 let database: MaalDatabase;
 let finishPhoto: () => void;
 
@@ -231,6 +235,10 @@ test('a photo that is not ready leaves the device with its profile', async () =>
 });
 
 test('a photo that turns out unusable after the save says so', async () => {
+	// `hooks.client.ts` sends these to Sentry, and someone can solve this one by choosing another photo.
+	const reported = vi.fn();
+	window.addEventListener('unhandledrejection', reported);
+	onTestFinished(() => window.removeEventListener('unhandledrejection', reported));
 	await open('Soup');
 	await title.fill('Tomato soup');
 	await pickPhoto('not a photo');
@@ -241,4 +249,18 @@ test('a photo that turns out unusable after the save says so', async () => {
 		.toHaveTextContent(/“Tomato soup” was saved without its photo\. Maal can't read this file/);
 	expect(await stored('Tomato soup')).toMatchObject({ imageUrl: null });
 	expect(await keptPhotos()).toBe(0);
+	expect(reported).not.toHaveBeenCalled();
+});
+
+test('a device without room for the photo says so in the person’s language', () => {
+	const full = new LocalQuotaExceededError({
+		operation: 'save picture',
+		message: 'For developers.'
+	});
+	expect(lostPhotoMessage('Soup', full)).toBe(
+		`${m.menu_saved_without_photo({ title: 'Soup' })} ${m.app_device_full()}`
+	);
+	expect(lostPhotoMessage('Soup', new Error('For developers.'))).toBe(
+		m.menu_saved_without_photo({ title: 'Soup' })
+	);
 });

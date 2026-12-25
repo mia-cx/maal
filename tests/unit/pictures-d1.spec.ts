@@ -1,6 +1,8 @@
 import type { Miniflare } from 'miniflare';
 import { uuidv7 } from 'uuidv7';
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+
+vi.mock('$lib/server/sync/auth.js', () => ({ authenticateSyncSlot: vi.fn() }));
 
 import type { LiveMeal } from '$lib/domain/meals/schema.js';
 import { newPictureId, pictureAddress } from '$lib/domain/pictures.js';
@@ -16,8 +18,12 @@ import {
 } from '$lib/server/domain/remote-port.js';
 import { HouseholdAdministrationRepository } from '$lib/server/household-administration/repository.js';
 import { candidateFromToolRecipe, customMealFromArgs } from '$lib/server/mcp/builders.js';
+import { withErrorReports } from '$lib/server/observability/report-error.js';
 import { getPicture, putPicture } from '$lib/server/pictures/http.js';
 import { deleteUnusedPictures } from '$lib/server/pictures/store.js';
+import { authenticateSyncSlot } from '$lib/server/sync/auth.js';
+
+import { PUT } from '../../src/routes/api/auth-slots/[slot]/pictures/[pictureId]/+server.js';
 
 import { MCP_TEST_DEVICE, createMcpTestDatabase } from './mcp-test-helpers.js';
 
@@ -459,6 +465,64 @@ test.each([
 	expect(await leftInStorage()).toEqual({ rows: 0, objects: 0 });
 });
 
+describe('what Sentry hears of an upload', () => {
+	const send = vi.fn<typeof fetch>(async () => new Response('{}'));
+
+	/** Sends a picture through the route, as the Worker runs it. Returns the status and what was sent. */
+	const upload = async (body: Uint8Array<ArrayBuffer>, images: R2Bucket) => {
+		const id = await newPictureId('alice', body.buffer);
+		vi.mocked(authenticateSyncSlot).mockResolvedValue(as('alice', ['org_home'], id).actor);
+		vi.stubGlobal('fetch', send);
+		const waiting: Promise<unknown>[] = [];
+		const env = { DB: database, IMAGES: images, SENTRY_DSN: 'https://key@sentry.example/1' };
+		const { status } = await withErrorReports(
+			{ env: env as never, ctx: { waitUntil: (promise) => void waiting.push(promise) } },
+			() =>
+				PUT({
+					params: { slot: 'slot_alice', pictureId: id },
+					platform: { env },
+					request: new Request(`https://maal.is/pictures/${id}`, {
+						method: 'PUT',
+						headers: { 'content-length': String(body.byteLength) },
+						body
+					})
+				} as never)
+		);
+		await Promise.all(waiting);
+		vi.unstubAllGlobals();
+		return { id, status, sent: send.mock.calls.map(([, init]) => String(init?.body)) };
+	};
+
+	beforeEach(async () => {
+		send.mockClear();
+		// Any day in this household's plan: the route reads the real clock.
+		await addHousehold('org_home', ['alice']);
+		await run("UPDATE billing_subscriptions SET current_period_end = '2099-01-01T00:00:00.000Z'");
+	});
+
+	test('nothing about a file the person can replace', async () => {
+		const text = new TextEncoder().encode('not a photo');
+		const large = new Uint8Array(3 * 1024 * 1024 + 1);
+		expect(await upload(text, bucket)).toMatchObject({ status: 415, sent: [] });
+		expect(await upload(large, bucket)).toMatchObject({ status: 413, sent: [] });
+	});
+
+	test('that storage failed, without saying which picture', async () => {
+		const down = {
+			head: (key: string) => {
+				const error = new Error(`R2 can't reach ${key}`);
+				error.stack = `Error: ${error.message}\n    at storePicture (worker.js:12:34)`;
+				return Promise.reject(error);
+			}
+		} as unknown as R2Bucket;
+		const { id, status, sent } = await upload(PICTURE, down);
+		expect(status).toBe(503);
+		expect(sent).toHaveLength(1);
+		expect(sent[0]).toContain('storePicture');
+		expect(sent[0]).not.toContain(id);
+	});
+});
+
 describe('the nightly cleanup', () => {
 	beforeEach(async () => {
 		picture = await newPictureId('alice', PICTURE.buffer);
@@ -493,7 +557,7 @@ describe('the nightly cleanup', () => {
 		} as unknown as R2Bucket;
 		await deleteUnusedPictures({ database, bucket: uploadsFirst }, A_MONTH_LATER);
 		// The device tries again later.
-		expect(during).toBe(503);
+		expect(during).toBe(423);
 		expect(await put(request)).toBe(204);
 		expect(await get(request)).toBe(200);
 	});
