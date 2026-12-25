@@ -21,6 +21,8 @@ English, and never reach the screen (`src/lib/readable-error.ts`).
 
 ## One word for one thing
 
+Where a text means the home people live in, not the household in the app, use the everyday word: _hjem_, _casa_.
+
 | English        | nl                | de               | sv            | da             | no             | es                 | fr                   | it                   | pt                   |
 | -------------- | ----------------- | ---------------- | ------------- | -------------- | -------------- | ------------------ | -------------------- | -------------------- | -------------------- |
 | meal           | maaltijd          | Mahlzeit         | måltid        | måltid         | måltid         | comida             | repas                | pasto                | refeição             |
