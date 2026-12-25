@@ -1,5 +1,6 @@
 import { reconcileRecipeLines, type RecipeEditorPatch } from '$lib/client/recipes/commands.js';
 import type { RecipeAggregate, RecipeImportedCandidate } from '$lib/domain/recipes/schema.js';
+import type { RecipeCatalog } from '$lib/recipes/source-normalization.js';
 
 import { emptyRecipeMenuStats, type RecipeMenuStats } from './recipe-defaults.js';
 import type { RecipeMenuItem } from './menu-types.js';
@@ -95,7 +96,8 @@ export const importedCandidateToMenuItem = (
 
 export const mergeEditorIntoImportedCandidate = (
 	candidate: RecipeImportedCandidate,
-	recipe: RecipeMenuItem
+	recipe: RecipeMenuItem,
+	catalog: RecipeCatalog
 ): RecipeImportedCandidate => {
 	const patch = recipeMenuItemToEditorPatch(recipe);
 	return {
@@ -111,6 +113,6 @@ export const mergeEditorIntoImportedCandidate = (
 		prepTimeMinutes: patch.prepTimeMinutes,
 		cookTimeMinutes: patch.cookTimeMinutes,
 		yield: patch.yield,
-		...reconcileRecipeLines(candidate, patch, candidate.sourceImportedAt)
+		...reconcileRecipeLines(candidate, patch, candidate.sourceImportedAt, catalog)
 	};
 };

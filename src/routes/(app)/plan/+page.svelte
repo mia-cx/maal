@@ -42,7 +42,7 @@
 	import { recipeMenuItemToEditorPatch } from '$lib/menu/recipe-local-adapter.js';
 	import {
 		bindTaxonomyPreferences,
-		unitPreferencesStore
+		taxonomyPreferencesStore
 	} from '$lib/stores/taxonomy-preferences.js';
 
 	type PlanView = {
@@ -400,7 +400,7 @@
 					householdTimeZone={view.householdTimeZone}
 					currentUserId={view.userId}
 					householdMembers={view.householdMembers}
-					unitPreferences={$unitPreferencesStore}
+					unitPreferences={$taxonomyPreferencesStore}
 					initialUiState={uiState.state}
 					{error}
 					{unreadable}

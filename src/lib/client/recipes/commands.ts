@@ -32,11 +32,14 @@ import {
 	type RecipePurgeTombstone
 } from '$lib/domain/recipes/schema.js';
 
-import { executeRecipeCommands, removePurgedRecipeVersions } from './versions.js';
+import { loadRecipeCatalog } from '$lib/client/taxonomy/effective-preferences.js';
 import {
-	normalizeIngredientSource,
-	parseInstructionEvents
+	createRecipeReader,
+	type RecipeCatalog,
+	type RecipeReader
 } from '$lib/recipes/source-normalization.js';
+
+import { executeRecipeCommands, removePurgedRecipeVersions } from './versions.js';
 
 const NullableStringSchema = Schema.NullOr(Schema.String);
 const NullableNonNegativeIntSchema = Schema.NullOr(Schema.NonNegativeInt);
@@ -160,7 +163,8 @@ export const recipeSearchTokens = (recipe: {
 const reconcileIngredients = (
 	current: readonly RecipeIngredient[],
 	edits: readonly RecipeIngredientEdit[],
-	occurredAt: UtcInstant
+	occurredAt: UtcInstant,
+	reader: RecipeReader
 ): RecipeIngredient[] => {
 	const byId = new Map(current.map((ingredient) => [ingredient.id, ingredient]));
 	return edits
@@ -179,18 +183,13 @@ const reconcileIngredients = (
 			) {
 				return existing.lineIndex === lineIndex ? existing : { ...existing, lineIndex };
 			}
-			const normalized = normalizeIngredientSource({
-				originalText: [amount, unit, item].filter(Boolean).join(' '),
-				amount,
-				unit,
-				item
-			});
+			const read = reader.readParts({ amount, unit, item });
 			return {
 				id: existing?.id ?? uuidv7(),
 				lineIndex,
-				...normalized,
+				...read,
 				// An amount/unit-only edit re-derives units but keeps the resolved food link.
-				foodId: existing?.sourceFoodLabel === item ? existing.foodId : null,
+				foodId: (existing?.sourceFoodLabel === item ? existing.foodId : null) ?? read.foodId,
 				optional: existing?.optional ?? false,
 				confidence: 1,
 				createdAt: existing?.createdAt ?? occurredAt
@@ -229,21 +228,29 @@ const reconcileInstructions = (
  * lines are parsed again; untouched lines and the events of unchanged instruction text are kept.
  */
 export const reconcileRecipeLines = (
-	current: Pick<RecipeImportedCandidate, 'ingredients' | 'instructions' | 'instructionEvents'>,
+	current: Pick<
+		RecipeImportedCandidate,
+		'ingredients' | 'instructions' | 'instructionEvents' | 'sourceLanguage'
+	>,
 	patch: Pick<RecipeEditorPatch, 'ingredients' | 'instructions'>,
-	occurredAt: UtcInstant
+	occurredAt: UtcInstant,
+	catalog: RecipeCatalog
 ): Pick<RecipeImportedCandidate, 'ingredients' | 'instructions' | 'instructionEvents'> => {
 	const instructions = reconcileInstructions(current.instructions, patch.instructions, occurredAt);
 	const previousText = new Map(current.instructions.map(({ id, text }) => [id, text]));
+	const reader = createRecipeReader(catalog, {
+		language: current.sourceLanguage,
+		lines: patch.ingredients.map(({ amount, unit, item }) => `${amount} ${unit} ${item}`)
+	});
 	return {
-		ingredients: reconcileIngredients(current.ingredients, patch.ingredients, occurredAt),
+		ingredients: reconcileIngredients(current.ingredients, patch.ingredients, occurredAt, reader),
 		instructions,
 		instructionEvents: instructions.flatMap((instruction) =>
 			previousText.get(instruction.id) === instruction.text
 				? current.instructionEvents.filter(
 						({ recipeInstructionId }) => recipeInstructionId === instruction.id
 					)
-				: parseInstructionEvents(instruction, occurredAt)
+				: reader.readTemperatures(instruction, occurredAt)
 		)
 	};
 };
@@ -292,14 +299,16 @@ const plannedMeal = (aggregate: unknown, recipe: RecipeAggregate): MealAggregate
 const createRecipeCommand = (
 	context: RecipeCommandContext,
 	patchInput: RecipeEditorPatch,
-	recipeId: string
+	recipeId: string,
+	catalog: RecipeCatalog
 ): { recipe: RecipeAggregate; command: LocalCommand } => {
 	const occurredAt = commandTime(context);
 	const patch = decode(RecipeEditorPatchSchema, patchInput, 'decode recipe editor patch');
 	const lines = reconcileRecipeLines(
-		{ ingredients: [], instructions: [], instructionEvents: [] },
+		{ ingredients: [], instructions: [], instructionEvents: [], sourceLanguage: null },
 		patch,
-		occurredAt
+		occurredAt,
+		catalog
 	);
 	const candidateWithoutSearch = {
 		schemaVersion: CURRENT_SCHEMA_VERSION,
@@ -373,7 +382,8 @@ export const createRecipeFromEditor = async (
 	patchInput: RecipeEditorPatch,
 	recipeId = uuidv7()
 ): Promise<RecipeAggregate> => {
-	const { command } = createRecipeCommand(context, patchInput, recipeId);
+	const catalog = await loadRecipeCatalog(database, context.ownerUserId);
+	const { command } = createRecipeCommand(context, patchInput, recipeId, catalog);
 	const [result] = await executeRecipeCommands(database, [command]);
 	return decode(RecipeAggregateSchema, result!.aggregates[0], 'decode created recipe');
 };
@@ -397,7 +407,8 @@ export const createRecipeAndPlanMeal = async (
 			occurredAt
 		},
 		patchInput,
-		uuidv7()
+		uuidv7(),
+		await loadRecipeCatalog(database, context.reporterUserId)
 	);
 	const [created, planned] = await executeRecipeCommands(database, [
 		command,
@@ -419,6 +430,7 @@ export const updateRecipeFromEditor = async (
 ): Promise<RecipeAggregate> => {
 	const occurredAt = commandTime(context);
 	const patch = decode(RecipeEditorPatchSchema, patchInput, 'decode recipe editor patch');
+	const catalog = await loadRecipeCatalog(database, context.ownerUserId);
 	const result = await executeRecipeCommand(
 		database,
 		{ ...context, occurredAt },
@@ -440,7 +452,7 @@ export const updateRecipeFromEditor = async (
 				prepTimeMinutes: patch.prepTimeMinutes,
 				cookTimeMinutes: patch.cookTimeMinutes,
 				yield: patch.yield,
-				...reconcileRecipeLines(recipe, patch, occurredAt),
+				...reconcileRecipeLines(recipe, patch, occurredAt, catalog),
 				searchTokens: []
 			} satisfies RecipeAggregate;
 			return {
