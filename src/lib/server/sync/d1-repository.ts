@@ -65,9 +65,10 @@ import {
 	type CommitResult,
 	type EntityIdentity
 } from './d1-snapshot.js';
-import { ServerSyncUnavailable } from './errors.js';
+import { ServerSyncUnavailable, requireBasis } from './errors.js';
 import {
 	guardsHold,
+	insertOnce,
 	ownPartsGuards,
 	ownedRowGuard,
 	partStatements,
@@ -418,9 +419,7 @@ const normalizedStatements = (
 	aggregate: Record<string, unknown>
 ): D1PreparedStatement[] => {
 	if (entityKind === 'recipeVersion') {
-		return [
-			upsertOwned(database, 'recipe_versions', recipeVersionRow(aggregate), ['owner_user_id'])
-		];
+		return [insertOnce(database, 'recipe_versions', recipeVersionRow(aggregate))];
 	}
 	if (entityKind !== 'recipe') {
 		return [
@@ -918,6 +917,8 @@ type UserCommitInput = Parameters<UserSyncRepository['commit']>[0] & {
 	 * writes the version of the recipe it leaves in the same batch (spec §5.2).
 	 */
 	readonly versionsRecipe?: boolean;
+	/** The sequence of the record's last change when the writer read it. See {@link requireBasis}. */
+	readonly basedOn?: number;
 };
 
 export class D1UserSyncRepository implements UserSyncRepository {
@@ -1060,6 +1061,7 @@ export class D1UserSyncRepository implements UserSyncRepository {
 			.prepare('SELECT * FROM sync_mutation_receipts WHERE mutation_id = ?')
 			.bind(input.mutation.mutationId)
 			.first<ReceiptRow>();
+		const { entityKind } = input.mutation;
 		if (existingReceipt) {
 			const receipt = receiptFromRow(existingReceipt, true);
 			// A batch that committed but threw retries here; the write did land, so
@@ -1102,17 +1104,22 @@ export class D1UserSyncRepository implements UserSyncRepository {
 		);
 		const isVersion = input.mutation.entityKind === 'recipeVersion';
 		const isRecipeCommit = input.mutation.entityKind === 'recipe';
+		/** For a version that is stored already: fine when it is the same one, refused otherwise. */
+		const alreadyStored = async () => {
+			const receipt = await this.sameVersion(input, decodedIncoming.aggregate as RecipeVersion);
+			return receipt ? { receipt, aggregate: null } : rejected(RECIPE_VERSION_IMMUTABLE);
+		};
+		if (isVersion) {
+			const refusal = await this.refuseVersion(input, decodedIncoming.aggregate as RecipeVersion);
+			if (refusal === RECIPE_VERSION_IMMUTABLE) return alreadyStored();
+			if (refusal !== null) return rejected(refusal);
+		}
 		const content = isVersion
 			? (decodedIncoming.aggregate as RecipeVersion).recipe
 			: decodedIncoming.aggregate;
 		if (content !== null && repeatsPartId(content as Record<string, unknown>)) {
 			return rejected(PART_ID_REPEATED);
 		}
-		if (isVersion) {
-			const refusal = await this.refuseVersion(input, decodedIncoming.aggregate as RecipeVersion);
-			if (refusal !== null) return rejected(refusal);
-		}
-		const { entityKind } = input.mutation;
 		if (isCatalogEntityKind(entityKind)) {
 			const refusal = await refuseCatalogWrite(
 				this.database,
@@ -1136,6 +1143,9 @@ export class D1UserSyncRepository implements UserSyncRepository {
 			input.mutation.entityKind,
 			input.mutation.entityId
 		);
+		requireBasis(input.basedOn, versions);
+		// The same version from another device landed since it was found missing.
+		if (isVersion && versions.length > 0) return alreadyStored();
 		// A version is insert-only and never deleted by a device, so it has no tombstone to consult.
 		const activeTombstone = isVersion
 			? null
@@ -1514,6 +1524,32 @@ export class D1UserSyncRepository implements UserSyncRepository {
 		if (row?.stored === 1) return RECIPE_VERSION_IMMUTABLE;
 		if (row?.foreign_recipe === 1) return RECIPE_NOT_OWNED;
 		return null;
+	}
+
+	/**
+	 * The receipt for a version the person's other device stored first: a duplicate when D1 holds the
+	 * very same one, or null.
+	 */
+	private async sameVersion(
+		{ actorUserId, mutation }: UserCommitInput,
+		version: RecipeVersion
+	): Promise<MutationReceipt | null> {
+		if (mutation.operation === 'delete') return null;
+		const content = ({ recipeId, ownerUserId, effectiveAt, recipe }: RecipeVersion) =>
+			JSON.stringify([recipeId, ownerUserId, effectiveAt, recipe]);
+		const stored = (await readRecipeVersions(this.database, [version.recipeId])).find(
+			({ id }) => id === version.id
+		);
+		if (!stored || content(stored) !== content(version)) return null;
+		const [head] = await readVersions(this.database, actorUserId, 'recipeVersion', version.id);
+		return head
+			? {
+					mutationId: mutation.mutationId,
+					status: 'duplicate',
+					sequence: head.last_sequence,
+					resultingRevision: head.revision
+				}
+			: null;
 	}
 
 	async prune(input: { now: string; changeCutoff: string }): Promise<void> {

@@ -16,7 +16,7 @@ import {
 	schemaFingerprint
 } from './d1-test-migrations.js';
 
-const SCHEMA_FINGERPRINT = '2b7e60d11b9de8fcef5d45b1db2562444e1563c167774ff27cdb1a282e64023a';
+const SCHEMA_FINGERPRINT = '89e761b90c7f9739d8d155dcb92e800a5d5d43957a2c94b82fb3ce4de184ea5f';
 
 const instances: Miniflare[] = [];
 
@@ -45,7 +45,8 @@ describe('rewrite D1 migration baseline', () => {
 			'0002_account_deletion.sql',
 			'0003_starter_foods.sql',
 			'0004_household_catalog.sql',
-			'0005_mcp_oauth.sql'
+			'0005_mcp_oauth.sql',
+			'0006_membership_revision.sql'
 		]);
 
 		const database = await createDatabase();

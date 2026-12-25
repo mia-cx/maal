@@ -57,27 +57,6 @@ export const readRecipeVersions = async (
 };
 
 /**
- * The versions of these recipes that D1 already had at `instant`. The households that followed a
- * recipe then received all of them (spec §8.7), and none that came later.
- */
-export const readRecipeVersionsBy = async (
-	database: D1Database,
-	recipeIds: readonly string[],
-	instant: string
-): Promise<RecipeVersion[]> =>
-	decodeVersionRows(
-		await queryAll(
-			database,
-			`SELECT r.* FROM recipe_versions r WHERE r.recipe_id IN (${JSON_IDS})
-			 AND EXISTS (SELECT 1 FROM sync_entity_versions v WHERE v.audience_kind = 'user'
-			  AND v.audience_id = r.owner_user_id AND v.entity_kind = 'recipeVersion'
-			  AND v.entity_id = r.id AND v.winning_received_at <= ?)`,
-			JSON.stringify([...new Set(recipeIds)]),
-			instant
-		)
-	);
-
-/**
  * The stored versions of these recipes that `householdId` receives: those of a current member's
  * recipe that one of its live recipe-following meals follows (spec §8.7). The check and the read are
  * one statement, so a departure that copies the household's meals after a reader read them leaves
@@ -125,22 +104,21 @@ const decodeVersionRows = (rows: readonly Record<string, unknown>[]): RecipeVers
  * Reads what these meals of `householdId` resolve against in D1: the versions of their recipes the
  * household receives, the live check-ins on them, and the household's timezone (spec §5.3). A
  * household follows only its current members' recipes and receives every version of them
- * (spec §8.7), so this is the same rule as on a device, from the same data. `readVersions` is for a
- * departure, which has to find what a meal shows even when its link was left behind before.
+ * (spec §8.7), so this is the same rule as on a device, from the same data.
  */
 export const loadMealResolution = async (
 	database: D1Database,
 	householdId: string,
-	meals: readonly LiveMeal[],
-	readVersions = (recipeIds: readonly string[]) =>
-		readHouseholdRecipeVersions(database, householdId, recipeIds)
+	meals: readonly LiveMeal[]
 ): Promise<(meal: RecipeFollowingMeal) => MealResolutionContext> => {
 	const following = meals.filter(isRecipeFollowingMeal);
 	if (following.length === 0) return () => ({ versions: [], checkIns: [], timeZone: null });
 	const [versionsByRecipe, checkInRows, household] = await Promise.all([
-		readVersions(following.map(({ sourceRecipeId }) => sourceRecipeId)).then((versions) =>
-			Map.groupBy(versions, ({ recipeId }) => recipeId)
-		),
+		readHouseholdRecipeVersions(
+			database,
+			householdId,
+			following.map(({ sourceRecipeId }) => sourceRecipeId)
+		).then((versions) => Map.groupBy(versions, ({ recipeId }) => recipeId)),
 		queryAll(
 			database,
 			`SELECT * FROM meal_check_ins WHERE deleted_at IS NULL AND meal_id IN (${JSON_IDS})`,
