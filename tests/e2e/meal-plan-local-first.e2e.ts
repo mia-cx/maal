@@ -762,7 +762,9 @@ test.describe('meal sheet', () => {
 		await page.goto('/menu');
 		await page.getByRole('button', { name: 'Open Gingery chicken rice bowls' }).click();
 		await expect(page.getByLabel('Ingredient 1 amount')).toHaveValue('400');
-		await expect(page.getByLabel('Ingredient 1 unit')).toHaveValue('g');
+		await expect(
+			page.getByRole('button', { name: 'Ingredient 1 unit: g', exact: true })
+		).toBeVisible();
 	});
 
 	test('shows meal sheet temperatures in the household’s preferred unit', async ({ page }) => {

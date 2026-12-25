@@ -13,8 +13,11 @@ import { Schema } from 'effect';
 
 import {
 	catalogIdsInUse,
+	catalogViewer,
 	collectCatalogIds,
-	visibleSubmitters
+	knownFoodDisplay,
+	knownUnitDisplay,
+	unlinkUnknownRows
 } from '$lib/client/local/catalog-usage.js';
 import type { LocalStoreName, MaalDatabase } from '$lib/client/local/database.js';
 import { decodeRows, isDeletedRow } from '$lib/client/local/decode-rows.js';
@@ -47,7 +50,7 @@ import {
 } from '$lib/domain/meals/schema.js';
 import { StoredRecipeSchema, isRecipeAggregate } from '$lib/domain/recipes/schema.js';
 import { RecipeVersionSchema } from '$lib/domain/recipes/versions.js';
-import type { CatalogRow } from '$lib/domain/taxonomy/schema.js';
+import { isShippedId, type CatalogRow } from '$lib/domain/taxonomy/schema.js';
 
 configure({ useWebWorkers: false });
 
@@ -243,27 +246,29 @@ export const exportedMeals = (source: PortableSource, exporterId: string): LiveM
 /**
  * The catalog rows in review an archive holds: everything the `referring` records need, and what the
  * people in the exporter's households now have in review. A member's row about something the archive does
- * not hold, such as a name for a former member's food, stays out: it could not be restored. Rows in
- * production ship with the app, so they stay out too (spec §9).
+ * not hold, such as a name for a former member's food, stays out: it could not be restored. What a
+ * household keeps to itself is there only when the archive holds that household. Rows in production
+ * ship with the app, so they stay out too (spec §9).
+ *
+ * `isKnown` says whether the archive can restore a link to a row: it holds the row, or it ships. A
+ * shipped row can be missing here, in a recovery or while a new version of the app installs it.
  */
 const exportedCatalog = (
 	source: PortableSource,
 	exporterId: string,
+	householdIds: ReadonlySet<string>,
 	referring: readonly unknown[]
 ) => {
-	const members = visibleSubmitters(exporterId, source.memberships);
-	const catalog: readonly CatalogRow[] = [
+	const canPick = catalogViewer(exporterId, source.memberships);
+	const catalog = [
 		...source.units,
 		...source.unitAliases,
 		...source.foods,
 		...source.foodAliases,
 		...source.foodWeights
-	];
+	].filter((row) => typeof row.householdId !== 'string' || householdIds.has(row.householdId));
 	const needed = catalogIdsInUse(referring, catalog);
-	const isOfMember = (row: CatalogRow) =>
-		row.status === 'in_review' &&
-		row.submittedByUserId !== null &&
-		members.has(row.submittedByUserId);
+	const isOfMember = (row: CatalogRow) => row.status === 'in_review' && canPick(row);
 	const available = new Set([
 		...needed,
 		...catalog
@@ -285,16 +290,23 @@ const exportedCatalog = (
 			}
 		}
 	} while (available.size < before);
+	const held = new Set(
+		catalog.filter((row) => row.status === 'in_review' && available.has(row.id)).map(({ id }) => id)
+	);
+	const inProduction = new Set(
+		catalog.filter(({ status }) => status === 'in_production').map(({ id }) => id)
+	);
 	const exported = <T extends CatalogRow>(rows: readonly T[]) =>
-		rows
-			.filter((row) => row.status === 'in_review' && available.has(row.id))
-			.map(withoutConflictClocks);
+		rows.filter(({ id }) => held.has(id)).map(withoutConflictClocks);
 	return {
-		units: exported(source.units),
-		unitAliases: exported(source.unitAliases),
-		foods: exported(source.foods),
-		foodAliases: exported(source.foodAliases),
-		foodWeights: exported(source.foodWeights)
+		isKnown: (id: string) => held.has(id) || inProduction.has(id) || isShippedId(id),
+		rows: {
+			units: exported(source.units),
+			unitAliases: exported(source.unitAliases),
+			foods: exported(source.foods),
+			foodAliases: exported(source.foodAliases),
+			foodWeights: exported(source.foodWeights)
+		}
 	};
 };
 
@@ -319,12 +331,6 @@ export const buildPortableArchive = (
 		.map(withoutConflictClocks);
 	const appliances = portableHouseholdRows(source.householdAppliances, householdIds);
 	const recipes = exportedRecipes(source, exporterId);
-	const activeRecipes = recipes
-		.filter(({ deletedAt }) => deletedAt === null)
-		.map(withoutConflictClocks);
-	const deletedRecipes = recipes
-		.filter(({ deletedAt }) => deletedAt !== null)
-		.map(withoutConflictClocks);
 	const exportedRecipeIds = new Set(recipes.map(({ id }) => id));
 	const versions = source.recipeVersions.map((record) =>
 		decode(RecipeVersionSchema, record, 'decode recipe version for export')
@@ -356,18 +362,8 @@ export const buildPortableArchive = (
 				? row
 				: { ...row, recipeVersionId: null }
 		);
-	const portableVersions = versions
-		.filter(({ recipeId }) => exportedRecipeIds.has(recipeId))
-		.map((version) => ({
-			...withoutConflictClocks(version),
-			recipe: version.recipe === null ? null : withoutConflictClocks(version.recipe)
-		}));
-	// Meal provenance stays as the household has it, even when the recipe belongs to another member.
-	const portableMeals = meals.map(withoutConflictClocks);
-	const portableCheckIns = checkIns.map(withoutConflictClocks);
-
-	const preferences = {
-		version: PORTABLE_FILE_VERSION,
+	const exportedVersions = versions.filter(({ recipeId }) => exportedRecipeIds.has(recipeId));
+	const storedPreferences = {
 		userFoodPreferences: portableUserRows(source.userFoodPreferences, exporterId),
 		userFoodDisplayPreferences: portableUserRows(source.userFoodDisplayPreferences, exporterId),
 		householdFoodDisplayPreferences: portableHouseholdRows(
@@ -380,10 +376,57 @@ export const buildPortableArchive = (
 			householdIds
 		)
 	};
-	const taxonomy = {
+	const { isKnown, rows: catalogRows } = exportedCatalog(
+		source,
+		exporterId,
+		new Set(households.map(({ householdId }) => householdId)),
+		[recipes, exportedVersions, meals, storedPreferences]
+	);
+	// Decoding fills in what older rows lack, so it goes before the manifest measures the file.
+	const taxonomy = decode(
+		PortableTaxonomyFileSchema,
+		{
+			version: PORTABLE_FILE_VERSION,
+			globalSeedVersion: GLOBAL_TAXONOMY_SEED_VERSION,
+			...catalogRows
+		},
+		'validate taxonomy export'
+	);
+	// A line can use a food that another household keeps to itself. The archive has only its words.
+	const portableRecipes = recipes.map((recipe) =>
+		withoutConflictClocks(unlinkUnknownRows(recipe, isKnown))
+	);
+	const activeRecipes = portableRecipes.filter(({ deletedAt }) => deletedAt === null);
+	const deletedRecipes = portableRecipes.filter(({ deletedAt }) => deletedAt !== null);
+	const portableVersions = exportedVersions.map((version) => ({
+		...withoutConflictClocks(version),
+		recipe:
+			version.recipe === null
+				? null
+				: withoutConflictClocks(unlinkUnknownRows(version.recipe, isKnown))
+	}));
+	// Meal provenance stays as the household has it, even when the recipe belongs to another member.
+	const portableMeals = meals.map((meal) =>
+		withoutConflictClocks(unlinkUnknownRows(meal, isKnown))
+	);
+	const portableCheckIns = checkIns.map(withoutConflictClocks);
+	const preferences = {
 		version: PORTABLE_FILE_VERSION,
-		globalSeedVersion: GLOBAL_TAXONOMY_SEED_VERSION,
-		...exportedCatalog(source, exporterId, [recipes, portableVersions, portableMeals, preferences])
+		userFoodPreferences: storedPreferences.userFoodPreferences.filter(({ foodId }) =>
+			isKnown(foodId)
+		),
+		userFoodDisplayPreferences: storedPreferences.userFoodDisplayPreferences.flatMap(
+			(row) => knownFoodDisplay(row, isKnown) ?? []
+		),
+		householdFoodDisplayPreferences: storedPreferences.householdFoodDisplayPreferences.flatMap(
+			(row) => knownFoodDisplay(row, isKnown) ?? []
+		),
+		userUnitDisplayPreferences: storedPreferences.userUnitDisplayPreferences.flatMap(
+			(row) => knownUnitDisplay(row, isKnown) ?? []
+		),
+		householdUnitDisplayPreferences: storedPreferences.householdUnitDisplayPreferences.flatMap(
+			(row) => knownUnitDisplay(row, isKnown) ?? []
+		)
 	};
 
 	const referencedUserIds = new Set<string>([
@@ -481,7 +524,7 @@ export const buildPortableArchive = (
 		recipes: decode(PortableRecipesFileSchema, content.recipes, 'validate recipes export'),
 		meals: decode(PortableMealsFileSchema, content.meals, 'validate meals export'),
 		checkIns: decode(PortableCheckInsFileSchema, content.checkIns, 'validate check-ins export'),
-		taxonomy: decode(PortableTaxonomyFileSchema, content.taxonomy, 'validate taxonomy export'),
+		taxonomy: content.taxonomy,
 		preferences: decode(
 			PortablePreferencesFileSchema,
 			content.preferences,

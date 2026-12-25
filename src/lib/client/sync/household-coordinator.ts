@@ -50,6 +50,7 @@ import {
 } from './household-capability.js';
 import { backfillIneligibleKeys, claimBackfillSlot, mealPriorityKey } from './backfill.js';
 import type { HouseholdSyncTransport } from './household-transport.js';
+import { withoutUnsentRows } from './unsent-catalog.js';
 import { FOREGROUND_PULL_INTERVAL_MS, type UserSyncEnvironment } from './coordinator.js';
 import {
 	byOccurrence,
@@ -78,6 +79,12 @@ const PULL_PAGE_SIZE = 100;
 
 const BACKFILL_ENTITY_ORDER: readonly HouseholdSyncEntityKind[] = [
 	'household',
+	// D1 links ingredients and names to these rows, so each goes before what refers to it.
+	'unit',
+	'food',
+	'unitAlias',
+	'foodAlias',
+	'foodWeight',
 	'meal',
 	'meal_check_in',
 	'householdAppliance',
@@ -190,7 +197,8 @@ const loadAggregate = async (
 	database: MaalDatabase,
 	householdId: string,
 	workosUserId: string,
-	row: OutboxRecord
+	row: OutboxRecord,
+	now: Date
 ): Promise<OutboxAggregate | null> => {
 	const entityKind = Schema.decodeUnknownSync(HouseholdSyncEntityKindSchema)(row.entityKind);
 	const descriptor = HOUSEHOLD_SYNC_ENTITY_DESCRIPTORS[entityKind];
@@ -202,7 +210,13 @@ const loadAggregate = async (
 	assertHouseholdMutationActor(entityKind, workosUserId, decoded.aggregate);
 	if (await waitsForDamagedMeal(database, householdId, entityKind, decoded.aggregate)) return null;
 	return {
-		aggregate: decoded.aggregate,
+		aggregate: await withoutUnsentRows(
+			database,
+			workosUserId,
+			decoded.aggregate,
+			row.attempts,
+			now
+		),
 		deletionGroup: deletionGroupFor(descriptor.conflictGroups)
 	};
 };
@@ -224,12 +238,13 @@ const toMutation = ({
 	aggregate
 });
 
-/** Backfill rows carry their own snapshot and groups, so they are sent exactly as prepared. */
+/** Backfill rows carry their own snapshot and groups, so they are sent as prepared. */
 const hydrateMutation = async (
 	database: MaalDatabase,
 	householdId: string,
 	workosUserId: string,
-	row: OutboxRecord
+	row: OutboxRecord,
+	now: Date
 ): Promise<HouseholdSyncMutation> => {
 	const entityKind = Schema.decodeUnknownSync(HouseholdSyncEntityKindSchema)(row.entityKind);
 	const source =
@@ -267,7 +282,7 @@ const hydrateMutation = async (
 		conflictGroups: conflictGroups as [string, ...string[]],
 		operation: row.operation,
 		occurredAt: row.occurredAt,
-		aggregate: decoded.aggregate
+		aggregate: await withoutUnsentRows(database, workosUserId, decoded.aggregate, row.attempts, now)
 	};
 };
 
@@ -635,7 +650,8 @@ export const createHouseholdSyncCoordinator = (
 		if (rows.length === 0) return null;
 		const planned = await coalesceOutbox(
 			rows,
-			(row) => loadAggregate(options.database, options.householdId, options.workosUserId, row),
+			(row) =>
+				loadAggregate(options.database, options.householdId, options.workosUserId, row, now()),
 			aggregates
 		);
 		if (planned.length === 0) return null;
@@ -687,7 +703,7 @@ export const createHouseholdSyncCoordinator = (
 		}
 		const mutations = await Promise.all(
 			prepared.rows.map((row) =>
-				hydrateMutation(options.database, options.householdId, options.workosUserId, row)
+				hydrateMutation(options.database, options.householdId, options.workosUserId, row, now())
 			)
 		);
 		await markSending(options.database, prepared.rows);

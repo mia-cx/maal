@@ -1,4 +1,27 @@
 import type { MaalDatabase } from '$lib/client/local/database.js';
+import type { StoredRecipe } from '$lib/domain/recipes/schema.js';
+
+/**
+ * Keeps this device's links from a recipe's lines to foods and units where the server has none for
+ * the same words. The server lacks what a household without sync keeps to itself, and those links
+ * still work here.
+ */
+const withLocalLinks = (synced: StoredRecipe, local: StoredRecipe | undefined): StoredRecipe => {
+	if (!('ingredients' in synced) || !local || !('ingredients' in local)) return synced;
+	const localById = new Map(local.ingredients.map((line) => [line.id, line]));
+	return {
+		...synced,
+		ingredients: synced.ingredients.map((line) => {
+			const known = localById.get(line.id);
+			if (known?.originalText !== line.originalText) return line;
+			return {
+				...line,
+				foodId: line.foodId ?? known.foodId,
+				...(line.unitId === null && { unitId: known.unitId, baseUnitId: known.baseUnitId })
+			};
+		})
+	};
+};
 
 /** Stores a synced aggregate, or removes it when `aggregate` is undefined. */
 export const storeSyncedAggregate = async (
@@ -7,6 +30,9 @@ export const storeSyncedAggregate = async (
 	entityId: string,
 	aggregate: unknown
 ): Promise<void> => {
-	if (aggregate === undefined) await database.table(store).delete(entityId);
-	else await database.table(store).put(aggregate);
+	const table = database.table(store);
+	if (aggregate === undefined) await table.delete(entityId);
+	else if (store === 'recipes') {
+		await table.put(withLocalLinks(aggregate as StoredRecipe, await table.get(entityId)));
+	} else await table.put(aggregate);
 };

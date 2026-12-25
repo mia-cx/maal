@@ -158,6 +158,7 @@ const inReview = (submittedByUserId = userId) =>
 		status: 'in_review',
 		source: 'community',
 		submittedByUserId,
+		householdId: null,
 		correctsId: null
 	}) as const;
 const food = (id: string, submittedByUserId = userId) => ({

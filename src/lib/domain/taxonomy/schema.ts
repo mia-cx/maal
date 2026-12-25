@@ -4,7 +4,8 @@ import {
 	DomainIdSchema,
 	LocaleSchema,
 	MutableAggregateFields,
-	isOptionalPair
+	isOptionalPair,
+	type ScopeKind
 } from '$lib/domain/contracts/primitives.js';
 
 const NonEmptyStringSchema = Schema.String.pipe(Schema.minLength(1));
@@ -28,6 +29,8 @@ export type FoodPreferenceValue = typeof FoodPreferenceValueSchema.Type;
 /**
  * Fields of every row in the shared catalog of foods, units, aliases, and food weights (spec §5.5).
  * `correctsId` names the row an `in_review` correction changes; approval updates that row in place.
+ * `householdId` is set on a row that a household keeps to itself. Records written before the field
+ * existed are shared.
  */
 const CatalogFields = {
 	...MutableAggregateFields,
@@ -35,16 +38,28 @@ const CatalogFields = {
 	status: CatalogStatusSchema,
 	source: CatalogSourceSchema,
 	submittedByUserId: Schema.NullOr(NonEmptyStringSchema),
+	householdId: Schema.optionalWith(Schema.NullOr(NonEmptyStringSchema), { default: () => null }),
 	correctsId: Schema.NullOr(NonEmptyStringSchema)
 } as const;
 
-const correctionIsInReview = <A extends { status: CatalogStatus; correctsId: string | null }, I>(
-	schema: Schema.Schema<A, I>
-) =>
+interface CatalogOwnership {
+	readonly status: CatalogStatus;
+	readonly submittedByUserId: string | null;
+	readonly householdId: string | null;
+	readonly correctsId: string | null;
+}
+
+const withCatalogRules = <A extends CatalogOwnership, I>(schema: Schema.Schema<A, I>) =>
 	schema.pipe(
 		Schema.filter((row) => row.correctsId === null || row.status === 'in_review', {
 			message: () => 'A correction stays in review until it is applied to the row it corrects.'
-		})
+		}),
+		Schema.filter(
+			(row) =>
+				row.householdId === null ||
+				(row.status === 'in_review' && row.submittedByUserId === null && row.correctsId === null),
+			{ message: () => 'A household’s own row has no submitter and is never reviewed.' }
+		)
 	);
 
 const DefaultMeasureFields = {
@@ -58,7 +73,7 @@ const defaultMeasureIsPaired = {
 	message: () => 'Default measure unit and base unit must both be set or both be null.'
 };
 
-export const UnitSchema = correctionIsInReview(
+export const UnitSchema = withCatalogRules(
 	Schema.Struct({
 		...CatalogFields,
 		baseUnitId: NonEmptyStringSchema,
@@ -68,7 +83,7 @@ export const UnitSchema = correctionIsInReview(
 );
 export type Unit = typeof UnitSchema.Type;
 
-export const UnitAliasSchema = correctionIsInReview(
+export const UnitAliasSchema = withCatalogRules(
 	Schema.Struct({
 		...CatalogFields,
 		unitId: NonEmptyStringSchema,
@@ -86,7 +101,7 @@ export const UnitAliasSchema = correctionIsInReview(
 );
 export type UnitAlias = typeof UnitAliasSchema.Type;
 
-export const FoodSchema = correctionIsInReview(
+export const FoodSchema = withCatalogRules(
 	Schema.Struct({
 		...CatalogFields,
 		...DefaultMeasureFields,
@@ -101,7 +116,7 @@ export const FoodSchema = correctionIsInReview(
 );
 export type Food = typeof FoodSchema.Type;
 
-export const FoodAliasSchema = correctionIsInReview(
+export const FoodAliasSchema = withCatalogRules(
 	Schema.Struct({
 		...CatalogFields,
 		...DefaultMeasureFields,
@@ -121,7 +136,7 @@ export const FoodAliasSchema = correctionIsInReview(
 export type FoodAlias = typeof FoodAliasSchema.Type;
 
 /** What one `unitId` of a food weighs: 1 cup of flour is 120 g, 1 clove of garlic is 5 g. */
-export const FoodWeightSchema = correctionIsInReview(
+export const FoodWeightSchema = withCatalogRules(
 	Schema.Struct({
 		...CatalogFields,
 		foodId: NonEmptyStringSchema,
@@ -151,6 +166,34 @@ export const CatalogSchemas = {
 export type CatalogRow = (typeof CatalogSchemas)[CatalogEntityKind]['Type'];
 
 export const isCatalogEntityKind = Schema.is(CatalogEntityKindSchema);
+
+/** Whether a catalog row came with the app: its ID is words, such as "olive_oil". Added rows have random IDs. */
+export const isShippedId = (id: string): boolean => !Schema.is(DomainIdSchema)(id);
+
+/** The person or household a catalog row belongs to, which is also the scope it syncs in. */
+export interface CatalogOwner {
+	readonly scopeKind: ScopeKind;
+	readonly scopeId: string;
+}
+
+/**
+ * Who a catalog row belongs to: the household that keeps it to itself, else the person who submitted
+ * it. Null once nobody does. Takes stored rows too, which can lack `householdId`.
+ */
+export const catalogOwner = (row: {
+	readonly submittedByUserId?: unknown;
+	readonly householdId?: unknown;
+}): CatalogOwner | null => {
+	if (typeof row.householdId === 'string') {
+		return { scopeKind: 'household', scopeId: row.householdId };
+	}
+	return typeof row.submittedByUserId === 'string'
+		? { scopeKind: 'user', scopeId: row.submittedByUserId }
+		: null;
+};
+
+export const sameCatalogOwner = (left: CatalogOwner | null, right: CatalogOwner | null): boolean =>
+	left?.scopeKind === right?.scopeKind && left?.scopeId === right?.scopeId;
 
 export const UserFoodPreferenceSchema = Schema.Struct({
 	...MutableAggregateFields,
