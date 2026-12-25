@@ -43,6 +43,7 @@ import { copyRecipeIntoMeal, planRecipeFollowingMeal } from '$lib/domain/meals/r
 import { MEAL_CONFLICT_GROUPS } from '$lib/domain/meals/schema.js';
 import type { RecipeAggregate } from '$lib/domain/recipes/schema.js';
 import { newestContentVersion, recipeVersion } from '$lib/domain/recipes/versions.js';
+import { discoverActiveHouseholds } from '$lib/server/auth-slots/discovery.js';
 import { D1RemoteDomainPort } from '$lib/server/domain/remote-port.js';
 import { HouseholdAdministrationRepository } from '$lib/server/household-administration/repository.js';
 import { candidateFromToolRecipe } from '$lib/server/mcp/builders.js';
@@ -53,6 +54,7 @@ import {
 	backfillUserSync,
 	bootstrapHouseholdSync,
 	bootstrapUserSync,
+	endAllLeftoverLinks,
 	pullHouseholdSync,
 	pullUserSync,
 	pushHouseholdSync,
@@ -1054,7 +1056,7 @@ describe('a member leaving the household', () => {
 	test.each([
 		['the version its check-in names is not in D1', 'pin', 'Sunday soup'],
 		['its recipe came before any version with content', 'content', 'Sunday soup'],
-		['nothing of its recipe is left', 'everything', null]
+		['nothing of its recipe is left', 'everything', 'Meal']
 	] as const)('ends the link of a meal when %s', async (_name, missing, title) => {
 		const { device, recipe, meal } = await planned();
 		await saveMealCheckIn(device.database, device.context, meal.id, {
@@ -1072,7 +1074,7 @@ describe('a member leaving the household', () => {
 		await revoke(alice.userId);
 
 		await expect(followers(recipe.id)).resolves.toEqual([]);
-		await expect(storedMeal(meal.id)).resolves.toEqual(title && { title, follows: null });
+		await expect(storedMeal(meal.id)).resolves.toEqual({ title, follows: null });
 		await expect(membershipOf(alice.userId)).resolves.toMatchObject({ status: 'revoked' });
 	});
 
@@ -1183,8 +1185,9 @@ describe('a member leaving the household', () => {
 		).resolves.toBe(0);
 	});
 
-	test('ending a link that a departure left behind shows only what was shared', async () => {
-		const { device, recipe, meal } = await planned();
+	/** Alice left without her links ending, as departures once did. */
+	const leaveLinkBehind = async () => {
+		const setup = await planned();
 		await d1
 			.prepare(
 				`UPDATE household_memberships SET status = 'revoked', updated_at = ?
@@ -1192,12 +1195,174 @@ describe('a member leaving the household', () => {
 			)
 			.bind(new Date().toISOString(), alice.userId)
 			.run();
-		await editRecipe(device, recipe.id, 'Private after leaving');
+		return setup;
+	};
+	const editInPrivate = async (device: Device, recipeId: string) => {
+		await editRecipe(device, recipeId, 'Private after leaving');
 		await device.syncUser();
+	};
+	const householdLog = async () =>
+		JSON.stringify(
+			(await d1.prepare("SELECT payload FROM sync_changes WHERE audience_kind = 'household'").all())
+				.results
+		);
+
+	test.each([
+		['the departure is repeated', () => revoke(alice.userId)],
+		['the nightly cleanup runs', () => endAllLeftoverLinks(d1, new Date().toISOString())],
+		[
+			'its owner joins again',
+			() =>
+				administration().projectMembership(
+					identityOf(alice.userId, 'membership_again'),
+					new Date().toISOString()
+				)
+		],
+		[
+			'a refresh finds its owner back',
+			() =>
+				administration().projectMemberships(
+					householdId,
+					[identityOf(alice.userId, 'membership_again'), identityOf(bob.userId)],
+					new Date().toISOString()
+				)
+		],
+		[
+			'its owner signs in as a member again',
+			() =>
+				discoverActiveHouseholds({
+					database: d1,
+					workosUserId: alice.userId,
+					liveMemberships: [
+						{
+							membershipId: 'membership_again',
+							householdId,
+							householdName: 'Family',
+							roleSlug: 'member',
+							permissions: [...permissions]
+						}
+					],
+					now: new Date().toISOString()
+				})
+		]
+	] as const)('a leftover link ends with what was shared when %s', async (_name, end) => {
+		const { device, recipe, meal } = await leaveLinkBehind();
+		await editInPrivate(device, recipe.id);
+
+		await end();
+
+		await expect(storedMeal(meal.id)).resolves.toEqual({ title: 'Sunday soup', follows: null });
+		// Nor does a later edit reach the household, whether or not she is back.
+		await editRecipe(device, recipe.id, 'Private and later');
+		await device.syncUser();
+		const bobDevice = await openDevice(bob);
+		await bobDevice.sync();
+		expect(await titles(bobDevice.database)).toEqual(new Map([[meal.id, 'Sunday soup']]));
+		expect(await householdLog()).not.toContain('Private');
+	});
+
+	test('a leftover link ends with the change from before the departure when no version is left', async () => {
+		const { device, recipe, meal } = await leaveLinkBehind();
+		await editInPrivate(device, recipe.id);
+		await d1.prepare('UPDATE recipe_versions SET recipe = NULL').run();
 
 		await revoke(alice.userId);
 
 		await expect(storedMeal(meal.id)).resolves.toEqual({ title: 'Sunday soup', follows: null });
+	});
+
+	test('an edit while a leftover link ends stays private', async () => {
+		const { device, recipe, meal } = await leaveLinkBehind();
+		await d1.prepare('UPDATE recipe_versions SET recipe = NULL').run();
+		// The edit lands after the reads that started before the one of the recipe’s own row.
+		const started: Promise<unknown>[] = [];
+		let edited = false;
+		const editBeforeRecipeRow = new Proxy(d1, {
+			get(target, key) {
+				if (key !== 'prepare') {
+					const value = Reflect.get(target, key);
+					return typeof value === 'function' ? value.bind(target) : value;
+				}
+				return (sql: string) => {
+					const statement = target.prepare(sql);
+					if (!sql.trimStart().startsWith('SELECT')) return statement;
+					return {
+						bind: (...values: unknown[]) => {
+							const bound = statement.bind(...values);
+							return {
+								first: (column?: string) => (column ? bound.first(column) : bound.first()),
+								all: async () => {
+									if (!edited && sql.includes('SELECT * FROM "recipes"')) {
+										edited = true;
+										await Promise.all(started);
+										await editInPrivate(device, recipe.id);
+										return bound.all();
+									}
+									const reading = bound.all();
+									started.push(reading);
+									return reading;
+								}
+							};
+						}
+					};
+				};
+			}
+		});
+
+		await revoke(alice.userId, editBeforeRecipeRow);
+
+		await expect(storedMeal(meal.id)).resolves.toEqual({ title: 'Sunday soup', follows: null });
+	});
+
+	test.each([
+		['the last title it had itself', 'Our own name'],
+		['a plain title when it never had one', 'Meal']
+	] as const)(
+		'a leftover link to nothing keeps the meal in the plan, with %s',
+		async (_name, title) => {
+			const { device, recipe, meal } = await leaveLinkBehind();
+			await editInPrivate(device, recipe.id);
+			await d1.batch([
+				d1.prepare('DELETE FROM recipe_versions WHERE recipe IS NOT NULL'),
+				d1.prepare("DELETE FROM sync_changes WHERE entity_kind IN ('recipe', 'recipeVersion')"),
+				...(title === 'Meal'
+					? []
+					: [
+							d1
+								.prepare(
+									`UPDATE sync_changes SET payload = json_set(payload, '$.payload.aggregate.title', ?)
+								 WHERE audience_kind = 'household' AND entity_id = ?`
+								)
+								.bind(title, meal.id)
+						])
+			]);
+
+			await endAllLeftoverLinks(d1, new Date().toISOString());
+
+			await expect(
+				d1
+					.prepare(
+						`SELECT title, date, source_recipe_id AS source, followed_recipe_id AS follows
+					 FROM meals WHERE id = ?`
+					)
+					.bind(meal.id)
+					.first()
+			).resolves.toEqual({ title, date: '2099-01-01', source: null, follows: null });
+			const bobDevice = await openDevice(bob);
+			await bobDevice.sync();
+			expect(await titles(bobDevice.database)).toEqual(new Map([[meal.id, title]]));
+		}
+	);
+
+	test('the nightly cleanup leaves the links of active members alone', async () => {
+		const { recipe, meal } = await planned();
+
+		await expect(endAllLeftoverLinks(d1, new Date().toISOString())).resolves.toEqual({
+			ended: 0,
+			failed: 0
+		});
+
+		await expect(followers(recipe.id)).resolves.toEqual([meal.id]);
 	});
 
 	test('a record with one ID for two lines is refused, and a copy of a stored one keeps both', async () => {

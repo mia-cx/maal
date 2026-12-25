@@ -7,6 +7,8 @@ import { uuidv7 } from 'uuidv7';
 import { CURRENT_SCHEMA_VERSION } from '$lib/domain/contracts/versions.js';
 import type { HouseholdSyncChange } from '$lib/sync/household-contracts.js';
 
+import { commitGuardSql, type CommitGuard } from './d1-snapshot.js';
+
 export interface SharedEntity {
 	readonly entityKind: HouseholdSyncChange['entityKind'];
 	readonly entityId: string;
@@ -18,11 +20,13 @@ const SHARED_GROUP = 'shared';
 
 /**
  * Statements that append `entities` to each household's changes and move its latest sequence. Put
- * them in the batch that commits the rows, so a household never misses one.
+ * them in the batch that commits the rows, so a household never misses one. With `onlyIf`, they do
+ * nothing unless that guard holds when they run.
  */
 export const sharedChangeStatements = (
 	database: D1Database,
 	input: {
+		readonly onlyIf?: CommitGuard;
 		readonly entities: readonly SharedEntity[];
 		readonly householdIds: readonly string[];
 		readonly actorUserId: string;
@@ -30,8 +34,9 @@ export const sharedChangeStatements = (
 		readonly occurredAt: string;
 		readonly receivedAt: string;
 	}
-): D1PreparedStatement[] =>
-	input.householdIds.flatMap((householdId) =>
+): D1PreparedStatement[] => {
+	const guard = commitGuardSql(input.onlyIf ? [input.onlyIf] : []);
+	return input.householdIds.flatMap((householdId) =>
 		input.entities.flatMap(({ entityKind, entityId, revision, aggregate }) => {
 			const mutationId = uuidv7();
 			return [
@@ -41,7 +46,8 @@ export const sharedChangeStatements = (
 						 (mutation_id, actor_user_id, origin_device_id, audience_kind, audience_id, entity_kind,
 						  entity_id, conflict_group, operation, resulting_revision, occurred_at, received_at,
 						  payload, tombstone_expires_at)
-						 VALUES (?, ?, ?, 'household', ?, ?, ?, ?, 'upsert', ?, ?, ?, ?, NULL)`
+						 SELECT ?, ?, ?, 'household', ?, ?, ?, ?, 'upsert', ?, ?, ?, ?, NULL
+						 WHERE 1 = 1${guard.sql}`
 					)
 					.bind(
 						mutationId,
@@ -57,21 +63,23 @@ export const sharedChangeStatements = (
 						JSON.stringify({
 							schemaVersion: CURRENT_SCHEMA_VERSION,
 							payload: { conflictGroups: [SHARED_GROUP], aggregate }
-						})
+						}),
+						...guard.binds
 					),
 				database
 					.prepare(
 						`INSERT INTO sync_scope_state
 						 (audience_kind, audience_id, bootstrap_generation, earliest_retained_sequence,
 						  latest_sequence, updated_at)
-						 VALUES ('household', ?, 1, 0, (SELECT seq FROM sync_changes WHERE mutation_id = ?), ?)
+						 SELECT 'household', ?, 1, 0, seq, ? FROM sync_changes WHERE mutation_id = ?
 						 ON CONFLICT(audience_kind, audience_id) DO UPDATE SET
 						  latest_sequence = excluded.latest_sequence, updated_at = excluded.updated_at`
 					)
-					.bind(householdId, mutationId, input.receivedAt)
+					.bind(householdId, input.receivedAt, mutationId)
 			];
 		})
 	);
+};
 
 /** A bootstrap entry for a row the household receives read-only. */
 export const sharedSnapshot = (

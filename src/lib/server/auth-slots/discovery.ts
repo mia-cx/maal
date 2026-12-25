@@ -13,7 +13,7 @@ import {
 import type { HouseholdDiscoveryEntry } from '$lib/domain/household/administration.js';
 import { effectiveGrant } from '$lib/server/billing/entitlement.js';
 import { deletionAllowsProjectedSubscription } from '$lib/server/billing/subscription-identity.js';
-import { newMemberCatalogStatements } from '$lib/server/sync/catalog.js';
+import { prepareToJoin } from '$lib/server/household-administration/joining.js';
 
 import type { LiveWorkOSMembership } from './adapter.js';
 
@@ -139,10 +139,10 @@ export const discoverActiveHouseholds = async (input: {
 		);
 	}
 	writes.push(
-		...(await newMemberCatalogStatements(
+		...(await prepareToJoin(
 			input.database,
 			input.workosUserId,
-			memberships.map(({ live }) => live.householdId),
+			memberships.map(({ live }) => live),
 			input.now
 		))
 	);

@@ -447,23 +447,31 @@ export const forgetSubmitterStatements = (
 
 /**
  * Statements that share what someone already has in review with the households they are joining.
- * Put them in the batch that records the memberships. Households they were already in get nothing.
+ * Put them after the statements that store these memberships, in the same batch. They share nothing
+ * with a household unless exactly this membership of it is active by then.
  */
 export const newMemberCatalogStatements = async (
 	database: D1Database,
 	workosUserId: string,
-	householdIds: readonly string[],
+	joining: readonly { readonly membershipId: string; readonly householdId: string }[],
 	now: string
 ): Promise<D1PreparedStatement[]> => {
-	const current = new Set(await activeHouseholdIds(database, workosUserId));
-	const joining = householdIds.filter((householdId) => !current.has(householdId));
 	if (joining.length === 0) return [];
-	return sharedChangeStatements(database, {
-		entities: await readCatalog(database, () => 'submitted_by_user_id = ?1', workosUserId),
-		householdIds: joining,
-		actorUserId: workosUserId,
-		deviceId: uuidv7(),
-		occurredAt: now,
-		receivedAt: now
-	});
+	const entities = await readCatalog(database, () => 'submitted_by_user_id = ?1', workosUserId);
+	return joining.flatMap(({ membershipId, householdId }) =>
+		sharedChangeStatements(database, {
+			onlyIf: {
+				sql: `(SELECT COUNT(*) FROM household_memberships WHERE membership_id = ?
+					AND household_id = ? AND workos_user_id = ? AND status = 'active')`,
+				binds: [membershipId, householdId, workosUserId],
+				value: 1
+			},
+			entities,
+			householdIds: [householdId],
+			actorUserId: workosUserId,
+			deviceId: uuidv7(),
+			occurredAt: now,
+			receivedAt: now
+		})
+	);
 };

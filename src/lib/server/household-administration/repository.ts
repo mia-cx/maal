@@ -9,17 +9,17 @@ import type { CreateRemoteHouseholdRequest } from '$lib/domain/household/adminis
 import { expandWorkOSPermissions } from '$lib/domain/household/permissions.js';
 import { BillingRepository } from '$lib/server/billing/repository.js';
 import { billingOwnerMayLeave } from '$lib/server/billing/transfer.js';
-import { newMemberCatalogStatements } from '$lib/server/sync/catalog.js';
 import {
 	JSON_IDS,
 	MAX_COMMIT_ATTEMPTS,
 	assertStatement,
 	type CommitGuard
 } from '$lib/server/sync/d1-snapshot.js';
-import { departureCopies } from '$lib/server/sync/household-d1-repository.js';
+import { departureCopies, endLeftoverLinks } from '$lib/server/sync/household-d1-repository.js';
 
 import { HouseholdAdministrationError, asHouseholdAdministrationError } from './errors.js';
 import type { IdentityMembership } from './identity.js';
+import { prepareToJoin } from './joining.js';
 
 interface HouseholdRow {
 	household_id: string;
@@ -296,10 +296,10 @@ export class HouseholdAdministrationRepository {
 						input.now
 					),
 				this.membershipStatement(input.membership, input.now),
-				...(await newMemberCatalogStatements(
+				...(await prepareToJoin(
 					this.database,
 					input.workosUserId,
-					[input.householdId],
+					[{ membershipId: input.membership.id, householdId: input.householdId }],
 					input.now
 				))
 			]);
@@ -318,32 +318,21 @@ export class HouseholdAdministrationRepository {
 		memberships: readonly IdentityMembership[],
 		asOf: string
 	): Promise<void> {
-		const statements: D1PreparedStatement[] = [];
-		const sharedByJoiners: D1PreparedStatement[] = [];
-		for (const membership of memberships) {
-			const shared = await newMemberCatalogStatements(
-				this.database,
-				membership.workosUserId,
-				[householdId],
-				asOf
-			);
-			// Read after the line above: whoever it found inactive because they just left is newer here.
-			const stored = await this.membership(householdId, membership.workosUserId);
-			if (stored !== null && stored.lastVerifiedAt > asOf) continue;
-			statements.push(
-				this.database
-					.prepare('INSERT INTO users (workos_user_id) VALUES (?) ON CONFLICT DO NOTHING')
-					.bind(membership.workosUserId),
-				this.membershipStatement(membership, asOf)
-			);
-			sharedByJoiners.push(...shared);
-		}
-		if (statements.length > 0) {
-			try {
-				await this.database.batch([...statements, ...sharedByJoiners]);
-			} catch (cause) {
-				throw asHouseholdAdministrationError(cause, 'projection_write_failed');
+		try {
+			const statements: D1PreparedStatement[] = [];
+			for (const membership of memberships) {
+				const joining = [{ membershipId: membership.id, householdId }];
+				statements.push(
+					this.database
+						.prepare('INSERT INTO users (workos_user_id) VALUES (?) ON CONFLICT DO NOTHING')
+						.bind(membership.workosUserId),
+					this.membershipStatement(membership, asOf),
+					...(await prepareToJoin(this.database, membership.workosUserId, joining, asOf))
+				);
 			}
+			if (statements.length > 0) await this.database.batch(statements);
+		} catch (cause) {
+			throw asHouseholdAdministrationError(cause, 'projection_write_failed');
 		}
 		const { results: gone } = await this.database
 			.prepare(
@@ -363,10 +352,10 @@ export class HouseholdAdministrationRepository {
 					.prepare('INSERT INTO users (workos_user_id) VALUES (?) ON CONFLICT DO NOTHING')
 					.bind(membership.workosUserId),
 				this.membershipStatement(membership, now),
-				...(await newMemberCatalogStatements(
+				...(await prepareToJoin(
 					this.database,
 					membership.workosUserId,
-					[membership.householdId],
+					[{ membershipId: membership.id, householdId: membership.householdId }],
 					now
 				))
 			]);
@@ -402,24 +391,25 @@ export class HouseholdAdministrationRepository {
 			if (!membership) return;
 			if (verifiedBy !== null && membership.last_verified_at > verifiedBy) return;
 			const { household_id: householdId, workos_user_id: leaverUserId } = membership;
+			if (membership.status !== 'active') {
+				await endLeftoverLinks(this.database, {
+					householdId,
+					ownerUserId: leaverUserId,
+					receivedAt: now
+				});
+				return;
+			}
 			const copies = await departureCopies(this.database, {
 				householdId,
 				leaverUserId,
-				leftAt: membership.status === 'active' ? null : membership.updated_at,
 				receivedAt: now
 			});
 			const sameMembership: CommitGuard = {
 				sql: `(SELECT COUNT(*) FROM household_memberships m
 					JOIN households h ON h.household_id = m.household_id
 					WHERE m.membership_id = ? AND m.household_id = ? AND m.workos_user_id = ?
-					AND m.status = ? AND m.last_verified_at = ?)`,
-				binds: [
-					membershipId,
-					householdId,
-					leaverUserId,
-					membership.status,
-					membership.last_verified_at
-				],
+					AND m.status = 'active' AND m.last_verified_at = ?)`,
+				binds: [membershipId, householdId, leaverUserId, membership.last_verified_at],
 				value: 1
 			};
 			try {
@@ -427,10 +417,9 @@ export class HouseholdAdministrationRepository {
 					assertStatement(this.database, [sameMembership, copies.guard]),
 					this.database
 						.prepare(
-							// updated_at is when the member left, so a repeated revocation keeps it.
+							// updated_at is when the member left.
 							`UPDATE household_memberships SET status = 'revoked', last_verified_at = ?,
-							  updated_at = CASE WHEN status = 'active' THEN ? ELSE updated_at END
-							 WHERE membership_id = ?`
+							  updated_at = ? WHERE membership_id = ?`
 						)
 						.bind(now, now, membershipId),
 					...copies.statements

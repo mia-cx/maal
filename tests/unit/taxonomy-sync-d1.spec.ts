@@ -28,6 +28,7 @@ import {
 } from '$lib/client/taxonomy/index.js';
 import { CURRENT_PROTOCOL_VERSION } from '$lib/domain/contracts/versions.js';
 import type { TaxonomyEditableEntityKind } from '$lib/domain/taxonomy/schema.js';
+import { discoverActiveHouseholds } from '$lib/server/auth-slots/discovery.js';
 import { HouseholdAdministrationRepository } from '$lib/server/household-administration/repository.js';
 import {
 	D1HouseholdSyncRepository,
@@ -45,6 +46,7 @@ import { readHouseholdCatalog } from '$lib/server/sync/catalog.js';
 import { HOUSEHOLD_SYNC_ENTITY_DESCRIPTORS } from '$lib/sync/household-entities.js';
 import { USER_SYNC_ENTITY_DESCRIPTORS } from '$lib/sync/user-entities.js';
 import { joinHousehold, signIn } from '../fixtures/local-member.js';
+import { commitBeforeBatch } from './d1-interleave.js';
 import { applyD1Migrations, readD1MigrationFiles } from './d1-test-migrations.js';
 
 const userId = 'user_alice';
@@ -473,6 +475,55 @@ test('someone who joins a household brings the foods they have in review', async
 
 	await expect(receivedFoodIds(householdId)).resolves.toEqual([food.id]);
 });
+
+test.each(['before the answer is used', 'while it is stored'] as const)(
+	'a sign-in answer from before someone left shares nothing, when they left %s',
+	async (moment) => {
+		const later = '2026-08-21T12:00:05.000Z';
+		await addMember('user_bob', 'org_bob');
+		if (moment === 'before the answer is used') await addMember('user_bob', householdId);
+		const joinThenLeave = async () => {
+			const administration = new HouseholdAdministrationRepository(d1);
+			if (moment === 'while it is stored') {
+				await administration.projectMembership(identityMembership('user_bob', householdId), later);
+			}
+			await administration.markMembershipRevoked(`${householdId}:user_bob`, later);
+		};
+		if (moment === 'before the answer is used') await joinThenLeave();
+		await pushFood('user_bob', submittedFood('user_bob'));
+
+		await discoverActiveHouseholds({
+			database: moment === 'while it is stored' ? commitBeforeBatch(d1, () => joinThenLeave()) : d1,
+			workosUserId: 'user_bob',
+			liveMemberships: [
+				{
+					membershipId: `${householdId}:user_bob`,
+					householdId,
+					householdName: 'Family',
+					roleSlug: 'member',
+					permissions: []
+				}
+			],
+			now: timestamp
+		});
+
+		await expect(
+			d1
+				.prepare(
+					`SELECT COUNT(*) AS count FROM sync_changes
+					 WHERE audience_kind = 'household' AND audience_id = ? AND entity_kind = 'food'`
+				)
+				.bind(householdId)
+				.first('count')
+		).resolves.toBe(moment === 'while it is stored' ? 1 : 0);
+		await expect(
+			d1
+				.prepare('SELECT status FROM household_memberships WHERE membership_id = ?')
+				.bind(`${householdId}:user_bob`)
+				.first('status')
+		).resolves.toBe('revoked');
+	}
+);
 
 test('someone who starts a second household brings the foods they have in review', async () => {
 	await addMember(userId, householdId);

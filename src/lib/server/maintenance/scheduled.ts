@@ -15,6 +15,7 @@ import {
 	reconcileStaleTrialClaims
 } from '$lib/server/billing/index.js';
 import { purgeEndedMcpSignIns } from '$lib/server/mcp/oauth/tokens.js';
+import { endAllLeftoverLinks } from '$lib/server/sync/household-d1-repository.js';
 
 import { runScheduledSyncRetention } from './sync-retention.js';
 
@@ -31,6 +32,8 @@ export interface ScheduledMaintenanceResult {
 	readonly accountsPurged: number;
 	readonly accountsPending: number;
 	readonly accountsFailed: number;
+	readonly leftoverLinkHouseholdsEnded: number;
+	readonly leftoverLinkHouseholdsFailed: number;
 	readonly householdsPurged: number;
 	readonly householdsPending: number;
 	readonly householdRowsDeleted: number;
@@ -102,6 +105,7 @@ export const runScheduledMaintenance = async (
 		identity: workos,
 		now: serverNow
 	});
+	const leftoverLinks = await endAllLeftoverLinks(database, serverNow);
 	const householdResult = await purgeExpiredHouseholds({
 		repository: new BillingRepository(database),
 		stripe,
@@ -129,6 +133,8 @@ export const runScheduledMaintenance = async (
 		accountsPurged: accountResult.purged,
 		accountsPending: accountResult.pending,
 		accountsFailed: accountResult.failed,
+		leftoverLinkHouseholdsEnded: leftoverLinks.ended,
+		leftoverLinkHouseholdsFailed: leftoverLinks.failed,
 		householdsPurged: householdResult.purged.length,
 		householdsPending: householdResult.pending.length,
 		householdRowsDeleted: householdResult.rowsDeleted,

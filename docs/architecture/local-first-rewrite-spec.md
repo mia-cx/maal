@@ -176,9 +176,12 @@ units, whatever their role there. Without a plan or grant, nothing syncs.
   copy is whole. Someone who joined again has a new membership, which an older departure leaves alone. A
   member refresh changes nobody who joined or left after it asked WorkOS for the list.
   A departure never waits for content. The copy shows, in this order, the version the meal resolves to without
-  the check-ins whose version D1 lacks, the newest version there is, or the recipe itself. A meal is deleted
-  only when D1 has none of these. When someone had already left, only what D1 had by then counts, because
-  later edits were never shared.
+  the check-ins whose version D1 lacks, the newest version there is, or the recipe itself. When D1 has none of
+  these, the meal keeps its place in the plan without a recipe, with the last title it had itself, or “Meal”.
+  A leftover link is a meal that still follows a recipe of someone who isn't an active member. It ends the
+  same way, with the latest content D1 received before that person left, because later edits were never shared.
+  That happens in the nightly job, and before any join, refresh, or sign-in makes the person an active member
+  again.
 - **Membership revoked on this device:** retain a read-only detached snapshot. It can be exported or
   explicitly forked with new IDs; it never uploads under the former household identity. When a local
   profile's membership ends, the device copies that household's meals of the profile's recipes, locally
