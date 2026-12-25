@@ -12,7 +12,7 @@ const answer = async (
 	try {
 		const actor = await authenticateSyncSlot(event);
 		const environment = event.platform?.env;
-		if (!environment?.DB || !environment.IMAGES) {
+		if (!environment?.DB || !environment.UGC) {
 			throw new ServerSyncUnavailable({
 				code: 'pictures_unavailable',
 				message: 'Picture storage is unavailable.'
@@ -20,7 +20,7 @@ const answer = async (
 		}
 		return await handler({
 			database: environment.DB,
-			bucket: environment.IMAGES,
+			bucket: environment.UGC,
 			actor,
 			id: event.params.pictureId,
 			now: new Date().toISOString()

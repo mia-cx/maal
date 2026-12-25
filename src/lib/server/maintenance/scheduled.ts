@@ -159,7 +159,7 @@ export const handleScheduledMaintenance = async (env: MaintenanceEnvironment): P
 			env.DB,
 			maintenanceIdentity(workos),
 			createStripeClient(env),
-			env.IMAGES
+			env.UGC
 		);
 		console.log(
 			JSON.stringify({

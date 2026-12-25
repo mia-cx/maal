@@ -4,14 +4,14 @@ import { join } from 'node:path';
 
 import { convertV4MiniflareOptions } from 'miniflare';
 
-/** Options for a `Miniflare` with one empty D1 database, `DB`, and one empty R2 bucket, `IMAGES`. */
+/** Options for a `Miniflare` with one empty D1 database, `DB`, and one empty R2 bucket, `UGC`. */
 export const D1_TEST_WORKER = convertV4MiniflareOptions({
 	modules: true,
 	script: 'export default { fetch() { return new Response("ok") } }',
 	compatibilityDate: '2026-07-15',
 	compatibilityFlags: ['nodejs_compat'],
 	d1Databases: ['DB'],
-	r2Buckets: ['IMAGES']
+	r2Buckets: ['UGC']
 });
 
 export interface D1MigrationFile {
