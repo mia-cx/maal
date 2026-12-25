@@ -2,7 +2,9 @@
 export const paws = [71, 167];
 export const table = 119;
 export const reach = 56;
-export const upReach = 186;
+const shoulderHeight = 30;
+const armLength = 156;
+export const upReach = shoulderHeight + armLength;
 
 type Target = { x: number; y: number; paw: number; over: boolean; touch: boolean };
 type Phase = 'rest' | 'wind-up' | 'hover' | 'reach' | 'hold' | 'return';
@@ -65,9 +67,15 @@ export function createPlay() {
 		const paw = left ? paws[0] : paws[1];
 		const target = { x: (x - paw) * (left ? -1 : 1), y: y - table, paw, over: y >= table, touch };
 		// Allow for the tail of the arrow while it is passing beneath an extended paw.
-		near = !touch && Math.hypot(target.x, target.y) <= reach + pawRadius + cursorSize * scale;
+		const span = Math.hypot(target.x, target.y + shoulderHeight);
+		near =
+			!touch &&
+			span <= armLength + pawRadius + cursorSize * scale &&
+			target.y <= reach + pawRadius + cursorSize * scale;
 		grip = 2 * scale;
-		if (Math.hypot(target.x / reach, target.y / (target.over ? reach : height)) > 1) {
+		// The outer dishes come closer to the edge of the cloth than the centre dish.
+		const depth = reach - Math.min(38, Math.max(0, target.x - 42));
+		if (span > armLength || target.y < -height || target.y > depth) {
 			if (pointer && !pointer.touch) {
 				pointer = undefined;
 				escaped = now + 250;
@@ -130,13 +138,14 @@ export function createPlay() {
 					break;
 				}
 				const t = spring(elapsed(230));
-				const effort = -pointer.y / upReach;
+				const effort = Math.hypot(pointer.x, pointer.y) / upReach;
 				const beat = now / (1 + effort * 0.5);
 				const sway = (Math.sin(beat / 154) + 0.6 * Math.sin(beat / 85)) * (1 - 0.6 * effort);
 				const lag = 1 - Math.exp(-(now - lastFrame) / 85);
 				// A paw is about 40 units wide. Leave daylight between the pads and the tip.
 				const curl = Math.max(0, 1 - Math.hypot(pointer.x, pointer.y) / 42);
-				const x = pointer.x * 0.45 + 26 * curl + 2 * sway;
+				// Hover just outside her cheek when the pointer is over her face.
+				const x = Math.max(19, pointer.x - 25) + 10 * curl + 2 * sway;
 				const y =
 					Math.min(-14, pointer.y + Math.min(-pointer.y * 0.55, 30 - 17 * effort)) +
 					1.5 * Math.cos(beat / 165);
@@ -155,7 +164,7 @@ export function createPlay() {
 				break;
 			}
 			case 'reach': {
-				const t = spring(elapsed(goal.over ? 120 : 120 - goal.y * 0.35));
+				const t = spring(elapsed(goal.over ? 120 : 120 + Math.hypot(goal.x, goal.y) * 0.35));
 				const hop = 4 * t * (1 - t);
 				const wrist = goal.over
 					? Math.atan2(-goal.x, goal.y) * 42
