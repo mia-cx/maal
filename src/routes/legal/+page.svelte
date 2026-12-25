@@ -15,8 +15,9 @@
 <MarketingShell>
 	<section class="container mx-auto grid max-w-3xl gap-8 px-4 pt-28 pb-12 md:pt-32 md:pb-16">
 		<header class="grid gap-3">
-			<a href={resolve(localizeHref('/') as '/')} class="text-sm font-medium text-muted-foreground hover:text-foreground"
-				>← Back home</a
+			<a
+				href={resolve(localizeHref('/') as '/')}
+				class="text-sm font-medium text-muted-foreground hover:text-foreground">← Back home</a
 			>
 			<h1 class="text-4xl font-bold tracking-tight">Legal</h1>
 			<p class="text-muted-foreground">Current Maal policies and archived versions.</p>
