@@ -3,6 +3,7 @@ import { uuidv7 } from 'uuidv7';
 
 import {
 	executeLocalCommands,
+	householdAccessTables,
 	type LocalCommand,
 	type LocalCommandResult
 } from '$lib/client/local/commands.js';
@@ -100,6 +101,9 @@ export const executeRecipeCommands = async (
 		database.recipeVersions,
 		database.outbox,
 		...(changesLines ? [database.meta] : []),
+		...(commands.some(({ scopeKind }) => scopeKind === 'household')
+			? householdAccessTables(database)
+			: []),
 		...commands.flatMap(({ writes }) => writes.map(({ store }) => database.table(store)))
 	]);
 	const results = await database.transaction('rw', [...tables], async () => {

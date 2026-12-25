@@ -61,6 +61,8 @@ export default defineConfig({
 		include: [
 			'@lucide/svelte/icons/chevron-down',
 			'@lucide/svelte/icons/chevron-up',
+			'@lucide/svelte/icons/flask-conical',
+			'@lucide/svelte/icons/flask-conical-off',
 			'@lucide/svelte/icons/grip-vertical',
 			'@lucide/svelte/icons/message-square-text',
 			'@lucide/svelte/icons/minus',

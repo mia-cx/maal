@@ -42,6 +42,7 @@
 		meal: Meal | null;
 		open?: boolean;
 		householdMembers?: HouseholdMember[];
+		/** Without it, the meal can be read and scaled, but not changed. */
 		onmealchange?: (meal: Meal) => void;
 		onmealdelete?: (meal: Meal) => void;
 		unitPreferences?: MeasurePreferences;
@@ -186,7 +187,7 @@
 
 	const scheduleSummary = $derived.by(() => {
 		const date = dateFromInput(scheduledDate);
-		if (!date) return 'Choose a date and time';
+		if (!date) return onmealchange ? 'Choose a date and time' : m.plan_no_day_yet();
 
 		const formattedDate = dateFormatter.format(date);
 		if (!isMinuteTime(startCookingTime) || !isMinuteTime(startEatingTime)) return formattedDate;
@@ -349,6 +350,22 @@
 	</div>
 {/snippet}
 
+{#snippet editFooter()}
+	<div
+		class="flex items-center justify-between gap-3 rounded-b-xl border-t border-border bg-popover/95 px-5 py-3 shadow-[0_-12px_24px_-18px_rgba(0,0,0,0.45)] backdrop-blur"
+	>
+		<Button.Root
+			variant="destructive"
+			class="h-11 rounded-full px-5 text-sm font-semibold"
+			onclick={openDeleteConfirm}>{m.plan_delete()}</Button.Root
+		>
+		<Button.Root
+			class="h-11 rounded-full bg-[var(--brand-salmon)] px-6 text-sm font-semibold text-white hover:bg-[var(--brand-salmon)]/90"
+			onclick={saveMealDraft}>{m.plan_save_meal()}</Button.Root
+		>
+	</div>
+{/snippet}
+
 <Dialog.Root bind:open>
 	<Dialog.Portal>
 		<Dialog.Overlay />
@@ -374,6 +391,7 @@
 						leadIn={previewLeadIn}
 						closeLabel="Close meal preview"
 						onclose={() => (open = false)}
+						footer={onmealchange ? editFooter : undefined}
 					>
 						<div bind:this={heroElement} class="relative overflow-hidden rounded-t-xl">
 							{#if picture.src}
@@ -407,7 +425,7 @@
 											{familiarityLabel}
 										</div>
 									</div>
-									{#if customMeal}
+									{#if customMeal && onmealchange}
 										<div class="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_8rem]">
 											<label class="grid gap-1">
 												<span class="text-xs font-medium text-muted-foreground"
@@ -447,7 +465,7 @@
 											<span class="tabular-nums">{formatDuration(adjustedCookTimeMinutes)}</span>
 										</p>
 
-										<div>
+										{#if onmealchange}
 											<button
 												type="button"
 												aria-expanded={scheduleEditorOpen}
@@ -472,7 +490,9 @@
 													{@render scheduleEditorControls()}
 												</Popover.Content>
 											</Popover.Root>
-										</div>
+										{:else}
+											<p>{scheduleSummary} · {cookSummary}</p>
+										{/if}
 									</div>
 								</div>
 							</section>
@@ -506,22 +526,6 @@
 								{/if}
 							</section>
 						</div>
-
-						{#snippet footer()}
-							<div
-								class="flex items-center justify-between gap-3 rounded-b-xl border-t border-border bg-popover/95 px-5 py-3 shadow-[0_-12px_24px_-18px_rgba(0,0,0,0.45)] backdrop-blur"
-							>
-								<Button.Root
-									variant="destructive"
-									class="h-11 rounded-full px-5 text-sm font-semibold"
-									onclick={openDeleteConfirm}>{m.plan_delete()}</Button.Root
-								>
-								<Button.Root
-									class="h-11 rounded-full bg-[var(--brand-salmon)] px-6 text-sm font-semibold text-white hover:bg-[var(--brand-salmon)]/90"
-									onclick={saveMealDraft}>{m.plan_save_meal()}</Button.Root
-								>
-							</div>
-						{/snippet}
 					</Sheet.Frame>
 					{#if scheduleEditorOpen}
 						<button

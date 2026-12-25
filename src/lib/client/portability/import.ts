@@ -14,6 +14,10 @@ import { readRecipeVersions } from '$lib/client/recipes/versions.js';
 import { requestLocalSync, type SyncRequestedScope } from '$lib/client/sync/requests.js';
 import { derivedId } from '$lib/domain/contracts/derived-id.js';
 import { PortableArchiveError } from '$lib/domain/contracts/errors.js';
+import {
+	hasCachedPermission,
+	householdWritePermission
+} from '$lib/domain/household/permissions.js';
 import { sameRecipeContent } from '$lib/domain/meals/recipe-following.js';
 import { pictureAddress, uploadedPictureId } from '$lib/domain/pictures.js';
 import type { PortableArchive } from '$lib/domain/portability/schema.js';
@@ -963,7 +967,22 @@ export const planPortableImport = async (
 		.equals(profile.workosUserId)
 		.filter(({ status }) => status === 'active')
 		.toArray();
-	const activeHouseholdIds = new Set(activeMemberships.map(({ householdId }) => householdId));
+	const householdsWhereMay = (entityKind: HouseholdSyncEntityKind) =>
+		new Set(
+			activeMemberships
+				.filter((membership) =>
+					hasCachedPermission(membership, householdWritePermission(entityKind))
+				)
+				.map(({ householdId }) => householdId)
+		);
+	// An import changes the household like any other edit. Someone who may only read it gets a copy,
+	// and someone who only plans its meals leaves its settings as they are.
+	const activeHouseholdIds = householdsWhereMay('meal');
+	const managedHouseholdIds = householdsWhereMay('household');
+	const keepsSettings = (householdId: unknown): boolean =>
+		typeof householdId === 'string' &&
+		activeHouseholdIds.has(householdId) &&
+		!managedHouseholdIds.has(householdId);
 	const state: PlannerState = {
 		writes: new Map(),
 		replacements: new Map(),
@@ -998,6 +1017,10 @@ export const planPortableImport = async (
 				localForkMembership(id, profile.workosUserId, archive.manifest.createdAt)
 			);
 			warnings.push(`Household ${originalId} will be restored as a local-only copy.`);
+			continue;
+		}
+		if (keepsSettings(originalId)) {
+			householdIds.set(originalId, originalId);
 			continue;
 		}
 		const candidate = copyRecord(archived);
@@ -1109,6 +1132,7 @@ export const planPortableImport = async (
 
 	for (const archived of archive.households.appliances) {
 		const householdId = householdIds.get(archived.householdId) ?? archived.householdId;
+		if (keepsSettings(householdId)) continue;
 		const candidate = {
 			...copyRecord(archived),
 			id: householdId === archived.householdId ? archived.id : uuidv7(),
@@ -1165,6 +1189,7 @@ export const planPortableImport = async (
 					id
 				);
 			const candidate = withCatalog(taxonomyIds);
+			if (keepsSettings(candidate.householdId)) continue;
 			const decision = await resolveCandidate(
 				database,
 				state,

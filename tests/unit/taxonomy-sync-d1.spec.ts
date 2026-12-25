@@ -44,6 +44,7 @@ import {
 import { readHouseholdCatalog } from '$lib/server/sync/catalog.js';
 import { HOUSEHOLD_SYNC_ENTITY_DESCRIPTORS } from '$lib/sync/household-entities.js';
 import { USER_SYNC_ENTITY_DESCRIPTORS } from '$lib/sync/user-entities.js';
+import { joinHousehold, signIn } from '../fixtures/local-member.js';
 import { applyD1Migrations, readD1MigrationFiles } from './d1-test-migrations.js';
 
 const userId = 'user_alice';
@@ -93,6 +94,8 @@ afterEach(async () => {
 const openDevice = async (): Promise<MaalDatabase> => {
 	const dexie = await openMaalDatabase(`taxonomy-sync-${crypto.randomUUID()}`);
 	dexies.push(dexie);
+	await signIn(dexie, authSlotId, userId);
+	await joinHousehold(dexie, householdId, userId);
 	await dexie.foods.put({
 		id: 'tomatoes',
 		status: 'in_production',
@@ -796,17 +799,7 @@ test('a household’s own food cannot be shared, claimed, or named by anyone out
 
 test('a recipe that uses a food of a household without sync still syncs, with its own words', async () => {
 	const database = await openDevice();
-	await database.memberships.put({
-		...identityMembership(userId, 'org_free'),
-		membershipId: 'free',
-		roleSlug: 'admin',
-		status: 'active',
-		workosCreatedAt: timestamp,
-		lastVerifiedAt: timestamp,
-		detachedAt: null,
-		denialCode: null,
-		source: 'workos'
-	});
+	await joinHousehold(database, 'org_free', userId);
 	const context = { database, authSlotId, originDeviceId: uuidv7(), occurredAt: timestamp };
 	const food = await addFood(context, {
 		name: 'chili crisp',
