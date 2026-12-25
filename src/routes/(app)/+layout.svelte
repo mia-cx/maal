@@ -192,7 +192,7 @@
 					type="button"
 					tabindex="-1"
 					aria-label="Resize sidebar"
-					class="fixed top-0 bottom-0 z-[55] hidden w-3 cursor-col-resize bg-transparent -outline-offset-2! after:absolute after:top-0 after:bottom-0 after:left-1/2 after:w-px after:-translate-x-1/2 hover:after:bg-border md:block"
+					class="fixed top-0 bottom-0 z-[45] hidden w-3 cursor-col-resize bg-transparent -outline-offset-2! after:absolute after:top-0 after:bottom-0 after:left-1/2 after:w-px after:-translate-x-1/2 hover:after:bg-border md:block"
 					style:left="calc({sidebarWidth / usualTextSize}rem - 6px)"
 					onpointerdown={startSidebarResize}
 				></button>
