@@ -222,6 +222,19 @@ test('without the plan nothing is requested', async () => {
 	expect(fetcher).not.toHaveBeenCalled();
 });
 
+test('someone who may only read recipes does not try to upload', async () => {
+	const { database } = await openDevice('user_alice', { plan: true });
+	await database.memberships.update('membership-user_alice', {
+		permissions: ['recipes:read', 'meals:read']
+	});
+	const id = await addPicture(database, 'user_alice');
+	await addRecipe(database, 'user_alice', pictureAddress(id));
+	const fetcher = vi.fn<typeof fetch>();
+	stopSync = startPictureSync(database, fetcher);
+	await new Promise((resolve) => setTimeout(resolve, 100));
+	expect(fetcher).not.toHaveBeenCalled();
+});
+
 test('with the plan a picture reaches another device', async () => {
 	const server = new Map<string, Uint8Array<ArrayBuffer>>();
 	const fetcher: typeof fetch = async (input, init) => {

@@ -38,7 +38,9 @@ const planTransfers = async (database: MaalDatabase): Promise<PictureTransfers> 
 			return {
 				authSlotId,
 				workosUserId,
-				canUpload: own.enabled,
+				canUpload:
+					own.enabled &&
+					memberships.some(({ permissions }) => permissions.includes('recipes:write')),
 				canRead: own.enabled || households.some(({ enabled }) => enabled)
 			};
 		})
