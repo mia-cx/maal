@@ -9,11 +9,11 @@
 	<h2>What's for dinner?</h2>
 	<a class="button on-salmon" href={resolve('/plan')} data-sveltekit-reload>Open the planner</a>
 	<div class="mark" aria-hidden="true">
-		<svg class="dinner" viewBox="-50 -50 100 100">
-			<circle class="china" r="46" />
-			<image href={photo} x="-42" y="-42" width="84" height="84" class="photo" />
-		</svg>
 		<WordmarkLogo class="word" />
+		<svg class="dinner" viewBox="-50 -50 100 100">
+			<circle class="china" r="50" />
+			<image href={photo} x="-45.5" y="-45.5" width="91" height="91" class="photo" />
+		</svg>
 	</div>
 </section>
 
@@ -33,7 +33,8 @@
 		display: inline-flex;
 		min-height: 3.5rem;
 		align-items: center;
-		margin-top: 2rem;
+		/* The plate sticks out above the letters, so it needs room below the button. */
+		margin-block: 2rem max(14svh, 9rem);
 		border-radius: 999px;
 		background: #fff;
 		padding-inline: 2rem;
@@ -41,25 +42,25 @@
 		font-size: 1.125rem;
 		font-weight: 700;
 	}
-	/* The wordmark is 1795 by 551. The bowl of its M is centred at 18.1% and holds a plate 20.6% wide. */
 	.mark {
-		container-type: inline-size;
 		position: relative;
 		width: min(100% - 2.5rem, 84rem, 125svh);
 		margin-top: auto;
-		padding-top: 12svh;
 		margin-bottom: -0.3vw;
 	}
 	.mark :global(.word) {
 		display: block;
 		width: 100%;
 	}
+	/*
+	 * In Maal.svg, 1795 by 551, the bowl of the M is a circle at (331.3, 14.9) with a radius of 189.3.
+	 * The plate shares its centre and is 12 smaller, so the gap is the same all the way round.
+	 */
 	.dinner {
 		position: absolute;
-		z-index: 1;
-		bottom: calc(61.5cqw * 0.307);
-		left: 7.8%;
-		width: 20.6%;
+		top: calc((14.9 - 177.3) / 551 * 100%);
+		left: calc((331.3 - 177.3) / 1795 * 100%);
+		width: calc(354.6 / 1795 * 100%);
 		overflow: visible;
 	}
 	.china {

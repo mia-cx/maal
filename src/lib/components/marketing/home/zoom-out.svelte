@@ -36,7 +36,6 @@
 				</div>
 			</div>
 		</div>
-		<p>Clean plates are behind you. Full ones are still to come.</p>
 	</div>
 </section>
 
@@ -52,13 +51,9 @@
 		padding: 5rem 1.25rem 1.25rem;
 		text-align: center;
 	}
-	h2,
-	p {
+	h2 {
 		position: relative;
 		z-index: 1;
-	}
-	p {
-		font-size: clamp(1.0625rem, 1.4vw, 1.3rem);
 	}
 	.month {
 		width: min(100%, 78rem);
@@ -99,8 +94,7 @@
 				animation-timeline: --zoom;
 				animation-range: contain 0% contain 72%;
 			}
-			h2,
-			p {
+			h2 {
 				animation: appear linear both;
 				animation-timeline: --zoom;
 				animation-range: contain 62% contain 80%;
