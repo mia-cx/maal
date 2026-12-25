@@ -4,18 +4,29 @@
 	import { keyboardShortcut } from '$lib/actions/keyboard-shortcut';
 	import UnreadableRecordsNotice from '$lib/components/unreadable-records-notice.svelte';
 	import { createDraftRecipe } from '$lib/menu/recipe-draft.js';
-	import type { UnitPreferences } from '$lib/recipes/ingredient-text.js';
+	import type { MeasurePreferences } from '$lib/taxonomy/preferences.js';
 	import AddMealDialog from './add-meal-dialog.svelte';
 	import ContinuousSchedule from './continuous-schedule.svelte';
 	import { RecipeEditSheet, type RecipeMenuItem } from '$lib/components/menu/index.js';
-	import MealCheckInDialog, { type MealCheckInPayload } from './meal-check-in-dialog.svelte';
+	import MealCheckInDialog from './meal-check-in-dialog.svelte';
+	import { MealDrag } from './meal-drag.svelte.js';
 	import MealDragOverlay from './meal-drag-overlay.svelte';
+	import MealPool from './meal-pool.svelte';
 	import MealPreviewDialog from './meal-preview-dialog.svelte';
 	import MonthSchedule from './month-schedule.svelte';
 	import MultiDaySchedule from './multi-day-schedule.svelte';
 	import ScheduleHeader from './schedule-header.svelte';
-	import { addDays, addMonths, dateFromKey, dateKey, startOfDay } from './schedule-date.js';
-	import { dropTargetFromPointer, moveMealToDropTarget } from './schedule-dnd.js';
+	import { setScheduleContext } from './schedule-context.js';
+	import {
+		addDays,
+		addMonths,
+		dateFromKey,
+		dateKey,
+		monthHeading,
+		startOfDay,
+		weekHeading
+	} from './schedule-date.js';
+	import { moveMealToDropTarget } from './schedule-dnd.js';
 	import { cardDirectionByKey, focusMealCard } from './schedule-keyboard.js';
 	import { isMealInPool, sortMealPool } from './schedule-ordering.js';
 	import type { MealRange } from './schedule-ranges.js';
@@ -23,6 +34,7 @@
 		DailyScrollState,
 		HouseholdMember,
 		Meal,
+		MealCheckInPayload,
 		MealDropTarget,
 		ScheduleMode
 	} from './schedule-types.js';
@@ -40,7 +52,7 @@
 		householdTimeZone,
 		currentUserId,
 		householdMembers = [],
-		unitPreferences = {},
+		unitPreferences,
 		initialUiState,
 		error: loadError = null,
 		unreadable = {},
@@ -61,7 +73,7 @@
 		householdTimeZone?: string;
 		currentUserId?: string;
 		householdMembers?: HouseholdMember[];
-		unitPreferences?: UnitPreferences;
+		unitPreferences?: MeasurePreferences;
 		initialUiState: ScheduleUiSnapshot;
 		/** A local read or write failure owned by the route, shown in the schedule notice bar. */
 		error?: string | null;
@@ -81,7 +93,6 @@
 		onuistatechange?: (state: ScheduleUiSnapshot) => void | Promise<void>;
 	} = $props();
 
-	const mealPoolImageMinHeight = 760;
 	const startingUiState = untrack(() => initialUiState);
 	// The stored meals, overwritten optimistically by drags and sheet edits until the next emission.
 	let scheduleMeals = $derived<Meal[]>([...incomingMeals]);
@@ -92,9 +103,6 @@
 	let multiDayStep = $state(7);
 	let todaySignal = $state(0);
 	let dayNavigationSignal = $state(0);
-	let dashboardHeight = $state(0);
-	let draggedMeal = $state<Meal | null>(null);
-	let draggedPointerId = $state<number | null>(null);
 	let previewOpen = $state(false);
 	let checkInOpen = $state(false);
 	let checkInMeal = $state<Meal | null>(null);
@@ -104,22 +112,18 @@
 	let addMealError = $state<string | null>(null);
 	let recipeEditorOpen = $state(false);
 	let draftRecipe = $state<RecipeMenuItem | null>(null);
-	let dragX = $state(0);
-	let dragY = $state(0);
-	let dropTarget = $state<MealDropTarget | null>(null);
 	let mealWriteError = $state<string | null>(null);
-	let secondaryScrollPointerId: number | null = null;
-	let secondaryScrollElement: HTMLElement | null = null;
-	let secondaryScrollX = 0;
-	let secondaryScrollY = 0;
 	let renderedMealRangeKey = '';
 
 	const mealPool = $derived(sortMealPool(scheduleMeals.filter(isMealInPool)));
 	const plannedMeals = $derived(scheduleMeals.filter((meal) => !isMealInPool(meal)));
 	const selectedMeal = $derived(scheduleMeals.find((meal) => meal.id === selectedMealId) ?? null);
-	const showDateControls = $derived(true);
 	const showStepControls = $derived(mode === 'multi-day' || mode === 'monthly');
-	const showMealPoolImages = $derived(dashboardHeight >= mealPoolImageMinHeight);
+	const heading = $derived(
+		mode === 'multi-day'
+			? weekHeading(anchorDate, new Date(), weekStartsOn)
+			: monthHeading(mode === 'daily' && dailyScroll ? dateFromKey(dailyScroll.date) : anchorDate)
+	);
 	const notice = $derived(mealWriteError ?? loadError);
 	const scheduleModeByKey: Record<string, ScheduleMode> = {
 		d: 'daily',
@@ -321,57 +325,12 @@
 		}
 	};
 
-	const startMealDrag = (meal: Meal, event: PointerEvent) => {
-		if (draggedMeal) return;
-		draggedMeal = meal;
-		draggedPointerId = event.pointerId;
-		dragX = event.clientX;
-		dragY = event.clientY;
-		dropTarget = dropTargetFromPointer(event, meal, scheduleMeals);
-	};
-	const startSecondaryTouchScroll = (event: PointerEvent) => {
-		if (!draggedMeal || event.pointerType !== 'touch' || event.pointerId === draggedPointerId)
-			return;
-		if (secondaryScrollPointerId !== null) return;
-		const scrollElement =
-			event.target instanceof Element
-				? event.target.closest<HTMLElement>('[data-drag-secondary-scroll]')
-				: null;
-		if (!scrollElement) return;
-		secondaryScrollPointerId = event.pointerId;
-		secondaryScrollElement = scrollElement;
-		secondaryScrollX = event.clientX;
-		secondaryScrollY = event.clientY;
-	};
-	const moveSecondaryTouchScroll = (event: PointerEvent): boolean => {
-		if (secondaryScrollPointerId !== event.pointerId || !secondaryScrollElement) return false;
-		secondaryScrollElement.scrollLeft -= event.clientX - secondaryScrollX;
-		secondaryScrollElement.scrollTop -= event.clientY - secondaryScrollY;
-		secondaryScrollX = event.clientX;
-		secondaryScrollY = event.clientY;
-		event.preventDefault();
-		return true;
-	};
-	const clearSecondaryTouchScroll = (event: PointerEvent): boolean => {
-		if (secondaryScrollPointerId !== event.pointerId) return false;
-		secondaryScrollPointerId = null;
-		secondaryScrollElement = null;
-		return true;
-	};
-	const moveMealDrag = (event: PointerEvent) => {
-		if (moveSecondaryTouchScroll(event)) return;
-		if (!draggedMeal || draggedPointerId !== event.pointerId) return;
-		dragX = event.clientX;
-		dragY = event.clientY;
-		dropTarget = dropTargetFromPointer(event, draggedMeal, scheduleMeals);
-	};
 	/** Puts the stored meals back on screen after a failed local write and says why. */
 	const rollBackMealWrite = (error: unknown) => {
 		scheduleMeals = [...incomingMeals];
 		mealWriteError = error instanceof Error ? error.message : 'Could not save that meal.';
 	};
-	const updateDraggedMeal = async (target: MealDropTarget) => {
-		if (!draggedMeal) return;
+	const dropMeal = async (draggedMeal: Meal, target: MealDropTarget) => {
 		const previousById = new Map(scheduleMeals.map((meal) => [meal.id, meal]));
 		const nextMeals = moveMealToDropTarget(scheduleMeals, draggedMeal, target);
 		const changed = nextMeals.filter((meal) => {
@@ -397,16 +356,17 @@
 			rollBackMealWrite(error);
 		}
 	};
-	const stopMealDrag = (event: PointerEvent) => {
-		if (clearSecondaryTouchScroll(event)) return;
-		if (!draggedMeal || draggedPointerId !== event.pointerId) return;
-		if (dropTarget) void updateDraggedMeal(dropTarget);
-		draggedMeal = null;
-		draggedPointerId = null;
-		dropTarget = null;
-		secondaryScrollPointerId = null;
-		secondaryScrollElement = null;
-	};
+	const drag = new MealDrag(
+		() => scheduleMeals,
+		(meal, target) => void dropMeal(meal, target)
+	);
+	setScheduleContext({
+		now: () => new Date(),
+		inPage: false,
+		get landedMealId() {
+			return drag.landedMealId;
+		}
+	});
 
 	const saveMealChange = async (meal: Meal) => {
 		const previous = scheduleMeals.find(({ id }) => id === meal.id);
@@ -439,14 +399,13 @@
 </script>
 
 <svelte:window
-	onpointerdown={startSecondaryTouchScroll}
-	onpointermove={moveMealDrag}
-	onpointerup={stopMealDrag}
-	onpointercancel={stopMealDrag}
+	onpointerdown={drag.startSecondaryScroll}
+	onpointermove={drag.move}
+	onpointerup={drag.stop}
+	onpointercancel={drag.stop}
 />
 
 <section
-	bind:clientHeight={dashboardHeight}
 	use:keyboardShortcut={{
 		target: 'window',
 		bindings: [
@@ -460,11 +419,11 @@
 		]
 	}}
 	class="flex h-svh min-w-0 flex-col overflow-hidden bg-background text-foreground"
-	class:select-none={draggedMeal}
+	class:select-none={drag.meal}
 >
 	<ScheduleHeader
 		{mode}
-		{showDateControls}
+		{heading}
 		{showStepControls}
 		onmodechange={(nextMode) => (mode = nextMode)}
 		onprevious={previous}
@@ -473,7 +432,7 @@
 	/>
 
 	{#if notice}
-		<div class="border-b border-border bg-secondary px-4 py-2 text-sm text-muted-foreground">
+		<div class="bg-secondary px-5 py-2.5 text-sm">
 			{notice}
 		</div>
 	{/if}
@@ -482,18 +441,16 @@
 	<div class="min-h-0 min-w-0 flex-1 overflow-hidden">
 		{#if mode === 'daily'}
 			<ContinuousSchedule
-				{mealPool}
 				{plannedMeals}
-				{showMealPoolImages}
 				startDate={anchorDate}
 				{todaySignal}
 				{dayNavigationSignal}
 				{dailyScroll}
-				draggingMealId={draggedMeal?.id}
-				{draggedMeal}
-				{dropTarget}
+				draggingMealId={drag.meal?.id}
+				draggedMeal={drag.meal}
+				dropTarget={drag.target}
 				onaddmeal={createMeal}
-				onpick={startMealDrag}
+				onpick={drag.start}
 				onselect={previewMeal}
 				oncheckin={openMealCheckIn}
 				onscrollstatechange={updateDailyScroll}
@@ -501,18 +458,16 @@
 			/>
 		{:else if mode === 'multi-day'}
 			<MultiDaySchedule
-				{mealPool}
 				{plannedMeals}
-				{showMealPoolImages}
 				{anchorDate}
 				{weekStartsOn}
 				{dayNavigationSignal}
 				onvisibledaycountchange={(dayCount) => (multiDayStep = dayCount)}
-				draggingMealId={draggedMeal?.id}
-				{draggedMeal}
-				{dropTarget}
+				draggingMealId={drag.meal?.id}
+				draggedMeal={drag.meal}
+				dropTarget={drag.target}
 				onaddmeal={createMeal}
-				onpick={startMealDrag}
+				onpick={drag.start}
 				onselect={previewMeal}
 				oncheckin={openMealCheckIn}
 				onanchordatechange={updateVisibleAnchor}
@@ -520,16 +475,14 @@
 			/>
 		{:else}
 			<MonthSchedule
-				{mealPool}
 				{plannedMeals}
-				{showMealPoolImages}
 				{anchorDate}
 				{weekStartsOn}
-				draggingMealId={draggedMeal?.id}
-				{draggedMeal}
-				{dropTarget}
+				draggingMealId={drag.meal?.id}
+				draggedMeal={drag.meal}
+				dropTarget={drag.target}
 				onaddmeal={createMeal}
-				onpick={startMealDrag}
+				onpick={drag.start}
 				onselect={previewMeal}
 				oncheckin={openMealCheckIn}
 				onselectdate={openDay}
@@ -539,7 +492,16 @@
 		{/if}
 	</div>
 
-	<MealDragOverlay meal={draggedMeal} x={dragX} y={dragY} />
+	<MealPool
+		meals={mealPool}
+		draggingMealId={drag.meal?.id}
+		draggedMeal={drag.meal}
+		dropTarget={drag.target}
+		onaddmeal={createMeal}
+		onpick={drag.start}
+		onselect={previewMeal}
+	/>
+	<MealDragOverlay {drag} />
 	<AddMealDialog
 		bind:open={addMealOpen}
 		date={addMealDate}

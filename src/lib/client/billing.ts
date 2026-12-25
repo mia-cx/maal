@@ -2,6 +2,7 @@ import { Schema } from 'effect';
 
 import type { MaalDatabase } from '$lib/client/local/database.js';
 import { activeHouseholdKey } from '$lib/client/local/profiles.js';
+import { setPlanGrant } from '$lib/client/plan-grants.js';
 import { billingCapabilityWasPreviouslyPaid } from '$lib/domain/billing/capability.js';
 import {
 	BillingProjectionEnvelopeSchema,
@@ -44,16 +45,23 @@ const post = async <T>(
 	return (await response.json()) as T;
 };
 
+/** Stores the household's plan, and the grant of the person whose slot asked for it. */
 export const applyBillingProjection = async (
 	database: MaalDatabase,
-	envelope: BillingProjectionEnvelope
+	envelope: BillingProjectionEnvelope,
+	authSlotId: string
 ): Promise<void> => {
 	const decoded = Schema.decodeUnknownSync(BillingProjectionEnvelopeSchema)(envelope);
 	await database.transaction(
 		'rw',
-		[database.billingCapabilities, database.remoteProjectionMeta],
+		[database.billingCapabilities, database.remoteProjectionMeta, database.authSlots],
 		async () => {
 			await database.billingCapabilities.put(decoded.capability);
+			await setPlanGrant(
+				database.authSlots.where('authSlotId').equals(authSlotId),
+				decoded.capability.householdId,
+				decoded.planGrant
+			);
 			await database.remoteProjectionMeta.put({
 				key: `billing:${decoded.capability.householdId}`,
 				refreshedAt: decoded.refreshedAt,
@@ -80,7 +88,7 @@ export const refreshBillingProjection = async (
 	);
 	if (!response.ok) throw new LocalBillingRequestFailed(await errorTag(response));
 	const decoded = Schema.decodeUnknownSync(BillingProjectionEnvelopeSchema)(await response.json());
-	await applyBillingProjection(database, decoded);
+	await applyBillingProjection(database, decoded, slotId);
 	return decoded;
 };
 
@@ -275,11 +283,12 @@ export const requestHouseholdDeletion = async (
 	const state = deletion.state === 'recoverable' ? 'recoverable' : 'pending';
 	await database.transaction(
 		'rw',
-		[database.households, database.billingCapabilities],
+		[database.households, database.billingCapabilities, database.authSlots],
 		async () => {
 			await database.households.update(householdId, {
 				deletionState: state === 'recoverable' ? 'recoverable' : 'deletionPending'
 			});
+			await setPlanGrant(database.authSlots.toCollection(), householdId, undefined);
 			const capability = await database.billingCapabilities.get(householdId);
 			if (capability) {
 				await database.billingCapabilities.put({

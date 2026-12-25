@@ -1,5 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
+import { isSlotRead } from './slot-reads';
+
 const resetDatabase = async () => {
 	await new Promise<void>((resolve, reject) => {
 		const request = indexedDB.deleteDatabase('maal-v2:production');
@@ -256,6 +258,10 @@ const planRecipeOn = async (page: Page, date: string) => {
 	const targetDay = page.locator(`[data-meal-drop-date="${date}"]`).first();
 	await dragTo(page, recipeCard, targetDay);
 	await expect(targetDay).toContainText('Gingery chicken rice bowls');
+	// The day shows the meal before it is saved, and a reload in between would lose it.
+	await expect
+		.poll(async () => (await readStore(page, 'meals')).some((meal) => meal.date === date))
+		.toBe(true);
 	return { targetDay };
 };
 
@@ -305,7 +311,9 @@ test('plans while offline and reloads from Dexie without content API requests', 
 			path: url.pathname,
 			resourceType: request.resourceType()
 		});
-		if (/^\/(?:api|mcp)(?:\/|$)/.test(url.pathname)) d1CapableRequests.push(request.url());
+		if (/^\/(?:api|mcp)(?:\/|$)/.test(url.pathname) && !isSlotRead(request)) {
+			d1CapableRequests.push(request.url());
+		}
 	});
 	await page.setViewportSize({ width: 1280, height: 820 });
 	await seed(page);
@@ -419,6 +427,17 @@ test('preserves the schedule composition at desktop and phone widths', async ({ 
 		animations: 'disabled',
 		maxDiffPixelRatio: 0.01
 	});
+});
+
+test('the month shows the only dinner of a day on a short screen', async ({ page }) => {
+	await page.clock.setFixedTime(new Date('2026-08-24T12:00:00.000Z'));
+	await page.setViewportSize({ width: 1280, height: 720 });
+	await seed(page);
+	await planRecipeOn(page, '2026-08-23');
+	await page.getByRole('button', { name: 'Month' }).click();
+	const day = page.locator('[data-meal-drop-date="2026-08-23"]').first();
+	await expect(day.locator('[data-meal-card-id]')).toBeVisible();
+	await expect(day.getByText('+1')).toHaveCount(0);
 });
 
 test.describe('meal pool', () => {
@@ -710,6 +729,40 @@ test.describe('meal sheet', () => {
 		await mealPool(page).getByRole('button', { name: 'Open Gingery chicken rice bowls' }).click();
 		await expect(page.getByText(/Roast the chicken at 39\d°F/)).toBeVisible();
 		await otherTab.close();
+	});
+
+	test('shows ingredients in the household’s unit, and the recipe’s own in the editor', async ({
+		page
+	}) => {
+		await seed(page);
+		await mealPool(page).getByRole('button', { name: 'Open Gingery chicken rice bowls' }).click();
+		await expect(page.getByText('400 g boneless chicken thighs')).toBeVisible();
+		await closeMealPreview(page);
+
+		await page.goto('/household');
+		await page.getByTestId('weight-unit').getByRole('button').click();
+		await page.getByRole('option', { name: 'oz', exact: true }).click();
+		await page.getByRole('button', { name: 'Save overrides' }).click();
+		await expect
+			.poll(async () =>
+				(await readStore(page, 'householdUnitDisplayPreferences')).some(
+					(row) => row.preferredUnitId === 'ounces'
+				)
+			)
+			.toBe(true);
+
+		await page.goto('/plan');
+		await mealPool(page).getByRole('button', { name: 'Open Gingery chicken rice bowls' }).click();
+		await page.getByRole('spinbutton', { name: 'Serves' }).fill('4');
+		await expect(page.getByText('14 oz boneless chicken thighs')).toBeVisible();
+		await page.getByRole('spinbutton', { name: 'Serves' }).fill('8');
+		await expect(page.getByText('1¾ lb boneless chicken thighs')).toBeVisible();
+		await closeMealPreview(page);
+
+		await page.goto('/menu');
+		await page.getByRole('button', { name: 'Open Gingery chicken rice bowls' }).click();
+		await expect(page.getByLabel('Ingredient 1 amount')).toHaveValue('400');
+		await expect(page.getByLabel('Ingredient 1 unit')).toHaveValue('g');
 	});
 
 	test('shows meal sheet temperatures in the household’s preferred unit', async ({ page }) => {

@@ -43,9 +43,8 @@ export const mealAggregateToScheduleMeal = (
 	...(meal.yield === null ? {} : { baseServings: meal.yield }),
 	...(meal.imageUrl === null ? {} : { image: meal.imageUrl }),
 	...(meal.description === null ? {} : { description: meal.description }),
-	ingredients: meal.ingredients
-		.toSorted((left, right) => left.lineIndex - right.lineIndex)
-		.map(({ originalText }) => originalText),
+	ingredients: meal.ingredients.toSorted((left, right) => left.lineIndex - right.lineIndex),
+	recipeLanguage: meal.sourceLanguage,
 	instructions: meal.instructions
 		.toSorted((left, right) => left.stepIndex - right.stepIndex)
 		.map(({ text }) => text),

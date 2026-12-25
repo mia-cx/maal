@@ -11,6 +11,7 @@ import {
 	type Membership
 } from '$lib/domain/household/contracts.js';
 import type { HouseholdDiscoveryEntry } from '$lib/domain/household/administration.js';
+import { effectiveGrant } from '$lib/server/billing/entitlement.js';
 import { deletionAllowsProjectedSubscription } from '$lib/server/billing/subscription-identity.js';
 import { newMemberCatalogStatements } from '$lib/server/sync/catalog.js';
 
@@ -197,7 +198,12 @@ export const discoverActiveHouseholds = async (input: {
 				denialCode: null,
 				source: 'workos'
 			};
-			return { household, membership, capability: capabilityFor(row, input.now) };
+			return {
+				household,
+				membership,
+				capability: capabilityFor(row, input.now),
+				planGrant: effectiveGrant(live.billingGrant, row.deletion_state)
+			};
 		})
 	);
 };

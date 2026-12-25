@@ -2,6 +2,7 @@ import { and, eq, gte, or } from 'drizzle-orm';
 
 import { BILLING_GRACE_DAYS } from '$lib/domain/billing/capability.js';
 import type { StripeSubscriptionStatus } from '$lib/domain/billing/contracts.js';
+import { pendingAccountDeletion } from '$lib/server/account-deletion/status.js';
 import { getDb } from '$lib/server/db/index.js';
 import {
 	billingSubscriptions,
@@ -92,11 +93,36 @@ const HOUSEHOLD_PURGE_STATEMENTS = [
 	)
 ] as const;
 
-const boundedSize = (size: number): number => {
-	if (!Number.isSafeInteger(size) || size < 1 || size > 500) {
-		throw new TypeError('Household purge batch size must be between 1 and 500.');
+const boundedSize = (size: number, maximum = 500): number => {
+	if (!Number.isSafeInteger(size) || size < 1 || size > maximum) {
+		throw new TypeError(`Household purge batch size must be between 1 and ${maximum}.`);
 	}
 	return size;
+};
+
+/** The most rows one purge deletes per run. */
+export const MAX_PURGE_ROWS = 5_000;
+
+/**
+ * Runs purge statements in order, each binding `id` and a row limit, until `limit` rows are gone.
+ * Fewer deleted rows than `limit` means nothing is left.
+ */
+export const deleteInOrder = async (
+	database: D1Database,
+	statements: readonly string[],
+	id: string,
+	limit: number
+): Promise<number> => {
+	let deleted = 0;
+	for (const statement of statements) {
+		const result = await database
+			.prepare(statement)
+			.bind(id, limit - deleted)
+			.run();
+		deleted += result.meta.changes;
+		if (deleted === limit) break;
+	}
+	return deleted;
 };
 
 export class BillingRepository {
@@ -423,6 +449,7 @@ export class BillingRepository {
 				.limit(1)
 		)[0];
 		if (target?.status !== 'active' || target.roleSlug !== 'admin') return null;
+		if (await pendingAccountDeletion(this.database, input.newUserId)) return null;
 		const updated = await getDb(this.database)
 			.update(billingSubscriptions)
 			.set({ subscriberUserId: input.newUserId, updatedAt: input.updatedAt })
@@ -523,6 +550,26 @@ export class BillingRepository {
 		return rows.results.map(({ household_id }) => household_id);
 	}
 
+	/** Hands a household whose last member deleted their account straight to the purge. */
+	async claimHouseholdPurge(
+		householdId: string,
+		requesterUserId: string,
+		now: string
+	): Promise<void> {
+		await this.database
+			.prepare(
+				`INSERT INTO household_deletion_requests
+				 (household_id, requester_user_id, state, requested_at, recoverable_until,
+				  safe_error_code, updated_at)
+				 VALUES (?1, ?2, 'requested', ?3, ?3, ?4, ?3)
+				 ON CONFLICT(household_id) DO UPDATE SET state = excluded.state,
+				  recoverable_until = excluded.recoverable_until,
+				  safe_error_code = excluded.safe_error_code, updated_at = excluded.updated_at`
+			)
+			.bind(householdId, requesterUserId, now, HOUSEHOLD_PURGE_CLAIM_CODE)
+			.run();
+	}
+
 	async claimedHouseholdPurges(now: string, limit = 10): Promise<string[]> {
 		const size = boundedSize(limit);
 		return (
@@ -542,7 +589,7 @@ export class BillingRepository {
 		purgedAt: string,
 		batchSize = 100
 	): Promise<{ complete: boolean; rowsDeleted: number }> {
-		const size = boundedSize(batchSize);
+		const size = boundedSize(batchSize, MAX_PURGE_ROWS);
 		const claim = await this.database
 			.prepare(
 				`SELECT 1 AS present FROM household_deletion_requests
@@ -553,14 +600,13 @@ export class BillingRepository {
 			.first<{ present: number }>();
 		if (!claim) return { complete: false, rowsDeleted: 0 };
 
-		let remaining = size;
-		let rowsDeleted = 0;
-		for (const statement of HOUSEHOLD_PURGE_STATEMENTS) {
-			const result = await this.database.prepare(statement).bind(householdId, remaining).run();
-			rowsDeleted += result.meta.changes;
-			remaining -= result.meta.changes;
-			if (remaining === 0) return { complete: false, rowsDeleted };
-		}
+		let rowsDeleted = await deleteInOrder(
+			this.database,
+			HOUSEHOLD_PURGE_STATEMENTS,
+			householdId,
+			size
+		);
+		if (rowsDeleted === size) return { complete: false, rowsDeleted };
 
 		const detached = await this.database
 			.prepare(
@@ -568,11 +614,10 @@ export class BillingRepository {
 				 SELECT rowid FROM recipes WHERE saved_from_household_id = ? ORDER BY rowid LIMIT ?
 				)`
 			)
-			.bind(householdId, remaining)
+			.bind(householdId, size - rowsDeleted)
 			.run();
 		rowsDeleted += detached.meta.changes;
-		remaining -= detached.meta.changes;
-		if (remaining === 0) return { complete: false, rowsDeleted };
+		if (rowsDeleted === size) return { complete: false, rowsDeleted };
 
 		await this.database.batch([
 			this.database.prepare('DELETE FROM households WHERE household_id = ?').bind(householdId),

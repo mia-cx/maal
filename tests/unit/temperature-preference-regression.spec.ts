@@ -17,6 +17,7 @@ import {
 	loadEffectiveTaxonomyPreferences,
 	saveHouseholdDisplayOverrides
 } from '$lib/client/taxonomy/index.js';
+import { convertInstructionTemperatures } from '$lib/recipes/instruction-temperatures.js';
 
 const environment = `temperature-preference-${crypto.randomUUID()}`;
 const databases: MaalDatabase[] = [];
@@ -30,7 +31,8 @@ test('keeps Fahrenheit through fallback-locale live updates and a fresh database
 	const params = {
 		workosUserId: 'user_alice',
 		householdId: 'household_one',
-		locale: 'nl-BE'
+		// A language the catalog has no names in, so every name falls back to English.
+		locale: 'fi-FI'
 	};
 	const database = await openMaalDatabase(environment);
 	databases.push(database);
@@ -39,7 +41,7 @@ test('keeps Fahrenheit through fallback-locale live updates and a fresh database
 		database.unitAliases
 			.filter(
 				(row) =>
-					row.baseUnitId === 'celsius' && (row.locale === params.locale || row.locale === 'nl')
+					row.baseUnitId === 'celsius' && (row.locale === params.locale || row.locale === 'fi')
 			)
 			.count()
 	).resolves.toBe(0);
@@ -52,7 +54,7 @@ test('keeps Fahrenheit through fallback-locale live updates and a fresh database
 		editorUpdates.push(view.displayOverrideRows.preferredTemperatureUnit ?? 'unset');
 	});
 	const unsubscribePreferences = preferences.subscribe((value) => {
-		preferenceUpdates.push(value.unitPreferences.preferredTemperatureUnit ?? 'unset');
+		preferenceUpdates.push(value.unitChoices.celsius?.unitIds[0] ?? 'unset');
 	});
 
 	await saveHouseholdDisplayOverrides(
@@ -74,17 +76,14 @@ test('keeps Fahrenheit through fallback-locale live updates and a fresh database
 
 	await expect.poll(() => editorUpdates.at(-1)).toBe('°F');
 	await expect.poll(() => preferenceUpdates.at(-1)).toBe('fahrenheit');
-	expect(get(preferences).unitPreferences).toMatchObject({
-		preferredTemperatureUnit: 'fahrenheit',
-		preferredTemperatureUnitLabel: '°F'
-	});
+	expect(convertInstructionTemperatures('Bake at 200°C.', get(preferences))).toBe('Bake at 390°F.');
 
 	const stored = await database.householdUnitDisplayPreferences
 		.filter((row) => row.baseUnitId === 'celsius')
 		.first();
 	expect(stored).toMatchObject({
 		householdId: params.householdId,
-		locale: 'nl-BE',
+		locale: 'fi-FI',
 		preferredUnitId: 'fahrenheit',
 		deletedAt: null
 	});
@@ -106,13 +105,10 @@ test('keeps Fahrenheit through fallback-locale live updates and a fresh database
 	).resolves.toMatchObject({
 		preferredTemperatureUnit: '°F'
 	});
-	await expect(loadEffectiveTaxonomyPreferences(reopened, params)).resolves.toMatchObject({
-		unitPreferences: {
-			preferredTemperatureUnit: 'fahrenheit',
-			preferredTemperatureUnitLabel: '°F'
-		},
-		unitDisplay: {
-			celsius: { unitId: 'fahrenheit', alias: '°F' }
-		}
-	});
+	expect(
+		convertInstructionTemperatures(
+			'Bake at 200°C.',
+			await loadEffectiveTaxonomyPreferences(reopened, params)
+		)
+	).toBe('Bake at 390°F.');
 });

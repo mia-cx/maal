@@ -767,6 +767,11 @@ describe('damaged records on the plan', () => {
 		const versions = await database.recipeVersions.toArray();
 
 		await leave(alice);
+		// Alice's own copy keeps both meals, still following her recipes.
+		const alices = await database.meals
+			.filter(({ householdId }) => householdId !== 'org_family')
+			.toArray();
+		expect(alices.map(({ followsRecipe }) => followsRecipe)).toEqual([true, true]);
 		await leave(bob);
 		expect((await database.meals.get(uncertain.id))?.followsRecipe).toBe(true);
 		const fork = await forkDetachedHouseholdSnapshot(database, {

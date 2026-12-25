@@ -6,6 +6,8 @@ import { join, resolve } from 'node:path';
 import { Miniflare } from 'miniflare';
 import { afterEach, describe, expect, test } from 'vitest';
 
+import { GLOBAL_UNIT_ALIAS_SEED, GLOBAL_UNIT_SEED } from '$lib/domain/taxonomy/global-seed.js';
+
 import { applyD1Migrations, readD1MigrationFiles } from './d1-test-migrations.js';
 
 // `wrangler d1 export --local --no-data` of the prototype chain at main@74a12ec3.
@@ -97,7 +99,10 @@ const expectResetThenRewriteChain = async (database: D1Database, schema: string)
 				'SELECT (SELECT COUNT(*) FROM units) AS units, (SELECT COUNT(*) FROM unit_aliases) AS unitAliases'
 			)
 			.first()
-	).resolves.toEqual({ units: 40, unitAliases: 184 });
+	).resolves.toEqual({
+		units: GLOBAL_UNIT_SEED.length,
+		unitAliases: GLOBAL_UNIT_ALIAS_SEED.length
+	});
 };
 
 describe('rewrite-launch D1 reset execution', () => {

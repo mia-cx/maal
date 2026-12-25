@@ -1,6 +1,7 @@
 import { WorkOS } from '@workos-inc/node';
 import type { AuthSlotId, AuthSlotStatus } from '$lib/auth-slots';
 import type { HouseholdPermission } from '$lib/domain/household/contracts.js';
+import { workosPlanGrant, type PlanGrant } from '$lib/domain/billing/grants.js';
 import { expandWorkOSPermissions } from '$lib/domain/household/permissions.js';
 
 export interface AuthenticatedSlot {
@@ -33,6 +34,8 @@ export interface LiveWorkOSMembership {
 	readonly permissions: readonly HouseholdPermission[];
 	readonly directoryManaged?: boolean;
 	readonly workosCreatedAt?: string;
+	/** The Maal plan WorkOS user or organization metadata grants this member here, if any. */
+	readonly billingGrant?: PlanGrant | undefined;
 }
 
 export interface NewSlotSession extends AuthenticatedSlot {
@@ -144,17 +147,26 @@ export function createWorkOSAuthSlotAdapter(config: AuthSlotServerConfig): AuthS
 		},
 
 		async listActiveMemberships(userId) {
-			const page = await workos.userManagement.listOrganizationMemberships({
-				userId,
-				statuses: ['active']
-			});
-			const memberships = await page.autoPagination();
+			const [memberships, user] = await Promise.all([
+				workos.userManagement
+					.listOrganizationMemberships({ userId, statuses: ['active'] })
+					.then((page) => page.autoPagination()),
+				workos.userManagement.getUser(userId)
+			]);
 			return Promise.all(
 				memberships.map(async (membership) => {
-					const role = await workos.authorization
-						.getOrganizationRole(membership.organizationId, membership.role.slug)
-						.catch(() => workos.authorization.getEnvironmentRole(membership.role.slug));
+					const [role, organization] = await Promise.all([
+						workos.authorization
+							.getOrganizationRole(membership.organizationId, membership.role.slug)
+							.catch(() => workos.authorization.getEnvironmentRole(membership.role.slug)),
+						workos.organizations.getOrganization(membership.organizationId)
+					]);
 					return {
+						billingGrant: workosPlanGrant({
+							householdId: membership.organizationId,
+							userMetadata: user.metadata,
+							organizationMetadata: organization.metadata
+						}),
 						membershipId: membership.id,
 						householdId: membership.organizationId,
 						householdName: membership.organizationName,

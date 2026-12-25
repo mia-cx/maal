@@ -199,6 +199,7 @@ const fakeStripe = (
 		},
 		customers: {
 			create: record('customers.create', () => ({ id: 'cus_family' })),
+			retrieve: async (id: string) => ({ id }),
 			update: record('customers.update', () => ({ id: 'cus_family' })),
 			listPaymentMethods: record('customers.listPaymentMethods', () => ({
 				data: [...paymentMethods.values()],
@@ -994,6 +995,36 @@ describe('Stripe-managed trial and promotion settings', () => {
 });
 
 describe('one live subscription per household', () => {
+	test('checkout replaces a customer that Stripe no longer has', async () => {
+		await insertSubscription({
+			status: 'canceled',
+			currentPeriodEnd: iso(t0),
+			subscriptionId: 'sub_gone'
+		});
+		const { stripe, calls } = fakeStripe(new Map(), { trialPeriodDays: null });
+		Object.assign(stripe.customers, {
+			retrieve: async (id: string) => ({ id, deleted: true }),
+			create: async () => ({ id: 'cus_new' })
+		});
+
+		await createMaalCheckout({
+			stripe,
+			repository: new BillingRepository(database),
+			productId: 'prod_maal',
+			householdId,
+			workosUserId: 'user_alice',
+			email: 'alice@example.test',
+			priceId: 'price_monthly',
+			origin: 'https://maal.test',
+			idempotencyKey: 'checkout-after-deletion',
+			now: iso(t0)
+		});
+
+		expect(calls.find(({ method }) => method === 'checkout.create')?.args[0]).toMatchObject({
+			customer: 'cus_new'
+		});
+	});
+
 	test('checkout refuses while Stripe still retries the previous subscription', async () => {
 		const repository = new BillingRepository(database);
 		const { stripe, subscriptions, calls } = fakeStripe();
@@ -1481,6 +1512,7 @@ describe('client capability renewal tolerance', () => {
 				productId: 'prod_maal',
 				householdId,
 				workosUserId: 'user_alice',
+				billingGrant: undefined,
 				now
 			});
 
@@ -1537,5 +1569,54 @@ describe('household sync gates', () => {
 			mutations: []
 		});
 		expect([push.status, backfill.status]).toEqual([403, 403]);
+	});
+});
+
+describe('WorkOS billing grants', () => {
+	const now = '2026-10-01T00:00:00.000Z';
+	const granted = aliceLive.map((membership) => ({
+		...membership,
+		billingGrant: 'household' as const
+	}));
+	const gates = (memberships: LiveWorkOSMembership[]) => [
+		d1HouseholdSyncCapabilityAuthorizer.authorize({
+			database,
+			workosUserId: 'user_alice',
+			householdId,
+			activeWorkOSMemberships: memberships,
+			permission: 'meals:read',
+			now
+		}),
+		d1UserSyncCapabilityAuthorizer.authorize({
+			database,
+			workosUserId: 'user_alice',
+			activeWorkOSMemberships: memberships,
+			permission: 'recipes:read',
+			now
+		}),
+		assertMcpKeyManagementCapability({
+			database,
+			ownerUserId: 'user_alice',
+			liveMemberships: memberships,
+			now
+		})
+	];
+
+	test('a grant opens sync and MCP for a household without a subscription', async () => {
+		for (const gate of gates(aliceLive)) await expect(gate).rejects.toBeTruthy();
+		for (const gate of gates(granted)) await expect(gate).resolves.not.toBeInstanceOf(Error);
+	});
+
+	test('a grant does not reopen a household while its deletion is pending', async () => {
+		await database
+			.prepare(
+				`INSERT INTO household_deletion_requests
+				 (household_id, requester_user_id, state, refunded_amount_minor, requested_at,
+				  recoverable_until, updated_at)
+				 VALUES (?, 'user_alice', 'recoverable', 0, ?, ?, ?)`
+			)
+			.bind(householdId, now, '2026-11-01T00:00:00.000Z', now)
+			.run();
+		for (const gate of gates(granted)) await expect(gate).rejects.toBeTruthy();
 	});
 });

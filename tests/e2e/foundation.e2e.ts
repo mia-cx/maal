@@ -2,13 +2,11 @@ import { expect, test } from '@playwright/test';
 
 test('enters the local-first meal plan through the shared shell', async ({ page }) => {
 	await page.goto('/');
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Dinner plans that can change');
+	await expect(page.getByRole('heading', { level: 1 })).toContainText('Meal planning built for');
 	await expect(page.getByTestId('shared-app-shell')).toHaveCount(0);
 	await page.getByRole('link', { name: 'Pricing' }).click();
-	await expect(
-		page.getByRole('heading', { name: 'Free forever locally, pay for sync' })
-	).toBeInViewport();
-	await page.getByRole('main').getByRole('link', { name: 'Open the planner' }).click();
+	await expect(page.getByRole('heading', { name: 'Free on one device' })).toBeInViewport();
+	await page.getByRole('main').getByRole('link', { name: 'Open the planner' }).first().click();
 
 	await expect(page).toHaveURL(/\/plan$/);
 	await expect(page).toHaveTitle('Meal plan · Maal');
@@ -23,6 +21,53 @@ test('enters the local-first meal plan through the shared shell', async ({ page 
 		'aria-disabled',
 		'true'
 	);
+});
+
+test.describe('homepage demo on a phone', () => {
+	test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+
+	test('a swipe scrolls the tray and the page, and a long press lifts a plate', async ({
+		page
+	}) => {
+		await page.goto('/');
+		const client = await page.context().newCDPSession(page);
+		/** One finger that goes down, waits, and moves in small steps. */
+		const swipe = async (from: { x: number; y: number }, by: [number, number], holdMs = 0) => {
+			const point = (part: number) => [{ x: from.x + by[0] * part, y: from.y + by[1] * part }];
+			await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: point(0) });
+			await page.waitForTimeout(holdMs);
+			for (let step = 1; step <= 10; step += 1) {
+				const touchPoints = point(step / 10);
+				await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints });
+				await page.waitForTimeout(16);
+			}
+			await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+		};
+		const tray = page.locator('[data-meal-drop-kind="pool"]');
+		const soup = page.locator('[data-meal-card-id="soup"]');
+		const middleOf = async (card: typeof soup) => {
+			const box = (await card.boundingBox())!;
+			return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+		};
+		await tray.evaluate((element) =>
+			element.scrollIntoView({ block: 'center', behavior: 'instant' })
+		);
+
+		// The page keeps gliding after a swipe, so the long press goes first and the page swipe last.
+		const scrollY = () => page.evaluate(() => window.scrollY);
+		const before = await scrollY();
+		await swipe(await middleOf(soup), [0, -220], 600);
+		await expect(page.locator('[data-day-key] [data-meal-card-id="soup"]')).toHaveCount(1);
+		expect(await scrollY()).toBe(before);
+
+		const curry = page.locator('[data-meal-card-id="curry"]');
+		const scroller = tray.locator('[data-drag-secondary-scroll]');
+		await swipe(await middleOf(curry), [-120, 0]);
+		await expect.poll(() => scroller.evaluate(({ scrollLeft }) => scrollLeft)).toBeGreaterThan(50);
+
+		await swipe(await middleOf(page.locator('[data-meal-card-id="roast"]')), [0, -100]);
+		await expect.poll(scrollY).toBeGreaterThan(before + 50);
+	});
 });
 
 test('links all legal policies from the homepage footer', async ({ page }) => {
@@ -49,9 +94,22 @@ test('links from legal pages to the live pricing section', async ({ page }) => {
 	await expect(page.locator('a[href$="#features"], a[href$="#how-it-works"]')).toHaveCount(0);
 	await page.getByRole('contentinfo').getByRole('link', { name: 'Pricing' }).click();
 	await expect(page).toHaveURL(new URL('/#pricing', page.url()).href);
-	await expect(
-		page.getByRole('heading', { name: 'Free forever locally, pay for sync' })
-	).toBeInViewport();
+	await expect(page.getByRole('heading', { name: 'Free on one device' })).toBeInViewport();
+});
+
+test('going back from a policy keeps the homepage language', async ({ page }) => {
+	await page.goto('/nl/');
+	await page.getByRole('link', { name: 'Privacybeleid' }).click();
+	await expect(page).toHaveURL(/\/legal\/privacy$/);
+	await page.getByRole('link', { name: 'Back home' }).click();
+	await expect(page).toHaveURL(/\/nl\/$/);
+	await page.reload();
+	await expect(page.getByRole('heading', { level: 1 })).toContainText('De maaltijdplanner voor');
+
+	// Someone who opens the policy directly has not picked a language.
+	await page.goto('/legal/privacy');
+	await page.getByRole('link', { name: 'Back home' }).click();
+	await expect(page).toHaveURL(new URL('/', page.url()).href);
 });
 
 test('keeps previews unavailable and opens signed-out onboarding', async ({ page }) => {
@@ -100,9 +158,7 @@ test('serves localized landing pages and reciprocal search metadata without Java
 	await page.getByRole('link', { name: 'Nederlands' }).click();
 	await expect(page).toHaveURL(/\/nl\/$/);
 	await expect(page.locator('html')).toHaveAttribute('lang', 'nl');
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-		'Avondeten plannen mag anders lopen'
-	);
+	await expect(page.getByRole('heading', { level: 1 })).toContainText('De maaltijdplanner voor');
 	await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', dutchUrl);
 	for (const language of ['en', 'x-default']) {
 		await expect(page.locator(`link[hreflang="${language}"]`)).toHaveAttribute(

@@ -15,6 +15,7 @@ import {
 	importedCandidateToMenuItem,
 	mergeEditorIntoImportedCandidate
 } from '$lib/menu/recipe-local-adapter.js';
+import { SHIPPED_CATALOG } from '$lib/recipes/source-normalization.js';
 import { parseRecipeCandidate } from '$lib/server/recipe-import/parser.js';
 
 const now = '2026-08-22T08:00:00.000Z';
@@ -28,11 +29,16 @@ afterEach(async () => {
 	databases.length = 0;
 });
 
-const importRecipe = (ingredients: string[], instructions: string[]) =>
+const importRecipe = (
+	ingredients: string[],
+	instructions: string[],
+	{ page = '', inLanguage }: { page?: string; inLanguage?: unknown } = {}
+) =>
 	parseRecipeCandidate({
-		html: `<script type="application/ld+json">${JSON.stringify({
+		html: `${page}<script type="application/ld+json">${JSON.stringify({
 			'@type': 'Recipe',
 			name: 'Bread',
+			inLanguage,
 			recipeIngredient: ingredients,
 			recipeInstructions: instructions
 		})}</script>`,
@@ -87,9 +93,9 @@ describe('URL import', () => {
 				sourceAmountText: '1 1/2',
 				quantity: 1.5,
 				quantityMax: null,
-				sourceUnitLabel: 'cup',
+				sourceUnitLabel: 'cups',
 				sourceFoodLabel: 'flour',
-				foodId: null,
+				foodId: 'flour',
 				unitId: 'cups',
 				baseUnitId: 'milliliters'
 			}),
@@ -113,6 +119,32 @@ describe('URL import', () => {
 			// "T" (tablespoon) and "t" (teaspoon) collide case-insensitively, so neither is guessed.
 			expect.objectContaining({ quantity: 1, sourceUnitLabel: null, unitId: null })
 		]);
+	});
+
+	test('the editor shows an imported line in the recipe’s own words', async () => {
+		const candidate = await importRecipe(['1,5 dl melk', '2 el. olijfolie'], ['Mix.'], {
+			inLanguage: 'nl'
+		});
+		expect(importedCandidateToMenuItem(candidate, uuidv7()).ingredients).toMatchObject([
+			{ amount: '1,5', unit: 'dl', item: 'melk' },
+			{ amount: '2', unit: 'el.', item: 'olijfolie' }
+		]);
+		expect(candidate.ingredients).toMatchObject([
+			{ originalText: '1,5 dl melk', quantity: 1.5, unitId: 'deciliters' },
+			{ originalText: '2 el. olijfolie', quantity: 2, unitId: 'tablespoons' }
+		]);
+	});
+
+	test.each([
+		['the recipe data', { inLanguage: 'nl_NL' }, 'nl-NL', 1500],
+		['its language object', { inLanguage: { name: 'Dutch', alternateName: 'nl' } }, 'nl', 1500],
+		['the page', { page: '<html class="x" lang="nl-NL">' }, 'nl-NL', 1500],
+		['an English page', { page: '<html lang="en-US">' }, 'en-US', 1.5],
+		// Nothing says whether this is 1500 g or 1.5 g, so it is left unread.
+		['nothing', {}, null, null]
+	])('reads "1.500 g" in the language of %s', async (_, source, sourceLanguage, quantity) => {
+		const candidate = await importRecipe(['1.500 g bloem'], ['Mix.'], source);
+		expect(candidate).toMatchObject({ sourceLanguage, ingredients: [{ quantity }] });
 	});
 
 	test('derives temperature events from instruction text', async () => {
@@ -192,13 +224,13 @@ describe('URL import', () => {
 			expect.objectContaining({
 				sourceAmountText: amount,
 				quantity: 1.5,
-				sourceUnitLabel: 'cup',
+				sourceUnitLabel: 'cups',
 				sourceFoodLabel: 'flour',
 				unitId: 'cups'
 			}),
 			expect.objectContaining({
 				quantity: 2.75,
-				sourceUnitLabel: 'tsp',
+				sourceUnitLabel: 'teaspoons',
 				sourceFoodLabel: 'salt',
 				unitId: 'teaspoons'
 			})
@@ -221,13 +253,13 @@ describe('URL import', () => {
 			}),
 			expect.objectContaining({
 				quantity: 1,
-				sourceUnitLabel: 'fl oz',
+				sourceUnitLabel: 'fluid ounce',
 				sourceFoodLabel: 'cream',
 				unitId: 'fluid_ounces'
 			}),
 			expect.objectContaining({
 				quantity: 16,
-				sourceUnitLabel: 'fl oz',
+				sourceUnitLabel: 'fluid ounces',
 				sourceFoodLabel: 'broth',
 				unitId: 'fluid_ounces'
 			})
@@ -252,12 +284,18 @@ describe('URL import', () => {
 			createdAt: now
 		};
 		const lines = reconcileRecipeLines(
-			{ ingredients: [ingredient], instructions: [], instructionEvents: [] },
+			{
+				ingredients: [ingredient],
+				instructions: [],
+				instructionEvents: [],
+				sourceLanguage: null
+			},
 			{
 				ingredients: [{ id: ingredient.id, amount: '400', unit: 'g', item: 'tomatoes' }],
 				instructions: []
 			},
-			now as `${string}Z`
+			now as `${string}Z`,
+			SHIPPED_CATALOG
 		);
 		expect(lines.ingredients[0]).toMatchObject({
 			quantity: 400,
@@ -268,13 +306,17 @@ describe('URL import', () => {
 	test('review edits re-derive changed lines and keep untouched ones', async () => {
 		const candidate = await importRecipe(['1 cup flour'], ['Preheat to 350°F.', 'Mix.']);
 		const draft = importedCandidateToMenuItem(candidate, uuidv7());
-		const merged = mergeEditorIntoImportedCandidate(candidate, {
-			...draft,
-			ingredients: draft.ingredients?.map((row) => ({ ...row, amount: '2 1/2' })),
-			instructions: draft.instructions?.map((row) =>
-				row.position === 1 ? { ...row, text: 'Preheat to 200°C.' } : row
-			)
-		});
+		const merged = mergeEditorIntoImportedCandidate(
+			candidate,
+			{
+				...draft,
+				ingredients: draft.ingredients?.map((row) => ({ ...row, amount: '2 1/2' })),
+				instructions: draft.instructions?.map((row) =>
+					row.position === 1 ? { ...row, text: 'Preheat to 200°C.' } : row
+				)
+			},
+			SHIPPED_CATALOG
+		);
 		expect(merged.ingredients[0]).toMatchObject({
 			sourceAmountText: '2 1/2',
 			quantity: 2.5,

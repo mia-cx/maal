@@ -17,6 +17,7 @@
 	import { activeNavItemForPath } from '$lib/components/dashboard/active-nav.js';
 	import DashboardSidebar from '$lib/components/dashboard/dashboard-sidebar.svelte';
 	import ProfileLockScreen from '$lib/components/profile-lock-screen.svelte';
+	import AccountDeletionNotice from '$lib/components/account-deletion-notice.svelte';
 	import SyncRejectionNotice from '$lib/components/sync-rejection-notice.svelte';
 	import * as Sidebar from '$lib/components/ui/sidebar/index.js';
 
@@ -28,7 +29,7 @@
 	let database = $state<MaalDatabase | null>(null);
 	let error = $state<string | null>(null);
 	let sidebarOpen = $state(true);
-	let sidebarWidth = $state(256);
+	let sidebarWidth = $state(232);
 	let resizingSidebar = $state(false);
 	let SettingsDialog = $state<Component<{ database: MaalDatabase }> | null>(null);
 	let settingsDialogLoading = $state(false);
@@ -202,7 +203,9 @@
 					{@render children()}
 				</main>
 			</Sidebar.Inset>
-			<SyncRejectionNotice {database} />
+			<AccountDeletionNotice {database}>
+				<SyncRejectionNotice {database} />
+			</AccountDeletionNotice>
 		</Sidebar.Provider>
 	{:else}
 		<div class="grid min-h-svh place-items-center bg-background px-6 text-center text-foreground">

@@ -2,7 +2,11 @@ import type { Table } from 'dexie';
 import { Data, Schema } from 'effect';
 
 import { createAuthSlotId, MAX_AUTHENTICATED_SLOTS } from '$lib/auth-slots/contracts.js';
-import { DomainIdSchema, UtcInstantSchema } from '$lib/domain/contracts/primitives.js';
+import {
+	DomainIdSchema,
+	UtcInstantSchema,
+	type UtcInstant
+} from '$lib/domain/contracts/primitives.js';
 import { ProfileSchema, type Profile } from '$lib/domain/household/contracts.js';
 import { StoredMealSchema, isRecipeFollowingMeal } from '$lib/domain/meals/schema.js';
 import type { CatalogRow } from '$lib/domain/taxonomy/schema.js';
@@ -232,18 +236,32 @@ export const readLockedActiveProfile = async (database: MaalDatabase): Promise<P
 /**
  * Called when the server rejects a slot's session. The slot's profile turns `reauthRequired` so the
  * switcher and settings offer Reauthenticate; local data stays usable (spec §4.1).
+ *
+ * Pass `verifiedAt`, the slot's `lastVerifiedAt` when the rejected request was sent, for an answer
+ * that may arrive late. A slot verified since then has a newer session that this rejection says
+ * nothing about: it stays, and the result is `false`.
  */
 export const markProfileReauthRequired = async (
 	database: MaalDatabase,
-	authSlotId: string
-): Promise<void> => {
-	await database.transaction('rw', database.profiles, database.authSlots, async () => {
+	authSlotId: string,
+	refusal: {
+		readonly verifiedAt?: string | null;
+		/** Set when the server refused because the account is being deleted. */
+		readonly accountRecoverableUntil?: UtcInstant | undefined;
+	} = {}
+): Promise<boolean> =>
+	database.transaction('rw', database.profiles, database.authSlots, async () => {
+		const { verifiedAt, accountRecoverableUntil } = refusal;
 		const slot = await database.authSlots.get(authSlotId);
-		if (!slot) return;
-		await database.authSlots.update(authSlotId, { sessionState: 'reauthRequired' });
+		if (!slot) return true;
+		if (verifiedAt !== undefined && slot.lastVerifiedAt !== verifiedAt) return false;
+		await database.authSlots.update(authSlotId, {
+			sessionState: 'reauthRequired',
+			...(accountRecoverableUntil ? { accountRecoverableUntil } : {})
+		});
 		await database.profiles.update(slot.profileId, { authState: 'reauthRequired' });
+		return true;
 	});
-};
 
 export const finalizeProfileSignOut = async (
 	database: MaalDatabase,
@@ -260,7 +278,7 @@ export const finalizeProfileSignOut = async (
 	});
 };
 
-const catalogTables = (database: MaalDatabase) =>
+export const catalogTables = (database: MaalDatabase) =>
 	[
 		database.units,
 		database.unitAliases,
@@ -271,11 +289,12 @@ const catalogTables = (database: MaalDatabase) =>
 
 /**
  * Deletes the catalog rows this person has in review, except those another record on this device
- * still uses: a household keeps the foods and names it uses after their submitter leaves.
+ * still uses: a household keeps the foods and names it uses after their submitter leaves. `null`
+ * stands for the copies made for a household someone was removed from, which have no submitter.
  */
-const deleteUnusedSubmissions = async (
+export const deleteUnusedSubmissions = async (
 	database: MaalDatabase,
-	workosUserId: string
+	workosUserId: string | null
 ): Promise<void> => {
 	const tables = await Promise.all(
 		catalogTables(database).map(async (table) => ({ table, rows: await table.toArray() }))
@@ -411,6 +430,7 @@ export const removeProfileFromDevice = async (
 		if (retainedHouseholdIds.length === 0) {
 			await deleteUnusedSubmissions(database, profile.workosUserId);
 		}
+		await deleteUnusedSubmissions(database, null);
 
 		await database.memberships.where('workosUserId').equals(profile.workosUserId).delete();
 		// Sign-in rebinds earlier slots' work to the current slot, so these two IDs own all of it.

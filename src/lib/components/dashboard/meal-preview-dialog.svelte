@@ -14,11 +14,12 @@
 	} from '$lib/components/ui/search-combobox.svelte';
 	import { parseDate, type DateValue } from '@internationalized/date';
 	import { Dialog as DialogPrimitive } from 'bits-ui';
-	import {
-		convertInstructionTemperatures,
-		scaleIngredientText,
-		type UnitPreferences
-	} from '$lib/recipes/ingredient-text';
+	import { recipeImageSrc } from '$lib/menu/recipe-image';
+	import MealIngredients from './meal-ingredients.svelte';
+	import MealPlate from './meal-plate.svelte';
+	import { displayIngredients } from '$lib/recipes/ingredient-display';
+	import { convertInstructionTemperatures } from '$lib/recipes/instruction-temperatures';
+	import { emptyTaxonomyPreferences, type MeasurePreferences } from '$lib/taxonomy/preferences';
 	import { familiarityLabels } from './meal-labels';
 	import type { HouseholdMember, Meal, MealFamiliarity } from './schedule-types';
 
@@ -36,14 +37,14 @@
 		householdMembers = [],
 		onmealchange,
 		onmealdelete,
-		unitPreferences = {}
+		unitPreferences = emptyTaxonomyPreferences()
 	}: {
 		meal: Meal | null;
 		open?: boolean;
 		householdMembers?: HouseholdMember[];
 		onmealchange?: (meal: Meal) => void;
 		onmealdelete?: (meal: Meal) => void;
-		unitPreferences?: UnitPreferences;
+		unitPreferences?: MeasurePreferences;
 	} = $props();
 
 	let lastMealId = $state<string | null>(null);
@@ -57,7 +58,9 @@
 	let descriptionDraft = $state('');
 	let cookTimeDraft = $state('30');
 	let cookTimeEdited = $state(false);
-	let servingsDraft = $state('1');
+	let servings = $state(1);
+	let failedHeroSrc = $state<string>();
+	const heroSrc = $derived(recipeImageSrc(meal?.image));
 	let plannedCookDraft = $state('');
 	let scheduleEditorOpen = $state(false);
 	let deleteConfirmOpen = $state(false);
@@ -65,20 +68,15 @@
 	let previewViewportHeight = $state(0);
 	let heroHeight = $state(0);
 
-	const numericServings = (value: string): number => {
-		const servings = Number(value);
-		return Number.isFinite(servings) ? Math.max(1, Math.round(servings)) : 1;
-	};
-
-	const scaleIngredient = (ingredient: string): string =>
-		scaleIngredientText(
-			ingredient,
-			meal?.baseServings ?? meal?.servingsPlanned ?? 1,
-			numericServings(servingsDraft)
-		);
-
 	const customMeal = $derived(Boolean(meal && !meal.userRecipeId));
-	const ingredients = $derived((meal?.ingredients ?? []).map(scaleIngredient));
+	const recipeServings = $derived(meal?.baseServings ?? meal?.servingsPlanned ?? 1);
+	const ingredients = $derived(
+		displayIngredients(meal?.ingredients ?? [], {
+			preferences: unitPreferences,
+			language: meal?.recipeLanguage ?? null,
+			scale: recipeServings > 0 ? servings / recipeServings : 1
+		})
+	);
 	const instructions = $derived(
 		(meal?.instructions ?? []).map((instruction) =>
 			convertInstructionTemperatures(instruction, unitPreferences)
@@ -206,16 +204,6 @@
 		return isMinuteTime(startEatingTime) ? startEatingTime : meal?.time;
 	});
 
-	const normalizedServings = (): number | undefined => {
-		const servings = Number(servingsDraft);
-		if (!Number.isFinite(servings)) return meal?.servingsPlanned;
-		return Math.max(1, Math.round(servings));
-	};
-
-	const updateServingsDraft = (value: string) => {
-		servingsDraft = value;
-	};
-
 	const mealDraft = (): Meal | null => {
 		if (!meal) return null;
 		const cookTime = Number(cookTimeDraft);
@@ -233,7 +221,7 @@
 							? Math.max(0, Math.round(cookTime))
 							: meal.cookTimeMinutes
 					: meal.cookTimeMinutes,
-			servingsPlanned: normalizedServings(),
+			servingsPlanned: servings,
 			plannedCookWorkosUserId: plannedCookDraft || undefined
 		};
 	};
@@ -269,7 +257,7 @@
 		descriptionDraft = meal?.description ?? '';
 		cookTimeDraft = String(meal?.cookTimeMinutes ?? fallbackDurationMinutes);
 		cookTimeEdited = false;
-		servingsDraft = String(Math.max(1, Math.round(meal?.servingsPlanned ?? 1)));
+		servings = Math.max(1, Math.round(meal?.servingsPlanned ?? 1));
 		plannedCookDraft = meal?.plannedCookWorkosUserId ?? '';
 	};
 
@@ -389,8 +377,21 @@
 						onclose={() => (open = false)}
 					>
 						<div bind:this={heroElement} class="relative overflow-hidden rounded-t-xl">
-							{#if meal.image}
-								<img src={meal.image} alt={meal.title} class="aspect-[2/1] w-full object-cover" />
+							{#if heroSrc && failedHeroSrc !== heroSrc}
+								<img
+									src={heroSrc}
+									alt={meal.title}
+									class="aspect-[2/1] w-full object-cover"
+									onerror={() => (failedHeroSrc = heroSrc)}
+								/>
+							{:else}
+								<div class="flex justify-center bg-[var(--lane)] pt-8 pb-6">
+									<MealPlate
+										title={meal.title}
+										cookMinutes={adjustedCookTimeMinutes}
+										class="w-48"
+									/>
+								</div>
 							{/if}
 
 							<section class="px-5 py-5">
@@ -481,42 +482,9 @@
 						<div class="space-y-4 px-5 pb-5">
 							<Separator />
 
+							<MealIngredients {ingredients} bind:servings />
 							<section class="min-w-0">
-								<div class="flex items-center justify-between gap-3">
-									<h3 class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-										{m.menu_ingredients()}
-									</h3>
-									<label class="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-										{m.plan_serves()}
-										<Input
-											type="number"
-											min="1"
-											step="1"
-											value={servingsDraft}
-											oninput={(event) => updateServingsDraft(event.currentTarget.value)}
-											class="h-7 w-20 px-2 text-right tabular-nums"
-										/>
-									</label>
-								</div>
-								{#if ingredients.length > 0}
-									<ul class="mt-3 space-y-2 text-sm leading-snug">
-										{#each ingredients as ingredient, index (`${index}:${ingredient}`)}
-											<li class="flex gap-2">
-												<span class="mt-1.5 size-1.5 shrink-0 rounded-full bg-meal-load-medium"
-												></span>
-												<span>{ingredient}</span>
-											</li>
-										{/each}
-									</ul>
-								{:else}
-									<p class="mt-3 text-sm text-muted-foreground">
-										{m.plan_ingredients_are_not_saved_yet()}
-									</p>
-								{/if}
-							</section>
-
-							<section class="min-w-0">
-								<h3 class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+								<h3 class="text-lg">
 									{m.menu_instructions()}
 								</h3>
 								{#if instructions.length > 0}
@@ -544,10 +512,15 @@
 							<div
 								class="flex items-center justify-between gap-3 rounded-b-xl border-t border-border bg-popover/95 px-5 py-3 shadow-[0_-12px_24px_-18px_rgba(0,0,0,0.45)] backdrop-blur"
 							>
-								<Button.Root variant="destructive" onclick={openDeleteConfirm}
-									>{m.plan_delete()}</Button.Root
+								<Button.Root
+									variant="destructive"
+									class="h-11 rounded-full px-5 text-sm font-semibold"
+									onclick={openDeleteConfirm}>{m.plan_delete()}</Button.Root
 								>
-								<Button.Root onclick={saveMealDraft}>{m.plan_save_meal()}</Button.Root>
+								<Button.Root
+									class="h-11 rounded-full bg-[var(--brand-salmon)] px-6 text-sm font-semibold text-white hover:bg-[var(--brand-salmon)]/90"
+									onclick={saveMealDraft}>{m.plan_save_meal()}</Button.Root
+								>
 							</div>
 						{/snippet}
 					</Sheet.Frame>

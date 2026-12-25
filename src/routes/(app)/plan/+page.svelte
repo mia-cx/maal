@@ -35,14 +35,17 @@
 	} from '$lib/client/recipes/index.js';
 	import { fetchRecipeUrlCandidate } from '$lib/client/recipes/url-import.js';
 	import ScheduleDashboard from '$lib/components/dashboard/schedule-dashboard.svelte';
-	import type { HouseholdMember, Meal } from '$lib/components/dashboard/schedule-types.js';
-	import type { MealCheckInPayload } from '$lib/components/dashboard/meal-check-in-dialog.svelte';
+	import type {
+		HouseholdMember,
+		Meal,
+		MealCheckInPayload
+	} from '$lib/components/dashboard/schedule-types.js';
 	import type { RecipeMenuItem } from '$lib/components/menu/index.js';
 	import { DomainIdSchema } from '$lib/domain/contracts/primitives.js';
 	import { recipeMenuItemToEditorPatch } from '$lib/menu/recipe-local-adapter.js';
 	import {
 		bindTaxonomyPreferences,
-		unitPreferencesStore
+		taxonomyPreferencesStore
 	} from '$lib/stores/taxonomy-preferences.js';
 
 	type PlanView = {
@@ -265,6 +268,7 @@
 
 	onMount(() => {
 		let subscription: { unsubscribe: () => void } | undefined;
+		let viewFailed = false;
 		void getBrowserDatabase()
 			.then((opened) => {
 				database = opened;
@@ -299,14 +303,18 @@
 					next: (nextView) => {
 						const previousScope = view ? `${view.profileId}:${view.householdId}` : null;
 						const nextScope = nextView ? `${nextView.profileId}:${nextView.householdId}` : null;
-						if (previousScope !== nextScope) {
+						const scopeChanged = previousScope !== nextScope;
+						if (scopeChanged) {
 							rangeMeals = noMeals;
 							renderedMealRange = null;
 						}
 						view = nextView;
-						error = null;
+						// Meals or schedule state that could not be read stay unread when only a profile changes.
+						if (scopeChanged || viewFailed || error !== readError) error = null;
+						viewFailed = false;
 					},
 					error: () => {
+						viewFailed = true;
 						error = readError;
 					}
 				});
@@ -400,7 +408,7 @@
 					householdTimeZone={view.householdTimeZone}
 					currentUserId={view.userId}
 					householdMembers={view.householdMembers}
-					unitPreferences={$unitPreferencesStore}
+					unitPreferences={$taxonomyPreferencesStore}
 					initialUiState={uiState.state}
 					{error}
 					{unreadable}

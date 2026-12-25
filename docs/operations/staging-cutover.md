@@ -121,8 +121,8 @@ pnpm exec wrangler d1 execute maal-staging --remote --config wrangler.jsonc --en
 ```
 
 The migration list must be empty afterward. `d1_migrations` must list exactly the `.sql` files in `drizzle/`,
-in order, starting with `0000_rewrite_baseline.sql`. The seed counts must be `40` units, `184`
-unit aliases, and `0` for each of the three food tables, which have no seed yet. Do not attach raw D1 output
+in order, starting with `0000_rewrite_baseline.sql`. The seed counts must be `51` units, `1324`
+unit aliases, `488` foods, `12890` food aliases, and `615` food weights. Do not attach raw D1 output
 to a public issue because it can contain infrastructure metadata. D1 records applied files in
 `d1_migrations`. See [D1 migrations](https://developers.cloudflare.com/d1/reference/migrations/),
 [D1 Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/), and
@@ -144,6 +144,20 @@ In the WorkOS **staging** environment:
    which must have all ten Maal permissions: `households`, `recipes`, `meals`, `check_ins`, and `food_profile`,
    each with `read` and `write`. Verify the intended member/child mapping against the product role policy.
 5. Confirm hosted AuthKit password login is enabled. Passkeys are not a v1 gate.
+
+To give someone the Maal plan without a subscription, add metadata in the WorkOS dashboard, on the
+organization (every member of that household) or on the user (that person only):
+
+| Where        | Key          | Value                         | Covers                                   |
+| ------------ | ------------ | ----------------------------- | ---------------------------------------- |
+| Organization | `maal_grant` | `beta`                        | Every member of that household           |
+| User         | `maal_grant` | `beta`                        | That person, in every household          |
+| User         | `maal_grant` | `household:<organization ID>` | That person, in the named household only |
+
+`free`, `lifetime`, `employee`, and `reward` work like `beta`. A grant has no end date: remove the metadata to end
+it, and the next request to the Worker stops remote service. A new grant reaches a device the next time the
+profile opens there, or on **Refresh** in Billing settings. A grant does not cancel or change a Stripe
+subscription.
 
 WorkOS staging and production have separate keys, users, organizations, redirects, webhooks, and branding;
 none are promoted automatically. See [WorkOS environments](https://workos.com/docs/authkit/environments).
@@ -181,7 +195,12 @@ Create one **test-mode** webhook endpoint at:
 https://<staging-origin>/api/billing/webhook
 ```
 
-Subscribe only to the events the Worker handles:
+Subscribe only to the events below.
+
+### Stripe webhook events
+
+The staging and production endpoints both subscribe to exactly the events the Worker handles
+(`supportedEventTypes` in `src/lib/server/billing/webhook.ts`):
 
 ```text
 checkout.session.completed
@@ -191,10 +210,17 @@ customer.subscription.deleted
 invoice.paid
 invoice.payment_succeeded
 invoice.payment_failed
+refund.created
+refund.updated
+refund.failed
 ```
 
-Retain the endpoint's test `whsec_` secret. Stripe can duplicate events and does not guarantee delivery order;
-the D1 projection uses event IDs for idempotency and event creation time to reject stale projections. See
+Household deletion waits on the refund events. Without them, a refund that settles later stays `refunding`
+until the nightly maintenance.
+
+Retain the staging endpoint's test `whsec_` secret. Stripe can duplicate events and does not guarantee
+delivery order; the D1 projection uses event IDs for idempotency and event creation time to reject stale
+projections. See
 [Stripe webhooks](https://docs.stripe.com/webhooks?lang=node) and
 [Stripe Billing testing](https://docs.stripe.com/billing/testing).
 
@@ -412,7 +438,8 @@ Production keeps separate provider objects from staging and uses the existing `m
 
 4. Confirm the WorkOS application redirects, roles/permissions, branding, production API key, and Client ID.
 5. Confirm one live Stripe `Maal` Product, its three live Prices with the exact lookup keys, and a live webhook
-   endpoint subscribed only to the seven events above. Keep its independent live signing secret.
+   endpoint subscribed only to the [Stripe webhook events](#stripe-webhook-events). Keep its independent live
+   signing secret.
 6. Generate independent production cookie and maintenance secrets. Never reuse staging values.
 7. Build, dry-run, deploy, observe, and run non-mutating smoke checks. The staging harness intentionally refuses
    production provider keys and must not be weakened or pointed at production.

@@ -7,6 +7,12 @@ import { uuidv7 } from 'uuidv7';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import { openMaalDatabase, type MaalDatabase } from '$lib/client/local/database.js';
+import {
+	deleteLocalHousehold,
+	detachHouseholdSnapshot,
+	forkDetachedHouseholdSnapshot,
+	listHouseholdsForProfile
+} from '$lib/client/local/households.js';
 import { removeProfileFromDevice } from '$lib/client/local/profiles.js';
 import { exportDecodableRecoveryData } from '$lib/client/local/recovery.js';
 import { exportRecoveryArchives } from '$lib/client/local/recovery-export.js';
@@ -522,7 +528,7 @@ describe('portable archives', () => {
 		await expect(
 			target.unitAliases.filter((row) => row.sourceDomain === 'recipes.example').count()
 		).resolves.toBe(1);
-		const weights = await target.foodWeights.toArray();
+		const weights = await target.foodWeights.filter((row) => row.status === 'in_review').toArray();
 		expect(weights.map(({ grams }) => grams).toSorted()).toEqual([110, 125]);
 	});
 
@@ -617,6 +623,148 @@ describe('portable archives', () => {
 			submittedByUserId: 'user_alice',
 			pluralAlias: 'private plural'
 		});
+	});
+
+	test('someone removed on a shared device keeps the household as it was, and nothing newer', async () => {
+		const database = await openDatabase();
+		const alice = await seedContent(database);
+		const { householdId } = alice;
+		const bob = await seedIdentity(database, { withHousehold: false, workosUserId: 'user_bob' });
+		await database.memberships.put({
+			...(await database.memberships.toCollection().first())!,
+			membershipId: 'bob',
+			workosUserId: 'user_bob'
+		});
+		await database.uiState.put({ key: `activeHouseholdId:${bob.profileId}`, value: householdId });
+		const context: MealCommandContext = {
+			authSlotId: 'slot-alice',
+			householdId,
+			reporterUserId: 'user_alice',
+			originDeviceId: deviceId,
+			occurredAt: at(12)
+		};
+		await planRecipeAsMeal(database, context, alice.recipe.id, { date: '2099-01-01' });
+		// The household shows grams under Alice's name, and a food of hers under Bob's name.
+		const grams = scoop(uuidv7(), 'user_alice', 'scoops');
+		const food = submittedFood(uuidv7(), 'user_alice');
+		const foodName = {
+			...inReview('user_bob'),
+			id: uuidv7(),
+			foodId: food.id,
+			alias: 'Bob’s mix',
+			pluralAlias: null,
+			locale: 'en-US',
+			sourceDomain: null,
+			defaultForLocale: false,
+			defaultMeasureUnitId: null,
+			defaultMeasureBaseUnitId: null
+		};
+		await database.unitAliases.put(grams);
+		await database.foods.put(food);
+		await database.foodAliases.bulkPut([
+			foodName,
+			{ ...foodName, ...inReview('user_alice'), id: uuidv7(), alias: 'Alice’s mix' }
+		]);
+		const row = {
+			householdId,
+			locale: 'en-US',
+			schemaVersion: 1,
+			revision: 1,
+			createdAt: at(10),
+			updatedAt: at(10),
+			deletedAt: null,
+			conflictClocks: {}
+		} as const;
+		await database.householdUnitDisplayPreferences.put({
+			...row,
+			id: uuidv7(),
+			baseUnitId: 'grams',
+			preferredUnitId: 'grams',
+			preferredUnitAliasId: grams.id
+		});
+		await database.householdFoodDisplayPreferences.put({
+			...row,
+			id: uuidv7(),
+			foodId: food.id,
+			preferredFoodAliasId: foodName.id,
+			preferredMeasureUnitId: null,
+			preferredMeasureBaseUnitId: null
+		});
+		const liveMealIds = (await database.meals.toArray()).map(({ id }) => id);
+		const outbox = await database.outbox.toArray();
+		const remove = () =>
+			detachHouseholdSnapshot(database, {
+				profileId: bob.profileId,
+				householdId,
+				denialCode: 'workos_membership_missing',
+				detachedAt: at(13)
+			});
+		const backup = async () =>
+			decodePortableArchive(
+				await exportPortableArchive(database, bob.profileId, { createdAt: at(14) })
+			);
+
+		await remove();
+		const removed = await backup();
+		expect(removed.households.households).toMatchObject([
+			{ name: 'Family kitchen', localOnly: true }
+		]);
+		expect(removed.households.appliances).toMatchObject([{ notes: 'Induction' }]);
+		expect(removed.meals.meals.map((meal) => 'title' in meal && meal.title)).toEqual([
+			'Sunday soup',
+			'Sunday soup'
+		]);
+		expect(removed.checkIns.checkIns).toMatchObject([{ reason: 'Easy enough.' }]);
+		expect(removed.taxonomy.unitAliases).toMatchObject([{ pluralAlias: 'scoops' }]);
+		expect(removed.taxonomy.foodAliases.map(({ alias }) => alias).toSorted()).toEqual([
+			'Alice’s mix',
+			'Bob’s mix'
+		]);
+
+		// Alice changes everything the household has. Recipe versions decide what a planned meal shows.
+		await database.households.update(householdId, { name: 'private' });
+		await database.householdAppliances.toCollection().modify((appliance) => {
+			if (appliance.householdId === householdId) Object.assign(appliance, { notes: 'private' });
+		});
+		await database.meals.where('id').anyOf(liveMealIds).modify({ title: 'private' });
+		await planRecipeAsMeal(database, context, alice.recipe.id, { date: '2099-01-02' });
+		await database.recipeVersions.toCollection().modify((version) => {
+			Object.assign(version.recipe as object, { title: 'private' });
+		});
+		await database.mealCheckIns.where('mealId').anyOf(liveMealIds).modify({ reason: 'private' });
+		await database.unitAliases.update(grams.id, { pluralAlias: 'private' });
+		await database.foodAliases
+			.where('submittedByUserId')
+			.equals('user_alice')
+			.modify({ alias: 'private' });
+		await remove();
+
+		await expect(backup()).resolves.toEqual(removed);
+		const views = await listHouseholdsForProfile(database, bob.profileId);
+		expect(views).toMatchObject([{ detached: true, household: { name: 'Family kitchen' } }]);
+		const copyId = views[0]!.household.householdId;
+		await expect(database.uiState.get(`activeHouseholdId:${bob.profileId}`)).resolves.toMatchObject(
+			{ value: copyId }
+		);
+		await forkDetachedHouseholdSnapshot(database, {
+			profileId: bob.profileId,
+			householdId: copyId
+		});
+		expect(JSON.stringify(await backup())).not.toContain('private');
+		// Alice's household keeps its records, and the copy adds nothing to upload.
+		expect((await database.meals.bulkGet(liveMealIds)).every(Boolean)).toBe(true);
+		const queued = await database.outbox.toArray();
+		expect(queued.slice(0, outbox.length)).toEqual(outbox);
+		expect(queued.map(({ scopeId }) => scopeId)).not.toContain(copyId);
+
+		// Deleting the copy takes its foods and names along, unless the fork uses them.
+		await deleteLocalHousehold(database, { profileId: bob.profileId, householdId: copyId });
+		await expect(listHouseholdsForProfile(database, bob.profileId)).resolves.toMatchObject([
+			{ detached: false }
+		]);
+		await expect(
+			database.unitAliases.filter(({ alias }) => alias === 'scoop').count()
+		).resolves.toBe(2);
 	});
 
 	test('the import preview never shows a name from someone else on this device', async () => {
@@ -1062,6 +1210,24 @@ describe('portable archives', () => {
 
 		expect(once.foods).toBe(1);
 		await expect(own()).resolves.toEqual(once);
+	});
+
+	test('importing a backup again names the food a conflict is about', async () => {
+		const { database, archive, profileId } = await seedBobsCatalog();
+		await database.memberships.bulkDelete(['bob', 'bob_two']);
+		await database.householdUnitDisplayPreferences.clear();
+		await database.householdFoodDisplayPreferences.clear();
+		await commitPortableImport(database, await planPortableImport(database, archive, profileId));
+		await database.householdFoodDisplayPreferences.toCollection().modify({
+			preferredMeasureUnitId: 'grams',
+			preferredMeasureBaseUnitId: 'grams'
+		});
+
+		const { collisions } = await planPortableImport(database, archive, profileId);
+
+		expect(collisions.map(({ store, label }) => [store, label])).toEqual([
+			['householdFoodDisplayPreferences', 'Bob’s mix']
+		]);
 	});
 
 	test('restoring a backup again never leads to a unit its submitter renamed in between', async () => {

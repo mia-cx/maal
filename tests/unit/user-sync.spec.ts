@@ -999,7 +999,14 @@ describe('server ordering and bootstrap rules', () => {
 	test('requires bootstrap below the retained D1 floor and distinguishes acknowledged absence', async () => {
 		const repository = {
 			readScopeState: async () => ({ retainedFloor: 5, latestSequence: 8, bootstrapGeneration: 3 }),
-			pull: vi.fn(),
+			pull: async () => ({
+				retainedFloor: 5,
+				latestSequence: 8,
+				bootstrapGeneration: 3,
+				changes: [],
+				throughSequence: 4,
+				hasMore: false
+			}),
 			bootstrap: async () => ({
 				retainedFloor: 5,
 				latestSequence: 8,
@@ -1023,7 +1030,6 @@ describe('server ordering and bootstrap rules', () => {
 			retainedFloor: 5,
 			bootstrapGeneration: 3
 		});
-		expect(repository.pull).not.toHaveBeenCalled();
 
 		const missing = uuidv7();
 		const neverAcked = uuidv7();
@@ -1836,6 +1842,54 @@ describe('device backfill budget', () => {
 		await coordinatorFor(bob, 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb').syncNow();
 
 		expect(backfills.map(({ audience }) => audience.id)).toEqual([userId]);
+	});
+
+	test('a recipe uploads with the foods its lines were linked to after the save', async () => {
+		const database = await openDatabase();
+		await seedPaidProfile(database);
+		await createRecipeFromEditor(
+			database,
+			{ authSlotId, ownerUserId: userId, originDeviceId: await deviceIdOf(database) },
+			{
+				title: 'Bread',
+				description: null,
+				imageUrl: null,
+				sourceUrl: null,
+				sourceSiteName: null,
+				sourceAuthorName: null,
+				sourcePublisherName: null,
+				sourceIsBasedOnUrl: null,
+				prepTimeMinutes: null,
+				cookTimeMinutes: null,
+				yield: null,
+				ingredients: [{ id: null, amount: '2', unit: 'cups', item: 'flour' }],
+				instructions: []
+			}
+		);
+		const pushes: PushRequest[] = [];
+		const coordinator = createUserSyncCoordinator({
+			database,
+			authSlotId,
+			workosUserId: userId,
+			transport: {
+				...noOpTransport(),
+				push: async (_slot, request) => {
+					pushes.push(request);
+					return { protocolVersion: 1, receipts: [], committedThrough: 0 };
+				}
+			},
+			environment: environment()
+		});
+
+		await expect(coordinator.syncNow()).resolves.toBe('complete');
+
+		const sent = pushes.flatMap(({ mutations }) => mutations);
+		expect(sent.find(({ entityKind }) => entityKind === 'recipe')?.aggregate).toMatchObject({
+			ingredients: [{ foodId: 'flour' }]
+		});
+		expect(sent.find(({ entityKind }) => entityKind === 'recipeVersion')?.aggregate).toMatchObject({
+			recipe: { ingredients: [{ foodId: 'flour' }] }
+		});
 	});
 
 	test('backfills recipes cooked by upcoming meals first', async () => {

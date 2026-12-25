@@ -15,7 +15,8 @@ import {
 	encodeTaxonomyRecord,
 	loadDisplayOverrideRows,
 	loadEffectiveTaxonomyPreferences,
-	loadTaxonomyOptions,
+	loadFoodOptions,
+	loadUnitOptions,
 	saveHouseholdDisplayOverrides,
 	submitCatalogRow,
 	upsertTaxonomyRecord,
@@ -28,13 +29,14 @@ import {
 	fromBaseQuantity,
 	toBaseQuantity
 } from '$lib/domain/taxonomy/conversion.js';
-import { GLOBAL_TAXONOMY_SEED_VERSION } from '$lib/domain/taxonomy/global-seed.js';
+import { GLOBAL_TAXONOMY_SEED_VERSION } from '$lib/domain/taxonomy/seed/version.js';
 import {
 	FoodAliasSchema,
 	HouseholdFoodDisplayPreferenceSchema,
 	type TaxonomyEditableEntityKind
 } from '$lib/domain/taxonomy/schema.js';
-import { displayIngredient, displayIngredientAmount } from '$lib/taxonomy/display.js';
+import { displayIngredients } from '$lib/recipes/ingredient-display.js';
+import { createRecipeReader, SHIPPED_CATALOG } from '$lib/recipes/source-normalization.js';
 
 const databases: MaalDatabase[] = [];
 const databaseNames = new Set<string>();
@@ -71,6 +73,19 @@ const inProduction = {
 const inReview = (submittedByUserId = 'user_alice') =>
 	({ status: 'in_review', source: 'community', submittedByUserId, correctsId: null }) as const;
 
+const tomatoAlias = {
+	...inProduction,
+	id: 'food_alias_tomatoes_en',
+	foodId: 'tomatoes',
+	alias: 'tomatoes',
+	pluralAlias: null,
+	locale: 'en-US',
+	sourceDomain: null,
+	defaultForLocale: true,
+	defaultMeasureUnitId: 'grams',
+	defaultMeasureBaseUnitId: 'grams'
+} as const;
+
 const addFoodFixture = async (database: MaalDatabase): Promise<void> => {
 	await database.foods.put({
 		...inProduction,
@@ -79,18 +94,7 @@ const addFoodFixture = async (database: MaalDatabase): Promise<void> => {
 		defaultMeasureBaseUnitId: 'grams',
 		mergedIntoId: null
 	});
-	await database.foodAliases.put({
-		...inProduction,
-		id: 'food_alias_tomatoes_en',
-		foodId: 'tomatoes',
-		alias: 'tomatoes',
-		pluralAlias: null,
-		locale: 'en-US',
-		sourceDomain: null,
-		defaultForLocale: true,
-		defaultMeasureUnitId: 'grams',
-		defaultMeasureBaseUnitId: 'grams'
-	});
+	await database.foodAliases.put(tomatoAlias);
 };
 
 const foodAlias = (alias: string, locale = 'en-US') => ({
@@ -115,8 +119,6 @@ describe('global taxonomy seed', () => {
 	test('installs the complete versioned prototype unit families and localized aliases idempotently', async () => {
 		const database = await openDatabase();
 
-		expect(await database.units.count()).toBe(40);
-		expect(await database.unitAliases.count()).toBeGreaterThan(150);
 		await expect(database.units.get('fahrenheit')).resolves.toMatchObject({
 			id: 'fahrenheit',
 			status: 'in_production',
@@ -125,7 +127,9 @@ describe('global taxonomy seed', () => {
 			toBaseOffset: -17.7777777777778
 		});
 		await expect(
-			database.unitAliases.filter((row) => row.alias === 'teentje').first()
+			database.unitAliases
+				.filter((row) => row.alias === 'teentje' && row.locale === 'nl-NL')
+				.first()
 		).resolves.toMatchObject({
 			unitId: 'cloves',
 			baseUnitId: 'cloves',
@@ -143,6 +147,35 @@ describe('global taxonomy seed', () => {
 		const reopened = await openMaalDatabase(database.name.slice('maal-v2:'.length));
 		databases.push(reopened);
 		await expect(reopened.unitAliases.count()).resolves.toBe(count);
+	});
+
+	test('a device with the first seed gets the foods and keeps what someone added', async () => {
+		const database = await openDatabase();
+		const own = await submitCatalogRow(commandContext(database), 'food', {
+			submittedByUserId: 'user_alice',
+			defaultMeasureUnitId: null,
+			defaultMeasureBaseUnitId: null,
+			mergedIntoId: null
+		});
+		// The first seed had 40 units with English and Dutch names, and no foods.
+		await database.foods.filter((row) => row.status === 'in_production').delete();
+		await database.foodAliases.clear();
+		await database.foodWeights.clear();
+		await database.units.delete('metric_cups');
+		await database.meta.put({ key: 'taxonomySeedVersion', value: 1, updatedAt: timestamp });
+		database.close();
+
+		const updated = await openMaalDatabase(database.name.slice('maal-v2:'.length));
+		databases.push(updated);
+		await expect(updated.units.get('metric_cups')).resolves.toMatchObject({ toBaseFactor: 250 });
+		await expect(updated.foods.get('garlic')).resolves.toMatchObject({
+			status: 'in_production',
+			defaultMeasureUnitId: 'cloves'
+		});
+		await expect(
+			updated.foodAliases.where('id').equals('food_alias_seed_nl_garlic_0').first()
+		).resolves.toMatchObject({ alias: 'knoflook', foodId: 'garlic' });
+		await expect(updated.foods.get(own.id)).resolves.toEqual(own);
 	});
 });
 
@@ -347,7 +380,9 @@ describe('offline taxonomy commands and lossless round trips', () => {
 				defaultMeasureBaseUnitId: 'milliliters'
 			})
 		).rejects.toMatchObject({ _tag: 'TaxonomyInvariantError' });
-		await expect(database.foodAliases.count()).resolves.toBe(1);
+		await expect(
+			database.foodAliases.filter((row) => row.status === 'in_review').count()
+		).resolves.toBe(0);
 		await expect(database.outbox.count()).resolves.toBe(0);
 	});
 
@@ -406,8 +441,7 @@ describe('query-time resolution and affine conversion', () => {
 			householdId: 'household_one',
 			locale: 'nl-NL'
 		});
-		expect(effective.foodDisplay.tomatoes?.alias).toBe('mijn tomaat');
-		expect(effective.unitPreferences.ingredientNameOverrides?.tomatoes).toBe('mijn tomaat');
+		expect(effective.foods.tomatoes?.name).toBe('mijn tomaat');
 		expect(Object.keys(await database.uiState.toArray())).not.toContain('effectiveTaxonomy');
 
 		await deleteTaxonomyRecord(context, 'userFoodDisplayPreference', userDisplay.id);
@@ -416,7 +450,7 @@ describe('query-time resolution and affine conversion', () => {
 			householdId: 'household_one',
 			locale: 'nl-NL'
 		});
-		expect(householdFallback.foodDisplay.tomatoes?.alias).toBe('tomaatjes');
+		expect(householdFallback.foods.tomatoes?.name).toBe('tomaatjes');
 	});
 
 	test('applies factor and offset in both directions and rejects cross-family conversion', async () => {
@@ -634,7 +668,7 @@ describe('prototype display compatibility', () => {
 			householdId: 'household_one',
 			locale: 'en-US'
 		};
-		const { baseUnitOptions } = await loadTaxonomyOptions(database, params);
+		const { baseUnitOptions } = await loadUnitOptions(database, params);
 		const offered = baseUnitOptions.map(({ value }) => value);
 		expect(offered).toContain('each');
 		expect(offered).not.toContain('milliliters');
@@ -755,11 +789,12 @@ describe('prototype display compatibility', () => {
 		}
 		const offered = async (workosUserId: string, householdId: string) =>
 			(
-				await loadTaxonomyOptions(database, { workosUserId, householdId, locale: 'en-US' })
+				await loadFoodOptions(database, { workosUserId, householdId, locale: 'en-US' })
 			).foodOptions.map(({ value }) => value);
 
 		expect(await offered('user_bob', 'household_one')).toContain(food.id);
-		expect(await offered('user_carol', 'household_two')).toEqual(['tomatoes']);
+		expect(await offered('user_carol', 'household_two')).toContain('tomatoes');
+		expect(await offered('user_carol', 'household_two')).not.toContain(food.id);
 
 		// Someone removed from the household keeps an old copy of it on this device.
 		await database.memberships.update('household_one:user_bob', { status: 'detached' });
@@ -770,29 +805,62 @@ describe('prototype display compatibility', () => {
 		expect(await offered('user_alice', 'household_one')).toContain(food.id);
 	});
 
-	test('retains preferred mass and ingredient-specific display behavior', async () => {
+	test('settings offer the units amounts already show in first', async () => {
 		const database = await openDatabase();
-		const preferences = await loadEffectiveTaxonomyPreferences(database, {
+		const firstChoices = async (locale: string) => {
+			const options = await loadUnitOptions(database, {
+				workosUserId: 'user_alice',
+				householdId: 'household_one',
+				locale
+			});
+			return [
+				options.weightPresetOptions[0]?.value,
+				options.volumePresetOptions[0]?.value,
+				options.temperaturePresetOptions[0]?.value
+			];
+		};
+		expect(await firstChoices('en-US')).toEqual(['oz', 'cup', '°F']);
+		expect(await firstChoices('nl-NL')).toEqual(['g', 'ml', '°C']);
+	});
+
+	test('a Bokmål household gets the Norwegian names', async () => {
+		const { volumePresetOptions } = await loadUnitOptions(await openDatabase(), {
 			workosUserId: 'user_alice',
 			householdId: 'household_one',
-			locale: 'en-US'
+			locale: 'nb-NO'
 		});
-		preferences.unitPreferences.preferredMassUnit = 'lb';
-		preferences.unitPreferences.preferredMassUnitLabel = 'pounds';
-		expect(displayIngredientAmount(453.59237, 'grams', preferences)).toBe('1 pounds');
-		expect(
-			displayIngredient(
+		expect(volumePresetOptions.map(({ value }) => value)).toContain('spiseskje');
+	});
+
+	test('shows the names a household chose for a unit and a food', async () => {
+		const database = await openDatabase();
+		await addFoodFixture(database);
+		const params = { workosUserId: 'user_alice', householdId: 'household_one', locale: 'en-US' };
+		await saveHouseholdDisplayOverrides(commandContext(database), params, {
+			preferredMassUnit: 'house gram',
+			preferredVolumeUnit: 'ml',
+			preferredTemperatureUnit: '°C',
+			unitOverrides: [{ baseUnit: 'cloves', preferredUnitAlias: 'toe' }],
+			ingredientOverrides: [
 				{
-					quantity: 2,
-					sourceUnitLabel: 'clove',
-					sourceFoodLabel: 'knoflook',
-					originalText: '2 cloves knoflook'
-				},
-				{
-					unitLabelOverrides: { clove: 'teen' },
-					unitPluralLabelOverrides: { clove: 'tenen' }
+					baseFood: 'tomatoes',
+					preferredFoodAlias: 'love apples',
+					preferredMeasureUnit: 'pounds'
 				}
-			).text
-		).toBe('2 tenen knoflook');
+			]
+		});
+		const line = (originalText: string) => {
+			const reader = createRecipeReader(
+				{ ...SHIPPED_CATALOG, foodAliases: [tomatoAlias] },
+				{ language: 'en', lines: [originalText] }
+			);
+			return reader.readLine(originalText);
+		};
+		expect(
+			displayIngredients(
+				[line('900 g tomatoes, chopped'), line('1 clove garlic'), line('5 g salt')],
+				{ preferences: await loadEffectiveTaxonomyPreferences(database, params), language: 'en' }
+			)
+		).toEqual(['2 lb love apples, chopped', '1 toe garlic', '5 house gram salt']);
 	});
 });

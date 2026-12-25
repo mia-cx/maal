@@ -300,3 +300,27 @@ test('lets a member refresh plan status without offering checkout', async () => 
 	expect(fetcher).toHaveBeenCalledOnce();
 	expect(String(fetcher.mock.calls[0]?.[0])).toContain('/billing/status?householdId=org_kitchen');
 });
+
+test.each([
+	{ grant: 'household', plans: 0 },
+	{ grant: 'personal', plans: 1 }
+] as const)(
+	'a $grant grant shows as active, keeps the portal, and offers plans only when others have none',
+	async ({ grant, plans }) => {
+		const screen = await renderForBob(
+			['households:write', 'meals:read'],
+			lapsedCapability('user_bob'),
+			(database) =>
+				Promise.all([
+					cachePrices(database),
+					database.authSlots.toCollection().modify({ planGrants: { org_kitchen: grant } })
+				])
+		);
+
+		await expect.element(screen.getByText('Active', { exact: true })).toBeVisible();
+		await expect.element(screen.getByRole('button', { name: /Manage subscription/ })).toBeVisible();
+		expect(screen.getByRole('button', { name: 'Start subscription' }).elements()).toHaveLength(
+			plans
+		);
+	}
+);

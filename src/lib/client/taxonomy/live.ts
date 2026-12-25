@@ -5,7 +5,7 @@ import {
 	emptyTaxonomyPreferences
 } from '$lib/taxonomy/preferences.js';
 
-import { loadEffectiveTaxonomyPreferences } from './queries.js';
+import { loadEffectiveTaxonomyPreferences } from './effective-preferences.js';
 
 export const createTaxonomyPreferencesLiveQuery = (
 	database: MaalDatabase,

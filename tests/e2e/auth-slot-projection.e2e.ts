@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import { holdSlotReads } from './slot-reads';
+
 const ALICE_SLOT = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const BOB_SLOT = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
 const ALICE_PROFILE = '01990c69-7f00-7000-8000-000000000001';
@@ -134,12 +136,16 @@ const prepareDatabase = async (
 			})
 		)
 		.toBe(true);
+	// Seed from a page without the app. A planner that is still open can open the seeded profile
+	// itself, and then reads its slot before the page under test does.
+	await page.goto('/robots.txt');
 	await page.evaluate(seedProfiles, { includeBob, aliceNeedsReauth, bobFeatureFlags });
 };
 
 test('opens the original previews for the active flagged profile', async ({ page }) => {
+	await holdSlotReads(page);
 	await prepareDatabase(page, true, false, ['pantry', 'grocery-rollup']);
-	await page.reload();
+	await page.goto('/plan');
 	const sidebar = page.getByTestId('app-sidebar');
 	for (const [path, label, message] of [
 		['/pantry', 'Pantry', 'Pantry is enabled for your account'],
@@ -238,9 +244,12 @@ test('adds Bob from the callback once and keeps Alice retained independently', a
 	);
 	expect(projection.recipes).toHaveLength(1);
 
-	await page.reload();
-	await page.waitForTimeout(100);
+	// The sign-in read Bob's slot once. Each time the open profile loads again, it is read once more.
 	expect(authRequests).toHaveLength(1);
+	await page.reload();
+	await expect.poll(() => authRequests.length).toBe(2);
+	await page.waitForTimeout(100);
+	expect(authRequests).toHaveLength(2);
 	expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('sealedSession');
 });
 
@@ -307,6 +316,8 @@ test('uses the real selected-slot Worker route to contain a missing or revoked s
 	page
 }) => {
 	await prepareDatabase(page, true);
+	// Bob is open and has no server session here, so only Alice's read reaches the Worker.
+	await page.route(`**/api/auth-slots/${BOB_SLOT}/`, (route) => route.fulfill({ status: 503 }));
 	const apiRequests: string[] = [];
 	page.on('request', (request) => {
 		if (new URL(request.url()).pathname.startsWith('/api/')) apiRequests.push(request.url());
@@ -328,7 +339,7 @@ test('uses the real selected-slot Worker route to contain a missing or revoked s
 		])
 	);
 	expect(projection.recipes).toHaveLength(1);
-	expect(apiRequests.map((url) => new URL(url).pathname)).toEqual([
-		`/api/auth-slots/${ALICE_SLOT}/`
-	]);
+	await expect
+		.poll(() => apiRequests.map((url) => new URL(url).pathname))
+		.toEqual([`/api/auth-slots/${ALICE_SLOT}/`, `/api/auth-slots/${BOB_SLOT}/`]);
 });
