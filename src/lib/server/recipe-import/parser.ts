@@ -107,13 +107,14 @@ const number = (...candidates: unknown[]): number | null => {
 
 /** What the page's relative addresses start from: its `<base href>`, or its own address. */
 const baseAddress = (html: string, pageUrl: string): string => {
-	// A comment matches as a whole, so a tag inside it is never read. One without an end is skipped,
-	// because `<!--` can also be text in a script.
-	const tags = html.matchAll(
-		/<!--[\s\S]*?--!?>|<base\b[^>]*?\shref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi
-	);
-	const [first] = [...tags].flatMap(([, double, single, bare]) => double ?? single ?? bare ?? []);
-	const href = text(first);
+	// Leaves out each comment that ends. A `<!--` without an end can be text in a script. Splitting
+	// reads a hostile page once, where a pattern would start over at every `<!--`.
+	const visible = html
+		.split('-->')
+		.map((part, index, parts) => (index < parts.length - 1 ? part.split('<!--', 1)[0] : part))
+		.join(' ');
+	const tag = /<base\s(?:[^<>]*?\s)?href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i.exec(visible);
+	const href = text(tag?.[1] ?? tag?.[2] ?? tag?.[3]);
 	return href && URL.canParse(href, pageUrl) ? new URL(href, pageUrl).href : pageUrl;
 };
 
