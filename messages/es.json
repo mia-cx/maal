@@ -101,7 +101,7 @@
 	"menu_remove_picture": "Quitar imagen",
 	"menu_upload_photo": "Subir foto",
 	"menu_picture_unreadable": "Maal no puede abrir este archivo como foto. Prueba con un JPEG o PNG.",
-	"menu_picture_too_large": "Esta foto es demasiado grande. Elige una de menos de {size} MB.",
+	"menu_picture_too_large": "Esta foto es demasiado grande. Elige una de menos de {size}\u00a0MB.",
 	"menu_saved_without_photo": "«{title}» se guardó sin la foto.",
 	"menu_saved_without_photo_device_full": "«{title}» se guardó sin la foto porque este dispositivo no tiene espacio.",
 	"data_picture_left_out": "1 imagen no cabía o aún no está en este dispositivo.",

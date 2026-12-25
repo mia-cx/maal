@@ -10,6 +10,7 @@ keys in the same order. The English file says what a text means.
 - No text decides someone's gender. German says _Wer kocht_, not _Koch_. Spanish says _Gestión_, not _Gestor_.
 - "My Menu" is a name and stays English, like "Maal".
 - Quotes follow the language: ‘nl’, „de“, ”sv”, »da«, «no», «es», « fr », «it», «pt».
+- A number and its unit stay on one line: write `\u00a0` between them, as in `{size}\u00a0MB`.
 - Dates, week names, lists and durations come from the browser (`Intl`), not from a message. Foods and units come
   from the catalog, in the household's language.
 - A `{name}` in a sentence can be a title, a count or a noun with an article. Where that would need another case or
