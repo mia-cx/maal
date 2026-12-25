@@ -9,8 +9,10 @@ import { CATALOG_ENTITY_KINDS } from '$lib/domain/taxonomy/schema.js';
 
 import { MutationReceiptSchema } from './contracts.js';
 
+/** Catalog kinds carry only the rows this household keeps to itself (spec §5.5). */
 export const HOUSEHOLD_SYNC_ENTITY_KINDS = [
 	'household',
+	...CATALOG_ENTITY_KINDS,
 	'meal',
 	'meal_check_in',
 	'householdAppliance',
@@ -34,13 +36,12 @@ export const HOUSEHOLD_SHARED_VERSION_KIND = 'recipeVersion' as const;
 export const RECIPE_NOT_SHARED = 'recipe_not_shared' as const;
 
 /**
- * Kinds a household only receives, never pushes: recipe versions, and the catalog rows its members
- * have in review, so an ingredient that uses one shows the same food to everyone (spec §5.5).
+ * What a household receives. It never pushes recipe versions, nor the catalog rows its members have
+ * in review, which arrive under the same kinds as its own but without a `householdId` (spec §8.8).
  */
 const HouseholdSyncChangeEntityKindSchema = Schema.Literal(
 	...HOUSEHOLD_SYNC_ENTITY_KINDS,
-	HOUSEHOLD_SHARED_VERSION_KIND,
-	...CATALOG_ENTITY_KINDS
+	HOUSEHOLD_SHARED_VERSION_KIND
 );
 
 export const HouseholdSyncAudienceSchema = Schema.Struct({

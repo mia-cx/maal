@@ -1,23 +1,19 @@
-import { visibleSubmitters } from '$lib/client/local/catalog-usage.js';
-import type { Membership } from '$lib/domain/household/contracts.js';
+import { catalogViewer } from '$lib/client/local/catalog-usage.js';
 import type { CatalogRow } from '$lib/domain/taxonomy/schema.js';
 
 /**
- * Keeps the catalog rows someone can pick: what is in production, and what they and the members they
- * share a household with have in review (spec §5.5). A correction is left out, because it changes
- * another row.
+ * Keeps the catalog rows someone can pick: what is in production, and the rows in review that
+ * `catalogViewer` lets them pick. A correction is left out, because it changes another row.
  */
 export const usableRows = (
-	workosUserId: string,
-	memberships: readonly Pick<Membership, 'householdId' | 'workosUserId' | 'status'>[]
+	...viewer: Parameters<typeof catalogViewer>
 ): (<T extends CatalogRow>(rows: readonly T[]) => T[]) => {
-	const members = visibleSubmitters(workosUserId, memberships);
+	const canPick = catalogViewer(...viewer);
 	return (rows) =>
 		rows.filter(
 			(row) =>
 				row.deletedAt === null &&
 				row.correctsId === null &&
-				(row.status === 'in_production' ||
-					(row.submittedByUserId !== null && members.has(row.submittedByUserId)))
+				(row.status === 'in_production' || canPick(row))
 		);
 };

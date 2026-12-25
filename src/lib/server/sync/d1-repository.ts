@@ -1129,7 +1129,7 @@ export class D1UserSyncRepository implements UserSyncRepository {
 			const refusal = await refuseCatalogWrite(
 				this.database,
 				entityKind,
-				input.actorUserId,
+				{ scopeKind: 'user', scopeId: input.actorUserId },
 				decodedIncoming.aggregate as unknown as CatalogRow
 			);
 			if (refusal !== null) return rejected(refusal);

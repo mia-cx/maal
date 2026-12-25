@@ -1,3 +1,4 @@
+import { showsInHousehold } from '$lib/client/local/catalog-usage.js';
 import type { MaalDatabase } from '$lib/client/local/database.js';
 import { regionalUnitsFor } from '$lib/domain/taxonomy/regional-units.js';
 import type { FoodWeight, UnitAlias } from '$lib/domain/taxonomy/schema.js';
@@ -51,6 +52,7 @@ export const loadEffectiveTaxonomyPreferences = async (
 		locale
 	}: { workosUserId: string; householdId: string; locale: string }
 ): Promise<EffectiveTaxonomyPreferences> => {
+	const showsHere = showsInHousehold(householdId);
 	const [
 		memberships,
 		units,
@@ -64,10 +66,10 @@ export const loadEffectiveTaxonomyPreferences = async (
 		tastes
 	] = await Promise.all([
 		database.memberships.where('householdId').equals(householdId).toArray(),
-		database.units.toArray().then(active),
-		database.unitAliases.toArray().then(active),
-		database.foods.toArray().then(active),
-		database.foodWeights.toArray(),
+		database.units.filter(showsHere).toArray().then(active),
+		database.unitAliases.filter(showsHere).toArray().then(active),
+		database.foods.filter(showsHere).toArray().then(active),
+		database.foodWeights.filter(showsHere).toArray(),
 		database.userUnitDisplayPreferences.where({ workosUserId }).toArray().then(active),
 		database.householdUnitDisplayPreferences.where({ householdId }).toArray().then(active),
 		database.userFoodDisplayPreferences.where({ workosUserId }).toArray().then(active),
@@ -155,7 +157,9 @@ export const loadEffectiveTaxonomyPreferences = async (
 		[...chosenFoods.values()].map(({ preferredFoodAliasId }) => preferredFoodAliasId ?? '')
 	);
 	const foodNameById = new Map(
-		foodAliases.flatMap((row) => (row && row.deletedAt === null ? [[row.id, row.alias]] : []))
+		foodAliases.flatMap((row) =>
+			row && row.deletedAt === null && showsHere(row) ? [[row.id, row.alias]] : []
+		)
 	);
 	const measuresOf = (foodId: string): FoodMeasures => {
 		const choice = chosenFoods.get(foodId);

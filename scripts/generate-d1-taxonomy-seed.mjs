@@ -16,10 +16,13 @@ const sqlValue = (value) => {
 
 const camelToSnake = (value) => value.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
 
-/** Inserts every field of the seed rows. Conflict clocks live only in synced records. */
+/** Conflict clocks live only in synced records, and a later migration adds `household_id`. */
+const omitted = new Set(['conflictClocks', 'householdId']);
+
+/** Inserts every other field of the seed rows. */
 const insert = (table, rows) => {
 	if (rows.length === 0) return '';
-	const keys = Object.keys(rows[0]).filter((key) => key !== 'conflictClocks');
+	const keys = Object.keys(rows[0]).filter((key) => !omitted.has(key));
 	const values = rows
 		.map((row) => `\t(${keys.map((key) => sqlValue(row[key])).join(', ')})`)
 		.join(',\n');

@@ -69,6 +69,10 @@ const HOUSEHOLD_PURGE_STATEMENTS = [
 		'household_memberships',
 		'household_food_display_overrides',
 		'household_unit_display_overrides',
+		'food_weights',
+		'food_aliases',
+		'foods',
+		'unit_aliases',
 		'mcp_key_households',
 		'billing_subscriptions'
 	].map(
@@ -77,6 +81,10 @@ const HOUSEHOLD_PURGE_STATEMENTS = [
 				SELECT rowid FROM ${table} WHERE household_id = ?1 ORDER BY rowid LIMIT ?2
 			)`
 	),
+	// A unit goes before the unit it is based on.
+	`DELETE FROM units WHERE rowid IN (
+		SELECT rowid FROM units WHERE household_id = ?1 ORDER BY id = base_unit_id, rowid LIMIT ?2
+	)`,
 	...[
 		'sync_mutation_receipts',
 		'sync_changes',

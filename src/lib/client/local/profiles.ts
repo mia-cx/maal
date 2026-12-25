@@ -269,6 +269,28 @@ const catalogTables = (database: MaalDatabase) =>
 		database.foodWeights
 	] as readonly Table<CatalogRow, string>[];
 
+/** The catalog rows a household keeps to itself, by store. */
+export const readHouseholdCatalogRows = async (
+	database: MaalDatabase,
+	householdId: string
+): Promise<{ table: Table<CatalogRow, string>; rows: CatalogRow[] }[]> =>
+	Promise.all(
+		catalogTables(database).map(async (table) => ({
+			table,
+			rows: await table.filter((row) => row.householdId === householdId).toArray()
+		}))
+	);
+
+/** Deletes what a household keeps to itself, when the household leaves this device. */
+export const deleteHouseholdCatalogRows = async (
+	database: MaalDatabase,
+	householdId: string
+): Promise<void> => {
+	for (const { table, rows } of await readHouseholdCatalogRows(database, householdId)) {
+		await table.bulkDelete(rows.map(({ id }) => id));
+	}
+};
+
 /**
  * Deletes the catalog rows this person has in review, except those another record on this device
  * still uses: a household keeps the foods and names it uses after their submitter leaves.
@@ -400,6 +422,7 @@ export const removeProfileFromDevice = async (
 			] as const) {
 				await database.table(tableName).where('householdId').equals(householdId).delete();
 			}
+			await deleteHouseholdCatalogRows(database, householdId);
 			await database.billingCapabilities.delete(householdId);
 			await database.outbox.filter((mutation) => mutation.scopeId === householdId).delete();
 			await database.syncScopes.filter((scope) => scope.scopeId === householdId).delete();

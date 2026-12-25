@@ -11,7 +11,7 @@ import { derivedId } from '$lib/domain/contracts/derived-id.js';
 import { PortableArchiveError } from '$lib/domain/contracts/errors.js';
 import { sameRecipeContent } from '$lib/domain/meals/recipe-following.js';
 import type { PortableArchive } from '$lib/domain/portability/schema.js';
-import type { CatalogRow } from '$lib/domain/taxonomy/schema.js';
+import { catalogOwner, type CatalogRow } from '$lib/domain/taxonomy/schema.js';
 import { RecipeAggregateSchema } from '$lib/domain/recipes/schema.js';
 import {
 	RecipeVersionSchema,
@@ -500,7 +500,8 @@ const catalogKey = (store: CatalogStore, row: Record<string, unknown>): string |
  * their archived IDs to the ones on this device. A row that is already here is never overwritten,
  * because the catalog is shared. `catalogReuse` says whether the import may use it; otherwise the
  * archived row comes in under a new ID. Another person's row comes in as the importer's own
- * submission, since only its submitter can sync it.
+ * submission, since only its submitter can sync it. A row that a household keeps to itself stays
+ * with that household, as `householdIds` maps it.
  *
  * Returns the IDs of the copies to leave out when no planned record needs them. The device holds
  * their originals, and the archive holds them for its records, or the importer can pick them already.
@@ -510,6 +511,7 @@ const planCatalogRows = async (
 	state: PlannerState,
 	archive: PortableArchive,
 	importerWorkosUserId: string,
+	householdIds: ReadonlyMap<string, string>,
 	catalogIds: Map<string, string>
 ): Promise<ReadonlySet<string>> => {
 	const { mayReuse, canPick } = await catalogReuse(database, importerWorkosUserId);
@@ -548,12 +550,17 @@ const planCatalogRows = async (
 			);
 		for (const original of archived) {
 			const originalId = text(original.id);
-			if (mayReuse(store, originalId)) continue;
-			const own = original.submittedByUserId === importerWorkosUserId;
+			// A row a household keeps follows that household, which can come in as a new local one.
+			const householdId = mapId(householdIds, original.householdId);
+			const isKept = typeof original.householdId === 'string';
+			const staysPut = householdId === original.householdId;
+			if (staysPut && mayReuse(store, originalId)) continue;
+			const own = isKept ? staysPut : original.submittedByUserId === importerWorkosUserId;
 			const here = localById.get(originalId);
 			const row: Record<string, unknown> = {
 				...copyRecord(original),
-				submittedByUserId: importerWorkosUserId
+				submittedByUserId: isKept ? null : importerWorkosUserId,
+				householdId
 			};
 			for (const field of [
 				'foodId',
@@ -585,8 +592,9 @@ const planCatalogRows = async (
 				catalogIds.set(originalId, known);
 				continue;
 			}
-			if (key !== null) idByKey.set(key, id);
-			if (here && (neededByArchive.has(originalId) || canPick(here.submittedByUserId))) {
+			// Only that household may use its row, so another archived row never becomes it.
+			if (key !== null && !isKept) idByKey.set(key, id);
+			if (here && !isKept && (neededByArchive.has(originalId) || canPick(here))) {
 				optionalCopies.add(id);
 			}
 			addWrite(state, store, row);
@@ -732,6 +740,7 @@ const validatePlannedReferences = async (
 	}
 	for (const store of CATALOG_STORES) {
 		for (const row of state.writes.get(store) ?? []) {
+			requireReference(row.householdId, householdIds, 'catalog household');
 			requireReference(row.foodId, foodIds, 'catalog food');
 			requireReference(row.unitId, unitIds, 'catalog unit');
 			requireReference(row.baseUnitId, unitIds, 'catalog base unit');
@@ -956,6 +965,7 @@ export const planPortableImport = async (
 		state,
 		archive,
 		profile.workosUserId,
+		householdIds,
 		taxonomyIds
 	);
 
@@ -1153,9 +1163,18 @@ const portableSyncDescriptors: readonly PortableSyncDescriptor[] = [
 	}))
 ];
 
-const descriptorByStore = new Map(
-	portableSyncDescriptors.map((descriptor) => [descriptor.store, descriptor])
-);
+const descriptorsByStore = Map.groupBy(portableSyncDescriptors, ({ store }) => store);
+
+/** How a row syncs. A catalog store holds shared rows, and rows that a household keeps to itself. */
+const descriptorFor = (
+	store: PortableImportStore,
+	row: Record<string, unknown>
+): PortableSyncDescriptor | undefined => {
+	const [first, ...others] = descriptorsByStore.get(store) ?? [];
+	if (others.length === 0) return first;
+	const scopeKind = catalogOwner(row)?.scopeKind;
+	return [first, ...others].find((descriptor) => descriptor?.scopeKind === scopeKind);
+};
 
 const syncScopeKey = (scope: SyncRequestedScope): string =>
 	`${scope.scopeKind}\u0000${scope.scopeId}`;
@@ -1206,8 +1225,12 @@ export const commitPortableImport = async (
 	try {
 		await runTrackedLocalCommit(database.name, 'commit archive import', () =>
 			database.transaction('rw', database.tables, async () => {
-				for (const [store, rows] of plan.writes) {
-					const descriptor = descriptorByStore.get(store);
+				const writes = [...plan.writes].flatMap(([store, all]) =>
+					[...Map.groupBy(all, (row) => descriptorFor(store, row))].map(
+						([descriptor, rows]) => ({ store, descriptor, rows })
+					)
+				);
+				for (const { store, descriptor, rows } of writes) {
 					if (!descriptor) {
 						await database.table(store).bulkPut([...rows]);
 						continue;

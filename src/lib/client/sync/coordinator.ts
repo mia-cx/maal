@@ -60,6 +60,7 @@ import {
 } from './outbox.js';
 import { backfillIneligibleKeys, claimBackfillSlot, mealPriorityKey } from './backfill.js';
 import type { UserSyncTransport } from './transport.js';
+import { withoutUnsentRows } from './unsent-catalog.js';
 
 export const BACKFILL_BATCH_SIZE = 25;
 export const BACKFILL_MAX_BYTES = 256 * 1024;
@@ -171,15 +172,26 @@ const selectInteractiveOutbox = async (
 const loadAggregate = async (
 	database: MaalDatabase,
 	workosUserId: string,
-	row: OutboxRecord
+	row: OutboxRecord,
+	now: Date
 ): Promise<OutboxAggregate | null> => {
 	const entityKind = Schema.decodeUnknownSync(UserSyncEntityKindSchema)(row.entityKind);
 	const descriptor = USER_SYNC_ENTITY_DESCRIPTORS[entityKind];
 	const source = row.snapshot ?? (await database.table(descriptor.store).get(row.aggregateId));
-	return decodedOrNull(() => ({
-		aggregate: decodeUserSyncAggregate(entityKind, row.aggregateId, workosUserId, source).aggregate,
+	const decoded = decodedOrNull(() =>
+		decodeUserSyncAggregate(entityKind, row.aggregateId, workosUserId, source)
+	);
+	if (decoded === null) return null;
+	return {
+		aggregate: await withoutUnsentRows(
+			database,
+			workosUserId,
+			decoded.aggregate,
+			row.attempts,
+			now
+		),
 		deletionGroup: deletionGroupFor(descriptor.conflictGroups)
-	}));
+	};
 };
 
 const toMutation = ({
@@ -199,11 +211,12 @@ const toMutation = ({
 	aggregate
 });
 
-/** Backfill rows carry their own snapshot and groups, so they are sent exactly as prepared. */
+/** Backfill rows carry their own snapshot and groups, so they are sent as prepared. */
 const hydrateMutation = async (
 	database: MaalDatabase,
 	workosUserId: string,
-	row: OutboxRecord
+	row: OutboxRecord,
+	now: Date
 ): Promise<SyncMutation> => {
 	const entityKind = Schema.decodeUnknownSync(UserSyncEntityKindSchema)(row.entityKind);
 	const source =
@@ -226,7 +239,13 @@ const hydrateMutation = async (
 		conflictGroups: [...conflictGroups] as [string, ...string[]],
 		operation: row.operation,
 		occurredAt: row.occurredAt,
-		aggregate: decoded.aggregate
+		aggregate: await withoutUnsentRows(
+			database,
+			workosUserId,
+			decoded.aggregate,
+			row.attempts,
+			now
+		)
 	};
 };
 
@@ -567,7 +586,7 @@ export const createUserSyncCoordinator = (
 		if (rows.length === 0) return null;
 		const planned = await coalesceOutbox(
 			rows,
-			(row) => loadAggregate(options.database, options.workosUserId, row),
+			(row) => loadAggregate(options.database, options.workosUserId, row, now()),
 			aggregates
 		);
 		if (planned.length === 0) return null;
@@ -611,7 +630,9 @@ export const createUserSyncCoordinator = (
 			return 'waiting';
 		}
 		const mutations = await Promise.all(
-			prepared.rows.map((row) => hydrateMutation(options.database, options.workosUserId, row))
+			prepared.rows.map((row) =>
+				hydrateMutation(options.database, options.workosUserId, row, now())
+			)
 		);
 		await markSending(options.database, prepared.rows);
 		try {

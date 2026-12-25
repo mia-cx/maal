@@ -24,6 +24,7 @@ const shipped = {
 	status: 'in_production',
 	source: 'reference',
 	submittedByUserId: null,
+	householdId: null,
 	correctsId: null,
 	schemaVersion: CURRENT_SCHEMA_VERSION,
 	revision: 1,

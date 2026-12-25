@@ -24,7 +24,13 @@ import { StoredMealSchema, isLiveMeal, isRecipeFollowingMeal } from '$lib/domain
 import { executeLocalCommand } from './commands.js';
 import type { MaalDatabase } from './database.js';
 import { decodeRows, isDeletedRow } from './decode-rows.js';
-import { activeHouseholdKey, LocalProfileMissing } from './profiles.js';
+import { catalogIdsInUse } from './catalog-usage.js';
+import {
+	activeHouseholdKey,
+	deleteHouseholdCatalogRows,
+	LocalProfileMissing,
+	readHouseholdCatalogRows
+} from './profiles.js';
 
 export class LocalHouseholdMissing extends Data.TaggedError('LocalHouseholdMissing')<{
 	readonly householdId: string;
@@ -377,6 +383,7 @@ export const deleteLocalHousehold = async (
 		for (const tableName of householdScopedStores) {
 			await database.table(tableName).where('householdId').equals(householdId).delete();
 		}
+		await deleteHouseholdCatalogRows(database, householdId);
 		await database.billingCapabilities.delete(householdId);
 		await database.outbox.filter((mutation) => mutation.scopeId === householdId).delete();
 		await database.syncScopes.filter((scope) => scope.scopeId === householdId).delete();
@@ -484,8 +491,26 @@ export const forkDetachedHouseholdSnapshot = async (
 		);
 	}
 
+	// The copy gets its own version of the foods, units and names its records use. Another profile
+	// here may still be a member, so what the household keeps but nothing here uses stays out.
+	const keptRows = await readHouseholdCatalogRows(database, input.householdId);
+	const used = catalogIdsInUse(
+		[meals, [...scopedRows.values()]],
+		keptRows.flatMap(({ rows }) => rows)
+	);
+	const usedRows = keptRows.map(({ table, rows }) => ({
+		table,
+		rows: rows.filter(({ id }) => used.has(id))
+	}));
+
 	const ids = new Set<string>();
-	for (const record of [...meals, ...checkIns, ...appliances, ...scopedRows.values()].flat()) {
+	for (const record of [
+		...meals,
+		...checkIns,
+		...appliances,
+		...scopedRows.values(),
+		...usedRows.map(({ rows }) => rows)
+	].flat()) {
 		collectIds(record, ids);
 	}
 	const idMap = new Map<string, string>([[input.householdId, newHouseholdId]]);
@@ -543,6 +568,8 @@ export const forkDetachedHouseholdSnapshot = async (
 			}));
 			if (rows.length) await database.table(tableName).bulkAdd(rows);
 		}
+		// `householdId` maps to the copy like every other ID.
+		for (const { table, rows } of usedRows) await table.bulkAdd(rows.map(clone));
 		await database.uiState.put({ key: activeHouseholdKey(input.profileId), value: newHouseholdId });
 	});
 
