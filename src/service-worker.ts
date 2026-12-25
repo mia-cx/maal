@@ -3,6 +3,7 @@
 import { build, files, prerendered, version } from '$service-worker';
 
 import { isServiceWorkerCommand } from '$lib/pwa/messages.js';
+import { answerPhoto } from '$lib/pwa/photo-cache.js';
 
 const worker = self as unknown as ServiceWorkerGlobalScope;
 const SHELL_CACHE = `maal-shell-${version}`;
@@ -98,7 +99,12 @@ worker.addEventListener('fetch', (event) => {
 	const request = event.request;
 	if (request.method !== 'GET') return;
 	const url = new URL(request.url);
-	if (url.origin !== worker.location.origin || excludedPath.test(url.pathname)) return;
+	const elsewhere = url.origin !== worker.location.origin;
+	if (elsewhere && request.destination === 'image' && /^https?:$/.test(url.protocol)) {
+		event.respondWith(answerPhoto(request, (work) => event.waitUntil(work)));
+		return;
+	}
+	if (elsewhere || excludedPath.test(url.pathname)) return;
 
 	if (immutableAssets.has(url.pathname)) {
 		event.respondWith(
