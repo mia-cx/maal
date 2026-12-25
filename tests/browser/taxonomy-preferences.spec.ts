@@ -58,8 +58,6 @@ const openSettings = async ({ foodsArrive = true, unitsArrive = true } = {}) => 
 		waitForCatalog: foodsArrive
 	});
 	databases.push(database);
-	await signIn(database);
-	await joinHousehold(database, 'household_one');
 	if (!foodsArrive) {
 		vi.spyOn(database.foods, 'bulkPut').mockReturnValue(
 			Dexie.Promise.resolve(new Promise(() => {}))
@@ -73,6 +71,9 @@ const openSettings = async ({ foodsArrive = true, unitsArrive = true } = {}) => 
 				Dexie.Promise.resolve(promise).then(() => install(rows))) as never)
 			.mockImplementationOnce(((rows: never) => install(rows)) as never);
 	}
+	// After the holds above, or the catalog installs in the meantime.
+	await signIn(database);
+	await joinHousehold(database, 'household_one');
 	const props = {
 		database,
 		authSlotId: 'slot-alice',
