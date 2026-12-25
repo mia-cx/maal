@@ -112,6 +112,10 @@ export interface OutboxRecord {
 	payload: unknown;
 	nextAttemptAt: UtcInstant;
 	attempts: number;
+	/** Set on a change the person didn't make by itself. Nobody is told when the server refuses it. */
+	withoutNotice?: true;
+	/** The record to send, for a row that doesn't send what its store holds now. */
+	snapshot?: unknown;
 	authoritativeSnapshot?: unknown;
 	/** Why the server or the coordinator refused this row; set with status `rejected`. */
 	rejectionCode?: string;

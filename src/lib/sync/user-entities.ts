@@ -22,6 +22,11 @@ export interface UserSyncEntityDescriptor {
 	readonly store: AggregateStoreName;
 	readonly schema: Schema.Schema.AnyNoContext;
 	readonly conflictGroups: readonly string[];
+	/**
+	 * The fields only one record can have the same, on a device and in D1. Two devices that make such a
+	 * record while apart give it two IDs, and sync merges them (spec §8.2). In the order of the index.
+	 */
+	readonly uniqueKey?: readonly string[];
 }
 
 export const USER_SYNC_ENTITY_DESCRIPTORS = {
@@ -36,17 +41,20 @@ export const USER_SYNC_ENTITY_DESCRIPTORS = {
 	userFoodPreference: {
 		store: 'userFoodPreferences',
 		schema: UserFoodPreferenceSchema,
-		conflictGroups: ['row']
+		conflictGroups: ['row'],
+		uniqueKey: ['workosUserId', 'foodId']
 	},
 	userFoodDisplayPreference: {
 		store: 'userFoodDisplayPreferences',
 		schema: UserFoodDisplayPreferenceSchema,
-		conflictGroups: ['row']
+		conflictGroups: ['row'],
+		uniqueKey: ['workosUserId', 'foodId', 'locale']
 	},
 	userUnitDisplayPreference: {
 		store: 'userUnitDisplayPreferences',
 		schema: UserUnitDisplayPreferenceSchema,
-		conflictGroups: ['row']
+		conflictGroups: ['row'],
+		uniqueKey: ['workosUserId', 'locale', 'preferredUnitId']
 	}
 } as const satisfies Record<UserSyncEntityKind, UserSyncEntityDescriptor>;
 

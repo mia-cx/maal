@@ -1,5 +1,3 @@
-import { localizeHref } from '$lib/paraglide/runtime';
-
 import { refreshBillingOnLoad } from './billing.js';
 import {
 	clearBrowserDatabasePromises,
@@ -8,14 +6,18 @@ import {
 	markBrowserRecoveryRequired
 } from './local/browser.js';
 import { readRecoveryState } from './local/recovery.js';
+import { followProfileLanguage } from './profile-language.js';
 import { linkRecipeFoods } from './recipes/food-links.js';
 import { startForegroundRecipeRetention } from './recipes/retention.js';
 import { startDeviceSync } from './sync/device-coordinator.js';
 
-/** Opens this device's data and starts its background work, or sends a damaged device to recovery. */
-export const startPlanner = async (): Promise<void> => {
+/**
+ * Opens this device's data and starts its background work, or sends a damaged device to recovery.
+ * A `personal` page also shows the active profile's language.
+ */
+export const startPlanner = async ({ personal }: { personal: boolean }): Promise<void> => {
 	if (isBrowserRecoveryRequired()) {
-		window.location.replace(localizeHref('/recovery'));
+		window.location.replace('/recovery');
 		return;
 	}
 
@@ -26,6 +28,7 @@ export const startPlanner = async (): Promise<void> => {
 			database.close();
 			throw new TypeError('Local recovery is required.');
 		}
+		if (personal) await followProfileLanguage(database);
 		startForegroundRecipeRetention(database);
 		void linkRecipeFoods(database);
 		void refreshBillingOnLoad(database, new URL(window.location.href));
@@ -33,6 +36,6 @@ export const startPlanner = async (): Promise<void> => {
 	} catch {
 		clearBrowserDatabasePromises();
 		markBrowserRecoveryRequired();
-		window.location.replace(localizeHref('/recovery'));
+		window.location.replace('/recovery');
 	}
 };
