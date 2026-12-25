@@ -1,4 +1,6 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
+
 	import * as m from '$lib/paraglide/messages';
 	import { Button } from '$lib/components/ui/button';
 	import * as Dialog from '$lib/components/ui/dialog';
@@ -13,7 +15,8 @@
 		cancelLabel = m.settings_cancel(),
 		busy = false,
 		error = null,
-		onconfirm
+		onconfirm,
+		extra
 	}: {
 		open?: boolean;
 		title: string;
@@ -24,6 +27,8 @@
 		busy?: boolean;
 		error?: string | null;
 		onconfirm: () => void | Promise<void>;
+		/** Another way out, such as exporting first. It stands before the other buttons. */
+		extra?: Snippet;
 	} = $props();
 
 	let confirmButton = $state<HTMLButtonElement | null>(null);
@@ -69,6 +74,7 @@
 		{/if}
 
 		<Dialog.Footer>
+			{@render extra?.()}
 			<Button variant="ghost" disabled={isBusy} onclick={() => (open = false)}>{cancelLabel}</Button
 			>
 			<Button variant="destructive" disabled={isBusy} bind:ref={confirmButton} onclick={confirm}>

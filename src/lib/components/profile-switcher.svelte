@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { liveQuery } from 'dexie';
-	import { onMount } from 'svelte';
+	import { onMount, type Component } from 'svelte';
+	import CheckIcon from '@lucide/svelte/icons/check';
 	import ChevronsUpDownIcon from '@lucide/svelte/icons/chevrons-up-down';
 	import KeyRoundIcon from '@lucide/svelte/icons/key-round';
 	import LockKeyholeIcon from '@lucide/svelte/icons/lock-keyhole';
@@ -28,9 +29,10 @@
 	} from '$lib/client/profile-sessions.js';
 	import type { AuthSlotRecord } from '$lib/client/local/records.js';
 	import type { Profile } from '$lib/domain/household/contracts.js';
+	import DeleteConfirmDialog from '$lib/components/delete-confirm-dialog.svelte';
 	import PortableDataDialog from '$lib/components/portable-data-dialog.svelte';
+	import ProfileAvatar from '$lib/components/profile-avatar.svelte';
 	import ProfileUnlockForm from '$lib/components/profile-unlock-form.svelte';
-	import * as Avatar from '$lib/components/ui/avatar/index.js';
 	import { Button } from '$lib/components/ui/button/index.js';
 	import * as Dialog from '$lib/components/ui/dialog/index.js';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
@@ -68,14 +70,11 @@
 	const activeView = $derived(
 		views.find(({ profile }) => profile.profileId === activeProfileId) ?? views[0] ?? null
 	);
+	/** The open profile. Unlike `activeView` it never stands in for one that isn't open. */
+	const activeProfile = $derived(
+		views.find(({ profile }) => profile.profileId === activeProfileId) ?? null
+	);
 	const retainedSlotCount = $derived(retainedAuthSlots(views).length);
-	const initials = (profile: Profile): string =>
-		profile.displayName
-			.split(/\s+/)
-			.map((part) => part[0] ?? '')
-			.join('')
-			.slice(0, 2)
-			.toUpperCase();
 	const addProfileHref = $derived(
 		`/api/auth-slots/${addSlotId}/authorize?purpose=add-profile&returnTo=${encodeURIComponent('/plan')}`
 	);
@@ -186,6 +185,15 @@
 	};
 </script>
 
+{#snippet linkItem(href: string, Icon: Component, label: string)}
+	<DropdownMenu.Item>
+		{#snippet child({ props })}
+			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
+			<a {...props} {href}><Icon /> {label}</a>
+		{/snippet}
+	</DropdownMenu.Item>
+{/snippet}
+
 <PortableDataDialog
 	{database}
 	profileId={portableProfileId ?? activeProfileId}
@@ -207,8 +215,9 @@
 			/>
 			<Button
 				variant="ghost"
-				class="justify-self-start text-destructive"
+				class="-ml-3 justify-self-start text-destructive"
 				onclick={() => {
+					message = '';
 					removeProfile = unlockProfile;
 					unlockOpen = false;
 					removeOpen = true;
@@ -256,6 +265,7 @@
 				placeholder="4 to 8 numbers"
 				bind:value={newPin}
 				autocomplete="new-password"
+				aria-label="New PIN"
 			/>
 			{#if message}<p class="text-sm text-destructive" role="alert">{message}</p>{/if}
 			<Dialog.Footer>
@@ -273,33 +283,27 @@
 	</Dialog.Content>
 </Dialog.Root>
 
-<Dialog.Root bind:open={removeOpen}>
-	<Dialog.Content class="sm:max-w-md">
-		<Dialog.Header>
-			<Dialog.Title
-				>Remove {removeProfile?.profile.displayName ?? 'this profile'} from this device?</Dialog.Title
+<DeleteConfirmDialog
+	bind:open={removeOpen}
+	title={`Remove ${removeProfile?.profile.displayName ?? 'this profile'} from this device?`}
+	description="Private recipes, preferences, and unsent work for this profile will be removed. Household data stays when another local member can access it."
+	confirmLabel="Remove from this device"
+	busy={pending}
+	error={message || null}
+	onconfirm={confirmRemoval}
+>
+	{#snippet extra()}
+		{#if !removeProfile?.locked}
+			<Button
+				variant="secondary"
+				class="sm:mr-auto"
+				onclick={() => removeProfile && void openPortableData(removeProfile.profile.profileId)}
 			>
-			<Dialog.Description>
-				Private recipes, preferences, and unsent work for this profile will be removed. Household
-				data stays when another local member can access it.
-			</Dialog.Description>
-		</Dialog.Header>
-		<div class="flex flex-wrap gap-2">
-			{#if !removeProfile?.locked}
-				<Button
-					variant="secondary"
-					onclick={() => removeProfile && void openPortableData(removeProfile.profile.profileId)}
-				>
-					Export data first
-				</Button>
-			{/if}
-			<Button variant="destructive" disabled={pending} onclick={() => void confirmRemoval()}>
-				Remove from this device
+				Export data first
 			</Button>
-		</div>
-		{#if message}<p class="text-sm text-destructive" role="alert">{message}</p>{/if}
-	</Dialog.Content>
-</Dialog.Root>
+		{/if}
+	{/snippet}
+</DeleteConfirmDialog>
 
 <Sidebar.Menu>
 	<Sidebar.MenuItem>
@@ -311,22 +315,18 @@
 						{...props}
 					>
 						{#if activeView}
-							<Avatar.Root class="size-9 rounded-full after:rounded-full">
-								<Avatar.Image
-									src={activeView.profile.profilePictureUrl ?? undefined}
-									alt={activeView.profile.displayName}
-								/>
-								<Avatar.Fallback class="rounded-full"
-									>{initials(activeView.profile)}</Avatar.Fallback
-								>
-							</Avatar.Root>
+							<ProfileAvatar
+								name={activeView.profile.displayName}
+								src={activeView.profile.profilePictureUrl}
+								class="size-9"
+							/>
 							<div class="grid flex-1 text-start text-sm leading-tight">
 								<span class="truncate font-medium">{activeView.profile.displayName}</span>
 								<span class="truncate text-xs">{activeView.profile.email ?? 'Offline profile'}</span
 								>
 							</div>
 						{:else}
-							<span class="flex size-9 items-center justify-center bg-muted"
+							<span class="grid size-9 shrink-0 place-items-center rounded-full bg-field"
 								><PlusIcon class="size-4" /></span
 							>
 							<span class="truncate">Add a profile</span>
@@ -336,31 +336,27 @@
 				{/snippet}
 			</DropdownMenu.Trigger>
 			<DropdownMenu.Content
-				class="w-(--bits-dropdown-menu-anchor-width) min-w-64 rounded-lg"
-				side={sidebar.isMobile ? 'bottom' : 'right'}
+				class="w-(--bits-dropdown-menu-anchor-width) min-w-72"
+				side={sidebar.isMobile ? 'top' : 'right'}
 				align="end"
-				sideOffset={4}
+				sideOffset={8}
 			>
-				<DropdownMenu.Label class="text-xs text-muted-foreground"
-					>Profiles on this device</DropdownMenu.Label
-				>
-				{#if message}<p class="px-2 py-1 text-xs text-destructive">{message}</p>{/if}
+				{#if message}<p role="alert" class="px-4 py-2 text-sm text-destructive">{message}</p>{/if}
 				{#each views as view (view.profile.profileId)}
+					{@const active = view.profile.profileId === activeProfileId}
 					<DropdownMenu.Item
-						class="gap-2 p-2"
-						disabled={view.profile.profileId === activeProfileId}
+						class="min-h-13 pl-2 data-disabled:opacity-100"
+						disabled={active}
 						onclick={() => void chooseProfile(view)}
 					>
-						<Avatar.Root class="size-8 rounded-lg after:rounded-lg">
-							<Avatar.Image
-								src={view.profile.profilePictureUrl ?? undefined}
-								alt={view.profile.displayName}
-							/>
-							<Avatar.Fallback class="rounded-lg">{initials(view.profile)}</Avatar.Fallback>
-						</Avatar.Root>
-						<div class="grid min-w-0 flex-1">
-							<span class="truncate">{view.profile.displayName}</span>
-							<span class="truncate text-xs text-muted-foreground">
+						<ProfileAvatar
+							name={view.profile.displayName}
+							src={view.profile.profilePictureUrl}
+							class="size-9"
+						/>
+						<div class="grid min-w-0 flex-1 leading-tight">
+							<span class="truncate font-medium">{view.profile.displayName}</span>
+							<span class="truncate text-sm text-muted-foreground">
 								{view.profile.authState === 'reauthRequired'
 									? 'Reauthentication needed'
 									: view.profile.authState === 'stale'
@@ -368,78 +364,61 @@
 										: (view.profile.email ?? 'Offline')}
 							</span>
 						</div>
-						{#if view.locked}<LockKeyholeIcon class="size-4 text-muted-foreground" />{/if}
+						{#if active}
+							<CheckIcon />
+						{:else if view.locked}
+							<LockKeyholeIcon class="text-muted-foreground" />
+						{/if}
 					</DropdownMenu.Item>
-					{#if view.profile.profileId === activeProfileId}
-						<DropdownMenu.Group>
-							<DropdownMenu.Item onclick={() => void openPortableData(view.profile.profileId)}>
-								<PackageOpenIcon /> Import or export data
-							</DropdownMenu.Item>
-							<DropdownMenu.Item
-								onclick={() => {
-									manageProfile = view;
-									currentPin = '';
-									newPin = '';
-									message = '';
-									manageOpen = true;
-								}}
-							>
-								<KeyRoundIcon />
-								{view.profile.lockPolicy === 'pin' ? 'Change profile PIN' : 'Set profile PIN'}
-							</DropdownMenu.Item>
-							{#if view.profile.lockPolicy === 'pin'}
-								<DropdownMenu.Item
-									onclick={() => void lockProfile(database, view.profile.profileId)}
-								>
-									<LockKeyholeIcon /> Lock profile
-								</DropdownMenu.Item>
-							{/if}
-							{#if (view.profile.authState === 'reauthRequired' || view.profile.authState === 'stale') && reauthHref(view)}
-								<DropdownMenu.Item>
-									<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-									<a class="flex w-full items-center gap-2" href={reauthHref(view)!}
-										><RefreshCwIcon /> Reauthenticate</a
-									>
-								</DropdownMenu.Item>
-							{/if}
-							{#if view.profile.authState !== 'signedOut'}
-								<DropdownMenu.Item onclick={() => void signOut(view)}
-									><LogOutIcon /> Sign out</DropdownMenu.Item
-								>
-							{/if}
-							<DropdownMenu.Item
-								class="text-destructive"
-								onclick={() => {
-									removeProfile = view;
-									removeOpen = true;
-								}}><Trash2Icon /> Remove from this device</DropdownMenu.Item
-							>
-						</DropdownMenu.Group>
-					{/if}
 				{/each}
-				<DropdownMenu.Separator />
 				{#if retainedSlotCount < MAX_AUTHENTICATED_SLOTS}
-					<DropdownMenu.Item>
-						<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-						<a class="flex w-full items-center gap-2" href={addProfileHref}
-							><PlusIcon /> Add profile</a
-						>
-					</DropdownMenu.Item>
+					{@render linkItem(addProfileHref, PlusIcon, 'Add profile')}
 				{:else}
-					<DropdownMenu.Item disabled class="items-start gap-2 p-2">
-						<PlusIcon class="mt-0.5" />
-						<span
-							>Eight profiles are already signed in on this device. Sign out of one to add another.</span
-						>
-					</DropdownMenu.Item>
+					<p class="px-4 py-2 text-sm text-pretty text-muted-foreground">
+						Eight profiles are already signed in on this device. Sign out of one to add another.
+					</p>
 				{/if}
 				<DropdownMenu.Separator />
-				<DropdownMenu.Item>
-					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-					<a class="flex w-full items-center gap-2" href="/settings/account">
-						<Settings2Icon /> Settings
-					</a>
-				</DropdownMenu.Item>
+				{@render linkItem('/settings/account', Settings2Icon, 'Settings')}
+				{#if activeProfile}
+					{@const view = activeProfile}
+					<DropdownMenu.Item onclick={() => void openPortableData(view.profile.profileId)}>
+						<PackageOpenIcon /> Import or export data
+					</DropdownMenu.Item>
+					<DropdownMenu.Item
+						onclick={() => {
+							manageProfile = view;
+							currentPin = '';
+							newPin = '';
+							message = '';
+							manageOpen = true;
+						}}
+					>
+						<KeyRoundIcon />
+						{view.profile.lockPolicy === 'pin' ? 'Change profile PIN' : 'Set profile PIN'}
+					</DropdownMenu.Item>
+					{#if view.profile.lockPolicy === 'pin'}
+						<DropdownMenu.Item onclick={() => void lockProfile(database, view.profile.profileId)}>
+							<LockKeyholeIcon /> Lock profile
+						</DropdownMenu.Item>
+					{/if}
+					{#if (view.profile.authState === 'reauthRequired' || view.profile.authState === 'stale') && reauthHref(view)}
+						{@render linkItem(reauthHref(view)!, RefreshCwIcon, 'Reauthenticate')}
+					{/if}
+					{#if view.profile.authState !== 'signedOut'}
+						<DropdownMenu.Item onclick={() => void signOut(view)}
+							><LogOutIcon /> Sign out</DropdownMenu.Item
+						>
+					{/if}
+					<DropdownMenu.Item
+						variant="destructive"
+						onclick={() => {
+							message = '';
+							removeProfile = view;
+							removeOpen = true;
+						}}><Trash2Icon /> Remove from this device</DropdownMenu.Item
+					>
+				{/if}
 			</DropdownMenu.Content>
 		</DropdownMenu.Root>
 	</Sidebar.MenuItem>

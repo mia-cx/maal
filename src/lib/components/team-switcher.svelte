@@ -3,9 +3,11 @@
 	import { resolve } from '$app/paths';
 	import { liveQuery } from 'dexie';
 	import { onMount } from 'svelte';
+	import CheckIcon from '@lucide/svelte/icons/check';
 	import ChevronsUpDownIcon from '@lucide/svelte/icons/chevrons-up-down';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 
+	import * as m from '$lib/paraglide/messages';
 	import type { MaalDatabase } from '$lib/client/local/database.js';
 	import {
 		activeHouseholdKey,
@@ -33,7 +35,7 @@
 	const householdName = $derived(activeView?.household.name ?? 'No household');
 	const householdMeta = $derived(
 		activeView?.detached
-			? 'Detached local snapshot'
+			? m.app_household_copy()
 			: activeView
 				? 'Household'
 				: 'Create a household'
@@ -93,38 +95,36 @@
 				{/snippet}
 			</DropdownMenu.Trigger>
 			<DropdownMenu.Content
-				class="w-(--bits-dropdown-menu-anchor-width) min-w-56 rounded-lg"
-				align="start"
-				side={sidebar.isMobile ? 'bottom' : 'right'}
-				sideOffset={4}
+				class="w-(--bits-dropdown-menu-anchor-width) min-w-64"
+				align="end"
+				side={sidebar.isMobile ? 'top' : 'right'}
+				sideOffset={8}
 			>
-				<DropdownMenu.Label class="text-xs text-muted-foreground">{label}</DropdownMenu.Label>
-				{#if switchError}<p class="px-2 py-1 text-xs text-destructive">{switchError}</p>{/if}
-				{#if households.length > 0}
-					{#each households as view (view.household.householdId)}
-						<DropdownMenu.Item
-							class="gap-2 p-2"
-							disabled={view.household.householdId === activeHouseholdId}
-							onclick={() => void switchHousehold(view.household.householdId)}
-						>
-							<HomeIcon class="size-5 shrink-0 text-primary" />
-							<div class="grid min-w-0 flex-1">
-								<span class="truncate">{view.household.name}</span>
-								{#if view.detached}<span class="text-xs text-muted-foreground"
-										>Detached snapshot</span
-									>{/if}
-							</div>
-						</DropdownMenu.Item>
-					{/each}
-				{:else}
-					<DropdownMenu.Item disabled class="gap-2 p-2 text-muted-foreground">
-						<HomeIcon class="size-5 shrink-0" /> No household yet
-					</DropdownMenu.Item>
+				<DropdownMenu.Label>{label}</DropdownMenu.Label>
+				{#if switchError}
+					<p role="alert" class="px-4 py-2 text-sm text-destructive">{switchError}</p>
 				{/if}
-				<DropdownMenu.Separator />
-				<DropdownMenu.Item class="gap-2 p-2" onclick={() => goto(resolve('/household?create=1'))}>
-					<PlusIcon class="size-5 shrink-0" />
-					<span class="truncate">New household</span>
+				{#each households as view (view.household.householdId)}
+					{@const active = view.household.householdId === activeHouseholdId}
+					<DropdownMenu.Item
+						class="data-disabled:opacity-100"
+						disabled={active}
+						onclick={() => void switchHousehold(view.household.householdId)}
+					>
+						<div class="grid min-w-0 flex-1 leading-tight">
+							<span class="truncate font-medium">{view.household.name}</span>
+							{#if view.detached}
+								<span class="truncate text-sm text-muted-foreground">
+									{m.app_household_copy()}
+								</span>
+							{/if}
+						</div>
+						{#if active}<CheckIcon />{/if}
+					</DropdownMenu.Item>
+				{/each}
+				{#if households.length > 0}<DropdownMenu.Separator />{/if}
+				<DropdownMenu.Item onclick={() => goto(resolve('/household?create=1'))}>
+					<PlusIcon /> New household
 				</DropdownMenu.Item>
 			</DropdownMenu.Content>
 		</DropdownMenu.Root>

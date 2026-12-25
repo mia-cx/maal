@@ -654,5 +654,6 @@
 	"menu_archiving": "Archiving…",
 	"menu_keep_recipe": "Keep recipe",
 	"menu_move_up": "Move up",
-	"menu_move_down": "Move down"
+	"menu_move_down": "Move down",
+	"app_household_copy": "Copy on this device"
 }

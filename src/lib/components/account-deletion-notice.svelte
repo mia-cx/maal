@@ -10,6 +10,7 @@
 	import type { MaalDatabase } from '$lib/client/local/database.js';
 	import { readActiveProfile } from '$lib/client/local/profiles.js';
 	import type { AuthSlotRecord } from '$lib/client/local/records.js';
+	import NoticeCard from '$lib/components/notice-card.svelte';
 	import { Button } from '$lib/components/ui/button/index.js';
 
 	/**
@@ -65,28 +66,19 @@
 
 {#if slot && recoverableUntil}
 	{@const current = slot}
-	<aside
-		class="fixed right-3 bottom-3 z-[100] grid w-[min(24rem,calc(100vw-1.5rem))] gap-3 rounded-xl border bg-popover p-3 text-popover-foreground shadow-lg"
-		aria-live="polite"
+	<NoticeCard
+		title={restorable
+			? `This account will be deleted on ${formatDeletionDate(recoverableUntil)}`
+			: `This account was deleted on ${formatDeletionDate(recoverableUntil)}`}
 		data-testid="account-deletion-notice"
 	>
-		<div class="grid gap-1">
-			{#if restorable}
-				<p class="text-sm font-medium">
-					This account will be deleted on {formatDeletionDate(recoverableUntil)}
-				</p>
-				<p class="text-xs text-muted-foreground">Sync is off. Restore the account to sync again.</p>
-			{:else}
-				<p class="text-sm font-medium">
-					This account was deleted on {formatDeletionDate(recoverableUntil)}
-				</p>
-				<p class="text-xs text-muted-foreground">
-					Sync is off. Your data on this device stays until you remove the profile.
-				</p>
-			{/if}
-			{#if error}<p class="text-xs text-destructive" role="alert">{error}</p>{/if}
-		</div>
-		<div class="flex gap-2">
+		<p>
+			{restorable
+				? 'Sync is off. Restore the account to sync again.'
+				: 'Sync is off. Your data on this device stays until you remove the profile.'}
+		</p>
+		{#if error}<p class="text-destructive" role="alert">{error}</p>{/if}
+		{#snippet actions()}
 			{#if restorable}
 				<Button size="sm" disabled={pending} onclick={() => void restore(current)}>
 					{pending ? 'Restoring…' : 'Restore account'}
@@ -103,8 +95,8 @@
 			>
 				Dismiss
 			</Button>
-		</div>
-	</aside>
+		{/snippet}
+	</NoticeCard>
 {:else}
 	{@render children?.()}
 {/if}

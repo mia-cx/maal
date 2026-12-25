@@ -53,13 +53,16 @@
 </script>
 
 <form
-	class="grid gap-3"
+	class="grid gap-2"
 	onsubmit={(event) => {
 		event.preventDefault();
 		void open();
 	}}
 >
 	<Input
+		class="text-center text-xl tracking-[0.3em] placeholder:text-base placeholder:tracking-normal"
+		placeholder="PIN"
+		aria-invalid={message ? true : undefined}
 		type="password"
 		inputmode="numeric"
 		pattern="[0-9][0-9][0-9][0-9][0-9]?[0-9]?[0-9]?[0-9]?"
@@ -69,11 +72,7 @@
 		autofocus
 		aria-label="Profile PIN"
 	/>
-	{#if message}<p class="text-sm text-destructive" role="alert">{message}</p>{/if}
-	<div class="flex flex-wrap items-center justify-between gap-2">
-		<Button type="button" variant="link" class="h-auto px-0" onclick={() => void forgotPin()}>
-			Forgot PIN?
-		</Button>
-		<Button type="submit" disabled={pending}>Open profile</Button>
-	</div>
+	{#if message}<p class="text-center text-sm text-destructive" role="alert">{message}</p>{/if}
+	<Button type="submit" disabled={pending}>Open profile</Button>
+	<Button variant="ghost" onclick={() => void forgotPin()}>Forgot PIN?</Button>
 </form>
