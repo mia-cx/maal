@@ -108,8 +108,31 @@ jobs:
           pnpm test:d1-schema
 
       # Each deploy needs its own artifact even when the PR supplied successful checks.
+      # Errors go to Sentry only from an environment that has a SENTRY_DSN variable.
       - name: Build the deployment artifact
+        env:
+          VITE_SENTRY_DSN: ${{ vars.SENTRY_DSN }}
+          VITE_SENTRY_ENVIRONMENT: ${{ inputs.environment }}
+          VITE_SENTRY_RELEASE: ${{ steps.target.outputs.sha }}
         run: pnpm build
+
+      # Sentry finds a file by release and name, so the names here match src/lib/error-reports.ts.
+      - name: Upload source maps to Sentry
+        if: ${{ vars.SENTRY_DSN != '' }}
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_CLI_NO_TELEMETRY: '1'
+          ENVIRONMENT: ${{ inputs.environment }}
+          SHA: ${{ steps.target.outputs.sha }}
+        run: |
+          pnpm exec wrangler deploy --dry-run --env "$ENVIRONMENT" --outdir .svelte-kit/worker
+          pnpm exec sentry sourcemap upload mia-cx/maal .svelte-kit/worker --release "$SHA" --no-rewrite
+          pnpm exec sentry sourcemap upload mia-cx/maal .svelte-kit/cloudflare/_app --release "$SHA" --url-prefix '~/_app/' --no-rewrite
+
+      - name: Keep source maps off the site
+        run: find .svelte-kit/cloudflare -name '*.map' -delete
 
       # D1 keeps 30 days of Time Travel; this bookmark restores the database to just before the migration.
       - name: Record a recovery bookmark
@@ -128,6 +151,8 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           ENVIRONMENT: ${{ inputs.environment }}
           SHA: ${{ steps.target.outputs.sha }}
+          SENTRY_DSN: ${{ vars.SENTRY_DSN }}
         run: |
           version="$(node -p "require('./package.json').version")"
-          pnpm exec wrangler deploy --env "$ENVIRONMENT" --message "maal $version at ${SHA:0:7}"
+          pnpm exec wrangler deploy --env "$ENVIRONMENT" --message "maal $version at ${SHA:0:7}" \
+            --var "SENTRY_DSN:$SENTRY_DSN" --var "SENTRY_ENVIRONMENT:$ENVIRONMENT" --var "SENTRY_RELEASE:$SHA"
