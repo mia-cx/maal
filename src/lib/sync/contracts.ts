@@ -27,8 +27,11 @@ export type UserSyncEntityKind = typeof UserSyncEntityKindSchema.Type;
 /** Rejects a push that would rewrite or delete a recipe version, which is immutable (spec §8.7). */
 export const RECIPE_VERSION_IMMUTABLE = 'recipe_version_immutable' as const;
 
-/** Rejects a version of a recipe another user owns, which would change their meals (spec §8.7). */
+/** Rejects a recipe or version whose recipe belongs to another user (spec §8.1, §8.7). */
 export const RECIPE_NOT_OWNED = 'recipe_not_owned' as const;
+
+/** Rejects a record whose stored row belongs to someone else, or to another household (spec §8.1). */
+export const RECORD_NOT_OWNED = 'record_not_owned' as const;
 
 /**
  * Rejects a push of a shared food, unit, alias, or weight that is not the writer's own row in

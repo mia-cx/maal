@@ -19,8 +19,10 @@ import {
 	type RecipeVersion
 } from '$lib/domain/recipes/versions.js';
 import {
+	CATALOG_ROW_NOT_EDITABLE,
 	RECIPE_NOT_OWNED,
 	RECIPE_VERSION_IMMUTABLE,
+	RECORD_NOT_OWNED,
 	USER_SYNC_ENTITY_KINDS,
 	type MutationReceipt,
 	type SyncChange,
@@ -60,10 +62,18 @@ import {
 	readSidecars,
 	type CommitGuard,
 	type CommitResult,
-	type EntityIdentity,
-	type SqlValue
+	type EntityIdentity
 } from './d1-snapshot.js';
 import { ServerSyncUnavailable } from './errors.js';
+import {
+	guardsHold,
+	ownPartsGuards,
+	ownedRowGuard,
+	partStatements,
+	pickSnake,
+	upsertOwned,
+	type RowOwner
+} from './owned-rows.js';
 import {
 	ACTIVE_MEMBERSHIPS_SQL,
 	FOLLOWING_MEAL_WRITTEN_SINCE_SQL,
@@ -222,56 +232,6 @@ const RECIPE_PARENT_COLUMNS = [
 	'updatedAt',
 	'deletedAt'
 ] as const;
-
-const SIDE_CARS = [
-	['ingredients', 'recipe_ingredients', 'recipeId'],
-	['instructions', 'recipe_instructions', 'recipeId'],
-	['instructionEvents', 'recipe_instruction_events', null],
-	['applianceRequirements', 'recipe_appliance_requirements', 'recipeId'],
-	['classifications', 'recipe_classifications', 'recipeId'],
-	['media', 'recipe_media', 'recipeId'],
-	['nutritionFacts', 'recipe_nutrition_facts', 'recipeId']
-] as const;
-
-const camelToSnake = (value: string): string =>
-	value.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
-
-const sqlValue = (value: unknown): SqlValue => {
-	if (value === undefined) return null;
-	if (
-		value === null ||
-		typeof value === 'string' ||
-		typeof value === 'number' ||
-		value instanceof ArrayBuffer
-	)
-		return value;
-	if (typeof value === 'boolean') return value ? 1 : 0;
-	throw new TypeError('A normalized D1 column received a non-scalar value.');
-};
-
-const pickSnake = (
-	source: Record<string, unknown>,
-	keys: readonly string[]
-): Record<string, SqlValue> =>
-	Object.fromEntries(keys.map((key) => [camelToSnake(key), sqlValue(source[key])])) as Record<
-		string,
-		SqlValue
-	>;
-
-const upsert = (
-	database: D1Database,
-	table: string,
-	row: Record<string, SqlValue>,
-	conflictColumns: readonly string[] = ['id']
-): D1PreparedStatement => {
-	const columns = Object.keys(row);
-	const updates = columns.filter((column) => !conflictColumns.includes(column));
-	const sql = `INSERT INTO ${assertIdentifier(table)} (${columns.map(assertIdentifier).join(', ')})
-		VALUES (${columns.map(() => '?').join(', ')})
-		ON CONFLICT (${conflictColumns.map(assertIdentifier).join(', ')}) DO UPDATE SET
-		${updates.map((column) => `${assertIdentifier(column)} = excluded.${assertIdentifier(column)}`).join(', ')}`;
-	return database.prepare(sql).bind(...columns.map((column) => row[column]!));
-};
 
 const decodeStoredPayload = (encoded: string): StoredChangePayload => {
 	const value: unknown = JSON.parse(encoded);
@@ -440,75 +400,96 @@ const mergeRecipe = (
 };
 
 /**
- * True when `column` names a version of the purged recipe bound to `?1` and no meal and no check-in
- * references the recipe (spec §5.2). A purge deletes those versions in its own batch, so a meal or
- * check-in that commits first keeps them.
+ * True when `column` names a version of the purged recipe bound to `?1`, owned by the user bound to
+ * `?2`, and no meal and no check-in references the recipe (spec §5.2). A purge deletes those versions
+ * in its own batch, so a meal or check-in that commits first keeps them.
  */
 const unreferencedVersionSql = (
 	column: string
-): string => `${column} IN (SELECT id FROM recipe_versions WHERE recipe_id = ?1)
+): string => `${column} IN (SELECT id FROM recipe_versions WHERE recipe_id = ?1 AND owner_user_id = ?2)
 	AND NOT EXISTS (SELECT 1 FROM meals WHERE followed_recipe_id = ?1 OR source_recipe_id = ?1)
 	AND NOT EXISTS (SELECT 1 FROM meal_check_ins c JOIN recipe_versions v ON v.id = c.recipe_version_id
 	 WHERE v.recipe_id = ?1)`;
 
 const normalizedStatements = (
 	database: D1Database,
+	workosUserId: string,
 	entityKind: UserSyncEntityKind,
 	aggregate: Record<string, unknown>
 ): D1PreparedStatement[] => {
 	if (entityKind === 'recipeVersion') {
-		return [upsert(database, 'recipe_versions', recipeVersionRow(aggregate))];
+		return [
+			upsertOwned(database, 'recipe_versions', recipeVersionRow(aggregate), ['owner_user_id'])
+		];
 	}
 	if (entityKind !== 'recipe') {
-		const table = USER_TABLES[entityKind];
-		const columns = USER_TABLE_COLUMNS[entityKind];
-		return [upsert(database, table, pickSnake(aggregate, columns))];
+		return [
+			upsertOwned(
+				database,
+				USER_TABLES[entityKind],
+				pickSnake(aggregate, USER_TABLE_COLUMNS[entityKind]),
+				Object.keys(rowOwner(workosUserId, entityKind))
+			)
+		];
 	}
 	if ('purgedAt' in aggregate) {
 		const recipeId = String(aggregate.id);
 		return [
-			database.prepare('DELETE FROM recipes WHERE id = ?').bind(recipeId),
+			database
+				.prepare('DELETE FROM recipes WHERE id = ? AND owner_user_id = ?')
+				.bind(recipeId, workosUserId),
 			database
 				.prepare(
-					`DELETE FROM sync_entity_versions WHERE audience_kind = 'user'
+					`DELETE FROM sync_entity_versions WHERE audience_kind = 'user' AND audience_id = ?2
 					 AND entity_kind = 'recipeVersion' AND ${unreferencedVersionSql('entity_id')}`
 				)
-				.bind(recipeId),
+				.bind(recipeId, workosUserId),
 			database
 				.prepare(`DELETE FROM recipe_versions WHERE ${unreferencedVersionSql('id')}`)
-				.bind(recipeId)
+				.bind(recipeId, workosUserId)
 		];
 	}
-	const recipeId = String(aggregate.id);
-	const statements = [upsert(database, 'recipes', pickSnake(aggregate, RECIPE_PARENT_COLUMNS))];
-	statements.push(
-		database
-			.prepare(
-				'DELETE FROM recipe_instruction_events WHERE recipe_instruction_id IN (SELECT id FROM recipe_instructions WHERE recipe_id = ?)'
-			)
-			.bind(recipeId),
-		database.prepare('DELETE FROM recipe_ingredients WHERE recipe_id = ?').bind(recipeId),
-		database.prepare('DELETE FROM recipe_instructions WHERE recipe_id = ?').bind(recipeId),
-		database
-			.prepare('DELETE FROM recipe_appliance_requirements WHERE recipe_id = ?')
-			.bind(recipeId),
-		database.prepare('DELETE FROM recipe_classifications WHERE recipe_id = ?').bind(recipeId),
-		database.prepare('DELETE FROM recipe_media WHERE recipe_id = ?').bind(recipeId),
-		database.prepare('DELETE FROM recipe_nutrition_facts WHERE recipe_id = ?').bind(recipeId)
-	);
-	for (const [property, table, ownerKey] of SIDE_CARS) {
-		const records = aggregate[property];
-		if (!Array.isArray(records)) continue;
-		for (const input of records) {
-			const source = input as Record<string, unknown>;
-			const row = Object.fromEntries(
-				Object.entries(source).map(([key, value]) => [camelToSnake(key), sqlValue(value)])
-			) as Record<string, SqlValue>;
-			if (ownerKey) row[camelToSnake(ownerKey)] = recipeId;
-			statements.push(upsert(database, table, row));
-		}
-	}
-	return statements;
+	return [
+		upsertOwned(database, 'recipes', pickSnake(aggregate, RECIPE_PARENT_COLUMNS), [
+			'owner_user_id'
+		]),
+		...partStatements(database, 'recipe', { owner_user_id: workosUserId }, aggregate)
+	];
+};
+
+/** What a stored row of this kind holds when it is the user's to change. */
+const rowOwner = (workosUserId: string, entityKind: UserSyncEntityKind): RowOwner =>
+	isCatalogEntityKind(entityKind)
+		? { submitted_by_user_id: workosUserId, household_id: null, status: 'in_review' }
+		: { [entityTable(entityKind)[1]]: workosUserId };
+
+/**
+ * Hold while every row this record writes is new or the user's own (spec §8.1). A recipe is also
+ * someone else's while a version of theirs remains, which it does after a purge if meals show it.
+ */
+const ownershipGuards = (
+	workosUserId: string,
+	entityKind: UserSyncEntityKind,
+	aggregate: Record<string, unknown>
+): CommitGuard[] => {
+	const owner = rowOwner(workosUserId, entityKind);
+	const id = String(aggregate.id);
+	const recipeGuards = (recipeId: string) => [
+		ownedRowGuard('recipes', recipeId, owner),
+		ownedRowGuard('recipe_versions', recipeId, owner, 'recipe_id')
+	];
+	if (entityKind === 'recipe') return [...recipeGuards(id), ...ownPartsGuards('recipe', aggregate)];
+	return [
+		ownedRowGuard(entityTable(entityKind)[0], id, owner),
+		...(entityKind === 'recipeVersion' ? recipeGuards(String(aggregate.recipeId)) : [])
+	];
+};
+
+const notOwnedCode = (entityKind: UserSyncEntityKind): string => {
+	if (isCatalogEntityKind(entityKind)) return CATALOG_ROW_NOT_EDITABLE;
+	return entityKind === 'recipe' || entityKind === 'recipeVersion'
+		? RECIPE_NOT_OWNED
+		: RECORD_NOT_OWNED;
 };
 
 const scopeState = async (
@@ -1273,7 +1254,9 @@ export class D1UserSyncRepository implements UserSyncRepository {
 		const catalogHouseholdIds = isCatalogEntityKind(entityKind)
 			? await activeHouseholdIds(this.database, input.actorUserId)
 			: [];
+		const ownership = ownershipGuards(input.actorUserId, entityKind, decodedResult.aggregate);
 		const guards: CommitGuard[] = [
+			...ownership,
 			...held,
 			...(committed?.guards ?? []),
 			// A household the submitter leaves before this commits must not receive the row.
@@ -1298,7 +1281,12 @@ export class D1UserSyncRepository implements UserSyncRepository {
 				 VALUES (?, 1, 1, ?, ?) ON CONFLICT(workos_user_id) DO NOTHING`
 				)
 				.bind(input.actorUserId, input.receivedAt, input.receivedAt),
-			...normalizedStatements(this.database, input.mutation.entityKind, decodedResult.aggregate),
+			...normalizedStatements(
+				this.database,
+				input.actorUserId,
+				entityKind,
+				decodedResult.aggregate
+			),
 			...acceptedChangeStatements(this.database, {
 				actorUserId: input.actorUserId,
 				receivedAt: input.receivedAt,
@@ -1361,7 +1349,7 @@ export class D1UserSyncRepository implements UserSyncRepository {
 		if (added !== null) {
 			// The version is a new entity, so its head is 0; the recipe's change guards the batch.
 			statements.push(
-				...normalizedStatements(this.database, 'recipeVersion', added.aggregate),
+				...normalizedStatements(this.database, input.actorUserId, 'recipeVersion', added.aggregate),
 				...acceptedChangeStatements(this.database, {
 					actorUserId: input.actorUserId,
 					receivedAt: input.receivedAt,
@@ -1411,6 +1399,7 @@ export class D1UserSyncRepository implements UserSyncRepository {
 		try {
 			await this.database.batch(statements);
 		} catch (error) {
+			if (!(await guardsHold(this.database, ownership))) return rejected(notOwnedCode(entityKind));
 			if (await this.raced(input, head, guards)) return COMMIT_RACED;
 			throw error;
 		}
@@ -1502,14 +1491,21 @@ export class D1UserSyncRepository implements UserSyncRepository {
 	}
 
 	/**
-	 * Why a version push is refused, or null (spec §8.7): a version is never rewritten, and only the
-	 * owner of its recipe can version it.
+	 * Why a version push is refused, or null (spec §8.7): a version is never rewritten, only the
+	 * owner of its recipe can version it, and what it holds is that recipe. A household's meals take
+	 * their content from it.
 	 */
 	private async refuseVersion(
 		input: UserCommitInput,
 		version: RecipeVersion
 	): Promise<string | null> {
 		if (input.mutation.operation === 'delete') return RECIPE_VERSION_IMMUTABLE;
+		if (
+			version.recipe !== null &&
+			(version.recipe.id !== version.recipeId || version.recipe.ownerUserId !== version.ownerUserId)
+		) {
+			return RECIPE_NOT_OWNED;
+		}
 		const row = await this.database
 			.prepare(
 				`SELECT EXISTS (SELECT 1 FROM recipe_versions WHERE id = ?1) AS stored,
