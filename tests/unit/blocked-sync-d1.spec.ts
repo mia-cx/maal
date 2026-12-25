@@ -15,7 +15,7 @@ import {
 	exportPortableArchive,
 	planPortableImport
 } from '$lib/client/portability/index.js';
-import { deleteRecipe } from '$lib/client/recipes/index.js';
+import { deleteRecipe, restoreRecipe } from '$lib/client/recipes/index.js';
 import { MISSING_REFERENCE_TRIES } from '$lib/client/sync/outbox.js';
 import { readUnseenRejections } from '$lib/client/sync/rejections.js';
 import { submitCatalogRow, upsertTaxonomyRecord } from '$lib/client/taxonomy/commands.js';
@@ -25,6 +25,7 @@ import { refuseCatalogWrite } from '$lib/server/sync/catalog.js';
 import {
 	alice,
 	d1,
+	editRecipe,
 	householdId,
 	joinedAt,
 	openDevice,
@@ -137,6 +138,12 @@ const statuses = async ({ database }: Device, entityKind: string) =>
 
 const inD1 = async (table: string, id: string) =>
 	(await d1.prepare(`SELECT id FROM ${table} WHERE id = ?`).bind(id).first('id')) === id;
+
+const isLive = async (table: 'recipes' | 'meals', id: string) =>
+	(await d1
+		.prepare(`SELECT 1 FROM ${table} WHERE id = ? AND deleted_at IS NULL`)
+		.bind(id)
+		.first()) !== null;
 
 const avoided = async () =>
 	(await d1.prepare('SELECT food_id, food_name, reason FROM user_food_preferences').all()).results;
@@ -492,12 +499,6 @@ describe('a record that names what is still on its way', () => {
 		await expect(readUnseenRejections(device.database)).resolves.toEqual([]);
 	});
 
-	const isLive = async (table: 'recipes' | 'meals', id: string) =>
-		(await d1
-			.prepare(`SELECT 1 FROM ${table} WHERE id = ? AND deleted_at IS NULL`)
-			.bind(id)
-			.first()) !== null;
-
 	test('an edit that waited doesn’t bring a deleted meal back', async () => {
 		const { device, meal } = await mealBeforeItsRecipe();
 		await device.syncHousehold();
@@ -507,8 +508,14 @@ describe('a record that names what is still on its way', () => {
 
 		await expect(isLive('meals', meal.id)).resolves.toBe(false);
 	});
+});
 
-	test('a backfill that waited doesn’t bring a deleted recipe back', async () => {
+describe('a backfill that waited', () => {
+	const minutesAgo = (minutes: number) =>
+		new Date(Date.now() - minutes * 60_000).toISOString() as `${string}Z`;
+
+	/** A device whose backfill of what `prepare` makes fails. The server is back after that. */
+	const deviceWithWaiting = async <A>(prepare: (device: Device) => Promise<A>) => {
 		let failing = true;
 		const database = new Proxy(d1, {
 			get(target, key) {
@@ -522,20 +529,128 @@ describe('a record that names what is still on its way', () => {
 			}
 		});
 		const device = await openDevice(alice, undefined, database);
-		const recipe = await saveRecipe(device);
+		const made = await prepare(device);
+		// As after an import, nothing has a change of its own.
 		await device.database.recipeVersions.clear();
 		await device.database.outbox.clear();
 		await device.syncUser().catch(() => undefined);
-		await expect(statuses(device, 'recipe')).resolves.toEqual(['pending']);
-
+		const [row] = await device.database.outbox.toArray();
+		expect(row).toMatchObject({ status: 'pending', backfill: true });
 		failing = false;
-		await deleteRecipe(device.database, device.recipeContext(), recipe.id);
+		return { device, made };
+	};
+	const titleInD1 = (id: string) =>
+		d1.prepare('SELECT title FROM recipes WHERE id = ?').bind(id).first('title');
+	const lineInD1 = (id: string) =>
+		d1
+			.prepare('SELECT original_text FROM recipe_ingredients WHERE recipe_id = ?')
+			.bind(id)
+			.first('original_text');
+
+	/** Another device that uploads its own, older version of the recipe. */
+	const uploadOlder = async (recipe: RecipeAggregate) => {
+		const laptop = await openDevice(alice);
+		const clock = { occurredAt: minutesAgo(300), originDeviceId: uuidv7(), mutationId: uuidv7() };
+		await laptop.database.recipes.put({
+			...recipe,
+			searchTokens: [...recipe.searchTokens],
+			title: 'Old soup',
+			ingredients: [{ ...recipe.ingredients[0]!, originalText: 'old tomatoes' }],
+			updatedAt: clock.occurredAt,
+			conflictClocks: Object.fromEntries(
+				Object.keys(recipe.conflictClocks).map((group) => [group, clock])
+			)
+		});
+		await syncOften(laptop, 2);
+		await expect(titleInD1(recipe.id)).resolves.toBe('Old soup');
+		return laptop;
+	};
+
+	test('still goes when another device uploaded an older version', async () => {
+		const { device, made: recipe } = await deviceWithWaiting(saveRecipe);
+		await uploadOlder(recipe);
+
 		await syncOften(device);
 
-		await expect(isLive('recipes', recipe.id)).resolves.toBe(false);
+		await expect(titleInD1(recipe.id)).resolves.toBe('Sunday soup');
+		await expect(lineInD1(recipe.id)).resolves.toBe('800 g tomatoes');
 		await expect(readUnseenRejections(device.database)).resolves.toEqual([]);
-		const other = await openDevice(alice);
-		await other.sync();
-		expect((await other.database.recipes.toArray()).filter((row) => !row.deletedAt)).toEqual([]);
 	});
+
+	test('still brings what an own change since did not', async () => {
+		const { device, made: recipe } = await deviceWithWaiting(saveRecipe);
+		await uploadOlder(recipe);
+		// These change only whether the recipe is deleted.
+		await deleteRecipe(device.database, device.recipeContext(), recipe.id);
+		await restoreRecipe(device.database, device.recipeContext(), recipe.id);
+
+		await syncOften(device);
+
+		await expect(isLive('recipes', recipe.id)).resolves.toBe(true);
+		await expect(titleInD1(recipe.id)).resolves.toBe('Sunday soup');
+		await expect(lineInD1(recipe.id)).resolves.toBe('800 g tomatoes');
+		await expect(readUnseenRejections(device.database)).resolves.toEqual([]);
+	});
+
+	test('doesn’t put the old content back over an own change since', async () => {
+		const { device, made: recipe } = await deviceWithWaiting(saveRecipe);
+		await editRecipe(device, recipe.id, 'Monday soup');
+
+		await syncOften(device);
+
+		await expect(titleInD1(recipe.id)).resolves.toBe('Monday soup');
+		await expect(lineInD1(recipe.id)).resolves.toBe('1 kg tomatoes');
+		await expect(device.database.recipes.get(recipe.id)).resolves.toMatchObject({
+			title: 'Monday soup',
+			ingredients: [{ originalText: '1 kg tomatoes' }]
+		});
+		await expect(readUnseenRejections(device.database)).resolves.toEqual([]);
+	});
+
+	test('still goes when the record gave its place to one from another device', async () => {
+		const crisp = uuidv7();
+		const note = async (device: Device, reason: string, occurredAt: `${string}Z`) => {
+			await holdFood(device, crisp, 'Crisp', { householdId });
+			await upsertTaxonomyRecord({ ...contextOf(device), occurredAt }, 'userFoodPreference', {
+				id: uuidv7(),
+				workosUserId: alice.userId,
+				foodId: crisp,
+				preference: 'disallowed',
+				reason
+			});
+		};
+		const { device } = await deviceWithWaiting(async (phone) => {
+			await note(phone, 'Severe allergy', minutesAgo(10));
+			// The food itself is not what this is about.
+			await phone.database.foods.clear();
+			await phone.database.foodAliases.clear();
+		});
+		const laptop = await openDevice(alice);
+		await note(laptop, 'Allergy', minutesAgo(300));
+		await laptop.syncUser();
+
+		await syncOften(device);
+
+		await expect(avoided()).resolves.toMatchObject([{ reason: 'Severe allergy' }]);
+		await expect(readUnseenRejections(device.database)).resolves.toEqual([]);
+	});
+
+	test.each(['here', 'on another device'])(
+		'doesn’t bring back a recipe that was deleted %s',
+		async (where) => {
+			const { device, made: recipe } = await deviceWithWaiting(saveRecipe);
+			const other = where === 'here' ? device : await uploadOlder(recipe);
+			await deleteRecipe(other.database, other.recipeContext(), recipe.id);
+			await syncOften(other);
+
+			await syncOften(device);
+
+			await expect(isLive('recipes', recipe.id)).resolves.toBe(false);
+			await expect(readUnseenRejections(device.database)).resolves.toEqual([]);
+			for (const { database } of [device, await openDevice(alice)]) {
+				const live = (await database.recipes.toArray()).filter((row) => !row.deletedAt);
+				expect(live).toEqual([]);
+			}
+		}
+	);
 });

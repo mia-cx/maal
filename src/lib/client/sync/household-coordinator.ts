@@ -55,9 +55,9 @@ import {
 import {
 	backfillIneligibleKeys,
 	claimBackfillSlot,
+	currentBackfillRows,
 	mealPriorityKey,
-	rowsForOneRequest,
-	withoutOutdatedRows
+	rowsForOneRequest
 } from './backfill.js';
 import type { HouseholdSyncTransport } from './household-transport.js';
 import { FOREGROUND_PULL_INTERVAL_MS, type UserSyncEnvironment } from './coordinator.js';
@@ -344,12 +344,12 @@ const prepareBackfill = async (
 	permissions: readonly HouseholdPermission[],
 	now: Date
 ): Promise<{ rows: OutboxRecord[]; checkpoint: HouseholdBackfillCheckpoint } | null> => {
-	const existing = await withoutOutdatedRows(
+	const existing = await currentBackfillRows(
 		database,
 		(await scopeOutbox(database, 'household', householdId)).filter(
 			(row) => row.authSlotId === authSlotId && backfillFlag(row)
 		),
-		(entityKind) => HOUSEHOLD_SYNC_ENTITY_DESCRIPTORS[entityKind as HouseholdSyncEntityKind].store
+		HOUSEHOLD_SYNC_ENTITY_DESCRIPTORS
 	);
 	const dueOf = (rows: readonly OutboxRecord[]) => {
 		const due = rows

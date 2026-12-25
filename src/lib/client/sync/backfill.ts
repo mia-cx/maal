@@ -1,3 +1,5 @@
+import { Either, Schema } from 'effect';
+
 import type { MaalDatabase } from '$lib/client/local/database.js';
 import type { OutboxRecord } from '$lib/client/local/records.js';
 import type { ScopeKind } from '$lib/domain/contracts/primitives.js';
@@ -49,35 +51,70 @@ export const claimBackfillSlot = (
 		return available;
 	});
 
+/** The change that last wrote a conflict group of a record, or undefined. */
+const writerOf = (record: unknown, group: string): string | undefined =>
+	(record as { conflictClocks?: Record<string, { mutationId?: string }> } | undefined)
+		?.conflictClocks?.[group]?.mutationId;
+
 /**
- * The rows that still have something to add. A backfill row carries the record as it was, and can wait
- * long. Once the record is gone here, or has another change that carries it or came from the server,
- * the row would only bring back the old one, so it is dropped.
+ * The backfill rows as they have to go up now. A row carries the record as it was, and can wait long.
+ * What someone changed here since has a change of its own, so the row leaves those groups to it, and
+ * takes the record as it is now for the others. It is dropped when nothing is left, or when the record
+ * was deleted since. What came from another device never replaces a row: the server compares those.
  */
-export const withoutOutdatedRows = async (
+export const currentBackfillRows = async (
 	database: MaalDatabase,
 	rows: readonly OutboxRecord[],
-	storeOf: (entityKind: string) => string
+	descriptors: Readonly<Record<string, { store: string; schema: Schema.Schema.AnyNoContext }>>
 ): Promise<OutboxRecord[]> => {
 	const current: OutboxRecord[] = [];
 	for (const row of rows) {
-		const record: Record<string, unknown> | undefined = await database
-			.table(storeOf(row.entityKind))
-			.get(row.aggregateId);
-		const isDeleted = row.operation === 'upsert' && typeof record?.deletedAt === 'string';
-		const newer = await database.outbox
+		const { store, schema } = descriptors[row.entityKind]!;
+		const table = database.table<Record<string, unknown>, string>(store);
+		const record = await table.get(row.aggregateId);
+		const others = await database.outbox
 			.where('aggregateId')
 			.equals(row.aggregateId)
 			.filter(
-				({ mutationId, scopeId, entityKind, status }) =>
-					mutationId !== row.mutationId &&
-					scopeId === row.scopeId &&
-					entityKind === row.entityKind &&
-					['pending', 'sending', 'acknowledged'].includes(status)
+				({ mutationId, scopeId, entityKind }) =>
+					mutationId !== row.mutationId && scopeId === row.scopeId && entityKind === row.entityKind
 			)
-			.first();
-		if (record !== undefined && !isDeleted && newer === undefined) current.push(row);
-		else await database.outbox.delete(row.mutationId);
+			.toArray();
+		const deletedElsewhere = others.some(
+			({ status, operation, occurredAt }) =>
+				status === 'acknowledged' &&
+				operation === 'delete' &&
+				Date.parse(occurredAt) >= Date.parse(row.occurredAt)
+		);
+		const isDeleted = deletedElsewhere || typeof record?.deletedAt === 'string';
+		if (row.operation === 'upsert' && isDeleted) {
+			await database.transaction('rw', database.outbox, table, async () => {
+				await database.outbox.delete(row.mutationId);
+				// The pull left the record alone while this row waited.
+				if (record?.deletedAt === null && row.authoritativeSnapshot !== undefined) {
+					await table.put(row.authoritativeSnapshot as Record<string, unknown>);
+				}
+			});
+			continue;
+		}
+		// A record that gave its place to another one, or that is damaged here, goes as it was.
+		if (record === undefined || Either.isLeft(Schema.decodeUnknownEither(schema)(record))) {
+			current.push(row);
+			continue;
+		}
+		const groups = (row.backfillConflictGroups as readonly string[]).filter(
+			(group) => writerOf(record, group) === writerOf(row.snapshot, group)
+		);
+		if (groups.length === 0) {
+			await database.outbox.delete(row.mutationId);
+			continue;
+		}
+		current.push({
+			...row,
+			snapshot: record,
+			operation: record.deletedAt === null ? 'upsert' : 'delete',
+			backfillConflictGroups: groups
+		});
 	}
 	return current;
 };

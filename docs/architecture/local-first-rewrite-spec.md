@@ -854,8 +854,12 @@ A request that is refused for one malformed record is halved until that record s
 backfill. Every other failure, such as an outage, fails the whole request, and the device retries all of it.
 
 A record's changes always go together, and an edit that waited until after a deletion stays part of the
-deleted record. A backfill carries the record as it was. When the record is deleted by then, or has a newer
-change, the backfill of it is dropped.
+deleted record.
+
+A backfill can wait long, so the device looks at the record again before it sends one. What someone changed
+here since goes with its own change, and the backfill brings the other conflict groups as they are now. It is
+dropped when nothing is left, or when the record was deleted since, here or elsewhere. A change from another
+device never replaces it: the server compares the two.
 
 An agent can only note a food it can see, or one that already has a preference.
 

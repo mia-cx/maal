@@ -63,9 +63,9 @@ import {
 import {
 	backfillIneligibleKeys,
 	claimBackfillSlot,
+	currentBackfillRows,
 	mealPriorityKey,
-	rowsForOneRequest,
-	withoutOutdatedRows
+	rowsForOneRequest
 } from './backfill.js';
 import type { UserSyncTransport } from './transport.js';
 
@@ -292,12 +292,12 @@ const existingBackfillRows = async (
 	authSlotId: string,
 	workosUserId: string
 ): Promise<OutboxRecord[]> =>
-	withoutOutdatedRows(
+	currentBackfillRows(
 		database,
 		(await scopeOutbox(database, 'user', workosUserId)).filter(
 			(row) => row.authSlotId === authSlotId && backfillFlag(row)
 		),
-		(entityKind) => USER_SYNC_ENTITY_DESCRIPTORS[entityKind as UserSyncEntityKind].store
+		USER_SYNC_ENTITY_DESCRIPTORS
 	);
 
 const prepareBackfill = async (
