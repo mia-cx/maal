@@ -35,10 +35,16 @@ motion she keeps both paws on the table and watches the dish.
 	const stretch = $derived(strike.over ? 0 : Math.max(0, -strike.y / upReach));
 	const sideways = $derived(Math.max(0, strike.x - 20) / 98);
 	const shift = $derived(23 * sideways);
-	const lift = $derived(19 * stretch);
+	const lift = $derived(
+		19 * stretch + 18 * sideways + (strike.over ? 8 * extension : 11 * Math.min(1, sideways * 2))
+	);
 	const headX = $derived(side * (lean + shift - 16 * stretch));
 	const headY = $derived(-2 + 3 * pull + (3 * extension * strike.y) / reach - recoil - lift);
 	const angle = $derived(side * (lean * 2.5 - 6 * stretch + 6 * sideways));
+	const head = $derived(`translate(${headX} ${headY}) rotate(${angle} 119 113)`);
+	const twitch = $derived(
+		1.5 * (pull + extension - recoil) + 13 * sideways + (strike.over ? 8 * extension : 0)
+	);
 	const leftEar = $derived(side === -1 ? -5 * extension : 0);
 	const rightEar = $derived(side === 1 ? 5 * extension : 0);
 	const leg = $derived(pose());
@@ -102,21 +108,43 @@ motion she keeps both paws on the table and watches the dish.
 		const [dx, dy] = pawOffset(strike, unit);
 		const x = paws[1] + strike.x - dx;
 		const y = table + strike.y - dy;
-		const shoulderX = 170 + shift;
-		const shoulderY = over ? 104 : 110 - lift;
+		const shoulderX = paws[1] + shift;
+		const shoulderY = over ? table - 4 : table - 10 * stretch;
 		const length = Math.hypot(x - shoulderX, y - shoulderY);
-		const angle = (Math.atan2(y - shoulderY, x - shoulderX) * 180) / Math.PI;
-		const curve = length * (over ? -0.13 : 0.14);
-		const base = over ? 15 : 19;
+		const direction = Math.atan2(y - shoulderY, x - shoulderX);
+		const transform = `translate(${shoulderX} ${shoulderY}) rotate(${(direction * 180) / Math.PI})`;
+		const limb = { x, y, over, length, paw: `translate(${x} ${y}) rotate(${strike.wrist})` };
+
+		// On the cloth, round the top of the shoulder in front of the chest.
+		if (over) {
+			const bend = length * 0.15;
+			return {
+				...limb,
+				transform: `${transform} scale(${Math.min(1, length / 19)})`,
+				stripes: `${transform} translate(${length * 0.6} ${-bend * 0.4})`,
+				outline: `M0 -17 Q${length / 2} ${-17 - bend} ${length} -13 V13
+				 Q${length / 2} ${17 - bend * 0.8} 0 17 C-20 17 -20 -17 0 -17Z`
+			};
+		}
+
+		// Keep the crease below the jaw. Trace the inside to the wrist, then
+		// follow the outside all the way down her side to the table.
+		const up = -Math.sin(direction);
+		const out = Math.cos(direction);
+		const wristX = x - 13 * up;
+		const wristY = y - 13 * out;
+		const flank = shoulderX + 21 + 18 * stretch;
+		const inner = shoulderX - 15;
+		const hollow = 113 + headY + side * angle * 0.57 + 18 * stretch + 10 * sideways;
+		const forearm = length * 0.4;
 		return {
-			x,
-			y,
-			over,
-			curve,
-			paw: `translate(${x} ${y}) rotate(${strike.wrist})`,
-			transform: `translate(${shoulderX} ${shoulderY}) rotate(${angle})`,
-			outline: `M0 -${base} Q${length / 2} ${curve - 18} ${length} -13 V13 Q${length / 2} ${curve + 18} 0 ${base} Q-10 0 0 -${base}Z`,
-			length
+			...limb,
+			transform: undefined,
+			stripes: `${transform} translate(${length * 0.6} ${1 - sideways * 9})`,
+			outline: `M${inner} ${hollow}
+				C${inner + 12 * out + 9 * up} ${hollow - 7} ${wristX - forearm * out} ${wristY + forearm * up - 10 * sideways} ${wristX} ${wristY}
+				l${26 * up} ${26 * out}
+				C${x + 22 * up - forearm * out} ${y + 13 * out + forearm * up} ${flank} ${table - 33 * stretch} ${shoulderX + 15} 125`
 		};
 	}
 
@@ -218,10 +246,6 @@ motion she keeps both paws on the table and watches the dish.
 			<ellipse cx="142" cy="72" rx="17.25" ry="21.25" />
 		</clipPath>
 		<clipPath id={clip}><rect x="-140" y="-96" width="520" height={table + 96} /></clipPath>
-		<linearGradient id="{clip}-fur" gradientUnits="userSpaceOnUse" x1="0" x2="9">
-			<stop stop-color="var(--ink)" stop-opacity="0" />
-			<stop offset="1" stop-color="var(--ink)" />
-		</linearGradient>
 	</defs>
 	<g clip-path="url(#{clip})">
 		<path
@@ -232,7 +256,7 @@ motion she keeps both paws on the table and watches the dish.
 		/>
 	</g>
 	<g clip-path="url(#{clip})">
-		<g transform="translate({headX} {headY}) rotate({angle} 119 113)">
+		<g transform={head}>
 			<path
 				fill="var(--fur)"
 				d="M59 105Q43 96 48 73Q47 47 {53 + leftEar} 10q1-7 9-1L95 37Q120 31 146 38L{181 +
@@ -278,12 +302,6 @@ motion she keeps both paws on the table and watches the dish.
 			{/if}
 			<path d="M114 94l6 5 6-6Z" fill="var(--ink)" stroke-width="2" />
 			<path d="M108 103q7 6 12-4 5 10 12 3" stroke-width="2.8" />
-			<path
-				class="whiskers"
-				transform="rotate({-side * 1.5 * (pull + extension - recoil)} 119 99)"
-				stroke-width="3"
-				d="M83 94Q52 84 13 79M88 99Q46 94 9 99M85 104Q52 105 24 118M155 94Q190 83 225 80M151 99Q193 95 230 100M154 104Q186 105 214 117"
-			/>
 		</g>
 	</g>
 	<foreignObject bind:this={pointer} class="cursor" x="-28" y="-28" width="56" height="56">
@@ -305,19 +323,29 @@ motion she keeps both paws on the table and watches the dish.
 					opacity={0.2 * strike.pressure}
 				/>
 			{/if}
-			<g transform={leg.transform} opacity={Math.min(1, extension * 4)}>
-				<path d={leg.outline} fill="var(--fur)" stroke="url(#{clip}-fur)" />
-				{#if leg.length > 35}
-					<path
-						transform="translate({leg.length * 0.6} {leg.curve * 0.48})"
-						stroke-width="4"
-						stroke="var(--stripe)"
-						d="M-5 11Q-8 7 -6 3M5 10Q2 6 4 4"
-					/>
-				{/if}
-			</g>
+			<path d={leg.outline} transform={leg.transform} fill="var(--fur)" />
+			{#if leg.length > 35}
+				<path
+					transform={leg.stripes}
+					stroke-width="4"
+					stroke="var(--stripe)"
+					d="M-5 11Q-8 7 -6 3M5 10Q2 6 4 4"
+				/>
+			{/if}
 		</g>
 	{/if}
+	<g clip-path="url(#{clip})">
+		<g class="whiskers" transform={head} stroke-width="3">
+			<path
+				transform="rotate({side < 0 ? twitch : 0} 85 99)"
+				d="M83 94Q52 84 13 79M88 99Q46 94 9 99M85 104Q52 105 24 118"
+			/>
+			<path
+				transform="rotate({side > 0 ? -twitch : 0} 153 99)"
+				d="M155 94Q190 83 225 80M151 99Q193 95 230 100M154 104Q186 105 214 117"
+			/>
+		</g>
+	</g>
 	{#each paws as paw (paw)}
 		{@const t = strike.paw === paw ? extension : 0}
 		<g transform={paw === paws[0] ? mirror : undefined}>
