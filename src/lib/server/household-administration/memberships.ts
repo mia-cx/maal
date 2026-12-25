@@ -180,7 +180,9 @@ export const membershipStatements = async (
 						  last_verified_at = excluded.last_verified_at,
 						  updated_at = excluded.updated_at,
 						  revision = stored.revision + 1
-						 WHERE stored.revision = ?`
+						 WHERE stored.revision = ?
+						  -- A new ID only takes the place of a membership that ended, with its copies.
+						  AND (stored.status <> 'active' OR stored.membership_id = excluded.membership_id)`
 					)
 					.bind(
 						membership.id,

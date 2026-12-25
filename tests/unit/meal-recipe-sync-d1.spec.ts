@@ -1272,6 +1272,32 @@ describe('a member leaving the household', () => {
 		).resolves.toBe(0);
 	});
 
+	test('a new membership waits when the old one was seen again in between', async () => {
+		const { meal } = await planned();
+		const asked = await storedNow();
+		const answer = async (id: string, before: typeof asked) =>
+			administration().projectMembership(
+				identityOf(alice.userId, id),
+				before,
+				new Date().toISOString()
+			);
+		// Another refresh with the old membership lands first, and raises the revision by one.
+		await answer(`membership_${alice.userId}`, asked);
+
+		await answer('membership_again', asked);
+		await expect(membershipOf(alice.userId)).resolves.toEqual({
+			id: `membership_${alice.userId}`,
+			status: 'active'
+		});
+
+		await answer('membership_again', await storedNow());
+		await expect(membershipOf(alice.userId)).resolves.toEqual({
+			id: 'membership_again',
+			status: 'active'
+		});
+		await expect(storedMeal(meal.id)).resolves.toEqual({ title: 'Sunday soup', follows: null });
+	});
+
 	/** Everything D1 holds of the household, to see that nothing changed. */
 	const everything = async () =>
 		Promise.all(
