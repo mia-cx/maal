@@ -1,9 +1,13 @@
 import type { RecipeMenuItem } from '$lib/menu/menu-types';
 
-export const recipeFrecencyScore = (recipe: RecipeMenuItem): number => {
+/**
+ * Rank a whole list with one `now`. With a clock that ticks halfway, recipes that score the same
+ * trade places when more of them are drawn, and the browser scrolls along with the card that moved.
+ */
+const recipeFrecencyScore = (recipe: RecipeMenuItem, now: number): number => {
 	const lastCookedAt = recipe.lastCookedAt ? Date.parse(recipe.lastCookedAt) : Number.NaN;
 	const daysSinceCooked = Number.isFinite(lastCookedAt)
-		? Math.max(0, (Date.now() - lastCookedAt) / 86_400_000)
+		? Math.max(0, (now - lastCookedAt) / 86_400_000)
 		: Number.POSITIVE_INFINITY;
 	const recencyScore = Number.isFinite(daysSinceCooked) ? 20 / (1 + daysSinceCooked / 14) : 0;
 	return recipe.timesCooked * 10 + recipe.plannedCount * 3 + recencyScore;
@@ -87,17 +91,19 @@ type RankedRecipeCandidate = {
 const compareRankedRecipes = (left: RankedRecipeCandidate, right: RankedRecipeCandidate): number =>
 	right.fuzzyScore - left.fuzzyScore ||
 	right.frecencyScore - left.frecencyScore ||
-	left.recipe.title.localeCompare(right.recipe.title);
+	left.recipe.title.localeCompare(right.recipe.title) ||
+	left.recipe.id.localeCompare(right.recipe.id);
 
 const createRankedCandidate = (
 	recipe: RecipeMenuItem,
 	search: string,
-	words: readonly string[]
+	words: readonly string[],
+	now: number
 ): RankedRecipeCandidate => {
 	const preparedRecipe = prepareRecipeSearch(recipe);
 	return {
 		recipe,
-		frecencyScore: recipeFrecencyScore(recipe),
+		frecencyScore: recipeFrecencyScore(recipe, now),
 		fuzzyScore: search ? scorePreparedRecipe(preparedRecipe, search, words) : 1
 	};
 };
@@ -140,10 +146,11 @@ export const rankRecipeWindow = (
 ): { recipes: RecipeMenuItem[]; total: number } => {
 	const search = query.toLowerCase().trim();
 	const words = search.split(/\s+/).filter(Boolean);
+	const now = Date.now();
 	const heap: RankedRecipeCandidate[] = [];
 	let total = 0;
 	for (const recipe of recipes) {
-		const candidate = createRankedCandidate(recipe, search, words);
+		const candidate = createRankedCandidate(recipe, search, words, now);
 		if (search && candidate.fuzzyScore <= 0) continue;
 		total += 1;
 		if (heap.length < limit) {
@@ -167,8 +174,9 @@ export const rankRecipesByRelevance = (
 ): RecipeMenuItem[] => {
 	const search = query.toLowerCase().trim();
 	const words = search.split(/\s+/).filter(Boolean);
+	const now = Date.now();
 	return recipes
-		.map((recipe) => createRankedCandidate(recipe, search, words))
+		.map((recipe) => createRankedCandidate(recipe, search, words, now))
 		.filter((candidate) => !search || candidate.fuzzyScore > 0)
 		.sort(compareRankedRecipes)
 		.map((candidate) => candidate.recipe);

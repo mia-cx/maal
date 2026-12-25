@@ -14,8 +14,15 @@ const slowly = (value: number): number => {
 test('the page draws while a long list is worked through', async () => {
 	let drew = false;
 	requestAnimationFrame(() => (drew = true));
-	expect(await mapInParts(items, slowly)).toEqual(items.map((item) => item * 2));
-	expect(drew).toBe(true);
+	let drewDuringWork = false;
+	// Seconds of work, which gets quick once the page drew. So a busy machine has time to draw too.
+	const many = Array.from({ length: 1_000 }, (_, index) => index);
+	const doubled = await mapInParts(many, (value) => {
+		drewDuringWork ||= drew;
+		return drew ? value * 2 : slowly(value);
+	});
+	expect(drewDuringWork).toBe(true);
+	expect(doubled).toEqual(many.map((value) => value * 2));
 });
 
 test('work inside a database transaction does not end it', async () => {
