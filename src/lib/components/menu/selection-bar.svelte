@@ -8,19 +8,28 @@
 	let {
 		count,
 		error = null,
+		height = $bindable(0),
 		onclear,
 		children
 	}: {
 		count: number;
+		/** What it covers at the bottom, in pixels, so the list can end above it. */
+		height?: number;
 		/** Why the last action didn't work. */
 		error?: string | null;
 		onclear: () => void;
 		children: Snippet;
 	} = $props();
+
+	const shown = $derived(count > 0);
+	$effect(() => {
+		if (shown) return () => (height = 0);
+	});
 </script>
 
-{#if count > 0}
+{#if shown}
 	<div
+		bind:clientHeight={height}
 		class="pointer-events-none absolute inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+1rem)] z-30 flex flex-col items-center gap-2 px-3"
 	>
 		{#if error}

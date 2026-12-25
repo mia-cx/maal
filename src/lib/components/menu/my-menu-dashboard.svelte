@@ -61,7 +61,10 @@
 	const RECIPE_WINDOW_SIZE = 120;
 	let displayedRecipeLimit = $state(RECIPE_WINDOW_SIZE);
 	let previousRecipeSearchQuery = '';
+	let screenScrollElement = $state<HTMLElement>();
 	let recipeScrollElement = $state<HTMLElement>();
+	let menuBarHeight = $state(0);
+	let archiveBarHeight = $state(0);
 	let loadMoreElement = $state<HTMLElement>();
 	/** The menu and the archive share one selection bar's place, so only one of them has a selection. */
 	let archive = $state<ReturnType<typeof ArchivedRecipes>>();
@@ -94,7 +97,14 @@
 					displayedRecipeLimit = limit + RECIPE_WINDOW_SIZE;
 				}
 			},
-			{ root: recipeScrollElement, rootMargin: '480px 0px' }
+			{
+				// With large text on a phone the whole screen scrolls instead of the list.
+				root:
+					recipeScrollElement && getComputedStyle(recipeScrollElement).overflowY === 'visible'
+						? screenScrollElement
+						: recipeScrollElement,
+				rootMargin: '480px 0px'
+			}
 		);
 		observer.observe(loadMoreElement);
 		return () => observer.disconnect();
@@ -169,88 +179,99 @@
 	};
 </script>
 
-<section
-	class="relative flex h-full min-w-0 flex-col overflow-hidden bg-background text-foreground"
->
-	<PageHeader title={m.app_my_menu()}>
-		{#if recipes.length}
-			<div
-				class="order-last flex w-full flex-wrap items-center gap-2 @min-[52rem]/dashboard-main:order-none @min-[52rem]/dashboard-main:w-auto"
-			>
-				<label class="relative min-w-0 flex-[1_1_9rem] @min-[52rem]/dashboard-main:w-72">
-					<span class="sr-only">{m.menu_search_recipes()}</span>
-					<SearchIcon
-						class="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground"
-					/>
-					<Input
-						bind:value={recipeSearchQuery}
-						placeholder={m.menu_search_recipes_2()}
-						class="pl-11"
-					/>
-				</label>
-				<Button
-					variant="ghost"
-					aria-pressed={selecting}
-					class="aria-pressed:bg-field"
-					onclick={() => (selecting ? clearSelection() : startSelecting())}
-				>
-					{m.menu_select()}
-				</Button>
-			</div>
-			<Button
-				class="max-sm:w-11 max-sm:px-0"
-				aria-label={m.menu_add_recipe()}
-				onclick={openAddRecipe}
-			>
-				<PlusIcon strokeWidth={3} />
-				<span class="max-sm:hidden">{m.menu_add_recipe()}</span>
-			</Button>
-		{/if}
-	</PageHeader>
-	{#if error}<NoticeStrip role="alert" recovery><p>{error}</p></NoticeStrip>{/if}
-	<UnreadableRecordsNotice {...unreadable} />
-
+<section class="relative h-full min-w-0 overflow-hidden bg-background text-foreground">
+	<!-- With large text on a phone, the header scrolls away to leave room for the recipes. -->
 	<div
-		bind:this={recipeScrollElement}
-		class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-4 pt-4 pb-28 @min-[52rem]/dashboard-main:px-8"
+		bind:this={screenScrollElement}
+		class="flex h-full flex-col @max-[16rem]/dashboard-main:overflow-x-hidden @max-[16rem]/dashboard-main:overflow-y-auto"
 	>
-		{#if !recipes.length}
-			<EmptyPlace title={m.menu_empty()} class="min-h-[60svh] content-center">
-				<Button onclick={openAddRecipe}>{m.menu_add_recipe()}</Button>
-			</EmptyPlace>
-		{:else if displayedRecipes.length === 0}
-			<p class="py-16 text-center text-base text-muted-foreground">
-				{m.menu_no_recipes_match_query({ query: recipeSearchQuery })}
-			</p>
-		{:else}
-			<div
-				class="grid grid-cols-[repeat(auto-fill,minmax(min(9rem,100%),1fr))] gap-x-4 gap-y-9 sm:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] sm:gap-x-8 sm:gap-y-12"
-			>
-				{#each displayedRecipes as recipe (recipe.id)}
-					<RecipeMenuCard
-						{recipe}
-						selected={selectedRecipeIds.includes(recipe.id)}
-						selecting={selecting || selectedRecipes.length > 0}
-						onselect={openRecipe}
-						onselectionchange={toggleRecipeSelection}
-					/>
-				{/each}
-			</div>
-		{/if}
-		<div bind:this={loadMoreElement} class="h-10"></div>
+		<PageHeader title={m.app_my_menu()}>
+			{#if recipes.length}
+				<div
+					class="order-last flex w-full flex-wrap items-center gap-2 @min-[52rem]/dashboard-main:order-none @min-[52rem]/dashboard-main:w-auto"
+				>
+					<label class="relative min-w-0 flex-[1_1_9rem] @min-[52rem]/dashboard-main:w-72">
+						<span class="sr-only">{m.menu_search_recipes()}</span>
+						<SearchIcon
+							class="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground"
+						/>
+						<Input
+							bind:value={recipeSearchQuery}
+							placeholder={m.menu_search_recipes_2()}
+							class="pl-11"
+						/>
+					</label>
+					<Button
+						variant="ghost"
+						aria-pressed={selecting}
+						class="aria-pressed:bg-field"
+						onclick={() => (selecting ? clearSelection() : startSelecting())}
+					>
+						{m.menu_select()}
+					</Button>
+				</div>
+				<Button
+					class="max-sm:w-11 max-sm:px-0"
+					aria-label={m.menu_add_recipe()}
+					onclick={openAddRecipe}
+				>
+					<PlusIcon strokeWidth={3} />
+					<span class="max-sm:hidden">{m.menu_add_recipe()}</span>
+				</Button>
+			{/if}
+		</PageHeader>
+		{#if error}<NoticeStrip role="alert" recovery><p>{error}</p></NoticeStrip>{/if}
+		<UnreadableRecordsNotice {...unreadable} />
 
-		{#if archivedRecipes.length}
-			<ArchivedRecipes
-				bind:this={archive}
-				recipes={archivedRecipes}
-				onpick={clearSelection}
-				{onrestore}
-				{onpermanentdelete}
-			/>
-		{/if}
+		<div
+			bind:this={recipeScrollElement}
+			class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-4 pt-4 @max-[16rem]/dashboard-main:flex-none @max-[16rem]/dashboard-main:overflow-visible @min-[52rem]/dashboard-main:px-8"
+			style:padding-bottom="max(7rem, calc({Math.max(menuBarHeight, archiveBarHeight)}px + 2rem))"
+		>
+			{#if !recipes.length}
+				<EmptyPlace title={m.menu_empty()} class="min-h-[60svh] content-center">
+					<Button onclick={openAddRecipe}>{m.menu_add_recipe()}</Button>
+				</EmptyPlace>
+			{:else if displayedRecipes.length === 0}
+				<p class="py-16 text-center text-base text-muted-foreground">
+					{m.menu_no_recipes_match_query({ query: recipeSearchQuery })}
+				</p>
+			{:else}
+				<div
+					class="grid grid-cols-[repeat(auto-fill,minmax(min(9rem,100%),1fr))] gap-x-4 gap-y-9 sm:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] sm:gap-x-8 sm:gap-y-12"
+				>
+					{#each displayedRecipes as recipe (recipe.id)}
+						<RecipeMenuCard
+							{recipe}
+							selected={selectedRecipeIds.includes(recipe.id)}
+							selecting={selecting || selectedRecipes.length > 0}
+							onselect={openRecipe}
+							onselectionchange={toggleRecipeSelection}
+						/>
+					{/each}
+				</div>
+			{/if}
+			<div bind:this={loadMoreElement} class="h-10"></div>
+
+			{#if archivedRecipes.length}
+				<ArchivedRecipes
+					bind:this={archive}
+					bind:barHeight={archiveBarHeight}
+					recipes={archivedRecipes}
+					onpick={clearSelection}
+					{onrestore}
+					{onpermanentdelete}
+				/>
+			{/if}
+		</div>
 	</div>
 
-	<SelectionBar count={selectedRecipes.length} error={archiveError} onclear={clearSelection}>
+	<SelectionBar
+		bind:height={menuBarHeight}
+		count={selectedRecipes.length}
+		error={archiveError}
+		onclear={clearSelection}
+	>
 		<Button
 			variant="ghost"
 			size="sm"

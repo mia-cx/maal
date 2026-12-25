@@ -19,11 +19,14 @@
 	/** The recipes someone archived, tucked away under the menu until they want one back. */
 	let {
 		recipes,
+		barHeight = $bindable(0),
 		onpick,
 		onrestore,
 		onpermanentdelete
 	}: {
 		recipes: RecipeMenuItem[];
+		/** The height of the selection bar while recipes are ticked here. */
+		barHeight?: number;
 		/** Someone ticks a recipe here, so a selection anywhere else ends. */
 		onpick?: () => void;
 		onrestore?: (recipe: RecipeMenuItem) => void | Promise<void>;
@@ -186,7 +189,7 @@
 	{/if}
 </section>
 
-<SelectionBar count={picked.length} onclear={clear}>
+<SelectionBar bind:height={barHeight} count={picked.length} onclear={clear}>
 	<Button variant="ghost" size="sm" disabled={busy} onclick={() => void restore(picked)}>
 		{m.menu_restore()}
 	</Button>
