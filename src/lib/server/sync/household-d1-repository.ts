@@ -60,7 +60,7 @@ import {
 	sharedVersionSnapshot,
 	sharedVersionStatements
 } from './recipe-versions.js';
-import { readHouseholdCatalog, requireCatalogRows } from './catalog.js';
+import { activeMemberIds, readHouseholdCatalog, requireCatalogRows } from './catalog.js';
 import { incomingWinsHistoricalConflict, type WinningClock } from './reconciliation.js';
 import { sharedSnapshot } from './shared-changes.js';
 import {
@@ -1111,7 +1111,10 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 			nextEntityKey:
 				identities.length > page.limit && last
 					? householdSyncEntityKey(last.entityKind, last.entityId)
-					: null
+					: null,
+			...(page.afterEntityKey === null
+				? { memberUserIds: await activeMemberIds(this.database, householdId) }
+				: {})
 		};
 	}
 

@@ -9,7 +9,11 @@ import {
 } from '$lib/client/local/leases.js';
 import type { MaalDatabase } from '$lib/client/local/database.js';
 import { decodedOrNull } from '$lib/client/local/decode-rows.js';
-import { copyMealsOnDeparture, departureStores } from '$lib/client/local/households.js';
+import {
+	copyMealsOnDeparture,
+	departureStores,
+	endAbsentMemberships
+} from '$lib/client/local/households.js';
 import { markProfileReauthRequired } from '$lib/client/local/profiles.js';
 import type { OutboxRecord } from '$lib/client/local/records.js';
 import {
@@ -581,6 +585,10 @@ export const createHouseholdSyncCoordinator = (
 					options.database,
 					options.householdId
 				);
+				const known = await options.database.memberships
+					.where('householdId')
+					.equals(options.householdId)
+					.toArray();
 				let afterEntityKey: string | null = null;
 				// Each page is a fresh snapshot, so an edit committed between pages can sit below the
 				// last page's sequence. The cursor stays at the first page's so the next pull gets it.
@@ -595,6 +603,21 @@ export const createHouseholdSyncCoordinator = (
 						limit: PULL_PAGE_SIZE
 					});
 					throughSequence = Math.min(throughSequence, response.throughSequence);
+					// Before the page moves the cursor, so a stop in between asks for the members again.
+					if (response.memberUserIds) {
+						const { database } = options;
+						const members = new Set(response.memberUserIds);
+						await database.transaction(
+							'rw',
+							[
+								database.outbox,
+								database.syncScopes,
+								database.authSlots,
+								...departureStores(database)
+							],
+							() => endAbsentMemberships(database, known, members, utc(now()))
+						);
+					}
 					await applyHouseholdBootstrap(
 						options.database,
 						applyScope,

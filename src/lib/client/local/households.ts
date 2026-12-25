@@ -343,6 +343,46 @@ export const detachHouseholdSnapshot = async (
 	);
 };
 
+/**
+ * Ends the memberships in `known` whose people the server no longer lists for the household. A
+ * profile on this device keeps a detached snapshot. `known` is what the device held before it asked,
+ * so a membership that started since then stays.
+ */
+export const endAbsentMemberships = async (
+	database: MaalDatabase,
+	known: readonly Membership[],
+	memberUserIds: ReadonlySet<string>,
+	endedAt: `${string}Z`
+): Promise<void> => {
+	for (const membership of known) {
+		if (
+			membership.source !== 'workos' ||
+			membership.status !== 'active' ||
+			memberUserIds.has(membership.workosUserId)
+		) {
+			continue;
+		}
+		const localProfile = await database.profiles
+			.where('workosUserId')
+			.equals(membership.workosUserId)
+			.first();
+		if (localProfile) {
+			await detachHouseholdSnapshot(database, {
+				profileId: localProfile.profileId,
+				householdId: membership.householdId,
+				denialCode: 'workos_membership_missing',
+				detachedAt: endedAt
+			});
+		} else {
+			await database.memberships.update(membership.membershipId, {
+				status: 'revoked',
+				updatedAt: endedAt,
+				denialCode: 'workos_membership_missing'
+			});
+		}
+	}
+};
+
 const householdScopedStores = [
 	'householdFoodDisplayPreferences',
 	'householdUnitDisplayPreferences'

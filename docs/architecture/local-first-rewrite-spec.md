@@ -174,7 +174,9 @@ mapping only during migration. Server authorization uses permissions, not a trus
   `account_deletion_requests` row changes, so a restore brings back everything. Every authenticated route
   except restore and sign-out refuses the account, and so does MCP. A device that syncs or signs in gets
   `account_deletion_pending` with the deadline, stops syncing, and says why. An admin being deleted doesn't
-  count as a household's remaining admin, and can't receive billing.
+  count as a household's remaining admin, and can't receive billing. A member being deleted still counts as
+  someone who needs one, because they can restore their account. The request holds the membership lock of each
+  household, so two admins can't each count on the other to stay.
   The nightly purge claims the row at the deadline and then, each step safe to repeat, deletes the person's
   Stripe customers and WorkOS user, leaves their households, deletes their own rows, and ends with one batch
   that deletes the `users` row and the request. Leaving copies meals as when a member leaves, deletes the
@@ -764,7 +766,8 @@ receives them, read-only, so a meal shows the same food to every member.
 - **Bootstrap.** The first page of a household bootstrap carries every row its active members have in review.
   It also carries what the household keeps after a submitter leaves: the foods and units in review that its
   meal copies use, with their submitter's own names and weights, and the names its preferences point at.
-  Anyone else's name for the same food or unit stays private to their households.
+  Anyone else's name for the same food or unit stays private to their households. The page also lists the
+  household's active members, and the device ends the membership of anyone missing from it.
 - **On the device.** Several people can share one device, so the picker and exports check too: someone's rows
   show only to people who are active members of a household with them now. A detached member (§4.3) shares
   nothing new in either direction. Both sides keep the rows their retained records use.

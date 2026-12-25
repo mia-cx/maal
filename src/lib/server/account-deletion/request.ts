@@ -1,5 +1,7 @@
 import { Data } from 'effect';
 
+import { HouseholdAdministrationRepository } from '$lib/server/household-administration/repository.js';
+import { activeHouseholdIds } from '$lib/server/sync/catalog.js';
 import { queryAll } from '$lib/server/sync/d1-snapshot.js';
 import { billingOwnerMayLeave } from '$lib/server/billing/transfer.js';
 import type { BillingSubscriptionRow } from '$lib/server/billing/repository.js';
@@ -42,14 +44,16 @@ const householdsTheyPayFor = async (
 		)
 		.map(({ name }) => name);
 
-/** Households whose other members would have no admin left. Accounts being deleted don't count. */
+/**
+ * Households whose other members would have no admin left. An admin whose account is being deleted
+ * can't take over. A member whose account is being deleted still counts, because they can restore it.
+ */
 const householdsTheyAloneRun = async (
 	database: D1Database,
 	workosUserId: string
 ): Promise<string[]> => {
 	const others = `SELECT 1 FROM household_memberships o WHERE o.household_id = mine.household_id
-		AND o.status = 'active' AND o.workos_user_id <> mine.workos_user_id
-		AND o.workos_user_id NOT IN (SELECT workos_user_id FROM account_deletion_requests)`;
+		AND o.status = 'active' AND o.workos_user_id <> mine.workos_user_id`;
 	return (
 		await queryAll<{ name: string }>(
 			database,
@@ -58,7 +62,9 @@ const householdsTheyAloneRun = async (
 			 LEFT JOIN household_deletion_requests d ON d.household_id = mine.household_id
 			 WHERE mine.workos_user_id = ? AND mine.status = 'active' AND mine.role_slug = 'admin'
 			 AND (d.state IS NULL OR d.state = 'recovered')
-			 AND EXISTS (${others}) AND NOT EXISTS (${others} AND o.role_slug = 'admin')
+			 AND EXISTS (${others} AND o.role_slug <> 'admin')
+			 AND NOT EXISTS (${others} AND o.role_slug = 'admin' AND o.workos_user_id NOT IN (
+			  SELECT workos_user_id FROM account_deletion_requests))
 			 ORDER BY h.name`,
 			workosUserId
 		)
@@ -66,10 +72,35 @@ const householdsTheyAloneRun = async (
 };
 
 /**
+ * Runs `change` while no membership of the person's households can change, so two admins can't each
+ * count on the other to stay. Someone else's change in progress fails it with `mutation_busy`.
+ */
+const withHouseholdsLocked = async <A>(
+	database: D1Database,
+	workosUserId: string,
+	change: () => Promise<A>
+): Promise<A> => {
+	const households = new HouseholdAdministrationRepository(database);
+	return (await activeHouseholdIds(database, workosUserId)).reduce(
+		(run, householdId) => () => households.withMembershipMutationLock(householdId, run),
+		change
+	)();
+};
+
+/**
  * Starts the 30 days in which the account can be restored. Only this row changes, so a restore
  * brings back everything. Repeating the request keeps the first deadline.
  */
-export const requestAccountDeletion = async (
+export const requestAccountDeletion = (
+	database: D1Database,
+	workosUserId: string,
+	now: string
+): Promise<PendingAccountDeletion> =>
+	withHouseholdsLocked(database, workosUserId, () =>
+		recordAccountDeletion(database, workosUserId, now)
+	);
+
+const recordAccountDeletion = async (
 	database: D1Database,
 	workosUserId: string,
 	now: string

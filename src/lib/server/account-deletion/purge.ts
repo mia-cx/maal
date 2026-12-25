@@ -61,19 +61,31 @@ const ACCOUNT_PURGE_STATEMENTS = [
 ] as const;
 
 /**
- * Deletes the person's Stripe customers, which also ends any subscription on them. Stripe is asked
- * for them because a checkout nobody finished leaves a customer that D1 never recorded.
+ * Deletes the person's Stripe customers, which also ends any subscription on them. D1 knows the
+ * customers they pay through, which can name whoever paid for the household before. Stripe knows the
+ * ones that name them, which D1 never recorded if nobody finished the checkout.
  */
 const deleteStripeCustomers = async (
 	stripe: Stripe,
 	database: D1Database,
 	workosUserId: string
 ): Promise<void> => {
-	const customers = await stripe.customers.search({
-		query: `metadata['workosUserId']:'${workosUserId}'`,
-		limit: 100
-	});
-	for (const { id: customerId } of customers.data) {
+	const [named, paidThrough] = await Promise.all([
+		stripe.customers.search({
+			query: `metadata['workosUserId']:'${workosUserId}'`,
+			limit: 100
+		}),
+		queryAll<{ stripe_customer_id: string }>(
+			database,
+			'SELECT stripe_customer_id FROM billing_subscriptions WHERE subscriber_user_id = ?',
+			workosUserId
+		)
+	]);
+	const customerIds = new Set([
+		...named.data.map(({ id }) => id),
+		...paidThrough.map(({ stripe_customer_id }) => stripe_customer_id)
+	]);
+	for (const customerId of customerIds) {
 		try {
 			// Later events about these subscriptions must not find the household or the person again.
 			const subscriptions = await stripe.subscriptions.list({
@@ -101,16 +113,17 @@ const deleteStripeCustomers = async (
 				});
 				continue;
 			}
-			// Without this row, the household's next checkout creates a customer of its own.
-			await database
-				.prepare('DELETE FROM billing_subscriptions WHERE stripe_customer_id = ?')
-				.bind(customerId)
-				.run();
 			await stripe.customers.del(customerId);
 		} catch (cause) {
-			// Search can list a customer for a while after an earlier run deleted it.
+			// An earlier run can have deleted the customer already.
 			if (!missingStripeResource(cause)) throw cause;
 		}
+		// Last, because an interrupted run finds the customer through this row. Without it, the
+		// household's next checkout creates a customer of its own.
+		await database
+			.prepare('DELETE FROM billing_subscriptions WHERE stripe_customer_id = ?')
+			.bind(customerId)
+			.run();
 	}
 };
 

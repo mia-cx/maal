@@ -129,7 +129,8 @@ export const bootstrapHouseholdSync = async (
 		retainedFloor: page.retainedFloor,
 		bootstrapGeneration: page.bootstrapGeneration,
 		hasMore: page.nextEntityKey !== null,
-		nextEntityKey: page.nextEntityKey
+		nextEntityKey: page.nextEntityKey,
+		...(page.memberUserIds ? { memberUserIds: page.memberUserIds } : {})
 	};
 };
 

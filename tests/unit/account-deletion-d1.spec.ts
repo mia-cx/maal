@@ -376,7 +376,8 @@ describe('purging a deleted account', () => {
 		expect(after.household_invites).toMatchObject([{ id: 'invite', created_by_user_id: null }]);
 		// Bob's device was up to date, and still reloads the household without her.
 		await expect(pullShared(cursor)).rejects.toMatchObject({ _tag: 'SyncBootstrapRequired' });
-		const { aggregates } = await bootstrapShared();
+		const { aggregates, memberUserIds } = await bootstrapShared();
+		expect(memberUserIds).toEqual([bob]);
 		expect(aggregates.map(({ entityKind }) => entityKind)).toEqual(['meal']);
 		expect(aggregates[0]).toMatchObject({
 			entityId: meal.id,
@@ -449,7 +450,17 @@ describe('purging a deleted account', () => {
 
 	test('keeps a food in review while someone else uses it, without the submitter', async () => {
 		await addHousehold(shared, [alice, bob]);
-		for (const id of ['food_meal', 'food_recipe', 'food_unused']) {
+		// An earlier version of Bob's recipe still shows on past meals, and an edit there copies it.
+		await run(
+			`INSERT INTO recipe_versions (id, owner_user_id, recipe_id, effective_at, recipe)
+			 VALUES ('version', ?, 'recipe', ?, '{"ingredients":[{"foodId":"food_version","unitId":null}]}'),
+			 ('deleted', ?, 'recipe', ?, NULL)`,
+			bob,
+			requestedAt,
+			bob,
+			requestedAt
+		);
+		for (const id of ['food_meal', 'food_recipe', 'food_unused', 'food_version']) {
 			await addFood(id, alice, 'in_review');
 			await addFoodName(`${id}_name`, id, alice);
 		}
@@ -470,9 +481,28 @@ describe('purging a deleted account', () => {
 		const { foods, food_aliases: names } = await dump();
 		expect(foods).toMatchObject([
 			{ id: 'food_meal', submitted_by_user_id: null },
-			{ id: 'food_recipe', submitted_by_user_id: null }
+			{ id: 'food_recipe', submitted_by_user_id: null },
+			{ id: 'food_version', submitted_by_user_id: null }
 		]);
-		expect(names).toMatchObject([{ id: 'food_meal_name' }, { id: 'food_recipe_name' }]);
+		expect(names).toMatchObject([
+			{ id: 'food_meal_name' },
+			{ id: 'food_recipe_name' },
+			{ id: 'food_version_name' }
+		]);
+	});
+
+	test('ends a plan the person pays through a customer that someone else created', async () => {
+		await addHousehold(shared, [alice, bob]);
+		await addSubscription(shared, bob, { customer: `cus_${alice}`, cancelAtPeriodEnd: 1 });
+		await requestAccountDeletion(database, bob, requestedAt);
+		const fakes = providers();
+		fakes.subscriptionMetadata[`sub_${shared}`] = { householdId: shared, workosUserId: bob };
+
+		await purgeDeletedAccounts({ database, ...fakes, now: afterDeadline });
+
+		expect(fakes.customers.size).toBe(0);
+		expect(fakes.subscriptionMetadata[`sub_${shared}`]).not.toMatchObject({ workosUserId: bob });
+		expect((await dump()).billing_subscriptions).toEqual([]);
 	});
 
 	test('leaves the plan of someone who now pays through the customer it created', async () => {
@@ -607,6 +637,17 @@ describe('the 30 days before the purge', () => {
 				await requestAccountDeletion(database, bob, requestedAt);
 			},
 			{ reason: 'last_admin', households: [shared] }
+		],
+		[
+			'the only admin of a member who can still restore their own account',
+			async () => {
+				await run(
+					`UPDATE household_memberships SET role_slug = 'member' WHERE workos_user_id = ?`,
+					bob
+				);
+				await requestAccountDeletion(database, bob, requestedAt);
+			},
+			{ reason: 'last_admin', households: [shared] }
 		]
 	])('do not start for %s', async (_who, arrange, error) => {
 		await addHousehold(shared, [alice, bob]);
@@ -616,6 +657,18 @@ describe('the 30 days before the purge', () => {
 
 		expect(response.status).toBe(409);
 		await expect(response.json()).resolves.toMatchObject({ error });
+	});
+
+	test('start for only one of two admins who ask at the same moment', async () => {
+		await addHousehold(shared, [alice, bob]);
+		await run('INSERT INTO users (workos_user_id) VALUES (?)', 'user_carol');
+		await addMember(shared, 'user_carol', 'member');
+
+		await Promise.allSettled(
+			[alice, bob].map((userId) => requestAccountDeletion(database, userId, requestedAt))
+		);
+
+		expect((await dump()).account_deletion_requests!.length).toBeLessThan(2);
 	});
 
 	test('start for someone who never paid or synced, and end in a purge', async () => {

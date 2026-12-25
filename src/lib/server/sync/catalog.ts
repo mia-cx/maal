@@ -133,6 +133,19 @@ export const activeHouseholdIds = async (
 		)
 	).map(({ household_id }) => household_id);
 
+export const activeMemberIds = async (
+	database: D1Database,
+	householdId: string
+): Promise<string[]> =>
+	(
+		await queryAll<{ workos_user_id: string }>(
+			database,
+			`SELECT workos_user_id FROM household_memberships
+			 WHERE household_id = ? AND status = 'active' ORDER BY workos_user_id`,
+			householdId
+		)
+	).map(({ workos_user_id }) => workos_user_id);
+
 const sharedEntity = (
 	kind: CatalogEntityKind,
 	row: Record<string, unknown>
@@ -225,9 +238,18 @@ const describesKept = (table: 'units' | 'foods', reference: string): string =>
 	`EXISTS (SELECT 1 FROM ${table} parent WHERE parent.id = shared.${reference}
 	  AND parent.status = 'in_review' AND parent.submitted_by_user_id = ?1)`;
 
+/**
+ * Whether any recipe version names this submission. A meal can show an earlier version, and an edit
+ * then copies that version's ingredients. The versions are read once per statement, not once per row.
+ */
+const namedInVersions = (key: 'foodId' | 'unitId'): string =>
+	`shared.id IN (SELECT field.atom FROM recipe_versions v, json_tree(v.recipe) field
+	  WHERE field.key = '${key}' AND field.atom IS NOT NULL)`;
+
 /** What still uses a submission once the submitter's own recipes and preferences are gone. */
 const stillUsed: Record<CatalogEntityKind, readonly string[]> = {
 	food: [
+		namedInVersions('foodId'),
 		namedIn('meal_ingredients', 'food_id', REMAINING_MEAL),
 		namedIn('recipe_ingredients', 'food_id'),
 		namedIn('user_food_preferences', 'food_id'),
@@ -244,6 +266,7 @@ const stillUsed: Record<CatalogEntityKind, readonly string[]> = {
 	foodWeight: [describesKept('foods', 'food_id')],
 	// Any use keeps a unit, because an instruction's amount can't lose its unit in D1.
 	unit: [
+		namedInVersions('unitId'),
 		...['meal', 'recipe'].flatMap((owner) =>
 			['ingredients', 'instruction_events', 'nutrition_facts'].map((part) =>
 				namedIn(`${owner}_${part}`, 'unit_id')
