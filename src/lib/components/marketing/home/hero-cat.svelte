@@ -363,6 +363,17 @@ motion she keeps both paws on the table and watches the dish.
 			{/if}
 			<path d="M114 94l6 5 6-6Z" fill="var(--ink)" stroke-width="2" />
 			<path d="M108 103q7 6 12-4 5 10 12 3" stroke-width="2.8" />
+			<g class="whiskers" stroke-width="3">
+				<path
+					transform="rotate({awake ? whiskers.current.left + tilt : 0} 85 99)"
+					d="M83 94Q52 84 13 {79 + flex}M88 99Q46 94 9 {99 + flex}M85 104Q52 105 24 {118 + flex}"
+				/>
+				<path
+					transform="rotate({awake ? whiskers.current.right + tilt : 0} 153 99)"
+					d="M155 94Q190 83 225 {80 + flex}M151 99Q193 95 230 {100 +
+						flex}M154 104Q186 105 214 {117 + flex}"
+				/>
+			</g>
 		</g>
 	</g>
 	<foreignObject bind:this={pointer} class="cursor" x="-28" y="-28" width="56" height="56">
@@ -397,19 +408,6 @@ motion she keeps both paws on the table and watches the dish.
 			</g>
 		{/if}
 	{/each}
-	<g clip-path="url(#{clip})">
-		<g class="whiskers" transform={head} stroke-width="3">
-			<path
-				transform="rotate({awake ? whiskers.current.left + tilt : 0} 85 99)"
-				d="M83 94Q52 84 13 {79 + flex}M88 99Q46 94 9 {99 + flex}M85 104Q52 105 24 {118 + flex}"
-			/>
-			<path
-				transform="rotate({awake ? whiskers.current.right + tilt : 0} 153 99)"
-				d="M155 94Q190 83 225 {80 + flex}M151 99Q193 95 230 {100 + flex}M154 104Q186 105 214 {117 +
-					flex}"
-			/>
-		</g>
-	</g>
 	{#each legs as leg (leg.pawId)}
 		{@const t = leg.extension}
 		<g transform={leg.pawId === paws[0] ? mirror : undefined}>
