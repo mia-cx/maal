@@ -357,9 +357,12 @@ const fillKitchen = async (database: MaalDatabase, now: Date): Promise<void> => 
 export const hasTestProfiles = async (database: MaalDatabase): Promise<boolean> =>
 	(await database.profiles.get(alice.profileId)) !== undefined;
 
-/** Adds the test people, planned around today, and opens Alice. Any that were here start over. */
-export const addTestProfiles = async (database: MaalDatabase, now = new Date()): Promise<void> => {
-	await removeTestProfiles(database);
+/** Opens Alice. When the test people are not here yet, it first adds them, planned around today. */
+export const openTestProfile = async (database: MaalDatabase, now = new Date()): Promise<void> => {
+	if (await hasTestProfiles(database)) {
+		await switchActiveProfile(database, alice.profileId);
+		return;
+	}
 	try {
 		await addPeople(database, now);
 		await fillKitchen(database, now);

@@ -14,7 +14,7 @@ import {
 import { readHouseholdMeals } from '$lib/client/meals/index.js';
 import { createRecipeFromEditor, readRecipeLibrary } from '$lib/client/recipes/index.js';
 import { linkRecipeFoods } from '$lib/client/recipes/food-links.js';
-import { addTestProfiles, removeTestProfiles } from '$lib/client/test-profile.js';
+import { openTestProfile, removeTestProfiles } from '$lib/client/test-profile.js';
 import { overwriteGetLocale } from '$lib/paraglide/runtime';
 
 // The dishes are named in the page's language, which a browser reads from the address.
@@ -42,7 +42,7 @@ test('a test profile opens a filled household, planned around today', async () =
 	database = await openMaalDatabase(`test-profile-${crypto.randomUUID()}`);
 	// A Monday: only last week's meals have passed.
 	vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 7, 24, 12) });
-	await addTestProfiles(database);
+	await openTestProfile(database);
 
 	const profile = await readActiveProfile(database);
 	expect(profile?.displayName).toBe('Alice de Vries');
@@ -62,6 +62,24 @@ test('a test profile opens a filled household, planned around today', async () =
 		'2026-08-20',
 		'2026-08-21'
 	]);
+});
+
+test('using a test profile that is already here keeps what was changed in it', async () => {
+	database = await openMaalDatabase(`test-profile-${crypto.randomUUID()}`);
+	await openTestProfile(database);
+	const { householdId } = (await database.households.toArray()).find(
+		({ name }) => name === 'Canal kitchen'
+	)!;
+	await database.households.update(householdId, { name: 'Our boat' });
+	const noor = await database.profiles
+		.filter(({ displayName }) => /Noor/.test(displayName))
+		.first();
+	await switchActiveProfile(database, noor!.profileId);
+
+	await openTestProfile(database);
+
+	expect((await database.households.get(householdId))?.name).toBe('Our boat');
+	expect((await readActiveProfile(database))?.displayName).toBe('Alice de Vries');
 });
 
 test('removing the test profiles leaves everything else on the device as it was', async () => {
@@ -107,7 +125,7 @@ test('removing the test profiles leaves everything else on the device as it was'
 	);
 	const before = await everyRow();
 
-	await addTestProfiles(database);
+	await openTestProfile(database);
 	expect(await database.profiles.count()).toBe(4);
 	await removeTestProfiles(database);
 

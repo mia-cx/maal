@@ -6,7 +6,7 @@
 
 	import type { MaalDatabase } from '$lib/client/local/database.js';
 	import {
-		addTestProfiles,
+		openTestProfile,
 		hasTestProfiles,
 		removeTestProfiles
 	} from '$lib/client/test-profile.js';
@@ -35,11 +35,11 @@
 </script>
 
 {#if as === 'button'}
-	<Button class="justify-self-center" disabled={pending} onclick={() => void run(addTestProfiles)}
+	<Button class="justify-self-center" disabled={pending} onclick={() => void run(openTestProfile)}
 		>Use a test profile</Button
 	>
 {:else if present === false}
-	<DropdownMenu.Item disabled={pending} onclick={() => void run(addTestProfiles)}>
+	<DropdownMenu.Item disabled={pending} onclick={() => void run(openTestProfile)}>
 		<FlaskConicalIcon /> Use a test profile
 	</DropdownMenu.Item>
 {:else if present}
