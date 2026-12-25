@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { animateCursors } from '$lib/components/marketing/home/cursors';
 	import { resolve } from '$app/paths';
 	import AgentScene from '$lib/components/marketing/home/agent-scene.svelte';
 	import CheckInScene from '$lib/components/marketing/home/check-in-scene.svelte';
@@ -92,7 +93,7 @@
 
 <PublicHead {title} {description} {canonical} {alternates} {structuredData} />
 
-<div class="home">
+<div class="home" {@attach animateCursors}>
 	<header>
 		<a class="logo" href={resolve(localizeHref('/') as '/')} aria-label={m.landing_home()}>
 			<WordmarkLogo class="h-6 w-20" />
@@ -196,6 +197,41 @@
 	@media (prefers-reduced-motion: no-preference) {
 		:global(html:has(.home)) {
 			scroll-behavior: smooth;
+		}
+	}
+
+	@media (hover: hover) and (pointer: fine) and (prefers-contrast: no-preference) and (forced-colors: none) {
+		.home {
+			--pose: arrow;
+			cursor: var(--arrow, auto);
+		}
+		.home
+			:global(
+				:is(a[href], button, [role='button'], .choice label, .serve):not(
+					:disabled,
+					[aria-disabled='true'],
+					[data-meal-card-id]
+				)
+			) {
+			--pose: point;
+			cursor: var(--point, pointer);
+		}
+		.home:has(:global([data-under-paw])) :global(:is(.hero, .hero *)) {
+			--draw-pointer: inline;
+			cursor: none !important;
+		}
+		.home .board :global(.cursor-grab) {
+			cursor: inherit;
+		}
+		.home .board :global([data-meal-card-id]) {
+			--pose: grab;
+			cursor: var(--grab, grab);
+		}
+		.home:has(:global(.carried)) :global(*) {
+			cursor: var(--grip, grabbing) !important;
+		}
+		.home .board :global([data-meal-card-id]:active) {
+			cursor: var(--grip, grabbing);
 		}
 	}
 
