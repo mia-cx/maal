@@ -7,7 +7,7 @@
 	} from '$lib/client/account-deletion.js';
 	import type { MaalDatabase } from '$lib/client/local/database.js';
 	import type { AuthSlotRecord } from '$lib/client/local/records.js';
-	import { downloadPortableArchive } from '$lib/client/portability/download.js';
+	import { downloadPortableArchive, exportedMessage } from '$lib/client/portability/download.js';
 	import { Button } from '$lib/components/ui/button/index.js';
 	import * as Dialog from '$lib/components/ui/dialog/index.js';
 	import type { Profile } from '$lib/domain/household/contracts.js';
@@ -27,6 +27,7 @@
 	let confirmOpen = $state(false);
 	let pending = $state(false);
 	let error = $state<string | null>(null);
+	let exported = $state<string | null>(null);
 
 	const recoverableUntil = $derived(
 		slot.accountRecoverableUntil ? new Date(slot.accountRecoverableUntil) : null
@@ -36,6 +37,7 @@
 	const run = async (action: () => Promise<void>, describe: (cause: unknown) => string) => {
 		pending = true;
 		error = null;
+		exported = null;
 		try {
 			await action();
 		} catch (cause) {
@@ -46,7 +48,9 @@
 	};
 	const exportData = () =>
 		run(
-			() => downloadPortableArchive(database, profile.profileId),
+			async () => {
+				exported = exportedMessage(await downloadPortableArchive(database, profile.profileId));
+			},
 			() => 'Your data couldn’t be exported. Try again.'
 		);
 	const deleteAccount = () =>
@@ -84,6 +88,7 @@
 			size="sm"
 			onclick={() => {
 				error = null;
+				exported = null;
 				confirmOpen = true;
 			}}
 		>
@@ -109,6 +114,7 @@
 			</Dialog.Description>
 		</Dialog.Header>
 		{#if error}<p class="text-sm text-destructive" role="alert">{error}</p>{/if}
+		{#if exported}<p class="text-sm" role="status">{exported}</p>{/if}
 		<Dialog.Footer>
 			<Button
 				class="sm:me-auto"
