@@ -217,6 +217,12 @@ describe('amounts in the reader’s units', () => {
 		['2 (14 oz) cans tomatoes', 2, 'en-US', '4 (14 oz) cans tomatoes'],
 		['2 cans tomatoes (400 g each)', 2, 'en-GB', '4 cans tomatoes (400 g each)'],
 		['2 cans tomatoes (800 g total)', 2, 'en-GB', '4 cans tomatoes (1.6 kg total)'],
+		[
+			'2 cans tomatoes (400 g each for a total of 800 g)',
+			2,
+			'en-GB',
+			'4 cans tomatoes (400 g each for a total of 1.6 kg)'
+		],
 		['2 x 400g tins tomatoes', 2, 'en-GB', '4 x 400 g tins tomatoes'],
 		['1 cup plus 2 tbsp rice', 2, 'en-US', '2 cups plus ¼ cup rice'],
 		['1/2 cup (1 stick) butter', 2, 'en-US', '1 cup (2 stick) butter'],
@@ -300,12 +306,12 @@ describe('recipes in their own language', () => {
 		expect(await show(line, await reader('nl-NL'), { language })).toBe(shown);
 	});
 
-	test('an amount nobody can read for certain means the same to every reader', async () => {
-		for (const locale of ['nl-NL', 'en-GB']) {
-			expect(await show('1.500 g flour', await reader(locale), { language: null })).toBe(
-				'1.500 g flour'
-			);
-		}
+	test.each([
+		['1.500 g flour', 'nl-NL', '1.500 g flour'],
+		['1.500 g flour', 'en-GB', '1.500 g flour'],
+		['6 apples (1 500 g)', 'fr-FR', '12 apples (1 500 g)']
+	])('%s in no known language is not guessed for %s', async (line, locale, shown) => {
+		expect(await show(line, await reader(locale), { language: null, scale: 2 })).toBe(shown);
 	});
 });
 
@@ -320,7 +326,7 @@ test('shows temperatures in the reader’s unit', async () => {
 	expect(convertInstructionTemperatures('Bake at 350°F-375°F. Freeze at -4°F.', dutch)).toBe(
 		'Bake at 175°C-190°C. Freeze at -20°C.'
 	);
-	expect(convertInstructionTemperatures('Bake at 200°C.', await reader('en-US'))).toBe(
-		'Bake at 390°F.'
-	);
+	expect(
+		convertInstructionTemperatures('Bake at 200°C. Freezer:-20°C.', await reader('en-US'))
+	).toBe('Bake at 390°F. Freezer:-4°F.');
 });

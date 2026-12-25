@@ -45,8 +45,11 @@ interface WrittenMeasure {
 /** The line gives a size per piece, which more pieces do not change: "400 g each". */
 const perPiece =
 	/(?:^|[^\p{L}])(?:each|per|elk|à|chacune?|cada|ciascun[oa]|je|styck)(?:$|[^\p{L}])/iu;
-/** The amount is for all pieces together: "800 g total", "in totaal 800 g". */
-const totalAfter = /^[^(),;\d]*(?:tota|gesamt)/iu;
+/**
+ * The amount is for all pieces together: "800 g total", "in totaal 800 g". In "400 g each for a total
+ * of 800 g", the word belongs to the amount after it.
+ */
+const totalAfter = /^[^(),;\d]*(?:tota|gesamt)[^(),;\d]*(?:$|[(),;])/iu;
 const totalBefore = /(?:tota|gesamt)[^(),;\d]*$/iu;
 /** Opens the same amount in another unit: "1 cup (240 ml) milk", "250g/9oz flour". */
 const opensAlternative = /^\s*(?:\(\s*(?:(?:about|approx\.?|ca\.?|circa)\s+|[~±])?|[/|]\s*)/iu;

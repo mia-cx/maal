@@ -41,9 +41,9 @@ export const createTemperatureFinder = (
 		[...text.matchAll(pattern)].flatMap(({ 0: match, 1: number, 2: name, index }) => {
 			const unitId = unitIdByName.get(normalizedAlias(name ?? ''));
 			if (!unitId) return [];
-			// The dash in "180-200°C" and "350°F-375°F" is a range. A minus starts a new word: "at -4°F".
-			const startsWord = /(?:^|[^\d\s]\s+|[([])$/u.test(text.slice(0, index));
-			const skip = number!.startsWith('-') && !startsWord ? 1 : 0;
+			// The dash in "180-200°C" and "350°F-375°F" is a range. In "at -4°F" it is a minus.
+			const followsNumber = /(?:\d\s*|[\p{L}°º])$/u.test(text.slice(0, index));
+			const skip = number!.startsWith('-') && followsNumber ? 1 : 0;
 			const value = Number(number!.slice(skip).replace(',', '.'));
 			return [{ sourceText: match.slice(skip), index: index + skip, value, unitId }];
 		});

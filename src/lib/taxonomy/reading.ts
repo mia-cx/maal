@@ -77,6 +77,8 @@ const separatorsOf = (language: string | null): { decimal: string; group: string
 };
 
 const readPlainNumber = (text: string, decimal: string | null): number | null => {
+	// "1 500 g" is one number in French, and "2 400 g cans" is two in English.
+	if (decimal === null && /\s/u.test(text)) return null;
 	const value = text.replace(/[\s'’](?=\d{3}(?!\d))/gu, '');
 	const separators = [...value.matchAll(/[.,]/g)].map(([separator]) => separator);
 	if (separators.length === 0) return /^\d+$/.test(value) ? Number(value) : null;
@@ -128,7 +130,7 @@ export const createMeasureReader = (
 	const units = indexNames(unitNames, language);
 	const mostWords = Math.max(1, ...[...units.keys()].map((name) => name.split(' ').length));
 	const separators = separatorsOf(language);
-	const source = amountSource(/^\s$/u.test(separators?.group ?? ''));
+	const source = amountSource(separators === null || /^\s$/u.test(separators.group));
 	const whole = new RegExp(`^${source}$`, 'iu');
 
 	const unitFor = (name: string): string | null => units.get(normalizedAlias(name)) ?? null;
