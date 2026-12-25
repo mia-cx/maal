@@ -5,22 +5,40 @@
  */
 const drawingScheme = 'maal-icon:';
 
-/** The library. Saved recipes hold these ids and `static/dishes/<id>.svg` draws them, so ids stay. */
+/**
+ * The library, in picker order: bowls and noodles, mains, food you hold, then breakfast and dessert.
+ * Saved recipes hold these ids and `static/dishes/<id>.svg` draws them, so ids stay. The drawings are
+ * Microsoft's Fluent Emoji, credited in `static/dishes/LICENSE.txt`.
+ */
 const drawingNames = {
 	pasta: 'Pasta',
 	noodles: 'Noodles',
 	soup: 'Soup',
 	curry: 'Curry',
 	bowl: 'Rice bowl',
+	'stir-fry': 'Stir-fry',
+	dumplings: 'Dumplings',
+	sushi: 'Sushi',
 	fish: 'Fish',
+	shrimp: 'Shrimp',
+	chicken: 'Chicken',
+	steak: 'Steak',
 	roast: 'Roast vegetables',
 	salad: 'Salad',
-	tacos: 'Tacos',
 	pizza: 'Pizza',
 	burger: 'Burger',
+	'hot-dog': 'Hot dog',
+	sandwich: 'Sandwich',
+	wrap: 'Wrap',
+	burrito: 'Burrito',
+	tacos: 'Tacos',
+	falafel: 'Falafel',
+	pie: 'Pie',
 	eggs: 'Eggs',
 	toast: 'Toast',
-	pancakes: 'Pancakes'
+	pancakes: 'Pancakes',
+	waffles: 'Waffles',
+	cake: 'Cake'
 } as const;
 export type DrawingId = keyof typeof drawingNames;
 
