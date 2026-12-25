@@ -161,6 +161,18 @@ export const commitGuardSql = (guards: readonly CommitGuard[]) => ({
 	binds: guards.flatMap(({ binds, value }) => [...binds, value])
 });
 
+/** Fails its batch, which then writes nothing at all, unless every guard holds when it runs. */
+export const assertStatement = (
+	database: D1Database,
+	guards: readonly CommitGuard[]
+): D1PreparedStatement => {
+	const { sql, binds } = commitGuardSql(guards);
+	// A change needs a mutation ID, so the row this adds when a guard fails is refused.
+	return database
+		.prepare(`INSERT INTO sync_changes (mutation_id) SELECT NULL WHERE NOT (1 = 1${sql})`)
+		.bind(...binds);
+};
+
 /**
  * Lists held entities in entity-key order, optionally after a key, within kinds, or up to a
  * limit. `heldSql` is a predicate on the version row `v` with the audience ID bound as `?1`.

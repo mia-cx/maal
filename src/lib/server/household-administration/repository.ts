@@ -9,24 +9,17 @@ import type { CreateRemoteHouseholdRequest } from '$lib/domain/household/adminis
 import { expandWorkOSPermissions } from '$lib/domain/household/permissions.js';
 import { BillingRepository } from '$lib/server/billing/repository.js';
 import { billingOwnerMayLeave } from '$lib/server/billing/transfer.js';
-import { shareLeaverPicturesStatement } from '$lib/server/pictures/store.js';
 import { newMemberCatalogStatements } from '$lib/server/sync/catalog.js';
 import {
+	JSON_IDS,
 	MAX_COMMIT_ATTEMPTS,
-	readCommitGuard,
+	assertStatement,
 	type CommitGuard
 } from '$lib/server/sync/d1-snapshot.js';
 import { departureCopies } from '$lib/server/sync/household-d1-repository.js';
 
 import { HouseholdAdministrationError, asHouseholdAdministrationError } from './errors.js';
 import type { IdentityMembership } from './identity.js';
-
-/**
- * The `revoked` status while `guard` still reads its value, bound after its own binds; NULL
- * otherwise, which fails NOT NULL and rolls the revocation's batch back.
- */
-const revokedWhile = (guard: CommitGuard): string =>
-	`CASE WHEN ${guard.sql} = ? THEN 'revoked' END`;
 
 interface HouseholdRow {
 	household_id: string;
@@ -315,56 +308,52 @@ export class HouseholdAdministrationRepository {
 		}
 	}
 
+	/**
+	 * Stores the household's members as WorkOS listed them at `asOf`, a time from before that list was
+	 * asked for, and ends the membership of everyone it leaves out. Someone who joined or left after
+	 * `asOf` stays as they are, because the list can't know about them.
+	 */
 	async projectMemberships(
 		householdId: string,
 		memberships: readonly IdentityMembership[],
-		now: string
+		asOf: string
 	): Promise<void> {
 		const statements: D1PreparedStatement[] = [];
 		const sharedByJoiners: D1PreparedStatement[] = [];
 		for (const membership of memberships) {
+			const shared = await newMemberCatalogStatements(
+				this.database,
+				membership.workosUserId,
+				[householdId],
+				asOf
+			);
+			// Read after the line above: whoever it found inactive because they just left is newer here.
+			const stored = await this.membership(householdId, membership.workosUserId);
+			if (stored !== null && stored.lastVerifiedAt > asOf) continue;
 			statements.push(
 				this.database
 					.prepare('INSERT INTO users (workos_user_id) VALUES (?) ON CONFLICT DO NOTHING')
 					.bind(membership.workosUserId),
-				this.membershipStatement(membership, now)
+				this.membershipStatement(membership, asOf)
 			);
-			sharedByJoiners.push(
-				...(await newMemberCatalogStatements(
-					this.database,
-					membership.workosUserId,
-					[householdId],
-					now
-				))
-			);
+			sharedByJoiners.push(...shared);
 		}
-		const ids = memberships.map(({ id }) => id);
-		const predicate =
-			ids.length === 0 ? '' : ` AND membership_id NOT IN (${ids.map(() => '?').join(', ')})`;
-		const members = new Set(memberships.map(({ workosUserId }) => workosUserId));
-		const leavers = (
-			await this.database
-				.prepare(
-					`SELECT workos_user_id FROM household_memberships
-					 WHERE household_id = ? AND status = 'active'`
-				)
-				.bind(householdId)
-				.all<{ workos_user_id: string }>()
-		).results
-			.map(({ workos_user_id }) => workos_user_id)
-			.filter((userId) => !members.has(userId));
-		await this.revokeCopyingMeals(householdId, leavers, now, (guard) => [
-			...statements,
-			this.database
-				.prepare(
-					`UPDATE household_memberships
-					 SET status = ${revokedWhile(guard)}, updated_at = ?
-					 WHERE household_id = ? AND status = 'active'${predicate}`
-				)
-				.bind(...guard.binds, guard.value, now, householdId, ...ids),
-			// These move the household's head, which the revocation above checks, so they come after it.
-			...sharedByJoiners
-		]);
+		if (statements.length > 0) {
+			try {
+				await this.database.batch([...statements, ...sharedByJoiners]);
+			} catch (cause) {
+				throw asHouseholdAdministrationError(cause, 'projection_write_failed');
+			}
+		}
+		const { results: gone } = await this.database
+			.prepare(
+				`SELECT membership_id FROM household_memberships
+				 WHERE household_id = ? AND status = 'active' AND last_verified_at <= ?
+				 AND membership_id NOT IN (${JSON_IDS})`
+			)
+			.bind(householdId, asOf, JSON.stringify(memberships.map(({ id }) => id)))
+			.all<{ membership_id: string }>();
+		for (const { membership_id } of gone) await this.endMembership(membership_id, asOf, asOf);
 	}
 
 	async projectMembership(membership: IdentityMembership, now: string): Promise<void> {
@@ -387,65 +376,72 @@ export class HouseholdAdministrationRepository {
 	}
 
 	async markMembershipRevoked(membershipId: string, now: string): Promise<void> {
-		const membership = await this.database
-			.prepare(
-				'SELECT household_id, workos_user_id FROM household_memberships WHERE membership_id = ?'
-			)
-			.bind(membershipId)
-			.first<{ household_id: string; workos_user_id: string }>();
-		if (!membership) return;
-		await this.revokeCopyingMeals(
-			membership.household_id,
-			[membership.workos_user_id],
-			now,
-			(guard) => [
-				this.database
-					.prepare(
-						// updated_at is when the member left, so a repeated revocation keeps it.
-						`UPDATE household_memberships
-						 SET status = ${revokedWhile(guard)}, last_verified_at = ?,
-						  updated_at = CASE WHEN status = 'active' THEN ? ELSE updated_at END
-						 WHERE membership_id = ?`
-					)
-					.bind(...guard.binds, guard.value, now, now, membershipId)
-			]
-		);
+		await this.endMembership(membershipId, now);
 	}
 
 	/**
-	 * Ends the leavers' memberships with `revocation` and, in the same batch, turns the household's
-	 * meals that follow their recipes into meal copies, with their pictures (spec §4.3). The batch
-	 * holds only while no household write landed since those meals were read; otherwise it reads them
-	 * again.
+	 * Ends exactly this membership and, in the same batch, turns the household's meals that follow the
+	 * leaver's recipes into meal copies (spec §4.3). The batch writes nothing unless the membership is
+	 * still the one that was read, its household is still there, and nothing the copies were planned
+	 * from changed. Then everything is read again, and a membership that is gone needs nothing more:
+	 * someone who joined again has a new one. With `verifiedBy`, one that was verified after it stays.
 	 */
-	private async revokeCopyingMeals(
-		householdId: string,
-		leaverUserIds: readonly string[],
+	private async endMembership(
+		membershipId: string,
 		now: string,
-		revocation: (guard: CommitGuard) => D1PreparedStatement[]
+		verifiedBy: string | null = null
 	): Promise<void> {
-		for (let attempt = 1; attempt <= MAX_COMMIT_ATTEMPTS; attempt += 1) {
+		for (let attempt = 1; ; attempt += 1) {
+			const membership = await this.database
+				.prepare(
+					`SELECT household_id, workos_user_id, status, last_verified_at, updated_at
+					 FROM household_memberships WHERE membership_id = ?`
+				)
+				.bind(membershipId)
+				.first<MembershipRow>();
+			if (!membership) return;
+			if (verifiedBy !== null && membership.last_verified_at > verifiedBy) return;
+			const { household_id: householdId, workos_user_id: leaverUserId } = membership;
 			const copies = await departureCopies(this.database, {
 				householdId,
-				leaverUserIds,
+				leaverUserId,
+				leftAt: membership.status === 'active' ? null : membership.updated_at,
 				receivedAt: now
 			});
+			const sameMembership: CommitGuard = {
+				sql: `(SELECT COUNT(*) FROM household_memberships m
+					JOIN households h ON h.household_id = m.household_id
+					WHERE m.membership_id = ? AND m.household_id = ? AND m.workos_user_id = ?
+					AND m.status = ? AND m.last_verified_at = ?)`,
+				binds: [
+					membershipId,
+					householdId,
+					leaverUserId,
+					membership.status,
+					membership.last_verified_at
+				],
+				value: 1
+			};
 			try {
 				await this.database.batch([
-					...revocation(copies.guard),
-					shareLeaverPicturesStatement(this.database, householdId, leaverUserIds),
+					assertStatement(this.database, [sameMembership, copies.guard]),
+					this.database
+						.prepare(
+							// updated_at is when the member left, so a repeated revocation keeps it.
+							`UPDATE household_memberships SET status = 'revoked', last_verified_at = ?,
+							  updated_at = CASE WHEN status = 'active' THEN ? ELSE updated_at END
+							 WHERE membership_id = ?`
+						)
+						.bind(now, now, membershipId),
 					...copies.statements
 				]);
 				return;
 			} catch (cause) {
-				const { guard } = copies;
-				const current = await readCommitGuard(this.database, guard.sql, ...guard.binds);
-				if (current.value === guard.value) {
+				if (attempt === MAX_COMMIT_ATTEMPTS) {
 					throw asHouseholdAdministrationError(cause, 'projection_write_failed');
 				}
 			}
 		}
-		throw new HouseholdAdministrationError({ code: 'projection_write_failed' });
 	}
 
 	/** The billing owner who must transfer billing or schedule cancellation before leaving. */
@@ -501,6 +497,7 @@ export class HouseholdAdministrationRepository {
 		}
 	}
 
+	/** Stores a membership as WorkOS had it at `now`. A row that was verified later stays as it is. */
 	private membershipStatement(membership: IdentityMembership, now: string): D1PreparedStatement {
 		return this.database
 			.prepare(
@@ -516,7 +513,8 @@ export class HouseholdAdministrationRepository {
 				  directory_managed = excluded.directory_managed,
 				  workos_created_at = excluded.workos_created_at,
 				  last_verified_at = excluded.last_verified_at,
-				  updated_at = excluded.updated_at`
+				  updated_at = excluded.updated_at
+				 WHERE excluded.last_verified_at >= household_memberships.last_verified_at`
 			)
 			.bind(
 				membership.id,

@@ -351,14 +351,14 @@ const prepareBackfill = async (
 	const existing = (await scopeOutbox(database, 'household', householdId)).filter(
 		(row) => row.authSlotId === authSlotId && backfillFlag(row)
 	);
-	if (existing.length > 0) {
-		const due = existing
+	const dueOf = (rows: readonly OutboxRecord[]) => {
+		const due = rows
 			.filter((row) => Date.parse(row.nextAttemptAt) <= now.getTime())
 			.toSorted((a, b) =>
 				String(a.backfillPriorityKey).localeCompare(String(b.backfillPriorityKey))
 			);
-		if (due.length === 0) return null;
-		const first = due[0]!;
+		const [first] = due;
+		if (!first) return null;
 		return {
 			rows: due.slice(0, HOUSEHOLD_BACKFILL_BATCH_SIZE),
 			checkpoint: {
@@ -368,7 +368,10 @@ const prepareBackfill = async (
 				priorityBoundary: (first.backfillPreviousPriority as string | null | undefined) ?? null
 			}
 		};
-	}
+	};
+	// Records the server is not ready for yet don't hold up the others. They go once nothing else does.
+	const unsent = existing.filter(({ backfillWaiting }) => backfillWaiting !== true);
+	if (unsent.length > 0) return dueOf(unsent);
 
 	for (const entityKind of BACKFILL_ENTITY_ORDER) {
 		// The checkpoint stays open: another member on this device, or a new role, may still upload it.
@@ -547,7 +550,7 @@ const prepareBackfill = async (
 			checkpoint: requestCheckpoint
 		};
 	}
-	return null;
+	return dueOf(existing);
 };
 
 export const createHouseholdSyncCoordinator = (
@@ -780,6 +783,13 @@ export const createHouseholdSyncCoordinator = (
 				options.householdId,
 				response.receipts,
 				now()
+			);
+			await requeueUnanswered(
+				options.database,
+				prepared.rows,
+				response.receipts,
+				now(),
+				HOUSEHOLD_BACKFILL_INTERVAL_MS
 			);
 			const last = prepared.rows.at(-1)!;
 			await options.database.backfillCheckpoints.put({

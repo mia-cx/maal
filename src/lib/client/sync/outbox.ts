@@ -252,7 +252,8 @@ export const requeue = async (
 
 /**
  * Requeues the sent rows that got no receipt, so a short server answer can never leave a row
- * `sending` and selected again in the same drain.
+ * `sending` and selected again in the same drain. In a backfill, `backfillWaiting` lets the records
+ * after them go first.
  */
 export const requeueUnanswered = async (
 	database: MaalDatabase,
@@ -263,7 +264,11 @@ export const requeueUnanswered = async (
 ): Promise<void> => {
 	const answered = new Set(receipts.map(({ mutationId }) => mutationId));
 	const unanswered = sent.filter(({ mutationId }) => !answered.has(mutationId));
-	if (unanswered.length > 0) await requeue(database, unanswered, now, backfillIntervalMs);
+	if (unanswered.length === 0) return;
+	await requeue(database, unanswered, now, backfillIntervalMs);
+	for (const { mutationId, backfill } of unanswered) {
+		if (backfill === true) await database.outbox.update(mutationId, { backfillWaiting: true });
+	}
 };
 
 const acknowledgedOrder = (left: OutboxRecord, right: OutboxRecord): number =>

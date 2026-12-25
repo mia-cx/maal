@@ -386,11 +386,12 @@ export class HouseholdAdministrationService {
 		identityHousehold: IdentityHousehold,
 		actorMembership: IdentityMembership
 	): Promise<HouseholdAdministrationProjection> {
+		const asOf = this.now();
 		const members = await this.identityMemberships(identityHousehold.id);
 		if (!members.some(({ id }) => id === actorMembership.id)) {
 			throw new HouseholdAdministrationError({ code: 'membership_inactive' });
 		}
-		await this.repository.projectMemberships(identityHousehold.id, members, this.now());
+		await this.repository.projectMemberships(identityHousehold.id, members, asOf);
 		const [storedHousehold, invites, identities] = await Promise.all([
 			this.repository.household(identityHousehold.id),
 			this.repository.invites(identityHousehold.id),

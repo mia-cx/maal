@@ -124,16 +124,11 @@ export const readPicture = (bucket: R2Bucket, id: string): Promise<R2ObjectBody 
 	bucket.get(objectKey(id));
 
 /**
- * Leaves out a share by someone who is not the picture's owner. Before the upload nobody can tell, so
- * `storePicture` removes the false ones then.
- */
-const OWNER_AGREES = `NOT EXISTS (SELECT 1 FROM pictures p
-	WHERE p.id = shares.picture_id AND p.owner_user_id IS NOT shares.owner_user_id)`;
-
-/**
  * Shares the picture of a meal's own content with its household. That takes the picture's owner: they
  * write the meal, or a meal there already follows their recipe with that picture. Run it before the
- * meal is written, in the same batch, because that meal may be the one that follows the recipe.
+ * meal is written, in the same batch, because that meal may be the one that follows the recipe. A
+ * share by anyone else is left out. Before the upload nobody can tell, so `storePicture` removes the
+ * false ones then.
  */
 export const shareMealPictureStatements = (
 	database: D1Database,
@@ -155,35 +150,13 @@ export const shareMealPictureStatements = (
 				   JOIN meals m ON m.followed_recipe_id = v.recipe_id
 				   WHERE v.recipe ->> '$.imageUrl' = '${PICTURE_SCHEME}' || ?2
 				   AND m.household_id = ?1 AND m.deleted_at IS NULL
-				 ) shares WHERE ${OWNER_AGREES}
+				 ) shares WHERE NOT EXISTS (SELECT 1 FROM pictures p
+				  WHERE p.id = shares.picture_id AND p.owner_user_id IS NOT shares.owner_user_id)
 				 ON CONFLICT DO NOTHING`
 			)
 			.bind(input.householdId, id, input.actorUserId)
 	];
 };
-
-/**
- * Shares the pictures of the leavers' recipes that the household's meals follow, because those meals
- * become copies (spec §4.3). Run it before that, in the batch that ends the memberships.
- */
-export const shareLeaverPicturesStatement = (
-	database: D1Database,
-	householdId: string,
-	leaverUserIds: readonly string[]
-): D1PreparedStatement =>
-	database
-		.prepare(
-			`INSERT INTO household_pictures (household_id, picture_id, owner_user_id)
-			 SELECT household_id, picture_id, owner_user_id FROM (
-			  SELECT DISTINCT m.household_id, v.owner_user_id,
-			   substr(v.recipe ->> '$.imageUrl', ${PICTURE_SCHEME.length + 1}) AS picture_id
-			  FROM meals m JOIN recipe_versions v ON v.recipe_id = m.followed_recipe_id
-			  WHERE m.household_id = ? AND m.deleted_at IS NULL AND v.owner_user_id IN (${JSON_IDS})
-			  AND v.recipe ->> '$.imageUrl' LIKE '${PICTURE_SCHEME}%'
-			 ) shares WHERE ${OWNER_AGREES}
-			 ON CONFLICT DO NOTHING`
-		)
-		.bind(householdId, JSON.stringify(leaverUserIds));
 
 /**
  * Deletes the pictures no recipe, recipe version, or meal uses any more. It looks at what is left

@@ -20,6 +20,7 @@ import {
 } from '$lib/domain/recipes/versions.js';
 import {
 	CATALOG_ROW_NOT_EDITABLE,
+	PART_ID_REPEATED,
 	RECIPE_NOT_OWNED,
 	RECIPE_VERSION_IMMUTABLE,
 	RECORD_NOT_OWNED,
@@ -71,13 +72,12 @@ import {
 	ownedRowGuard,
 	partStatements,
 	pickSnake,
+	repeatsPartId,
 	upsertOwned,
 	type RowOwner
 } from './owned-rows.js';
 import {
 	ACTIVE_MEMBERSHIPS_SQL,
-	FOLLOWING_MEAL_WRITTEN_SINCE_SQL,
-	LATEST_SEQUENCE_SQL,
 	VERSION_HEAD_SQL,
 	householdsReceivingRecipe,
 	readRecipeVersions,
@@ -1102,6 +1102,12 @@ export class D1UserSyncRepository implements UserSyncRepository {
 		);
 		const isVersion = input.mutation.entityKind === 'recipeVersion';
 		const isRecipeCommit = input.mutation.entityKind === 'recipe';
+		const content = isVersion
+			? (decodedIncoming.aggregate as RecipeVersion).recipe
+			: decodedIncoming.aggregate;
+		if (content !== null && repeatsPartId(content as Record<string, unknown>)) {
+			return rejected(PART_ID_REPEATED);
+		}
 		if (isVersion) {
 			const refusal = await this.refuseVersion(input, decodedIncoming.aggregate as RecipeVersion);
 			if (refusal !== null) return rejected(refusal);
@@ -1413,24 +1419,14 @@ export class D1UserSyncRepository implements UserSyncRepository {
 
 	/**
 	 * The households a new version of `recipeId` reaches, and the guards that hold its batch while
-	 * no recipe-following meal of the recipe was written since they were listed and the owner still
-	 * belongs to each of them (spec §8.7). A member's departure copies the household's meals in the
-	 * same batch that ends the membership, so a version listed for it before then never reaches it.
+	 * those are still the ones that receive it (spec §8.7). A member's departure copies the
+	 * household's meals in the same batch that ends the membership, so a version listed for it before
+	 * then never reaches it.
 	 */
 	private async shareVersion(actorUserId: string, recipeId: string): Promise<CommittedVersion> {
-		const since = await readCommitGuard(this.database, LATEST_SEQUENCE_SQL);
-		const householdIds = await householdsReceivingRecipe(this.database, recipeId, actorUserId);
 		return {
 			version: null,
-			householdIds,
-			guards: [
-				{ sql: FOLLOWING_MEAL_WRITTEN_SINCE_SQL, binds: [recipeId, since.value], value: 0 },
-				{
-					sql: ACTIVE_MEMBERSHIPS_SQL,
-					binds: [actorUserId, JSON.stringify(householdIds)],
-					value: householdIds.length
-				}
-			]
+			...(await householdsReceivingRecipe(this.database, recipeId, actorUserId))
 		};
 	}
 

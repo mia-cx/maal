@@ -174,8 +174,16 @@ units, whatever their role there. Without a plan or grant, nothing syncs.
   The Worker writes the copies in the same D1 batch that ends the membership, guarded so that a household
   write committing in between makes it read again, and household sync sends them to the remaining
   members. An edit the leaver made offline before leaving but uploaded after does not reach the copies.
-  The batch also records which of the leaver's uploaded pictures the household's meals show, so the remaining
-  members keep seeing them, also when the leaver's device uploads one only later (§7.6).
+  The batch also shares the pictures the copies show, so the remaining members keep seeing them, also when the
+  leaver's device uploads one only later (§7.6).
+  A departure ends one exact membership. The batch writes nothing unless that membership is still the one it
+  read and the household is still there, no live meal there follows the leaver's recipes any more, and every
+  copy is whole. Someone who joined again has a new membership, which an older departure leaves alone. A
+  member refresh changes nobody who joined or left after it asked WorkOS for the list.
+  A departure never waits for content. The copy shows, in this order, the version the meal resolves to without
+  the check-ins whose version D1 lacks, the newest version there is, or the recipe itself. A meal is deleted
+  only when D1 has none of these. When someone had already left, only what D1 had by then counts, because
+  later edits were never shared.
 - **Membership revoked on this device:** retain a read-only detached snapshot. It can be exported or
   explicitly forked with new IDs; it never uploads under the former household identity. When a local
   profile's membership ends, the device copies that household's meals of the profile's recipes, locally
@@ -425,7 +433,10 @@ A check-in on a recipe-following meal pins the version the meal resolves to as i
 `recipeVersionId` records it, and is null on a meal copy. The check-in is the person's own explicit write,
 and nothing else pins. From then on the meal resolves to that version (§5.3), whatever later happens to its
 date or its recipe, so history shows what was cooked. A check-in record or envelope without the field
-decodes to null.
+decodes to null. The Worker keeps a pin only when it names a version of the recipe the meal has as the check-in
+is stored. One that was already stored also stays once its meal is gone or its recipe is purged. While the
+version has not reached D1, the check-in gets no receipt and the device sends it again later; the rest of the
+push or backfill goes on.
 
 ### 5.5 Catalog and preferences
 
@@ -755,7 +766,8 @@ and other parts. A recipe also stays its owner's while a version of it remains. 
 its SQL, and the batch commits only while no row it writes belongs to someone else. Otherwise nothing changes,
 no change is recorded, and the mutation gets a rejected receipt: `recipe_not_owned`,
 `catalog_row_not_editable`, or `record_not_owned`. The rest of the push goes on. `owned-rows.ts` holds the
-rule for live pushes, backfill, and MCP tools alike.
+rule for live pushes, backfill, and MCP tools alike. A recipe, version, or meal that gives two of its parts of
+one kind the same ID is rejected as `part_id_repeated`, because D1 can hold only one of them.
 
 ### 8.2 Ordering and reconciliation
 
@@ -784,7 +796,8 @@ Interactive outbox mutations run first. Historical current-state backfill sends 
 256 KiB once per 30 seconds while foregrounded and online, pauses for `Save-Data`, and persists every
 checkpoint. Priority is upcoming/recent meals and referenced recipes, then older meals, recipes, and focused
 check-ins. A profile's recipe versions backfill before its recipes, so the Worker holds a recipe's versions
-when it compares the recipe with its newest one (§5.2). It never reconstructs edit history Maal did not store.
+when it compares the recipe with its newest one (§5.2). A household record that gets no receipt waits until the
+others have gone. It never reconstructs edit history Maal did not store.
 
 Ordinary changes remain 90 days; tombstones remain one year. A cursor below the retained floor receives
 `bootstrap_required`. A server-acknowledged local ID absent from the authoritative snapshot is deleted, not
@@ -898,9 +911,8 @@ receiving new versions once no recipe-following meal there follows the recipe.
   purged recipe is rejected as `tombstoned_entity`. A meal that already follows a recipe keeps syncing
   after the recipe is deleted or purged.
 - **Fan-out.** The D1 transaction that commits a version also appends it to every household that holds a
-  live recipe-following meal of its recipe and that its owner belongs to. It commits only while no
-  recipe-following meal of the recipe was written since it listed those households and the owner still
-  belongs to each of them. A meal that starts
+  live recipe-following meal of its recipe and that its owner belongs to. It commits only while those are
+  still exactly the households that receive it. A meal that starts
   following a recipe its household did not follow yet appends every version of the recipe, and commits
   only while no version of the recipe was written since it read them. Each bootstrap page carries the
   versions of the recipes its recipe-following meals follow.

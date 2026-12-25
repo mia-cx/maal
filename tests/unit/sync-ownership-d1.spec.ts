@@ -842,39 +842,48 @@ test('the tools of an MCP key can’t write someone else’s recipe either', asy
 	expect(await everything()).toEqual(before);
 });
 
-test('nobody can hold up a member’s departure with a part ID it will need', async () => {
-	const parts = newParts();
-	const hers = recipe('alice', uuidv7(), parts);
-	const followed = followingMeal(FAMILY, idOf(hers));
-	for (const write of [hers, versionOf(hers), followed]) await send('alice', [write]);
-	// A copy's part IDs follow from the meal's ID, so a former member can know them.
-	const taken = derivedId(idOf(followed), parts.ingredients);
-	await send('mallory', [meal(OTHER, uuidv7(), { ...newParts(), ingredients: taken })]);
-	const ingredients = (household: string) =>
-		database
-			.prepare(
-				`SELECT i.id, i.original_text FROM meal_ingredients i JOIN meals m ON m.id = i.meal_id
+test.each(['before it starts', 'right before it is written'])(
+	'nobody can hold up a member’s departure with a part ID it will need, %s',
+	async (moment) => {
+		const parts = newParts();
+		const hers = recipe('alice', uuidv7(), parts);
+		const followed = followingMeal(FAMILY, idOf(hers));
+		for (const write of [hers, versionOf(hers), followed]) await send('alice', [write]);
+		// A copy's part IDs follow from the meal's ID, so a former member can know them.
+		const taken = derivedId(idOf(followed), parts.ingredients);
+		const take = async () => {
+			const other = meal(OTHER, uuidv7(), { ...newParts(), ingredients: taken });
+			await expect(send('mallory', [other])).resolves.toEqual(['accepted']);
+		};
+		if (moment === 'before it starts') await take();
+		const target =
+			moment === 'before it starts' ? database : commitBeforeBatch(database, () => take());
+		const ingredients = (household: string) =>
+			database
+				.prepare(
+					`SELECT i.id, i.original_text FROM meal_ingredients i JOIN meals m ON m.id = i.meal_id
 				 WHERE m.household_id = ?`
-			)
-			.bind(household)
-			.all()
-			.then(({ results }) => results);
+				)
+				.bind(household)
+				.all()
+				.then(({ results }) => results);
 
-	await new HouseholdAdministrationRepository(database).markMembershipRevoked(
-		`alice:${FAMILY}`,
-		new Date().toISOString()
-	);
+		await new HouseholdAdministrationRepository(target).markMembershipRevoked(
+			`alice:${FAMILY}`,
+			new Date().toISOString()
+		);
 
-	await expect(ingredients(OTHER)).resolves.toEqual([{ id: taken, original_text: OTHER }]);
-	await expect(ingredients(FAMILY)).resolves.toEqual([
-		{ id: expect.not.stringContaining(taken), original_text: 'alice' }
-	]);
-	await expect(
-		database
-			.prepare("SELECT status FROM household_memberships WHERE workos_user_id = 'alice'")
-			.first()
-	).resolves.toEqual({ status: 'revoked' });
-});
+		await expect(ingredients(OTHER)).resolves.toEqual([{ id: taken, original_text: OTHER }]);
+		await expect(ingredients(FAMILY)).resolves.toEqual([
+			{ id: expect.not.stringContaining(taken), original_text: 'alice' }
+		]);
+		await expect(
+			database
+				.prepare("SELECT status FROM household_memberships WHERE workos_user_id = 'alice'")
+				.first()
+		).resolves.toEqual({ status: 'revoked' });
+	}
+);
 
 test('nobody can hold up a member’s departure with foods and units nobody has', async () => {
 	const hers = recipe('alice');

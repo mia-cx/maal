@@ -213,6 +213,13 @@ describe('who can fetch an uploaded picture', () => {
 		expect(await get(as('bob', [], picture))).toBe(404);
 	});
 
+	test('a household keeps it when the copy comes from the recipe itself', async () => {
+		await followRecipe('alice', 'org_home', recipe);
+		await run('DELETE FROM recipe_versions WHERE recipe_id = ?', recipe.id);
+		await leave('org_home', 'alice');
+		expect(await get(as('bob', ['org_home'], picture))).toBe(200);
+	});
+
 	test('a household also sees one that uploads only after its owner left', async () => {
 		const late = await newPictureId('alice', OTHER_PICTURE.buffer);
 		await followRecipe('alice', 'org_home', await addRecipe('alice', late));
