@@ -12,6 +12,7 @@ import {
 	listRecoverableRecipes,
 	listRecipes,
 	permanentlyDeleteRecipe,
+	readRecipeLibrary,
 	restoreRecipe,
 	runForegroundRecipeRetention,
 	runRecipeRetention,
@@ -310,6 +311,44 @@ describe('offline recipe commands and queries', () => {
 			recipe.id
 		]);
 		expect(await outboxKinds(database)).toEqual({ recipe: 1, recipeVersion: 1 });
+	});
+
+	test('a damaged recipe hides nothing else and stays as it is', async () => {
+		const database = await openDatabase();
+		const add = (title: string) =>
+			commitImportedRecipeCandidate(database, context('2025-01-01T00:00:00.000Z'), {
+				...importedCandidate(),
+				title
+			});
+		const [active, deleted, expired, damaged] = [
+			await add('Active soup'),
+			await add('Deleted soup'),
+			await add('Expired soup'),
+			await add('Damaged soup')
+		];
+		await deleteRecipe(database, context(at(20)), deleted.id);
+		await deleteRecipe(database, context('2025-01-02T00:00:00.000Z'), expired.id);
+		await database.recipes.update(damaged.id, { title: 42 });
+		const before = await database.recipes.get(damaged.id);
+		let rowsRead = 0;
+		database.recipes.hook('reading', (row) => {
+			rowsRead += 1;
+			return row;
+		});
+
+		const library = await readRecipeLibrary(database, 'user_alice', new Date(at(21)));
+
+		expect(library.active.map(({ id }) => id)).toEqual([active.id]);
+		expect(library.recoverable.map(({ id }) => id)).toEqual([deleted.id]);
+		expect(library.unreadableIds).toEqual([damaged.id]);
+		expect(rowsRead).toBe(4);
+		expect((await searchRecipes(database, 'user_alice', 'soup')).map(({ id }) => id)).toEqual([
+			active.id
+		]);
+		expect((await runRecipeRetention(database, context(at(21)))).purgedRecipeIds).toEqual([
+			expired.id
+		]);
+		expect(await database.recipes.get(damaged.id)).toEqual(before);
 	});
 
 	test('soft-deletes and restores within the recovery window as new mutations', async () => {

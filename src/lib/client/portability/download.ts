@@ -24,12 +24,19 @@ export const downloadBlob = (blob: Blob, fileName: string): void => {
 	setTimeout(() => URL.revokeObjectURL(url), 0);
 };
 
+/** Saves the profile's archive. Returns how many damaged records it had to leave out. */
 export const downloadPortableArchive = async (
 	database: MaalDatabase,
 	profileId: string
-): Promise<void> => {
+): Promise<number> => {
 	const profile = await database.profiles.get(profileId);
 	if (!profile) throw new TypeError('The export profile is no longer available.');
-	const blob = await exportPortableArchive(database, profileId);
+	let leftOut = 0;
+	const blob = await exportPortableArchive(database, profileId, {
+		onLeftOut: (count) => {
+			leftOut = count;
+		}
+	});
 	downloadBlob(blob, portableArchiveFileName(profile.displayName));
+	return leftOut;
 };

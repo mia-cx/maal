@@ -1,6 +1,5 @@
-import { Schema } from 'effect';
-
 import type { MaalDatabase } from '$lib/client/local/database.js';
+import { decodeRows } from '$lib/client/local/decode-rows.js';
 import { readRecipeVersions } from '$lib/client/recipes/versions.js';
 import { LocalDecodeError } from '$lib/domain/contracts/errors.js';
 import {
@@ -13,21 +12,24 @@ import {
 	isRecipeFollowingMeal,
 	type LiveMeal,
 	type MealAggregate,
-	type MealCheckIn,
 	type RecipeFollowingMeal
 } from '$lib/domain/meals/schema.js';
 import type { ContentVersion } from '$lib/domain/recipes/versions.js';
 
-const decodeCheckIn = (row: unknown): MealCheckIn => {
-	try {
-		return Schema.decodeUnknownSync(MealCheckInSchema)(row);
-	} catch {
-		throw new LocalDecodeError({
-			operation: 'decode meal check-in',
-			message: 'A local check-in did not match its contract.'
-		});
-	}
-};
+export interface LocalMealResolutionContext extends MealResolutionContext {
+	/**
+	 * False when a damaged recipe version or check-in is left out of this context. The meal can still
+	 * be shown, but it may resolve to another version than it should, so nothing may be stored from it.
+	 */
+	readonly complete: boolean;
+}
+
+export interface LocalMealResolution {
+	readonly contextOf: (meal: RecipeFollowingMeal) => LocalMealResolutionContext;
+	/** Recipes with a version that could not be read. */
+	readonly unreadableRecipeIds: string[];
+	readonly unreadableCheckInIds: string[];
+}
 
 /**
  * Reads what these meals resolve against on this device: the versions of their recipes, their
@@ -39,9 +41,15 @@ const decodeCheckIn = (row: unknown): MealCheckIn => {
 export const loadMealResolution = async (
 	database: MaalDatabase,
 	meals: readonly LiveMeal[]
-): Promise<(meal: RecipeFollowingMeal) => MealResolutionContext> => {
+): Promise<LocalMealResolution> => {
 	const following = meals.filter(isRecipeFollowingMeal);
-	if (following.length === 0) return () => ({ versions: [], checkIns: [], timeZone: null });
+	if (following.length === 0) {
+		return {
+			contextOf: () => ({ versions: [], checkIns: [], timeZone: null, complete: true }),
+			unreadableRecipeIds: [],
+			unreadableCheckInIds: []
+		};
+	}
 	const householdIds = [...new Set(following.map(({ householdId }) => householdId))];
 	const [versions, checkInRows, households] = await Promise.all([
 		readRecipeVersions(
@@ -54,36 +62,47 @@ export const loadMealResolution = async (
 			.toArray(),
 		database.households.bulkGet(householdIds)
 	]);
-	const versionsByRecipe = Map.groupBy(versions, ({ recipeId }) => recipeId);
-	const checkInsByMeal = Map.groupBy(checkInRows.map(decodeCheckIn), ({ mealId }) => mealId);
+	const checkIns = decodeRows(MealCheckInSchema, checkInRows);
+	const versionsByRecipe = Map.groupBy(versions.decoded, ({ recipeId }) => recipeId);
+	const checkInsByMeal = Map.groupBy(checkIns.decoded, ({ mealId }) => mealId);
+	const damagedRecipes = new Set(versions.damaged.map(({ recipeId }) => String(recipeId)));
+	const damagedMeals = new Set(checkIns.damaged.map(({ mealId }) => String(mealId)));
 	const timeZones = new Map(
 		householdIds.map((id, index) => [id, households[index]?.timezone ?? null] as const)
 	);
-	return (meal) => ({
-		versions: versionsByRecipe.get(meal.sourceRecipeId) ?? [],
-		checkIns: checkInsByMeal.get(meal.id) ?? [],
-		timeZone: timeZones.get(meal.householdId) ?? null
-	});
+	return {
+		contextOf: (meal) => ({
+			versions: versionsByRecipe.get(meal.sourceRecipeId) ?? [],
+			checkIns: checkInsByMeal.get(meal.id) ?? [],
+			timeZone: timeZones.get(meal.householdId) ?? null,
+			complete: !damagedRecipes.has(meal.sourceRecipeId) && !damagedMeals.has(meal.id)
+		}),
+		unreadableRecipeIds: [...damagedRecipes],
+		unreadableCheckInIds: checkIns.damaged.map(({ id }) => id)
+	};
 };
 
-/** Live meals as readers show them; a meal whose version is not here yet is left out. */
-export const resolveLocalMeals = async (
-	database: MaalDatabase,
-	meals: readonly LiveMeal[]
-): Promise<MealAggregate[]> => {
-	const contextOf = await loadMealResolution(database, meals);
-	return meals.flatMap((meal) => {
-		const resolved = resolveMeal(
-			meal,
-			isRecipeFollowingMeal(meal) ? contextOf(meal) : { versions: [], checkIns: [], timeZone: null }
-		);
-		return resolved === null ? [] : [resolved];
-	});
-};
+/** The meal as readers show it, or null while its version is not here or cannot be read. */
+export const resolveLocalMeal = (
+	meal: LiveMeal,
+	{ contextOf }: Pick<LocalMealResolution, 'contextOf'>
+): MealAggregate | null =>
+	isRecipeFollowingMeal(meal) ? resolveMeal(meal, contextOf(meal)) : meal;
 
-/** The version a recipe-following meal resolves to on this device, or null while it is missing. */
+/**
+ * The version a recipe-following meal resolves to on this device, for a write that stores it. Null
+ * while it is missing. Refuses when a damaged record could have decided on another version.
+ */
 export const resolveLocalMealVersion = async (
 	database: MaalDatabase,
 	meal: RecipeFollowingMeal
-): Promise<ContentVersion | null> =>
-	resolveMealVersion(meal, (await loadMealResolution(database, [meal]))(meal));
+): Promise<ContentVersion | null> => {
+	const context = (await loadMealResolution(database, [meal])).contextOf(meal);
+	if (!context.complete) {
+		throw new LocalDecodeError({
+			operation: 'resolve meal version',
+			message: 'Part of this meal could not be read, so it was not changed.'
+		});
+	}
+	return resolveMealVersion(meal, context);
+};
