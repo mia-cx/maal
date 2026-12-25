@@ -18,7 +18,8 @@ motion she keeps both paws on the table and watches the dish.
 	const reach = 56;
 	const radius = reach + 9;
 	const clip = $props.id();
-	const extension = new Tween(0);
+	const elapsed = new Tween(0);
+	const duration = 450;
 	const lids = new Tween(0, { easing: quadInOut });
 
 	let drawing: SVGSVGElement;
@@ -29,8 +30,21 @@ motion she keeps both paws on the table and watches the dish.
 	let visible = $state(false);
 	let hidden = $state(false);
 	let lastMove = 0;
-	const swatting = $derived(Boolean(extension.current || extension.target));
-	const joint = $derived(pose(extension.current));
+	const swatting = $derived(elapsed.target > 0);
+	// All parts share one clock. The head leads the paw and settles just after it.
+	const phase = (from: number, to: number) =>
+		Math.min(1, Math.max(0, (elapsed.current - from) / (to - from)));
+	const pull = $derived(quadInOut(phase(0, 80)) - quadInOut(phase(80, 175)));
+	const extension = $derived(quadInOut(phase(80, 180)) - cubicInOut(phase(180, 400)));
+	const recoil = $derived(quadInOut(phase(255, 350)) - quadInOut(phase(350, duration)));
+	const lean = $derived(extension - pull - recoil * 0.3);
+	const side = $derived(strike.paw === paws[0] ? -1 : 1);
+	const headX = $derived(side * lean * (strike.x / reach + 1));
+	const headY = $derived(-2 + 3 * pull + (3 * extension * strike.y) / reach - recoil);
+	const angle = $derived(side * lean * 2.5);
+	const leftEar = $derived(side === -1 ? -5 * extension : 0);
+	const rightEar = $derived(side === 1 ? 5 * extension : 0);
+	const joint = $derived(pose(extension));
 	const mirror = 'translate(238 0) scale(-1 1)';
 
 	$effect(() => {
@@ -73,11 +87,11 @@ motion she keeps both paws on the table and watches the dish.
 		const tilt = Math.atan2(-strike.x, strike.y) * degrees;
 		// Keep the elbow at the lip of the table. The upper arm pivots at
 		// the shoulder and the forearm foreshortens as it turns towards us.
-		const shoulderX = over ? 159 : paws[1] - 12 * t;
-		const shoulderY = over ? 92 : table + upper - 2 - 12 * t;
+		const shoulderX = over ? 159 : paws[1];
+		const shoulderY = over ? 92 : table + upper - 2 - 21 * t;
 		const bend = over
 			? Math.atan2(25, 16 + (x - paws[1]) / 3)
-			: Math.atan2(18 * t + (x - paws[1]) / 4, 24) - Math.PI / 2;
+			: Math.atan2(24 * t + (x - paws[1]) / 2, 19) - Math.PI / 2;
 		const projectedUpper = over ? 26 : upper;
 		const elbowX = shoulderX + projectedUpper * Math.cos(bend);
 		const elbowY = shoulderY + projectedUpper * Math.sin(bend);
@@ -101,12 +115,12 @@ motion she keeps both paws on the table and watches the dish.
 		const dy = y - table;
 		const distance = Math.hypot(dx, dy);
 		if (distance > radius + 14) nearby = false;
-		if (nearby || distance > radius || extension.current) return;
+		if (nearby || distance > radius || swatting) return;
 		nearby = true;
 		const scale = reach / Math.max(distance, reach);
 		strike = { paw, x: dx * scale, y: dy * scale };
-		await extension.set(1, { duration: 100, easing: quadInOut });
-		await extension.set(0, { duration: 220, easing: cubicInOut });
+		await elapsed.set(duration, { duration });
+		void elapsed.set(0, { duration: 0 });
 	}
 
 	const follow = ({ clientX, clientY, pointerType, type }: PointerEvent) => {
@@ -135,7 +149,7 @@ motion she keeps both paws on the table and watches the dish.
 	$effect(() => {
 		if (prefersReducedMotion.current) {
 			relax();
-			void extension.set(0, { duration: 0 });
+			void elapsed.set(0, { duration: 0 });
 		}
 		return () => cancelAnimationFrame(frame);
 	});
@@ -155,50 +169,6 @@ motion she keeps both paws on the table and watches the dish.
 	stroke-linejoin="round"
 	aria-hidden="true"
 >
-	<path
-		clip-path="url(#{clip})"
-		fill="var(--fur)"
-		d="M59 124Q43 101 48 73Q47 47 53 10Q54 3 62 9L95 37Q120 31 146 38L181 12Q189 6 188 17L184 75Q191 100 175 124Z"
-	/>
-	<g stroke="none" fill="var(--soft)">
-		<path d="M60 21L83 40Q70 46 61 57Q58 40 60 21ZM180 24L157 41Q169 47 178 58Q180 41 180 24Z" />
-		<ellipse cx="119" cy="101" rx="25" ry="15" />
-	</g>
-	<path
-		stroke="var(--stripe)"
-		stroke-width="5"
-		d="M119 41V55M105 42Q104 49 107 55M133 43Q134 49 131 55M56 67Q64 68 69 72M56 78Q63 78 68 80M179 67Q171 68 166 72M180 78Q173 78 168 80"
-	/>
-	<g fill="#fff" stroke-width="3">
-		<ellipse cx="96" cy="73" rx="16" ry="19" transform="rotate(8 96 73)" />
-		<ellipse cx="142" cy="72" rx="15" ry="19" />
-	</g>
-	<g class="pupils" fill="var(--ink)" stroke="none" style:--x="{look.x}px" style:--y="{look.y}px">
-		<ellipse cx="96" cy="73" rx="7.5" ry="10" />
-		<ellipse cx="142" cy="72" rx="7" ry="10" />
-		<circle cx="98.5" cy="69" r="2.4" fill="#fff" />
-		<circle cx="144.5" cy="68" r="2.4" fill="#fff" />
-	</g>
-	{#if lids.current}
-		<g clip-path="url(#{clip}-eyes)" stroke-width="3" fill="var(--fur)">
-			{#each [96, 142] as cx (cx)}
-				<g transform="translate({cx} {cx === 96 ? 73 : 72})">
-					<path transform="translate(0 {31 * (lids.current - 1)})" d="M-21 -31H21V9Q0 -5 -21 9Z" />
-					<path transform="translate(0 {22 * (1 - lids.current)})" d="M-21 31H21V9Q0 -5 -21 9Z" />
-				</g>
-			{/each}
-		</g>
-	{/if}
-	<path d="M114 94l6 5 6-6Z" fill="var(--ink)" stroke-width="2" />
-	<path d="M108 103q7 6 12-4 5 10 12 3" stroke-width="2.8" />
-	{#snippet whiskers()}
-		<path
-			class="whiskers"
-			stroke-width="3"
-			d="M83 94Q52 84 13 79M88 99Q46 94 9 99M85 104Q52 105 24 118M155 94Q190 83 225 80M151 99Q193 95 230 100M154 104Q186 105 214 117"
-		/>
-	{/snippet}
-	{#if strike.y <= 0}{@render whiskers()}{/if}
 	<defs>
 		<clipPath id="{clip}-eyes">
 			<ellipse cx="96" cy="73" rx="18.25" ry="21.25" transform="rotate(8 96 73)" />
@@ -207,7 +177,14 @@ motion she keeps both paws on the table and watches the dish.
 		<clipPath id={clip}><rect x="-40" y="-20" width="320" height={table + 20} /></clipPath>
 		<path id="{clip}-upper" d="M0 -10 Q16 -18 32 -15 A15 15 0 0 1 32 15 Q15 18 0 10" />
 	</defs>
-	{#if extension.current}
+	<g clip-path="url(#{clip})">
+		<path
+			fill="var(--fur)"
+			transform="rotate({-side * 2 * extension} 119 113)"
+			d="M54 132Q54 94 82 90H156Q185 93 184 132Z"
+		/>
+	</g>
+	{#if extension}
 		<g transform={strike.paw === paws[0] ? mirror : undefined}>
 			{#if joint.over}
 				<ellipse
@@ -217,13 +194,13 @@ motion she keeps both paws on the table and watches the dish.
 					ry="5"
 					stroke="none"
 					fill="var(--ink)"
-					opacity={0.18 * extension.current ** 4}
+					opacity={0.18 * extension ** 4}
 				/>
 			{/if}
 			<g
 				clip-path={joint.over ? undefined : `url(#${clip})`}
 				fill="var(--fur)"
-				opacity={Math.min(1, extension.current * 4)}
+				opacity={Math.min(1, extension * 4)}
 			>
 				<!-- Ink the outside of the joint, leaving no seam across the bend. -->
 				{#each [8, 0] as width (width)}
@@ -240,11 +217,71 @@ motion she keeps both paws on the table and watches the dish.
 			</g>
 		</g>
 	{/if}
-	{#if strike.y > 0}{@render whiskers()}{/if}
+	<g clip-path="url(#{clip})">
+		<g transform="translate({headX} {headY}) rotate({angle} 119 113)">
+			<path
+				fill="var(--fur)"
+				d="M59 105Q43 96 48 73Q47 47 {53 + leftEar} 10q1-7 9-1L95 37Q120 31 146 38L{181 +
+					rightEar} 12q8-6 7 5L184 75Q191 98 174 106Q119 128 59 105Z"
+			/>
+			<g stroke="none" fill="var(--soft)">
+				<path
+					d="M{60 + leftEar} 21L83 40Q70 46 61 57Q58 40 {60 + leftEar} 21ZM{180 +
+						rightEar} 24L157 41Q169 47 178 58Q180 41 {180 + rightEar} 24Z"
+				/>
+				<ellipse cx="119" cy="100" rx="25" ry="14" />
+			</g>
+			<path
+				stroke="var(--stripe)"
+				stroke-width="5"
+				d="M119 41V55M105 42Q104 49 107 55M133 43Q134 49 131 55M56 67Q64 68 69 72M56 78Q63 78 68 80M179 67Q171 68 166 72M180 78Q173 78 168 80"
+			/>
+			<g fill="#fff" stroke-width="3">
+				<ellipse cx="96" cy="73" rx="16" ry="19" transform="rotate(8 96 73)" />
+				<ellipse cx="142" cy="72" rx="15" ry="19" />
+			</g>
+			<g
+				class="pupils"
+				fill="var(--ink)"
+				stroke="none"
+				style:--x="{look.x}px"
+				style:--y="{look.y}px"
+			>
+				<ellipse cx="96" cy="73" rx={7.5 + 2 * pull} ry={10 + pull} />
+				<ellipse cx="142" cy="72" rx={7 + 2 * pull} ry={10 + pull} />
+				<circle cx="98.5" cy="69" r="2.4" fill="#fff" />
+				<circle cx="144.5" cy="68" r="2.4" fill="#fff" />
+			</g>
+			{#if lids.current}
+				<g clip-path="url(#{clip}-eyes)" stroke-width="3" fill="var(--fur)">
+					{#each [96, 142] as cx (cx)}
+						<g transform="translate({cx} {cx === 96 ? 73 : 72})">
+							<path
+								transform="translate(0 {31 * (lids.current - 1)})"
+								d="M-21 -31H21V9Q0 -5 -21 9Z"
+							/>
+							<path
+								transform="translate(0 {22 * (1 - lids.current)})"
+								d="M-21 31H21V9Q0 -5 -21 9Z"
+							/>
+						</g>
+					{/each}
+				</g>
+			{/if}
+			<path d="M114 94l6 5 6-6Z" fill="var(--ink)" stroke-width="2" />
+			<path d="M108 103q7 6 12-4 5 10 12 3" stroke-width="2.8" />
+			<path
+				class="whiskers"
+				transform="rotate({-side * 1.5 * (pull + extension - recoil)} 119 99)"
+				stroke-width="3"
+				d="M83 94Q52 84 13 79M88 99Q46 94 9 99M85 104Q52 105 24 118M155 94Q190 83 225 80M151 99Q193 95 230 100M154 104Q186 105 214 117"
+			/>
+		</g>
+	</g>
 	{#each paws as paw (paw)}
-		{@const t = strike.paw === paw ? extension.current : 0}
+		{@const t = strike.paw === paw ? extension : 0}
 		<g transform={paw === paws[0] ? mirror : undefined}>
-			<g transform={t ? joint.paw : `translate(${paws[1]} ${table})`}>
+			<g transform={t ? joint.paw : `translate(${paws[1]} ${table + 1.5 * extension})`}>
 				<path fill="#fff" d="M-19 3c-2-26 37-29 38-4q1 14-12 12-6 6-13 1-11 3-13-9Z" />
 				<path d="M-7 12l-1-5m15 4-1-5" stroke-width="3" />
 				<g opacity={joint.over ? 0 : Math.max(0, t * 2 - 1)} stroke="none" fill="#ff9e90">
