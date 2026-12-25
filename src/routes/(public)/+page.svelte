@@ -95,8 +95,9 @@
 
 	<main>
 		<Hero />
-		<TimerScene />
 
+		<!-- The week calendar comes first, because it is what Maal is. The pinned scenes (the crooked
+		     week, the timer and the month) each have an ordinary one between them. -->
 		<section class="board">
 			<div class="copy">
 				<h2>{m.landing_board_title()}</h2>
@@ -107,6 +108,7 @@
 
 		<CrookedWeek />
 		<CheckInScene />
+		<TimerScene />
 		<ServingsScene />
 		<ZoomOut />
 
