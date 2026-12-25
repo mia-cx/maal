@@ -194,6 +194,27 @@ describe('who can fetch an uploaded picture', () => {
 		expect((await getPicture(as('bob', [], picture))).status).toBe(404);
 	});
 
+	test('a household also sees one that uploads only after its owner left', async () => {
+		const late = uuidv7();
+		await addRecipe('alice', late);
+		await addMealCopy('org_home', late);
+		await addHousehold('org_new', ['alice']);
+		await new HouseholdAdministrationRepository(database).markMembershipRevoked(
+			'org_home:alice',
+			NOW
+		);
+		expect((await getPicture(as('bob', ['org_home'], late))).status).toBe(404);
+		expect((await putPicture(as('alice', ['org_new'], late), upload())).status).toBe(204);
+		expect((await getPicture(as('bob', ['org_home'], late))).status).toBe(200);
+	});
+
+	test('its owner cannot replace it with another one', async () => {
+		const request = as('alice', ['org_home'], picture);
+		expect((await putPicture(request, upload(webp(9, 9)))).status).toBe(204);
+		const response = await getPicture(request);
+		expect(new Uint8Array(await response.arrayBuffer())).toEqual(PICTURE);
+	});
+
 	test('nobody uploads or fetches without the plan', async () => {
 		await run("UPDATE billing_subscriptions SET status = 'canceled'");
 		await addMealCopy('org_home', picture);
@@ -239,6 +260,31 @@ describe('the nightly cleanup', () => {
 	test('leaves a new upload whose recipe has not synced yet', async () => {
 		expect(await deleteUnusedPictures({ database, bucket }, NOW)).toBe(0);
 		expect(await leftInStorage()).toEqual({ rows: 1, objects: 1 });
+	});
+
+	test('never loses a picture that is uploaded again while it is being deleted', async () => {
+		const request = as('alice', ['org_home'], picture);
+		let during: Response | undefined;
+		const uploadsFirst = {
+			delete: async (keys: string[]) => {
+				during = await putPicture(request, upload());
+				await bucket.delete(keys);
+			}
+		} as unknown as R2Bucket;
+		await deleteUnusedPictures({ database, bucket: uploadsFirst }, A_MONTH_LATER);
+		// The device tries again later.
+		expect(during?.status).toBe(503);
+		expect((await putPicture(request, upload())).status).toBe(204);
+		expect((await getPicture(request)).status).toBe(200);
+	});
+
+	test('finishes what an interrupted run began', async () => {
+		const failing = { delete: () => Promise.reject(new Error('R2 is down')) } as never;
+		await expect(
+			deleteUnusedPictures({ database, bucket: failing }, A_MONTH_LATER)
+		).rejects.toThrow('R2 is down');
+		expect(await cleanUp()).toBe(1);
+		expect(await leftInStorage()).toEqual({ rows: 0, objects: 0 });
 	});
 
 	test('keeps a deleted account’s picture for the household that shows it, without their ID', async () => {

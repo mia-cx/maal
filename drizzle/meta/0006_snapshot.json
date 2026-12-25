@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "cac55d18-545b-4db0-8fc5-5bd2ea68bfa1",
+  "id": "fc41e6fe-fc90-4e34-8e1e-81189379f67d",
   "prevId": "48c9ffc3-75db-4f27-b99c-36ae2bae09ea",
   "tables": {
     "household_appliances": {
@@ -2331,27 +2331,19 @@
           "notNull": false,
           "autoincrement": false
         },
-        "content_type": {
-          "name": "content_type",
+        "uploaded_at": {
+          "name": "uploaded_at",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
         },
-        "bytes": {
-          "name": "bytes",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "created_at": {
-          "name": "created_at",
+        "deleting_since": {
+          "name": "deleting_since",
           "type": "text",
           "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {
@@ -2361,6 +2353,14 @@
             "owner_user_id"
           ],
           "isUnique": false
+        },
+        "pictures_deleting_idx": {
+          "name": "pictures_deleting_idx",
+          "columns": [
+            "deleting_since"
+          ],
+          "isUnique": false,
+          "where": "\"pictures\".\"deleting_since\" IS NOT NULL"
         }
       },
       "foreignKeys": {
@@ -2380,12 +2380,7 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
-      "checkConstraints": {
-        "pictures_content_type_check": {
-          "name": "pictures_content_type_check",
-          "value": "\"pictures\".\"content_type\" IN ('image/webp', 'image/jpeg')"
-        }
-      }
+      "checkConstraints": {}
     },
     "account_deletion_requests": {
       "name": "account_deletion_requests",

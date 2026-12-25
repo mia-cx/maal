@@ -172,7 +172,7 @@ read-only member keeps their own recipes, preferences, and settings.
   write committing in between makes it read again, and household sync sends them to the remaining
   members. An edit the leaver made offline before leaving but uploaded after does not reach the copies.
   The batch also records which of the leaver's uploaded pictures the household's meals show, so the remaining
-  members keep seeing them (§7.6).
+  members keep seeing them, also when the leaver's device uploads one only later (§7.6).
 - **Membership revoked on this device:** retain a read-only detached snapshot. It can be exported or
   explicitly forked with new IDs; it never uploads under the former household identity. When a local
   profile's membership ends, the device copies that household's meals of the profile's recipes, locally
@@ -693,9 +693,13 @@ D1 transaction. D1 sequence—not request/client time—wins routine live confli
 
 ### 7.6 Uploaded pictures
 
-- `pictures`: `id` PK, nullable `owner_user_id`, `content_type`, `bytes`, `created_at`. R2 holds the file under
-  `pictures/<id>`, which names no person. Deleting the owner's `users` row sets the owner to null.
+- `pictures`: `id` PK, nullable `owner_user_id`, `uploaded_at`, nullable `deleting_since`. R2 holds the file and
+  its type under `pictures/<id>`, which names no person. Deleting the owner's `users` row sets the owner to null.
 - `household_pictures`: PK `(household_id, picture_id)`; the pictures a household keeps after their owner left.
+  When one has not uploaded yet, the batch that ends the membership adds its `pictures` row for the leaver, but
+  only when a recipe of the leaver's own names it.
+
+A stored picture never changes. Its owner can send it again, and the first file stays.
 
 **Who may see one.** The Worker decides on every request, and naming a picture never gives access to it:
 
@@ -707,13 +711,15 @@ D1 transaction. D1 sequence—not request/client time—wins routine live confli
 Both need the Maal plan. Everyone else gets the same `404` as for a picture that does not exist.
 
 **Limits.** 3 MiB for each picture and 1,000 pictures for each person. The Worker checks that the file is a WebP
-or JPEG without metadata.
+or JPEG without metadata, to its last byte.
 
-**Deletion.** The last step of the nightly job deletes every picture that is older than 7 days and that no
-recipe or version of its owner and no meal of a household that may see it uses. It looks at what the other purges
-left, so deleting a recipe for good, an account, or a household needs no picture step of its own. It deletes the
-file before the row, so an interrupted run finds the picture again. The 7 days cover an upload whose recipe has
-not synced yet.
+**Deletion.** The last step of the nightly job deletes every picture whose last upload is more than 7 days ago
+and that no recipe or version of its owner and no meal of a household that may see it uses. It looks at what the
+other purges left, so deleting a recipe for good, an account, or a household needs no picture step of its own. One
+statement finds these pictures and sets `deleting_since`, so a use that commits at the same time either keeps its
+picture or comes after the deletion. Then the job deletes the file and last the row, so an interrupted run finds
+the picture again. An upload in between gets a `503`, and the device sends it again later. The 7 days cover an
+upload whose recipe has not synced yet.
 
 ## 8. Sync protocol
 
@@ -943,7 +949,8 @@ V1 portable archives are unencrypted ZIP files with:
 
 Pictures go in newest first until the archive reaches its size limit, and the export says how many did not fit
 or are not on the device yet. An importer who is not the exporter gets copies of the pictures under new IDs for
-the records that become their own, because a picture on the server has one owner.
+the records that become their own, because a picture on the server has one owner. An import also brings a
+picture that a record already on the device shows and the device does not have.
 
 The active user may export everything they can see, including complete accessible household snapshots and
 recoverable deleted recipes. `meals.json` holds both meal kinds. A recipe-following meal stays a reference
@@ -990,8 +997,10 @@ silently win by timestamp.
   asks the website for a readable copy first. Without permission to read it, the browser hides the response and
   counts far more than its size: Chromium 149 counted 8.9 MB for a 300 KB photo, against 0.3 MB for a readable
   one. The cache holds at most 250 MB and 5% of the browser's quota, counts 10 MB for each hidden photo, and
-  drops its oldest photos first. A device without space left drops all of them to make room for recipes. A proxy
-  through the Worker would avoid the difference, but free use never calls it.
+  drops its oldest photos first. A device without space left drops all of them to make room for recipes. A
+  readable copy older than a day still shows at once, and the service worker then fetches it again. A hidden one
+  only shows offline and is never replaced, because a hidden response can be an error page. A proxy through
+  the Worker would avoid the difference, but free use never calls it.
 - The service worker does not own domain state in v1. Later background sync must acquire the same Dexie
   per-auth-slot lease as the page and pass the identical protocol test suite.
 

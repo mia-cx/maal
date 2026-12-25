@@ -1,6 +1,5 @@
-import { index, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
-import { createdAt, enumCheck } from './common.js';
-import { pictureTypeValues } from './enums.js';
+import { sql } from 'drizzle-orm';
+import { index, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import { households, users } from './identity.js';
 
 /** An uploaded picture. R2 holds its bytes under the same ID (spec §7.6). */
@@ -12,13 +11,16 @@ export const pictures = sqliteTable(
 		ownerUserId: text('owner_user_id').references(() => users.workosUserId, {
 			onDelete: 'set null'
 		}),
-		contentType: text('content_type', { enum: pictureTypeValues }).notNull(),
-		bytes: integer('bytes').notNull(),
-		createdAt: createdAt()
+		/** The last upload, or when a household started waiting for one from someone who left. */
+		uploadedAt: text('uploaded_at').notNull(),
+		/** Set while the nightly job deletes the file. Nobody sees the picture any more. */
+		deletingSince: text('deleting_since')
 	},
 	(table) => [
 		index('pictures_owner_idx').on(table.ownerUserId),
-		enumCheck('pictures_content_type_check', table.contentType, pictureTypeValues)
+		index('pictures_deleting_idx')
+			.on(table.deletingSince)
+			.where(sql`${table.deletingSince} IS NOT NULL`)
 	]
 );
 

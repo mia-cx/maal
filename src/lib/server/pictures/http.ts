@@ -5,7 +5,7 @@ import {
 	d1UserSyncCapabilityAuthorizer
 } from '$lib/server/sync/capability.js';
 
-import { findPicture, householdsShowing, readPicture, storePicture } from './store.js';
+import { householdsShowing, pictureOwner, readPicture, storePicture } from './store.js';
 
 export interface PictureRequest {
 	readonly database: D1Database;
@@ -48,6 +48,8 @@ export const putPicture = async (input: PictureRequest, request: Request): Promi
 		now
 	});
 	if (result === 'limit_reached') return refuse(429, 'picture_limit_reached');
+	// The device sends it again once the nightly job is done with the old file.
+	if (result === 'being_deleted') return refuse(503, 'picture_being_deleted');
 	return result === 'taken' ? refuse(409, 'picture_taken') : new Response(null, { status: 204 });
 };
 
@@ -75,9 +77,9 @@ const showsInHousehold = async ({ database, actor, id, now }: PictureRequest): P
 /** Sends a picture to its owner, or to a member of a household that shows it. */
 export const getPicture = async (input: PictureRequest): Promise<Response> => {
 	const { database, bucket, actor, id, now } = input;
-	const picture = isPictureId(id) ? await findPicture(database, id) : null;
-	if (!picture) return notFound();
-	if (picture.ownerUserId === actor.workosUserId) {
+	const owner = isPictureId(id) ? await pictureOwner(database, id) : undefined;
+	if (owner === undefined) return notFound();
+	if (owner === actor.workosUserId) {
 		await d1UserSyncCapabilityAuthorizer.authorize({
 			database,
 			workosUserId: actor.workosUserId,
@@ -89,10 +91,11 @@ export const getPicture = async (input: PictureRequest): Promise<Response> => {
 		return notFound();
 	}
 	const object = await readPicture(bucket, id);
-	if (!object) return notFound();
+	const contentType = object?.httpMetadata?.contentType;
+	if (!object || !contentType) return notFound();
 	return new Response(object.body, {
 		headers: {
-			'content-type': picture.contentType,
+			'content-type': contentType,
 			'content-length': String(object.size),
 			// The device keeps its own copy, and access can end at any time.
 			'cache-control': 'private, no-store',

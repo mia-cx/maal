@@ -9,7 +9,7 @@ import type { CreateRemoteHouseholdRequest } from '$lib/domain/household/adminis
 import { expandWorkOSPermissions } from '$lib/domain/household/permissions.js';
 import { BillingRepository } from '$lib/server/billing/repository.js';
 import { billingOwnerMayLeave } from '$lib/server/billing/transfer.js';
-import { keepLeaverPicturesStatement } from '$lib/server/pictures/store.js';
+import { keepLeaverPicturesStatements } from '$lib/server/pictures/store.js';
 import { newMemberCatalogStatements } from '$lib/server/sync/catalog.js';
 import {
 	MAX_COMMIT_ATTEMPTS,
@@ -434,7 +434,7 @@ export class HouseholdAdministrationRepository {
 				await this.database.batch([
 					...revocation(copies.guard),
 					...copies.statements,
-					keepLeaverPicturesStatement(this.database, householdId, leaverUserIds)
+					...keepLeaverPicturesStatements(this.database, { householdId, leaverUserIds, now })
 				]);
 				return;
 			} catch (cause) {
