@@ -51,7 +51,6 @@
 		storage,
 		takeOutOn,
 		waiting,
-		weekday
 	} from './batches';
 	import CookCheckIn from './cook-check-in.svelte';
 	import LeftoverCheckIn from './leftover-check-in.svelte';
