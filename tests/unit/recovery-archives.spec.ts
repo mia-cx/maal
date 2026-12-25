@@ -19,6 +19,8 @@ import {
 import { createRecipeFromEditor } from '$lib/client/recipes/index.js';
 import type { PortableArchive } from '$lib/domain/portability/schema.js';
 
+import { signIn } from '../fixtures/local-member.js';
+
 const databases: MaalDatabase[] = [];
 const at = '2026-08-21T10:00:00.000Z' as const;
 const metadata = {
@@ -67,6 +69,7 @@ const seedProfile = async (database: MaalDatabase, workosUserId = userId) => {
 
 const seedContent = async (database: MaalDatabase) => {
 	const profileId = await seedProfile(database);
+	await signIn(database);
 	await database.households.put({
 		...metadata,
 		householdId,

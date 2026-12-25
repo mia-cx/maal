@@ -14,6 +14,7 @@ import {
 } from '$lib/client/meals/index.js';
 import { createRecipeFromEditor } from '$lib/client/recipes/commands.js';
 import MenuPage from '../../src/routes/(app)/menu/+page.svelte';
+import { signIn } from '../fixtures/local-member.js';
 
 const timestamp = '2026-08-22T09:00:00.000Z' as const;
 const profileId = uuidv7();
@@ -28,6 +29,7 @@ afterEach(async () => {
 
 test('recipe counters follow local meal and check-in changes', async () => {
 	const database = await getBrowserDatabase();
+	await signIn(database);
 	await database.profiles.put({
 		profileId,
 		workosUserId: 'user_alice',

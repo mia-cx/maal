@@ -17,6 +17,8 @@ import {
 	CURRENT_PROTOCOL_VERSION,
 	CURRENT_SCHEMA_VERSION
 } from '$lib/domain/contracts/versions.js';
+import type { HouseholdPermission } from '$lib/domain/household/contracts.js';
+import { householdWritePermission } from '$lib/domain/household/permissions.js';
 import {
 	SyncBootstrapRequired,
 	SyncCapabilityDenied,
@@ -26,6 +28,7 @@ import {
 	SyncUnauthenticated
 } from '$lib/sync/contracts.js';
 import {
+	HOUSEHOLD_ROLE_REFUSED,
 	HOUSEHOLD_SYNC_ENTITY_KINDS,
 	HouseholdSyncEntityKindSchema,
 	type HouseholdBackfillCheckpoint,
@@ -42,7 +45,8 @@ import {
 	applyHouseholdBootstrap,
 	applyHouseholdMutationReceipts,
 	applyHouseholdPullPage,
-	buildHouseholdSnapshotManifest
+	buildHouseholdSnapshotManifest,
+	dropRefusedHouseholdChanges
 } from './household-apply.js';
 import {
 	resolveLocalHouseholdSyncCapability,
@@ -341,6 +345,7 @@ const prepareBackfill = async (
 	workosUserId: string,
 	householdId: string,
 	deviceId: string,
+	permissions: readonly HouseholdPermission[],
 	now: Date
 ): Promise<{ rows: OutboxRecord[]; checkpoint: HouseholdBackfillCheckpoint } | null> => {
 	const existing = (await scopeOutbox(database, 'household', householdId)).filter(
@@ -366,6 +371,8 @@ const prepareBackfill = async (
 	}
 
 	for (const entityKind of BACKFILL_ENTITY_ORDER) {
+		// The checkpoint stays open: another member on this device, or a new role, may still upload it.
+		if (!permissions.includes(householdWritePermission(entityKind))) continue;
 		const key: [string, string, string] = ['household', householdId, entityKind];
 		const checkpoint = await database.backfillCheckpoints.get(key);
 		if (checkpoint?.state === 'complete') continue;
@@ -577,6 +584,70 @@ export const createHouseholdSyncCoordinator = (
 		return renewed;
 	};
 
+	/** Replaces what this device holds of the household with the server's current version. */
+	const bootstrapAll = async (id: string, renewLease: () => Promise<void>): Promise<void> => {
+		const manifest = await buildHouseholdSnapshotManifest(options.database, options.householdId);
+		const known = await options.database.memberships
+			.where('householdId')
+			.equals(options.householdId)
+			.toArray();
+		let afterEntityKey: string | null = null;
+		// Each page is a fresh snapshot, so an edit committed between pages can sit below the
+		// last page's sequence. The cursor stays at the first page's so the next pull gets it.
+		let throughSequence = Number.POSITIVE_INFINITY;
+		do {
+			const response = await options.transport.bootstrap(options.authSlotId, {
+				protocolVersion: CURRENT_PROTOCOL_VERSION,
+				deviceId: id,
+				audience: { kind: 'household', id: options.householdId },
+				manifest,
+				afterEntityKey,
+				limit: PULL_PAGE_SIZE
+			});
+			throughSequence = Math.min(throughSequence, response.throughSequence);
+			// Before the page moves the cursor, so a stop in between asks for the members again.
+			if (response.memberUserIds) {
+				const { database } = options;
+				const members = new Set(response.memberUserIds);
+				await database.transaction('rw', database.tables, () =>
+					endAbsentMemberships(database, known, members, utc(now()))
+				);
+			}
+			await applyHouseholdBootstrap(
+				options.database,
+				applyScope,
+				{ ...response, throughSequence },
+				now()
+			);
+			await renewLease();
+			afterEntityKey = response.nextEntityKey;
+		} while (afterEntityKey !== null);
+	};
+
+	/**
+	 * When the server refused changes of this kind for the member's role, drops them and puts its
+	 * version back, so sync goes on. `false` for any other error.
+	 */
+	const takeBackRefused = async (
+		error: unknown,
+		entityKind: string,
+		id: string,
+		renewLease: () => Promise<void>
+	): Promise<boolean> => {
+		if (!(error instanceof SyncPermissionDenied) || error.code !== HOUSEHOLD_ROLE_REFUSED) {
+			return false;
+		}
+		await dropRefusedHouseholdChanges(
+			options.database,
+			applyScope,
+			options.workosUserId,
+			householdWritePermission(entityKind),
+			now()
+		);
+		await bootstrapAll(id, renewLease);
+		return true;
+	};
+
 	const pullAll = async (id: string, renewLease: () => Promise<void>): Promise<void> => {
 		for (;;) {
 			const scope = await options.database.syncScopes.get(['household', options.householdId]);
@@ -593,45 +664,7 @@ export const createHouseholdSyncCoordinator = (
 				if (!response.hasMore) return;
 			} catch (error) {
 				if (!(error instanceof SyncBootstrapRequired)) throw error;
-				const manifest = await buildHouseholdSnapshotManifest(
-					options.database,
-					options.householdId
-				);
-				const known = await options.database.memberships
-					.where('householdId')
-					.equals(options.householdId)
-					.toArray();
-				let afterEntityKey: string | null = null;
-				// Each page is a fresh snapshot, so an edit committed between pages can sit below the
-				// last page's sequence. The cursor stays at the first page's so the next pull gets it.
-				let throughSequence = Number.POSITIVE_INFINITY;
-				do {
-					const response = await options.transport.bootstrap(options.authSlotId, {
-						protocolVersion: CURRENT_PROTOCOL_VERSION,
-						deviceId: id,
-						audience: { kind: 'household', id: options.householdId },
-						manifest,
-						afterEntityKey,
-						limit: PULL_PAGE_SIZE
-					});
-					throughSequence = Math.min(throughSequence, response.throughSequence);
-					// Before the page moves the cursor, so a stop in between asks for the members again.
-					if (response.memberUserIds) {
-						const { database } = options;
-						const members = new Set(response.memberUserIds);
-						await database.transaction('rw', database.tables, () =>
-							endAbsentMemberships(database, known, members, utc(now()))
-						);
-					}
-					await applyHouseholdBootstrap(
-						options.database,
-						applyScope,
-						{ ...response, throughSequence },
-						now()
-					);
-					await renewLease();
-					afterEntityKey = response.nextEntityKey;
-				} while (afterEntityKey !== null);
+				await bootstrapAll(id, renewLease);
 			}
 		}
 	};
@@ -639,7 +672,8 @@ export const createHouseholdSyncCoordinator = (
 	/** Sends one batch of coalesced rows. Null means nothing due can be sent. */
 	const pushInteractive = async (
 		id: string,
-		aggregates: Map<string, OutboxAggregate>
+		aggregates: Map<string, OutboxAggregate>,
+		renewLease: () => Promise<void>
 	): Promise<PushOutcome | null> => {
 		const rows = await selectInteractiveOutbox(
 			options.database,
@@ -647,13 +681,19 @@ export const createHouseholdSyncCoordinator = (
 			options.householdId,
 			now()
 		);
-		if (rows.length === 0) return null;
-		const planned = await coalesceOutbox(
-			rows,
-			(row) =>
-				loadAggregate(options.database, options.householdId, options.workosUserId, row, now()),
-			aggregates
-		);
+		// The server refuses a request as a whole, so changes that need another permission go apart.
+		let planned: CoalescedMutation[] = [];
+		for (const batch of Map.groupBy(rows, (row) =>
+			householdWritePermission(row.entityKind)
+		).values()) {
+			planned = await coalesceOutbox(
+				batch,
+				(row) =>
+					loadAggregate(options.database, options.householdId, options.workosUserId, row, now()),
+				aggregates
+			);
+			if (planned.length > 0) break;
+		}
 		if (planned.length === 0) return null;
 		const sent = coveredRows(planned);
 		await markSending(options.database, sent);
@@ -682,12 +722,19 @@ export const createHouseholdSyncCoordinator = (
 				rejectionCode: firstRejectionCode(receipts)
 			};
 		} catch (error) {
+			if (await takeBackRefused(error, sent[0]!.entityKind, id, renewLease)) {
+				return { committedThrough: null, rejectionCode: HOUSEHOLD_ROLE_REFUSED };
+			}
 			await requeue(options.database, sent, now(), HOUSEHOLD_BACKFILL_INTERVAL_MS);
 			throw error;
 		}
 	};
 
-	const runBackfill = async (id: string): Promise<number | 'waiting' | null> => {
+	const runBackfill = async (
+		id: string,
+		permissions: readonly HouseholdPermission[],
+		renewLease: () => Promise<void>
+	): Promise<number | 'waiting' | null> => {
 		if (environment.isSaveDataEnabled()) return null;
 		const prepared = await prepareBackfill(
 			options.database,
@@ -695,6 +742,7 @@ export const createHouseholdSyncCoordinator = (
 			options.workosUserId,
 			options.householdId,
 			id,
+			permissions,
 			now()
 		);
 		if (!prepared) return null;
@@ -734,6 +782,7 @@ export const createHouseholdSyncCoordinator = (
 			});
 			return response.committedThrough;
 		} catch (error) {
+			if (await takeBackRefused(error, prepared.checkpoint.entityKind, id, renewLease)) return null;
 			await requeue(options.database, prepared.rows, now(), HOUSEHOLD_BACKFILL_INTERVAL_MS);
 			throw error;
 		}
@@ -824,16 +873,16 @@ export const createHouseholdSyncCoordinator = (
 			let pushed = false;
 			let rejectionCode: string | null = null;
 			const aggregates = new Map<string, OutboxAggregate>();
-			let outcome = await pushInteractive(id, aggregates);
+			let outcome = await pushInteractive(id, aggregates, renewCurrentLease);
 			while (outcome !== null) {
 				pushed ||= outcome.committedThrough !== null;
 				rejectionCode ??= outcome.rejectionCode;
 				await renewCurrentLease();
-				outcome = await pushInteractive(id, aggregates);
+				outcome = await pushInteractive(id, aggregates, renewCurrentLease);
 			}
 			await renewCurrentLease();
 			if (pushed) await pullAll(id, renewCurrentLease);
-			const backfilledThrough = await runBackfill(id);
+			const backfilledThrough = await runBackfill(id, capability.permissions, renewCurrentLease);
 			await renewCurrentLease();
 			if (typeof backfilledThrough === 'number') await pullAll(id, renewCurrentLease);
 			currentState = 'complete';

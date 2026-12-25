@@ -1,7 +1,7 @@
 import { Schema } from 'effect';
 import { uuidv7 } from 'uuidv7';
 
-import type { LocalCommand } from '$lib/client/local/commands.js';
+import { householdAccessTables, type LocalCommand } from '$lib/client/local/commands.js';
 import type { MaalDatabase } from '$lib/client/local/database.js';
 import { decodeRows } from '$lib/client/local/decode-rows.js';
 import {
@@ -653,7 +653,7 @@ export const restoreRecipe = async (
 const purgeStores = (database: MaalDatabase) => [
 	database.recipes,
 	database.recipeVersions,
-	database.memberships,
+	...householdAccessTables(database),
 	database.meals,
 	database.mealCheckIns,
 	database.outbox

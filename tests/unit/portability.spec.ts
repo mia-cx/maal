@@ -48,6 +48,8 @@ import {
 	type RecipeImportedCandidate
 } from '$lib/domain/recipes/schema.js';
 
+import { signIn } from '../fixtures/local-member.js';
+
 configure({ useWebWorkers: false });
 
 const databases: MaalDatabase[] = [];
@@ -114,6 +116,7 @@ const seedIdentity = async (
 		authState: 'authenticated'
 	});
 	await database.uiState.put({ key: 'activeProfileId', value: profileId });
+	await signIn(database, workosUserId.replace('user_', 'slot-'), workosUserId);
 	if (options.withHousehold) {
 		await database.households.put({
 			householdId,
@@ -2168,6 +2171,26 @@ describe('portable imports and sync', () => {
 			[household.collisionId]: 'import-as-copy'
 		});
 		expect(plan.collisions.map(({ store }) => store)).toEqual(['households']);
+	});
+
+	test('a backup of a household someone may only read opens as a copy of their own', async () => {
+		const database = await openDatabase();
+		const { householdId, profileId } = await seedContent(database);
+		const archive = await ownArchive(database, profileId);
+		const [membership] = await database.memberships.toArray();
+		await database.memberships.update(membership!.membershipId, { permissions: ['meals:read'] });
+		const before = await database.meals.where('householdId').equals(householdId).toArray();
+
+		await commitPortableImport(database, await planPortableImport(database, archive, profileId));
+
+		await expect(
+			database.meals.where('householdId').equals(householdId).toArray()
+		).resolves.toEqual(before);
+		const copies = await database.households.filter(({ localOnly }) => localOnly).toArray();
+		expect(copies).toHaveLength(1);
+		await expect(
+			database.meals.where('householdId').equals(copies[0]!.householdId).count()
+		).resolves.toBe(before.length);
 	});
 
 	test('a non-member restore does not point synced recipes at its local-only household', async () => {

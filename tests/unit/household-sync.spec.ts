@@ -382,7 +382,7 @@ class MemoryHouseholdServer {
 			push: async (_slot, request) => push(request.mutations),
 			bootstrap: async () => ({
 				protocolVersion: 1,
-				aggregates: [],
+				aggregates: [...new Map(this.changes.map((change) => [change.entityId, change])).values()],
 				instructions: [],
 				throughSequence: this.sequence,
 				retainedFloor: 0,
@@ -1448,6 +1448,97 @@ describe('foreground household coordinator', () => {
 		expect(await bobsFoods()).toEqual([]);
 		expect(await database.memberships.get('membership_user_bob')).toMatchObject({
 			status: 'active'
+		});
+	});
+
+	test('drops the changes of someone who may only read, and keeps syncing for them', async () => {
+		const database = await openDatabase('read-only-member');
+		await seedProfile(database, {
+			userId: 'user_noor',
+			profileId: 'profile_noor',
+			authSlotId: 'slot_noor',
+			paid: true
+		});
+		const server = new MemoryHouseholdServer();
+		const alice = server.transport('user_alice');
+		const aliceAdds = async (added: MealAggregate) => {
+			const clock = added.conflictClocks.schedule!;
+			await alice.push('slot_alice', {
+				protocolVersion: 1,
+				deviceId: clock.originDeviceId,
+				audience: { kind: 'household', id: householdId },
+				baseCursor: null,
+				mutations: [
+					{
+						schemaVersion: 1,
+						mutationId: clock.mutationId,
+						originDeviceId: clock.originDeviceId,
+						entityKind: 'meal',
+						entityId: added.id,
+						conflictGroups: ['schedule'],
+						operation: 'upsert',
+						occurredAt: timestamp,
+						aggregate: added
+					}
+				]
+			});
+		};
+		const moved = meal(uuidv7(), uuidv7(), uuidv7());
+		const deleted = meal(uuidv7(), uuidv7(), uuidv7());
+		await aliceAdds(moved);
+		await aliceAdds(deleted);
+		const refuse = async (): Promise<never> => {
+			throw new SyncPermissionDenied({ code: 'household_permission_required', message: 'no' });
+		};
+		const coordinator = createHouseholdSyncCoordinator({
+			database,
+			authSlotId: 'slot_noor',
+			workosUserId: 'user_noor',
+			householdId,
+			transport: { ...server.transport('user_noor'), push: refuse, backfill: refuse },
+			environment: environment({ saveData: false })
+		});
+		await expect(coordinator.syncNow()).resolves.toBe('complete');
+
+		// Noor's role changed on the server. This device has not heard, so it still takes her changes.
+		const originDeviceId = String((await database.meta.get('deviceId'))!.value);
+		const context = {
+			authSlotId: 'slot_noor',
+			householdId,
+			reporterUserId: 'user_noor',
+			originDeviceId
+		};
+		await updateMealSchedule(database, context, moved.id, {
+			date: '2026-08-30',
+			time: null,
+			sortOrder: null
+		});
+		await deleteMeal(database, context, deleted.id);
+		const added = uuidv7();
+		await addLocalMealIntent(database, {
+			mealId: added,
+			mutationId: uuidv7(),
+			authSlotId: 'slot_noor',
+			originDeviceId,
+			date: '2026-08-25'
+		});
+		await expect(coordinator.syncNow()).resolves.toBe('complete');
+
+		await expect(database.meals.get(moved.id)).resolves.toEqual(moved);
+		await expect(database.meals.get(deleted.id)).resolves.toEqual(deleted);
+		await expect(database.meals.get(added)).resolves.toBeUndefined();
+		const own = (await database.outbox.toArray()).filter(({ payload }) => payload !== null);
+		expect(own.map(({ status, rejectionCode }) => [status, rejectionCode])).toEqual(
+			Array(3).fill(['rejected', 'household_permission_required'])
+		);
+
+		const later = meal(uuidv7(), uuidv7(), uuidv7());
+		await aliceAdds(later);
+		await expect(coordinator.syncNow()).resolves.toBe('complete');
+		await expect(database.meals.get(later.id)).resolves.toEqual(later);
+		// The device now knows, so the next change is refused before it is saved.
+		await expect(deleteMeal(database, context, later.id)).rejects.toMatchObject({
+			_tag: 'CachedPermissionDenied'
 		});
 	});
 

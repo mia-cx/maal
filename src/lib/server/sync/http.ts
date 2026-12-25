@@ -2,7 +2,7 @@ import { json, type RequestEvent } from '@sveltejs/kit';
 import { Schema } from 'effect';
 
 import { CURRENT_PROTOCOL_VERSION } from '$lib/domain/contracts/versions.js';
-import { isCatalogEntityKind } from '$lib/domain/taxonomy/schema.js';
+import { householdWritePermission } from '$lib/domain/household/permissions.js';
 import {
 	BackfillRequestSchema,
 	BootstrapRequestSchema,
@@ -48,19 +48,12 @@ const schemaFor = {
 const permissionFor = (operation: SyncOperation): UserSyncPermission =>
 	operation === 'pull' || operation === 'bootstrap' ? 'recipes:read' : 'recipes:write';
 
-/** Whoever plans the household's meals also adds the foods and units it keeps for them (spec §5.5). */
-const isMealContent = (entityKind: HouseholdSyncEntityKind): boolean =>
-	entityKind === 'meal' || entityKind === 'meal_check_in' || isCatalogEntityKind(entityKind);
-
 const householdPermissionsFor = (
 	operation: SyncOperation,
 	entityKinds: readonly HouseholdSyncEntityKind[]
 ): readonly HouseholdSyncPermission[] => {
 	if (operation === 'pull' || operation === 'bootstrap') return ['meals:read'];
-	const permissions = new Set<HouseholdSyncPermission>();
-	for (const entityKind of entityKinds) {
-		permissions.add(isMealContent(entityKind) ? 'meals:write' : 'households:write');
-	}
+	const permissions = new Set(entityKinds.map(householdWritePermission));
 	// An empty batch still returns the household's sequence, so it must pass the read gate.
 	return permissions.size > 0 ? [...permissions] : ['meals:read'];
 };

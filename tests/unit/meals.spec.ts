@@ -42,6 +42,7 @@ import {
 	updateRecipeFromEditor,
 	type RecipeCommandContext
 } from '$lib/client/recipes/index.js';
+import { linkRecipeFoods } from '$lib/client/recipes/food-links.js';
 import type { Membership } from '$lib/domain/household/contracts.js';
 import {
 	MealCheckInSchema,
@@ -52,6 +53,8 @@ import {
 	RecipeImportedCandidateSchema,
 	type RecipeImportedCandidate
 } from '$lib/domain/recipes/schema.js';
+
+import { signIn } from '../fixtures/local-member.js';
 
 const databases: MaalDatabase[] = [];
 const aliceMembership: MembershipRecord = {
@@ -74,6 +77,7 @@ const aliceMembership: MembershipRecord = {
 const openDatabase = async (): Promise<MaalDatabase> => {
 	const database = await openMaalDatabase(`meals-${crypto.randomUUID()}`);
 	databases.push(database);
+	await signIn(database);
 	await database.memberships.put(aliceMembership);
 	return database;
 };
@@ -384,6 +388,8 @@ describe('recipe-following meals', () => {
 	test('the first edit copies the version it shows and detaches the meal from later edits', async () => {
 		const database = await openDatabase();
 		const recipe = await commitImportedRecipeCandidate(database, recipeContext(), completeRecipe());
+		// Its lines get their foods in the background, which would change the copy halfway.
+		await linkRecipeFoods(database);
 		const meal = await planRecipeAsMeal(database, mealContext(), recipe.id, {
 			date: '2026-08-23'
 		});

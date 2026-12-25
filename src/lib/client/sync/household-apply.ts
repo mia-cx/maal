@@ -4,6 +4,8 @@ import type { MaalDatabase } from '$lib/client/local/database.js';
 import { decodedOrNull } from '$lib/client/local/decode-rows.js';
 import type { OutboxRecord, SyncScopeRecord } from '$lib/client/local/records.js';
 import { LocalDecodeError } from '$lib/domain/contracts/errors.js';
+import type { HouseholdPermission } from '$lib/domain/household/contracts.js';
+import { householdWritePermission } from '$lib/domain/household/permissions.js';
 import { RecipeVersionSchema, type RecipeVersion } from '$lib/domain/recipes/versions.js';
 import {
 	CatalogSchemas,
@@ -13,6 +15,7 @@ import {
 } from '$lib/domain/taxonomy/schema.js';
 import type { MutationReceipt } from '$lib/sync/contracts.js';
 import {
+	HOUSEHOLD_ROLE_REFUSED,
 	HOUSEHOLD_SHARED_VERSION_KIND,
 	type HouseholdBootstrapResponse,
 	type HouseholdPullResponse,
@@ -379,6 +382,66 @@ export const applyHouseholdMutationReceipts = async (
 			}
 		}
 	);
+};
+
+/**
+ * Takes back what this auth slot changed in the household without `permission`, which the server
+ * just refused it (spec §8.6). Its unsent changes become rejections the person is told about, what
+ * the server never had goes, and the membership here loses the permission, so nothing offers the
+ * change again. Bootstrap right after, for the server's version of the rest. The cursor is cleared:
+ * if the bootstrap doesn't finish, the next pull starts over and brings the same.
+ */
+export const dropRefusedHouseholdChanges = async (
+	database: MaalDatabase,
+	{ authSlotId, householdId }: HouseholdApplyScope,
+	workosUserId: string,
+	permission: HouseholdPermission,
+	now = new Date()
+): Promise<void> => {
+	await database.transaction('rw', database.tables, async () => {
+		const refused = (await scopeOutbox(database, 'household', householdId)).filter(
+			(row) =>
+				row.authSlotId === authSlotId && householdWritePermission(row.entityKind) === permission
+		);
+		// Nobody made a backfill row, so nobody is told. A member who may can still upload the record.
+		const backfill = refused.filter((row) => row.backfill === true);
+		await database.outbox.bulkDelete(backfill.map(({ mutationId }) => mutationId));
+		const edits = refused.filter((row) => row.backfill !== true);
+		await applyHouseholdMutationReceipts(
+			database,
+			householdId,
+			edits.map(({ mutationId }) => ({
+				mutationId,
+				status: 'rejected' as const,
+				sequence: null,
+				resultingRevision: null,
+				errorCode: HOUSEHOLD_ROLE_REFUSED
+			})),
+			now
+		);
+		for (const { entityKind, aggregateId } of edits) {
+			if (entityKind === 'household') continue;
+			// The server has it, or someone else on this device still has to send it.
+			const kept = await database.outbox
+				.where('aggregateId')
+				.equals(aggregateId)
+				.filter((row) => row.entityKind === entityKind && row.status !== 'rejected')
+				.count();
+			if (kept > 0) continue;
+			const { store } = HOUSEHOLD_SYNC_ENTITY_DESCRIPTORS[entityKind as HouseholdSyncEntityKind];
+			await database.table(store).delete(aggregateId);
+			if (entityKind === 'meal') await detachMealCheckIns(database, aggregateId);
+		}
+		await database.syncScopes.update(['household', householdId], { cursor: null });
+		const membership = await database.memberships
+			.where('[householdId+workosUserId]')
+			.equals([householdId, workosUserId])
+			.first();
+		if (!membership) return;
+		await database.memberships.update(membership.membershipId, {
+			permissions: membership.permissions.filter((held) => held !== permission)
+		});
+	});
 };
 
 export const applyHouseholdBootstrap = async (

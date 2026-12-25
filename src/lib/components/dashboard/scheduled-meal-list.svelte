@@ -60,6 +60,6 @@
 {/each}
 {#if previewIndex >= meals.length}
 	<MealDropSkeleton meal={draggedMeal} {layout} {solo} />
-{:else if showEmpty && meals.length === 0}
+{:else if showEmpty && onaddmeal && meals.length === 0}
 	<EmptyScheduleSlot {date} {layout} {onaddmeal} />
 {/if}
