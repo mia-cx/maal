@@ -95,9 +95,10 @@ describe('recipe versions across devices', () => {
 			date: '2099-01-01'
 		});
 
+		// No receipt, so the device sends it again.
 		await expect(
 			pushMeal(alice.userId, await aliceDevice.database.meals.get(meal.id))
-		).rejects.toMatchObject({ code: 'source_recipe_pending' });
+		).resolves.toBeUndefined();
 		await expect(
 			d1.prepare('SELECT 1 FROM meals WHERE id = ?').bind(meal.id).first()
 		).resolves.toBeNull();

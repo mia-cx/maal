@@ -24,6 +24,8 @@ import {
 	RECIPE_NOT_OWNED,
 	RECIPE_VERSION_IMMUTABLE,
 	RECORD_NOT_OWNED,
+	RECORD_NOT_STORABLE,
+	REFERENCE_MISSING,
 	USER_SYNC_ENTITY_KINDS,
 	type MutationReceipt,
 	type SyncChange,
@@ -46,11 +48,11 @@ import {
 import {
 	CATALOG_TABLES,
 	CATALOG_TABLE_COLUMNS,
-	KEPT_FOOD_NAME_SQL,
+	KEPT_FOOD_SQL,
 	activeHouseholdIds,
 	catalogRowFromD1,
-	refuseCatalogWrite,
-	requireCatalogRows
+	namesMadeUpId,
+	refuseCatalogWrite
 } from './catalog.js';
 import {
 	COMMIT_RACED,
@@ -74,7 +76,7 @@ import {
 	type CommitResult,
 	type EntityIdentity
 } from './d1-snapshot.js';
-import { ServerSyncUnavailable, requireBasis } from './errors.js';
+import { ServerSyncUnavailable, refusalAfter, requireBasis } from './errors.js';
 import {
 	guardsHold,
 	insertOnce,
@@ -172,6 +174,7 @@ const USER_TABLE_COLUMNS = {
 		'workosUserId',
 		'foodId',
 		'foodName',
+		'foodHouseholdId',
 		'preference',
 		'reason',
 		'schemaVersion',
@@ -324,7 +327,7 @@ const rejectMutation = async (
 	errorCode: string
 ): Promise<MutationReceipt> => {
 	const retainUntil = new Date(Date.parse(receivedAt) + 365 * 86_400_000).toISOString();
-	await database
+	const remembered = database
 		.prepare(
 			`INSERT INTO sync_mutation_receipts
 			 (mutation_id, audience_kind, audience_id, entity_kind, entity_id, status, sequence,
@@ -339,8 +342,8 @@ const rejectMutation = async (
 			errorCode,
 			receivedAt,
 			retainUntil
-		)
-		.run();
+		);
+	if (errorCode !== REFERENCE_MISSING) await remembered.run();
 	return {
 		mutationId: mutation.mutationId,
 		status: 'rejected',
@@ -356,7 +359,7 @@ const mergeRecipe = (
 	acceptedGroups: readonly string[],
 	revision: number,
 	clock: WinningClock
-): unknown => {
+): StoredRecipe => {
 	const incoming = incomingInput as StoredRecipe;
 	const current = currentInput as StoredRecipe | null;
 	if (current === null || !isRecipeAggregate(current) || !isRecipeAggregate(incoming)) {
@@ -410,7 +413,8 @@ const mergeRecipe = (
 	}
 	const clocks = { ...current.conflictClocks };
 	for (const group of acceptedGroups) clocks[group] = clock;
-	return { ...next, revision, updatedAt: clock.occurredAt, conflictClocks: clocks };
+	const updatedAt = clock.occurredAt;
+	return { ...next, revision, updatedAt, conflictClocks: clocks } as unknown as StoredRecipe;
 };
 
 /**
@@ -1041,23 +1045,39 @@ export class D1UserSyncRepository implements UserSyncRepository {
 		});
 	}
 
+	/** `recipe`, which forgets where it was saved from once that household is gone. */
+	private async withSavedFrom(recipe: StoredRecipe): Promise<StoredRecipe> {
+		if (!isRecipeAggregate(recipe) || recipe.savedFromHouseholdId === null) return recipe;
+		const household = await this.database
+			.prepare('SELECT 1 AS present FROM households WHERE household_id = ?')
+			.bind(recipe.savedFromHouseholdId)
+			.first();
+		return household === null ? { ...recipe, savedFromHouseholdId: null } : recipe;
+	}
+
 	/**
-	 * The name a preference is stored with, so its food stays known once its household is gone. A
-	 * device that sends none, such as an older app, doesn't take it away.
+	 * The name a preference is stored with, so its food stays known once its household is gone, and
+	 * that household. A writer that sends none, such as an agent, doesn't take them away.
 	 */
-	private async preferredFoodName({
+	private async keptFood({
 		id,
 		workosUserId,
 		foodId,
-		foodName
-	}: UserFoodPreference): Promise<string | null> {
-		return this.database
+		foodName,
+		foodHouseholdId
+	}: UserFoodPreference): Promise<Pick<UserFoodPreference, 'foodName' | 'foodHouseholdId'>> {
+		const kept = await this.database
 			.prepare(
-				`SELECT COALESCE(${KEPT_FOOD_NAME_SQL}, ?3,
-				  (SELECT food_name FROM user_food_preferences WHERE id = ?4 AND food_id = ?1)) AS name`
+				`SELECT * FROM (${KEPT_FOOD_SQL})
+				 UNION ALL SELECT ?3, COALESCE(?4, (SELECT food_household_id FROM user_food_preferences
+				  WHERE id = ?5 AND food_id = ?1 AND food_name = ?3)) WHERE ?3 IS NOT NULL
+				 UNION ALL SELECT food_name, food_household_id FROM user_food_preferences
+				  WHERE id = ?5 AND food_id = ?1
+				 LIMIT 1`
 			)
-			.bind(foodId, workosUserId, foodName ?? null, id)
-			.first<string>('name');
+			.bind(foodId, workosUserId, foodName ?? null, foodHouseholdId ?? null, id)
+			.first<{ foodName: string | null; foodHouseholdId: string | null }>();
+		return kept ?? { foodName: null, foodHouseholdId: null };
 	}
 
 	/** True when another commit moved the entity head or a guard, or stored this mutation first. */
@@ -1169,6 +1189,14 @@ export class D1UserSyncRepository implements UserSyncRepository {
 		if (content !== null && repeatsPartId(content as Record<string, unknown>)) {
 			return rejected(PART_ID_REPEATED);
 		}
+		if (
+			(isVersion || isRecipeCommit) &&
+			content !== null &&
+			isRecipeAggregate(content as StoredRecipe) &&
+			(await namesMadeUpId(this.database, content as unknown as RecipeAggregate))
+		) {
+			return rejected(RECORD_NOT_STORABLE);
+		}
 		if (isCatalogEntityKind(entityKind)) {
 			const refusal = await refuseCatalogWrite(
 				this.database,
@@ -1177,12 +1205,6 @@ export class D1UserSyncRepository implements UserSyncRepository {
 				decodedIncoming.aggregate as unknown as CatalogRow
 			);
 			if (refusal !== null) return rejected(refusal);
-		}
-		if (isRecipeCommit && isRecipeAggregate(decodedIncoming.aggregate as StoredRecipe)) {
-			await requireCatalogRows(
-				this.database,
-				(decodedIncoming.aggregate as unknown as RecipeAggregate).ingredients
-			);
 		}
 		// Read the head before the tombstone: a deletion committing in between moves the head, so the
 		// guarded batch retries and the revival decision sees it.
@@ -1293,14 +1315,13 @@ export class D1UserSyncRepository implements UserSyncRepository {
 		};
 
 		const result = isRecipeCommit
-			? mergeRecipe(current, decodedIncoming.aggregate, acceptedGroups, revision, clock)
+			? await this.withSavedFrom(
+					mergeRecipe(current, decodedIncoming.aggregate, acceptedGroups, revision, clock)
+				)
 			: {
 					...decodedIncoming.aggregate,
-					...(entityKind === 'userFoodPreference' && {
-						foodName: await this.preferredFoodName(
-							decodedIncoming.aggregate as unknown as UserFoodPreference
-						)
-					}),
+					...(entityKind === 'userFoodPreference' &&
+						(await this.keptFood(decodedIncoming.aggregate as unknown as UserFoodPreference))),
 					revision,
 					updatedAt: input.mutation.occurredAt,
 					conflictClocks: Object.fromEntries(acceptedGroups.map((group) => [group, clock]))
@@ -1477,6 +1498,8 @@ export class D1UserSyncRepository implements UserSyncRepository {
 		} catch (error) {
 			if (!(await guardsHold(this.database, ownership))) return rejected(notOwnedCode(entityKind));
 			if (await this.raced(input, head, guards)) return COMMIT_RACED;
+			const refusal = refusalAfter(error);
+			if (refusal !== null) return rejected(refusal);
 			throw error;
 		}
 		const receipt = await this.database

@@ -662,6 +662,7 @@
 	"sync_a_meal": "a meal",
 	"sync_a_check_in": "a check-in",
 	"sync_a_preference": "a preference",
+	"sync_a_food_or_unit": "a food or unit",
 	"sync_household_settings": "household settings",
 	"sync_household_appliances": "household appliances",
 	"sync_not_saved": "Your change to {name} wasn’t saved.",

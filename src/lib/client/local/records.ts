@@ -121,6 +121,8 @@ export interface OutboxRecord {
 	payload: unknown;
 	nextAttemptAt: UtcInstant;
 	attempts: number;
+	/** How often the server refused it because it names something the server doesn't have (spec §8.6). */
+	missing?: number;
 	/** Set on a change the person didn't make by itself. Nobody is told when the server refuses it. */
 	withoutNotice?: true;
 	/** The record to send, for a row that doesn't send what its store holds now. */

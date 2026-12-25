@@ -477,23 +477,27 @@ export class D1RemoteDomainPort implements RemoteDomainPort {
 		return result;
 	}
 
-	/** Takes out the name of a food that a household outside `householdIds` still keeps to itself. */
+	/**
+	 * Takes out the name of a food that a household outside `householdIds` keeps to itself, unless that
+	 * household was purged. D1 doesn't know every household, such as one without sync, and then the name
+	 * stays out too.
+	 */
 	private async withReadableNames(
 		preferences: readonly UserFoodPreference[],
 		householdIds: readonly string[]
 	): Promise<UserFoodPreference[]> {
-		const elsewhere = new Set(
-			(
-				await queryAll<{ id: string }>(
-					this.database,
-					`SELECT id FROM foods WHERE id IN (${JSON_IDS})
-					 AND household_id IS NOT NULL AND household_id NOT IN (${JSON_IDS})`,
-					JSON.stringify(preferences.map(({ foodId }) => foodId)),
-					JSON.stringify(householdIds)
-				)
-			).map(({ id }) => id)
+		const purged = await queryAll<{ id: string }>(
+			this.database,
+			`SELECT household_id AS id FROM household_deletion_requests
+			 WHERE state = 'purged' AND household_id IN (${JSON_IDS})`,
+			JSON.stringify(preferences.flatMap(({ foodHouseholdId }) => foodHouseholdId ?? []))
 		);
-		return preferences.map((row) => (elsewhere.has(row.foodId) ? { ...row, foodName: null } : row));
+		const readable = new Set([...householdIds, ...purged.map(({ id }) => id)]);
+		return preferences.map((row) =>
+			readable.has(row.foodHouseholdId ?? '')
+				? row
+				: { ...row, foodName: null, foodHouseholdId: null }
+		);
 	}
 
 	async getUserFoodProfile(
@@ -533,6 +537,16 @@ export class D1RemoteDomainPort implements RemoteDomainPort {
 		householdIds: readonly string[];
 		aggregate: UserFoodPreference;
 	}): Promise<UserFoodPreference> {
+		// Sync stores a preference for any food. An agent can make one up, and learns nothing by trying.
+		const known = await this.database
+			.prepare(
+				`SELECT 1 AS present FROM foods WHERE id = ?1
+				  AND (household_id IS NULL OR household_id IN (SELECT value FROM json_each(?2)))
+				 UNION ALL SELECT 1 FROM user_food_preferences WHERE food_id = ?1 AND workos_user_id = ?3`
+			)
+			.bind(input.aggregate.foodId, JSON.stringify(input.householdIds), input.actorUserId)
+			.first();
+		if (known === null) throw new RemoteDomainError('not_found', 'That food was not found.');
 		const now = new Date().toISOString() as `${string}Z`;
 		const { receipt, aggregate } = await this.users.commitWithResult({
 			actorUserId: input.actorUserId,

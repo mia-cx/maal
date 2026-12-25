@@ -1027,18 +1027,11 @@ describe('portable archives', () => {
 			conflictClocks: {}
 		};
 		await database.userFoodPreferences.put(avoided);
-		// What is left of the food: an ID that nobody owns.
-		await database.foods.put({
-			...submittedFood(avoided.foodId, 'user_alice'),
-			submittedByUserId: null,
-			deletedAt: at(11)
-		});
 		const archive = await decodePortableArchive(
 			await exportPortableArchive(database, profileId, { createdAt: at(13) })
 		);
 		const recovery = await exportRecoveryArchives(database);
 		expect(recovery.skipped.userFoodPreferences).toBeUndefined();
-		await database.foods.clear();
 		const restore = async () => {
 			const plan = await planPortableImport(database, archive, profileId);
 			expect(plan.collisions).toEqual([]);

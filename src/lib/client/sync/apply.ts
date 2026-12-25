@@ -17,7 +17,6 @@ import type {
 	UserSyncEntityKind
 } from '$lib/sync/contracts.js';
 
-import { storeSyncedAggregate } from './versions.js';
 import { pruneAcknowledgedOutbox, recordServerChanges, scopeOutbox } from './outbox.js';
 import { noteReinstatement } from './reinstatements.js';
 import {
@@ -36,7 +35,16 @@ export interface UserApplyScope {
 
 const keyFor = (entityKind: string, entityId: string): string => `${entityKind}\u0000${entityId}`;
 
-const storeAggregate = storeSyncedAggregate;
+/** Stores a synced aggregate, or removes it when `aggregate` is undefined. */
+const storeAggregate = async (
+	database: MaalDatabase,
+	store: string,
+	entityId: string,
+	aggregate: unknown
+): Promise<void> => {
+	if (aggregate === undefined) await database.table(store).delete(entityId);
+	else await database.table(store).put(aggregate);
+};
 
 const pendingUserOutbox = (database: MaalDatabase, workosUserId: string): Promise<OutboxRecord[]> =>
 	scopeOutbox(database, 'user', workosUserId);

@@ -203,16 +203,11 @@ units, whatever their role there. Without a plan or grant, nothing syncs.
   again, their frozen copy is deleted and they see the live household.
 - **Delete household:** cancel and refund billing first, then enter 30-day recoverable deletion. Remote access
   stops immediately. Recovery does not recreate a subscription. Final purge removes household content and
-  the WorkOS organization while retaining only required financial/idempotency audit identifiers. A recipe, or
-  another household's meal, that used its foods or units first gets an ordinary server change that takes them
-  out and keeps the words, so its history, its devices, and its row agree. The change starts from the record as
-  it is, and when it can't be written the purge goes on the next night. A recipe line that loses its food or
-  unit gets a new ID, so a device keeps its own links only on the other lines. The names and units are deleted
-  only when no recipe or meal that syncs uses them any more, checked in the same batch. Otherwise that also waits
-  for the next night. Of a food, only its ID stays, marked as deleted and without an owner. So a food preference,
-  which has the name itself (§5.5), stays as it is, and one that a device changed or made before still lands. No
-  list of shared foods and no archive has the emptied row. A household that waits goes behind those that don't,
-  and the purge logs how many records it waits for, and since when.
+  the WorkOS organization while retaining only required financial/idempotency audit identifiers. Recipes,
+  other households' meals, and preferences that name its foods or units stay as they are (§5.5), and so does
+  one that a device changed or made before. A recipe that was saved from the household forgets that with an
+  ordinary server change, so its devices hear of it. When that can't be written, only its row forgets it. A
+  purge deletes a limited number of rows a night, and goes on the next night.
 - **Delete account:** someone who pays for a household cancels or transfers billing first, and the only admin
   of other members appoints another. The account then enters 30-day recoverable deletion. Only its
   `account_deletion_requests` row changes, so a restore brings back everything. Every authenticated route
@@ -498,14 +493,20 @@ row about a food or unit that a household keeps must be kept by that household t
 shared for review unless the person keeps it in the household. A new unit asks how much one of it is; without
 an answer it is its own family and never converts.
 
+**IDs without a row.** Recipes, meals, and preferences name foods, units, and aliases without a foreign key.
+D1 and every device store the ID as it is, known or not, unless nothing can have it (§8.6). Where the row isn't
+there, the line shows its own words. When the row arrives later, the link works from then on. An ID never tells
+a name: that comes only from a row the reader receives.
+
 Preferences are personal or household records:
 
-- `UserFoodPreference`: `id`, `workosUserId`, `foodId`, optional `foodName`, `preference`, nullable `reason`; one
-  per user/food. Preference is `favourite`, `like`, `dislike`, or `disallowed`. For a food that a household keeps
-  to itself, `foodName` holds its name, so what someone can't eat stays known once they leave or the household
-  is deleted. Only that person ever receives it. The Worker fills it in when an active member saves the
-  preference, and keeps it when a device sends none. A device sends it for a change made offline, only for a
-  household that person is in. An agent gets it only for a household it can access, or one that is gone.
+- `UserFoodPreference`: `id`, `workosUserId`, `foodId`, optional `foodName` and `foodHouseholdId`, `preference`,
+  nullable `reason`; one per user/food. Preference is `favourite`, `like`, `dislike`, or `disallowed`. For a food
+  that a household keeps to itself, `foodName` holds its name and `foodHouseholdId` that household, so what
+  someone can't eat stays known once they leave or the household is deleted. Only that person ever receives
+  them. The Worker fills them in when an active member saves the preference, and keeps them when a device sends
+  none. A device sends them for a change made offline, only for a household that person is in. An agent gets
+  the name only for a household it can access, or one that was purged, never for one that D1 doesn't know.
 - User/household food display preference: `id`, owner, `foodId`, `locale`, nullable `preferredFoodAliasId`,
   nullable paired preferred-measure IDs; unique owner/food/locale.
 - User/household unit display preference: `id`, owner, `baseUnitId`, `locale`, `preferredUnitId`, nullable
@@ -909,6 +910,32 @@ saved. It shows the three oldest and counts the rest. Dismissing it sets `reject
 showed, so the next ones take their place. The notice is a live query over Dexie, so it appears in every
 open tab and disappears from all of them together.
 
+One record never holds up another. When D1 can't store a record, the Worker rejects that one and goes on with
+the next:
+
+- `reference_missing`: a check-in names a meal that D1 doesn't have, or a catalog row names another row it
+  doesn't have, such as a name for an unknown food. The answer is the same when another household has it. The
+  Worker doesn't remember this one, because what is missing can still arrive. The device sends the record
+  twelve times, with pauses that double, which takes a bit over an hour. Then the rejection counts, with a
+  notice. A new edit starts again. A check-in doesn't count its tries while the device still has to send the
+  meal, because that can wait for its recipe as long as it takes.
+- `record_not_storable`: it breaks another rule of the schema, so D1 will never take it. So does a recipe or
+  meal with a damaged food or unit ID: one that is not random and did not ship with the app either. An import
+  drops such an ID, and the line keeps its own words.
+
+A request that is refused for one malformed record is halved until that record stands alone, in a push and in a
+backfill. Every other failure, such as an outage, fails the whole request, and the device retries all of it.
+
+A record's changes always go together, and an edit that waited until after a deletion stays part of the
+deleted record.
+
+A backfill can wait long, so the device looks at the record again before it sends one. What someone changed
+here since goes with its own change, and the backfill brings the other conflict groups as they are now. It is
+dropped when nothing is left, or when the record was deleted since, here or elsewhere. A change from another
+device never replaces it: the server compares the two.
+
+An agent can only note a food it can see, or one that already has a preference.
+
 ### 8.7 Recipe versions shared with a household
 
 Recipes and their versions are private to their owner and sync in the owner's user audience. A household
@@ -943,8 +970,8 @@ receiving new versions once no recipe-following meal there follows the recipe.
 - **Wire.** Household pulls and bootstrap pages carry `recipeVersion` changes with the complete version.
   They are pull-only: a household push of a `recipeVersion` is malformed.
 - **Order.** User and household scopes sync independently, so a meal can reach D1 before its recipe's
-  versions. A meal that starts following a recipe D1 holds no version of gets `source_recipe_pending`, a
-  retryable unavailable error, and the device retries after its recipe sync. One that starts following a
+  versions. A meal that starts following a recipe D1 holds no version of gets no receipt, so the device sends it
+  again after its recipe sync, and the rest of the request goes through. One that starts following a
   purged recipe is rejected as `tombstoned_entity`. A meal that already follows a recipe keeps syncing
   after the recipe is deleted or purged.
 - **Fan-out.** The D1 transaction that commits a version also appends it to every household that holds a
@@ -981,10 +1008,7 @@ receives them, read-only, so a meal shows the same food to every member.
   meals: any member pushes them, and they stay when the person who added them leaves. They never enter a user
   audience, another household's bootstrap, or the rows a joining person brings.
 - **Order.** User and household scopes sync independently, so a recipe or meal can reach D1 before a food or
-  unit it uses. It then gets `catalog_row_pending`, a retryable unavailable error, and the device retries
-  after its catalog sync. After three failed pushes, the device leaves out links that cannot arrive: a row it
-  does not hold, or one kept by a household that does not sync. The line keeps its words, and the device that
-  has the row keeps its own link.
+  unit it uses. It is stored with the ID all the same (§5.5). Only a row about another row waits (§8.6).
 - **Device apply.** A device stores shared rows beside its own. It keeps its own copy when that is newer or
   has not uploaded yet.
 

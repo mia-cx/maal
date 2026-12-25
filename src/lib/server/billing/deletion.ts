@@ -2,7 +2,7 @@ import type Stripe from 'stripe';
 
 import { BillingConflictError } from './errors.js';
 import {
-	HOUSEHOLD_PURGE_CODES,
+	HOUSEHOLD_PURGE_CLAIM_CODE,
 	type BillingRepository,
 	type HouseholdDeletionRow
 } from './repository.js';
@@ -168,7 +168,7 @@ export const deleteHouseholdAfterRefund = async (input: {
 		existingRequest?.state === 'recoverable' ||
 		existingRequest?.state === 'purged' ||
 		(existingRequest?.state === 'requested' &&
-			HOUSEHOLD_PURGE_CODES.includes(existingRequest.safeErrorCode))
+			existingRequest.safeErrorCode === HOUSEHOLD_PURGE_CLAIM_CODE)
 	) {
 		return existingRequest;
 	}

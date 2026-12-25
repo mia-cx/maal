@@ -1,7 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
 	check,
-	foreignKey,
 	index,
 	integer,
 	real,
@@ -34,7 +33,6 @@ import {
 } from './enums.js';
 import { households, users } from './identity.js';
 import { recipes } from './recipes.js';
-import { foods, units } from './taxonomy.js';
 
 export const meals = sqliteTable(
 	'meals',
@@ -131,7 +129,7 @@ export const mealIngredients = sqliteTable(
 		sourceAmountText: text('source_amount_text'),
 		sourceUnitLabel: text('source_unit_label'),
 		sourceFoodLabel: text('source_food_label').notNull(),
-		foodId: text('food_id').references(() => foods.id, { onDelete: 'set null' }),
+		foodId: text('food_id'),
 		/** The amount in `unit_id`, as the recipe gives it. `quantity_max` ends a range ("2–3 cups"). */
 		quantity: real('quantity'),
 		quantityMax: real('quantity_max'),
@@ -143,11 +141,6 @@ export const mealIngredients = sqliteTable(
 	},
 	(table) => [
 		uniqueIndex('meal_ingredients_meal_line_unique').on(table.mealId, table.lineIndex),
-		foreignKey({
-			columns: [table.unitId, table.baseUnitId],
-			foreignColumns: [units.id, units.baseUnitId],
-			name: 'meal_ingredients_unit_base_fk'
-		}).onDelete('set null'),
 		index('meal_ingredients_food_idx').on(table.foodId),
 		check('meal_ingredients_line_nonnegative', nonNegative(table.lineIndex)),
 		check('meal_ingredients_unit_pair_check', nullablePair(table.unitId, table.baseUnitId)),
@@ -196,11 +189,6 @@ export const mealInstructionEvents = sqliteTable(
 		createdAt: createdAt()
 	},
 	(table) => [
-		foreignKey({
-			columns: [table.unitId, table.baseUnitId],
-			foreignColumns: [units.id, units.baseUnitId],
-			name: 'meal_instruction_events_unit_base_fk'
-		}).onDelete('set null'),
 		enumCheck('meal_instruction_events_kind_check', table.kind, instructionEventKindValues),
 		check(
 			'meal_instruction_events_appliance_check',
@@ -310,11 +298,6 @@ export const mealNutritionFacts = sqliteTable(
 	},
 	(table) => [
 		uniqueIndex('meal_nutrition_facts_unique').on(table.mealId, table.schemaOrgProperty),
-		foreignKey({
-			columns: [table.unitId, table.baseUnitId],
-			foreignColumns: [units.id, units.baseUnitId],
-			name: 'meal_nutrition_facts_unit_base_fk'
-		}).onDelete('set null'),
 		enumCheck('meal_nutrition_facts_nutrient_check', table.nutrient, nutrientValues),
 		check('meal_nutrition_facts_unit_pair_check', nullablePair(table.unitId, table.baseUnitId)),
 		check('meal_nutrition_facts_confidence_range', confidenceRange(table.confidence))

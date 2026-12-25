@@ -8,7 +8,7 @@ import type { LiveMeal } from '$lib/domain/meals/schema.js';
 import { newPictureId, pictureAddress } from '$lib/domain/pictures.js';
 import type { RecipeAggregate } from '$lib/domain/recipes/schema.js';
 import { BillingRepository, purgeExpiredHouseholds } from '$lib/server/billing/index.js';
-import { releasePurgedReferences } from '$lib/server/billing/purge-references.js';
+import { forgetSavedFrom } from '$lib/server/billing/purge-references.js';
 import {
 	D1RemoteDomainPort,
 	allMealConflictGroups,
@@ -159,21 +159,6 @@ const writeMeal = (
 		operation
 	});
 
-/** Gives a recipe or meal a line with a food that a household about to be purged owns. */
-const useFoodOf = async (householdId: string, kind: 'recipe' | 'meal', id: string) => {
-	await run('INSERT OR IGNORE INTO households (household_id) VALUES (?)', householdId);
-	await run(
-		"INSERT OR IGNORE INTO foods (id, source, household_id) VALUES ('crisp', 'community', ?)",
-		householdId
-	);
-	await run(
-		`INSERT INTO ${kind}_ingredients (id, ${kind}_id, line_index, original_text, source_food_label,
-		 food_id) VALUES (?, ?, 0, 'chili crisp', 'chili crisp', 'crisp')`,
-		uuidv7(),
-		id
-	);
-};
-
 /** Saves a meal with content of its own that names the picture. */
 const addMeal = (actorUserId: string, householdId: string, picture: string) =>
 	writeMeal(actorUserId, householdId, {
@@ -284,17 +269,17 @@ describe('who can fetch an uploaded picture', () => {
 		expect(await cleanUp()).toBe(0);
 	});
 
-	test('recipes and meals keep it when a purged household’s food leaves them', async () => {
-		const meal = await addMeal('alice', 'org_home', picture);
+	test('a recipe keeps it when it forgets the purged household it was saved from', async () => {
+		await addMeal('alice', 'org_home', picture);
 		await followRecipe('alice', 'org_home', recipe);
-		await useFoodOf('org_gone', 'recipe', recipe.id);
-		await useFoodOf('org_gone', 'meal', meal!.id);
-		await expect(releasePurgedReferences(database, 'org_gone')).resolves.toBe(true);
-		for (const kind of ['recipe', 'meal']) {
-			expect(await database.prepare(`SELECT food_id FROM ${kind}_ingredients`).first()).toEqual({
-				food_id: null
-			});
-		}
+		await addHousehold('org_gone', []);
+		await run("UPDATE recipes SET saved_from_household_id = 'org_gone'");
+		await expect(forgetSavedFrom(database, 'org_gone')).resolves.toBe(true);
+		expect(
+			await database
+				.prepare('SELECT saved_from_household_id AS origin, image_url FROM recipes')
+				.first()
+		).toEqual({ origin: null, image_url: pictureAddress(picture) });
 		expect(await get(as('alice', ['org_home'], picture))).toBe(200);
 		expect(await get(as('bob', ['org_home'], picture))).toBe(200);
 
@@ -384,13 +369,6 @@ describe('someone who only knows the ID of another person’s picture', () => {
 			async (meal: LiveMeal) => {
 				await writeMeal('bob', 'org_home', meal, 'delete');
 				await writeMeal('alice', 'org_home', meal);
-			}
-		],
-		[
-			'the server takes a purged household’s food out of the meal',
-			async (meal: LiveMeal) => {
-				await useFoodOf('org_gone', 'meal', meal.id);
-				await expect(releasePurgedReferences(database, 'org_gone')).resolves.toBe(true);
 			}
 		]
 	])('gets nothing by putting it in a meal, also when %s', async (_what, change) => {
@@ -626,15 +604,17 @@ describe('the nightly cleanup', () => {
 			await expectOnlyAlicesLeft();
 		});
 
-		test('leaves none behind when the purge has to wait for recipes saved from there', async () => {
+		test('leaves none behind when more recipes were saved from there than fit in a night', async () => {
 			// One more than a single night rewrites.
 			for (let count = 0; count < 26; count += 1) await addRecipe('alice', picture);
 			await run("UPDATE recipes SET saved_from_household_id = 'org_home'");
 			await expect(night()).resolves.toEqual([]);
+			// Its meals are still there, so their pictures are too.
 			expect(
-				await database.prepare('SELECT safe_error_code FROM household_deletion_requests').first()
-			).toEqual({ safe_error_code: 'purge_waiting' });
-			// Its meals wait with it, so their pictures do too.
+				await database
+					.prepare("SELECT COUNT(*) AS meals FROM meals WHERE household_id = 'org_home'")
+					.first()
+			).toEqual({ meals: 3 });
 			expect(await leftInStorage()).toEqual({ rows: 2, objects: 2 });
 
 			await expect(night()).resolves.toEqual(['org_home']);
