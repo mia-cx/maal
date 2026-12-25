@@ -199,6 +199,7 @@ const fakeStripe = (
 		},
 		customers: {
 			create: record('customers.create', () => ({ id: 'cus_family' })),
+			retrieve: async (id: string) => ({ id }),
 			update: record('customers.update', () => ({ id: 'cus_family' })),
 			listPaymentMethods: record('customers.listPaymentMethods', () => ({
 				data: [...paymentMethods.values()],
@@ -994,6 +995,36 @@ describe('Stripe-managed trial and promotion settings', () => {
 });
 
 describe('one live subscription per household', () => {
+	test('checkout replaces a customer that Stripe no longer has', async () => {
+		await insertSubscription({
+			status: 'canceled',
+			currentPeriodEnd: iso(t0),
+			subscriptionId: 'sub_gone'
+		});
+		const { stripe, calls } = fakeStripe(new Map(), { trialPeriodDays: null });
+		Object.assign(stripe.customers, {
+			retrieve: async (id: string) => ({ id, deleted: true }),
+			create: async () => ({ id: 'cus_new' })
+		});
+
+		await createMaalCheckout({
+			stripe,
+			repository: new BillingRepository(database),
+			productId: 'prod_maal',
+			householdId,
+			workosUserId: 'user_alice',
+			email: 'alice@example.test',
+			priceId: 'price_monthly',
+			origin: 'https://maal.test',
+			idempotencyKey: 'checkout-after-deletion',
+			now: iso(t0)
+		});
+
+		expect(calls.find(({ method }) => method === 'checkout.create')?.args[0]).toMatchObject({
+			customer: 'cus_new'
+		});
+	});
+
 	test('checkout refuses while Stripe still retries the previous subscription', async () => {
 		const repository = new BillingRepository(database);
 		const { stripe, subscriptions, calls } = fakeStripe();

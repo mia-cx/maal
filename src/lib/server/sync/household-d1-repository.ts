@@ -1097,12 +1097,13 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 		// The first page brings the foods and units its members have in review (spec §5.5).
 		const sharedCatalog =
 			page.afterEntityKey === null
-				? (await readHouseholdCatalog(this.database, householdId)).map((entity) =>
-						sharedSnapshot(entity, {
-							sequence: state.latestSequence,
-							actorUserId: entity.aggregate.submittedByUserId ?? householdId,
-							at: entity.aggregate.updatedAt
-						})
+				? (await readHouseholdCatalog(this.database, householdId, page.readerUserId)).map(
+						(entity) =>
+							sharedSnapshot(entity, {
+								sequence: state.latestSequence,
+								actorUserId: entity.aggregate.submittedByUserId ?? householdId,
+								at: entity.aggregate.updatedAt
+							})
 					)
 				: [];
 		return {

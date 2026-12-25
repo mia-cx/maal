@@ -237,7 +237,14 @@ export const handleUserSyncRequest = async (
 				}
 				case 'bootstrap': {
 					const request = decodeRequest(HouseholdBootstrapRequestSchema, body);
-					return json(await bootstrapHouseholdSync(repository, request.audience.id, request));
+					return json(
+						await bootstrapHouseholdSync(
+							repository,
+							request.audience.id,
+							request,
+							slot.workosUserId
+						)
+					);
 				}
 				case 'backfill': {
 					const request = decodeRequest(HouseholdBackfillRequestSchema, body);

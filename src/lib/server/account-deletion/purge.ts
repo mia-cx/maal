@@ -2,6 +2,7 @@ import type Stripe from 'stripe';
 import { uuidv7 } from 'uuidv7';
 
 import { BillingRepository, deleteInOrder } from '$lib/server/billing/repository.js';
+import { subscriptionIsOpen } from '$lib/server/billing/subscriptions.js';
 import { missingStripeResource } from '$lib/server/billing/trial-maintenance.js';
 import { HouseholdAdministrationRepository } from '$lib/server/household-administration/repository.js';
 import { forgetSubmitterStatements } from '$lib/server/sync/catalog.js';
@@ -60,6 +61,9 @@ const ACCOUNT_PURGE_STATEMENTS = [
 	].map((table) => ownedRows(table, `audience_kind = 'user' AND audience_id`))
 ] as const;
 
+const refusedByStripe = (cause: unknown): boolean =>
+	typeof cause === 'object' && cause !== null && 'statusCode' in cause && cause.statusCode === 400;
+
 /**
  * Deletes the person's Stripe customers, which also ends any subscription on them. D1 knows the
  * customers they pay through, which can name whoever paid for the household before. Stripe knows the
@@ -93,9 +97,16 @@ const deleteStripeCustomers = async (
 				status: 'all',
 				limit: 100
 			});
-			for (const { id, metadata } of subscriptions.data) {
+			for (const { id, metadata, status } of subscriptions.data) {
 				if (metadata.workosUserId !== workosUserId) continue;
-				await stripe.subscriptions.update(id, { metadata: { householdId: '', workosUserId: '' } });
+				try {
+					await stripe.subscriptions.update(id, {
+						metadata: { householdId: '', workosUserId: '' }
+					});
+				} catch (cause) {
+					// Stripe limits what can change on an ended subscription, and it bills nothing anymore.
+					if (subscriptionIsOpen(status) || !refusedByStripe(cause)) throw cause;
+				}
 			}
 			const payer = await database
 				.prepare(

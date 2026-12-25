@@ -344,15 +344,20 @@ const pullShared = (after: number) =>
 		limit: 100
 	});
 
-const bootstrapShared = () =>
-	bootstrapHouseholdSync(new D1HouseholdSyncRepository(database), shared, {
-		protocolVersion: 1,
-		deviceId,
-		audience: { kind: 'household', id: shared },
-		manifest: [],
-		afterEntityKey: null,
-		limit: 100
-	});
+const bootstrapShared = (readerUserId = bob) =>
+	bootstrapHouseholdSync(
+		new D1HouseholdSyncRepository(database),
+		shared,
+		{
+			protocolVersion: 1,
+			deviceId,
+			audience: { kind: 'household', id: shared },
+			manifest: [],
+			afterEntityKey: null,
+			limit: 100
+		},
+		readerUserId
+	);
 
 describe('purging a deleted account', () => {
 	test('leaves the person in billing records only, and their household keeps its meals', async () => {
@@ -489,6 +494,43 @@ describe('purging a deleted account', () => {
 			{ id: 'food_recipe_name' },
 			{ id: 'food_version_name' }
 		]);
+		// Bob's new phone gets the foods of his own recipes too. Nobody else learns he uses them.
+		const foodsFor = async (userId: string) =>
+			(await bootstrapShared(userId)).aggregates.map(({ entityId }) => entityId).sort();
+		expect(await foodsFor(bob)).toEqual([
+			'food_meal',
+			'food_meal_name',
+			'food_recipe',
+			'food_recipe_name',
+			'food_version',
+			'food_version_name'
+		]);
+		expect(await foodsFor('user_carol')).toEqual(['food_meal', 'food_meal_name']);
+	});
+
+	test('finishes when Stripe refuses to change a subscription that has ended', async () => {
+		await addHousehold(shared, [alice, bob]);
+		await addSubscription(shared, alice, { status: 'canceled' });
+		await requestAccountDeletion(database, alice, requestedAt);
+		const fakes = providers();
+		const { subscriptions } = fakes.stripe;
+		const list = subscriptions.list.bind(subscriptions);
+		subscriptions.list = (async () => ({
+			data: (await list()).data.map((row) => ({ ...row, status: 'canceled' }))
+		})) as unknown as typeof subscriptions.list;
+		subscriptions.update = async () => {
+			throw Object.assign(
+				new Error('A canceled subscription can only update its cancellation_details.'),
+				{
+					statusCode: 400
+				}
+			);
+		};
+
+		await expect(purgeDeletedAccounts({ database, ...fakes, now: afterDeadline })).resolves.toEqual(
+			{ purged: 1, pending: 0, failed: 0 }
+		);
+		expect(fakes.customers.size).toBe(0);
 	});
 
 	test('ends a plan the person pays through a customer that someone else created', async () => {

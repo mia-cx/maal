@@ -778,7 +778,8 @@ receives them, read-only, so a meal shows the same food to every member.
 - **Bootstrap.** The first page of a household bootstrap carries every row its active members have in review.
   It also carries what the household keeps after a submitter leaves: the foods and units in review that its
   meal copies use, with their submitter's own names and weights, and the names its preferences point at.
-  Anyone else's name for the same food or unit stays private to their households. The page also lists the
+  Anyone else's name for the same food or unit stays private to their households. The member who asks also
+  gets the rows that their own recipes and preferences use, which nobody else receives. The page also lists the
   household's active members, and the device ends the membership of anyone missing from it.
 - **On the device.** Several people can share one device, so the picker and exports check too: someone's rows
   show only to people who are active members of a household with them now. A detached member (§4.3) shares

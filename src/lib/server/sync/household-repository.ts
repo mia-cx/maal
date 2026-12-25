@@ -23,6 +23,8 @@ export interface HouseholdServerBootstrapPageRequest {
 	readonly limit: number;
 	/** Local identities to check against the server; only the first page carries them. */
 	readonly manifest: readonly Pick<HouseholdSnapshotManifestEntry, 'entityKind' | 'entityId'>[];
+	/** The member asking. Their first page adds the foods and units only their own records use. */
+	readonly readerUserId?: string;
 }
 
 export interface HouseholdServerBootstrapPage extends HouseholdServerSyncScopeState {
