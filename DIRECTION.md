@@ -23,15 +23,21 @@ complete. A household subscription adds sync, collaboration, and MCP access.
 
 - `main` deploys to [staging.maal.is](https://staging.maal.is). Production has had no release.
 - The database tables start from one clean version, for D1 and for the device.
-- The catalog ships units and their names. It has no foods yet.
+- The catalog ships 488 foods with weights, and every unit, named in all 10 languages. About 60% of the
+  ingredient lines in test recipes find their food ([corrections](https://github.com/mia-cx/maal/issues/229)).
+- The meal plan and the homepage have the new look described in [DESIGN.md](DESIGN.md). The homepage is in
+  10 languages, the planner mostly in English.
 
 ## Decisions
 
 - **Foods, units, names, and weights are one global catalog.** People and households only store which of them
   they prefer. A contribution works at once for its submitter and their households while it is in review.
   Sharing is the default, and people can keep a new entry to their own household instead.
-- **A meal's picture is the person's choice:** a drawing from Maal's own set, an image link, or an upload.
-  Maal never picks a drawing by itself.
+- **A meal's picture is the person's choice:** a drawing from the set in the app, an image link, or an
+  upload. Maal never picks a drawing by itself. The set is Fluent Emoji (Flat), because pictures must come
+  from people or be of that quality.
+- **The homepage speaks to executive dysfunction first.** Other audiences take turns in the headline.
+- **Saving is instant and never waits for anything**, not even for the food names on a new device.
 - **AI may seed the catalog in bulk.** Each row records whether it came from AI, a reference database, or the
   community.
 - **Recipes and meals keep normalized tables** instead of JSON columns, so they can be indexed and counted.
