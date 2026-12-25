@@ -1,4 +1,4 @@
-import { json, type RequestEvent } from '@sveltejs/kit';
+import { isHttpError, json, type RequestEvent } from '@sveltejs/kit';
 import { Schema } from 'effect';
 
 import { CURRENT_PROTOCOL_VERSION } from '$lib/domain/contracts/versions.js';
@@ -135,6 +135,8 @@ const statusFor = (tag: string): number =>
 					: 503;
 
 export const syncErrorResponse = (error: unknown): Response => {
+	// SvelteKit answers its own errors, such as the 404 for a malformed slot ID.
+	if (isHttpError(error)) throw error;
 	const tagged = typeof error === 'object' && error !== null && '_tag' in error;
 	const suppliedTag = tagged && typeof error._tag === 'string' ? error._tag : 'SyncUnavailable';
 	const publicTags = new Set([

@@ -1,3 +1,4 @@
+import { isHttpError } from '@sveltejs/kit';
 import { Schema } from 'effect';
 import type { RequestHandler } from './$types';
 
@@ -60,6 +61,8 @@ const assertSelectedHouseholds = async (input: {
 };
 
 const keyErrorResponse = (cause: unknown): Response => {
+	// SvelteKit answers its own errors, such as the 404 for a malformed slot ID.
+	if (isHttpError(cause)) throw cause;
 	const tag = cause && typeof cause === 'object' && '_tag' in cause ? cause._tag : null;
 	const code =
 		cause instanceof TypeError

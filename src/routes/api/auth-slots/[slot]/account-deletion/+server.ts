@@ -1,4 +1,4 @@
-import { json, type RequestEvent } from '@sveltejs/kit';
+import { isHttpError, json, type RequestEvent } from '@sveltejs/kit';
 
 import {
 	AccountDeletionBlocked,
@@ -53,8 +53,8 @@ const answer = async (
 		if (cause instanceof AccountRestoreUnavailable) {
 			return json({ error: { _tag: cause._tag } }, { status: 409 });
 		}
-		// A malformed slot ID is SvelteKit's own 404.
-		if (cause && typeof cause === 'object' && 'status' in cause && 'body' in cause) throw cause;
+		// SvelteKit answers its own errors, such as the 404 for a malformed slot ID.
+		if (isHttpError(cause)) throw cause;
 		console.error(
 			JSON.stringify({
 				event: 'account_deletion_request_failed',
