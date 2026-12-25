@@ -5,8 +5,9 @@ name: CI
 on:
   pull_request:
   push:
-    # Pushes to main run the same checks in the staging deploy (release.yml).
+    # Pushes to main run these checks before the staging deploy (staging.yml).
     branches: [rewrite/local-first-v1]
+  workflow_call:
 
 permissions:
   contents: read
