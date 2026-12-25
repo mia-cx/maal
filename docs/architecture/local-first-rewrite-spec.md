@@ -203,7 +203,8 @@ units, whatever their role there. Without a plan or grant, nothing syncs.
   it is, and when it can't be written the purge goes on the next night. A recipe line that loses its food or
   unit gets a new ID, so a device keeps its own links only on the other lines. The foods and units are deleted
   only when nothing that syncs uses them any more, checked in the same batch. Otherwise that also waits for
-  the next night. A person's food preference counts as a use: it can say what they can't eat.
+  the next night. A person's food preference counts as a use: it can say what they can't eat. A household that
+  waits goes behind those that don't, and the purge logs how many records it waits for, and since when.
 - **Delete account:** someone who pays for a household cancels or transfers billing first, and the only admin
   of other members appoints another. The account then enters 30-day recoverable deletion. Only its
   `account_deletion_requests` row changes, so a restore brings back everything. Every authenticated route
@@ -725,8 +726,10 @@ one kind the same ID is rejected as `part_id_repeated`, because D1 can hold only
   later of the two under the server's ID.
 - For a check-in and for a meal's status, the latest event time always wins, whatever order they arrive in. A
   check-in sets its meal's status with its own time, as a change of its own, so the two agree without waiting
-  for each other. A stored time counts from when it arrived at the latest, and a device gives a change a later
-  time than the one it replaces, so a clock that runs ahead blocks nobody.
+  for each other. A time in the future counts as when the change arrived, so a clock that runs ahead blocks
+  nobody. All changes in a request arrive at once, and a check-in and its status count as arrived with the
+  first of the two. A device gives such a change a later time than the one it replaces, and deletes a meal at a
+  later time than every change it has of it.
 - When a pull has already brought a change and what came after it, a late receipt for that change shows the
   pulled record.
 - A recipe version is only ever inserted. The same version from another device gets a `duplicate` receipt.

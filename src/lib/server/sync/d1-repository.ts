@@ -1225,13 +1225,14 @@ export class D1UserSyncRepository implements UserSyncRepository {
 				? [...input.mutation.conflictGroups, 'deletion']
 				: [...input.mutation.conflictGroups];
 		const versionByGroup = new Map(versions.map((version) => [version.conflict_group, version]));
+		const happened = { occurredAt: input.mutation.occurredAt, receivedAt: input.receivedAt };
 		const acceptedGroups =
 			input.mode === 'live' && !merges
 				? mutationGroups
 				: mutationGroups.filter((group) => {
 						const version = versionByGroup.get(group);
 						if (merges) {
-							return !version || timeSinceWinner(input.mutation.occurredAt, version) > 0;
+							return !version || timeSinceWinner(happened, version) > 0;
 						}
 						return incomingWinsHistoricalConflict(
 							version

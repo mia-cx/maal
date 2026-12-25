@@ -1467,10 +1467,12 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 		}
 
 		const versionByGroup = new Map(versions.map((version) => [version.conflict_group, version]));
+		const receivedAt = await this.arrivalOf(input, decodedIncoming.aggregate);
+		const happened = { occurredAt: input.mutation.occurredAt, receivedAt };
 		const winningGroups = input.mutation.conflictGroups.filter((group) => {
 			const version = versionByGroup.get(group);
 			if (version === undefined) return true;
-			const later = timeSinceWinner(input.mutation.occurredAt, version);
+			const later = timeSinceWinner(happened, version);
 			if (DECIDED_BY_TIME.has(group)) return later >= 0;
 			if (merges) return later > 0;
 			return (
@@ -1626,7 +1628,7 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 				revision,
 				actorUserId: input.actorUserId,
 				clock,
-				receivedAt: input.receivedAt,
+				receivedAt,
 				payload,
 				tombstoneExpiresAt
 			})
@@ -1736,6 +1738,30 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 			)
 			.first<{ head: number; stored: number; guarded: number }>();
 		return row !== null && (row.head !== head || row.stored === 1 || row.guarded === 0);
+	}
+
+	/**
+	 * When this change arrived. A check-in and the status it gives its meal have one event time, and can
+	 * come in two requests. Both count as arrived with the first, so they win or lose together.
+	 */
+	private async arrivalOf(
+		{ householdId, actorUserId, mutation, receivedAt }: HouseholdCommitInput,
+		aggregate: Record<string, unknown>
+	): Promise<string> {
+		if (!mutation.conflictGroups.some((group) => DECIDED_BY_TIME.has(group))) return receivedAt;
+		const mealId = mutation.entityKind === 'meal' ? mutation.entityId : aggregate.mealId;
+		if (typeof mealId !== 'string') return receivedAt;
+		const first = await this.database
+			.prepare(
+				`SELECT MIN(received_at) AS received FROM sync_changes
+				 WHERE (entity_kind, entity_id) IN (SELECT 'meal', ?1
+				  UNION ALL SELECT 'meal_check_in', id FROM meal_check_ins WHERE meal_id = ?1)
+				 AND audience_kind = 'household' AND audience_id = ?2 AND actor_user_id = ?3
+				 AND origin_device_id = ?4 AND occurred_at = ?5`
+			)
+			.bind(mealId, householdId, actorUserId, mutation.originDeviceId, mutation.occurredAt)
+			.first<string>('received');
+		return first ?? receivedAt;
 	}
 
 	/**

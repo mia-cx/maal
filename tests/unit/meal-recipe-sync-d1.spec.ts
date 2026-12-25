@@ -3,7 +3,7 @@ import 'fake-indexeddb/auto';
 import Dexie from 'dexie';
 import type { Miniflare } from 'miniflare';
 import { uuidv7 } from 'uuidv7';
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { openMaalDatabase, type MaalDatabase } from '$lib/client/local/database.js';
 import {
@@ -13,6 +13,7 @@ import {
 import { finalizeProfileSignOut, removeProfileFromDevice } from '$lib/client/local/profiles.js';
 import type { OutboxRecord } from '$lib/client/local/records.js';
 import {
+	deleteMeal,
 	listHouseholdMeals,
 	planRecipeAsMeal,
 	saveMealCheckIn,
@@ -1689,9 +1690,10 @@ describe('what outlives a purged household whose unit it used', () => {
 		const deletedAt = new Date().toISOString() as `${string}Z`;
 		await writeRecipe({ ...recipe, deletedAt }, ['deletion']);
 	};
-	const purge = (database: D1Database = d1) =>
+	const purge = (database: D1Database = d1, householdLimit?: number) =>
 		purgeExpiredHouseholds({
 			repository: new BillingRepository(database),
+			householdLimit,
 			stripe: {} as never,
 			now: new Date().toISOString(),
 			deleteWorkOSOrganization: async () => undefined
@@ -1936,6 +1938,51 @@ describe('what outlives a purged household whose unit it used', () => {
 
 		await avoid('Severe allergy', new Date().toISOString() as `${string}Z`);
 		await expect(purge()).resolves.toMatchObject({ purged: ['org_gone'] });
+	});
+
+	test('a household that waits says why, and lets the others go first', async () => {
+		await storeExpiredHousehold(
+			"INSERT INTO foods (id, source, household_id) VALUES ('crisp', 'community', 'org_gone')",
+			"INSERT INTO households (household_id, name) VALUES ('org_free', 'Free')",
+			`INSERT INTO household_deletion_requests
+			 (household_id, requester_user_id, state, refunded_amount_minor, requested_at, recoverable_until)
+			 VALUES ('org_free', '${alice.userId}', 'recoverable', 0, '2000-01-02T00:00:00.000Z',
+			  '2000-02-02T00:00:00.000Z')`
+		);
+		const now = new Date().toISOString() as `${string}Z`;
+		await port().writeUserFoodPreference({
+			actorUserId: alice.userId,
+			aggregate: {
+				id: uuidv7(),
+				workosUserId: alice.userId,
+				foodId: 'crisp',
+				preference: 'disallowed',
+				reason: 'Allergy',
+				schemaVersion: 1,
+				revision: 0,
+				createdAt: now,
+				updatedAt: now,
+				deletedAt: null,
+				conflictClocks: {}
+			}
+		});
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+		// One household a night, and the one that waits is the oldest.
+		await expect(purge(d1, 1)).resolves.toMatchObject({ purged: [], pending: ['org_gone'] });
+		expect(warn.mock.calls.map(([line]) => JSON.parse(String(line)))).toEqual([
+			{
+				event: 'household_purge_waits',
+				householdId: 'org_gone',
+				since: '2000-02-01T00:00:00.000Z',
+				recipes: 0,
+				meals: 0,
+				foodPreferences: 1
+			}
+		]);
+		await expect(purge(d1, 1)).resolves.toMatchObject({ purged: ['org_free'], pending: [] });
+		await expect(purge(d1, 1)).resolves.toMatchObject({ purged: [], pending: ['org_gone'] });
+		warn.mockRestore();
 	});
 
 	test('a household waits when an edit uses its unit again right after the cleanup', async () => {
@@ -2275,6 +2322,60 @@ describe('one thing made on two devices while apart', () => {
 
 		await expectEverywhere([phone, laptop, tablet], meal.id, 'cooked', 'repeat');
 	});
+
+	test('a deleted meal stays deleted after a change that took a later time', async () => {
+		const { phone, laptop, tablet, meal } = await threeDevices();
+		await checkIn(phone, meal.id, -60, 'cooked', 'repeat');
+		await phone.sync();
+		await laptop.sync();
+		await setMealStatus(laptop.database, laptop.context, meal.id, 'planned');
+		await deleteMeal(laptop.database, laptop.context, meal.id);
+
+		for (const device of [laptop, tablet, phone]) await device.sync();
+
+		await expect(
+			d1
+				.prepare('SELECT 1 AS present FROM meals WHERE id = ? AND deleted_at IS NULL')
+				.bind(meal.id)
+				.first()
+		).resolves.toBeNull();
+		for (const { database } of [phone, laptop, tablet]) {
+			const held = await database.meals.get(meal.id);
+			expect(held === undefined || held.deletedAt !== null).toBe(true);
+			await expect(unsent({ database } as Device)).resolves.toBe(0);
+		}
+	});
+
+	test.each(['one request', 'two requests'] as const)(
+		'a check-in and its status from a fast clock stay together in %s',
+		async (sent) => {
+			const { phone, laptop, tablet, meal } = await threeDevices();
+			await checkIn(phone, meal.id, -60, 'cooked', 'repeat');
+			const between = async () => {
+				await checkIn(laptop, meal.id, 0, 'skipped', 'avoid');
+				await laptop.syncHousehold();
+			};
+			if (sent === 'one request') {
+				const landing = afterNextBatch(between);
+				await (await openDevice(alice, phone.database, landing)).syncHousehold();
+			} else {
+				const status = (await phone.database.outbox.toArray()).find(
+					(row) => row.entityKind === 'meal' && row.status === 'pending'
+				)!;
+				await phone.database.outbox.update(status.mutationId, {
+					nextAttemptAt: '2099-01-01T00:00:00.000Z'
+				});
+				await phone.syncHousehold();
+				await between();
+				await phone.database.outbox.update(status.mutationId, { nextAttemptAt: joinedAt });
+				await phone.syncHousehold();
+			}
+
+			for (const device of [tablet, laptop, phone]) await device.sync();
+
+			await expectEverywhere([phone, laptop, tablet], meal.id, 'skipped', 'avoid');
+		}
+	);
 
 	test('an appliance that becomes another one, and is added again, between two pulls', async () => {
 		const { phone, laptop, tablet } = await threeDevices();

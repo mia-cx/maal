@@ -110,8 +110,8 @@ const commandTime = (context: Pick<MealCommandContext, 'occurredAt'>): UtcInstan
 	);
 
 /**
- * The time of a change to a status or check-in, where the latest counts (spec §8.2). It is after the
- * one it changes, also when that came from a device whose clock runs ahead.
+ * The time of a change that has to count as later than the ones it follows (spec §8.2). It is after
+ * them, also when one came from a device whose clock runs ahead.
  */
 const timeAfter = (
 	context: Pick<MealCommandContext, 'occurredAt'>,
@@ -637,23 +637,30 @@ export const deleteMeal = async (
 	context: MealCommandContext,
 	mealId: string
 ): Promise<StoredMeal> => {
-	const occurredAt = commandTime(context);
 	const { enabled: synced } = await resolveLocalHouseholdSyncCapability(
 		database,
 		context.reporterUserId,
 		context.householdId,
-		new Date(occurredAt)
+		new Date(commandTime(context))
 	);
+	const meal = requireMeal(await database.meals.get(mealId), context.householdId, 'delete meal');
 	// Only a check-in's reporter may upload it, so only those get a clock and an outbox row. Other
 	// reporters' check-ins are detached locally; the server nulls their meal reference on delete.
 	// A damaged check-in stays as it is, so it cannot keep its meal from being deleted.
-	const checkIns = decodeRows(
+	const { decoded } = decodeRows(
 		MealCheckInSchema,
 		await database.mealCheckIns.where('mealId').equals(mealId).toArray()
-	).decoded.map(({ id, reporterUserId }) => ({
+	);
+	const checkIns = decoded.map(({ id, reporterUserId }) => ({
 		id,
 		mutationId: reporterUserId === context.reporterUserId ? uuidv7() : undefined
 	}));
+	// After every change to the meal here, or one that is still to be sent would bring it back.
+	const occurredAt = timeAfter(
+		context,
+		...Object.values(meal.conflictClocks).map((clock) => clock.occurredAt),
+		...decoded.map(({ updatedAt }) => updatedAt)
+	);
 	const result = await executeLocalCommand(database, {
 		authSlotId: context.authSlotId,
 		scopeKind: 'household',
