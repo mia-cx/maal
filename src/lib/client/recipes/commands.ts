@@ -29,7 +29,8 @@ import {
 	type RecipeImportedCandidate,
 	type RecipeIngredient,
 	type RecipeInstruction,
-	type RecipePurgeTombstone
+	type RecipePurgeTombstone,
+	type StoredRecipe
 } from '$lib/domain/recipes/schema.js';
 
 import { executeRecipeCommands, removePurgedRecipeVersions } from './versions.js';
@@ -609,6 +610,15 @@ export const restoreRecipe = async (
 	return decode(RecipeAggregateSchema, result.aggregates[0], 'decode restored recipe');
 };
 
+const purgeStores = (database: MaalDatabase) => [
+	database.recipes,
+	database.recipeVersions,
+	database.memberships,
+	database.meals,
+	database.mealCheckIns,
+	database.outbox
+];
+
 const purgeRecipe = async (
 	database: MaalDatabase,
 	context: RecipeCommandContext,
@@ -654,14 +664,7 @@ const purgeRecipe = async (
 		},
 		recipeId
 	);
-	const tables = [
-		database.recipes,
-		database.recipeVersions,
-		database.meals,
-		database.mealCheckIns,
-		database.outbox
-	];
-	const [result] = await database.transaction('rw', tables, async () => {
+	const [result] = await database.transaction('rw', purgeStores(database), async () => {
 		const results = await executeRecipeCommands(database, [purge, ...detach]);
 		await removePurgedRecipeVersions(database, recipeId);
 		return results;
@@ -694,18 +697,20 @@ export const runRecipeRetention = async (
 		StoredRecipeSchema,
 		await database.recipes.where('ownerUserId').equals(context.ownerUserId).toArray()
 	);
-	const recoverableExpired = stored
-		.filter(
-			(record): record is RecipeAggregate =>
-				isRecipeAggregate(record) &&
-				record.deletedAt !== null &&
-				Date.parse(record.deletedAt) <= cutoff
-		)
-		.slice(0, batchSize);
+	const isPastRecovery = (record: StoredRecipe): boolean =>
+		isRecipeAggregate(record) &&
+		record.deletedAt !== null &&
+		Date.parse(record.deletedAt) <= cutoff;
+	const recoverableExpired = stored.filter(isPastRecovery).slice(0, batchSize);
 	const purgedRecipeIds: string[] = [];
-	for (const recipe of recoverableExpired) {
-		await purgeRecipe(database, { ...context, occurredAt: now }, recipe.id, 'recovery_expired');
-		purgedRecipeIds.push(recipe.id);
+	for (const { id } of recoverableExpired) {
+		await database.transaction('rw', purgeStores(database), async () => {
+			// The recipe may have been restored since it was selected, for example in another tab.
+			const { decoded } = decodeRows(StoredRecipeSchema, [await database.recipes.get(id)]);
+			if (!decoded.some(isPastRecovery)) return;
+			await purgeRecipe(database, { ...context, occurredAt: now }, id, 'recovery_expired');
+			purgedRecipeIds.push(id);
+		});
 	}
 	const acknowledgedDeletes = new Set(
 		(
