@@ -93,12 +93,12 @@ it('keeps the cursor under the paw between table pats and through the return', (
 
 it('can bat above her ears without hitting the button', () => {
 	const cat = createPlay();
-	cat.aim(167, -50, 0);
+	cat.aim(167, -12, 0);
 	let highest = 0;
 	for (let ms = 0; ms <= 2000; ms += 10) highest = Math.min(highest, cat.step(ms).y);
-	expect(highest).toBe(-169);
+	expect(highest).toBe(-131);
 	const limited = createPlay();
-	limited.aim(167, -50, 0, false, 1, 125);
+	limited.aim(167, -12, 0, false, 1, 125);
 	expect(limited.moving).toBe(false);
 });
 
@@ -127,10 +127,10 @@ it('leaves the arrow tail visible after returning to either paw and nudging the 
 it('reaches as far beside the ears as above them and stops short of the dishes', () => {
 	for (const [x, y] of [
 		[15, 29],
-		[-75, 88],
-		[312, 88],
-		[295, 119],
-		[295, 127]
+		[-40, 100],
+		[280, 100],
+		[275, 119],
+		[275, 127]
 	]) {
 		const cat = createPlay();
 		cat.aim(x, y, 0, true);
@@ -143,8 +143,9 @@ it('reaches as far beside the ears as above them and stops short of the dishes',
 		});
 	}
 	for (const [x, y] of [
-		[340, 90],
-		[295, 163]
+		[300, 90],
+		[167, -30],
+		[275, 163]
 	]) {
 		const cat = createPlay();
 		cat.aim(x, y, 0);

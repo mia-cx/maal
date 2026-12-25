@@ -2,8 +2,8 @@
 export const paws = [71, 167];
 export const table = 119;
 export const reach = 56;
-const shoulderHeight = 30;
-const armLength = 156;
+const shoulderHeight = 16;
+const armLength = 118;
 export const upReach = shoulderHeight + armLength;
 
 type Target = { x: number; y: number; paw: number; over: boolean; touch: boolean };
