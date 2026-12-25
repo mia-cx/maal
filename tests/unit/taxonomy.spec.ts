@@ -1019,6 +1019,53 @@ describe('prototype display compatibility', () => {
 		expect(volumePresetOptions.map(({ value }) => value)).toContain('spiseskje');
 	});
 
+	test('units save from a form filled before the name of a chosen food was installed', async () => {
+		const database = await openMaalDatabase(`taxonomy-${crypto.randomUUID()}`, {
+			waitForCatalog: false
+		});
+		databases.push(database);
+		databaseNames.add(database.name);
+		// The foods never finish, so a save that waits for them never does either.
+		vi.spyOn(database.foods, 'bulkPut').mockReturnValue(
+			Dexie.Promise.resolve(new Promise(() => {}))
+		);
+		const params = { workosUserId: 'user_alice', householdId: 'household_one', locale: 'en-US' };
+		await database.householdFoodDisplayPreferences.put({
+			id: uuidv7(),
+			householdId: params.householdId,
+			foodId: tomatoAlias.foodId,
+			locale: params.locale,
+			preferredFoodAliasId: tomatoAlias.id,
+			preferredMeasureUnitId: 'grams',
+			preferredMeasureBaseUnitId: 'grams',
+			schemaVersion: 1,
+			revision: 1,
+			createdAt: timestamp,
+			updatedAt: timestamp,
+			deletedAt: null,
+			conflictClocks: {}
+		});
+		const { ingredientOverrides } = await loadDisplayOverrideRows(
+			database,
+			params.householdId,
+			params.locale
+		);
+		await database.foodAliases.put(tomatoAlias);
+
+		await saveHouseholdDisplayOverrides(commandContext(database), params, {
+			preferredMassUnit: 'lb',
+			preferredVolumeUnit: 'cup',
+			preferredTemperatureUnit: '°F',
+			unitOverrides: [],
+			ingredientOverrides
+		});
+
+		await expect(database.householdUnitDisplayPreferences.count()).resolves.toBe(3);
+		await expect(database.householdFoodDisplayPreferences.toArray()).resolves.toMatchObject([
+			{ preferredFoodAliasId: tomatoAlias.id, revision: 1, deletedAt: null }
+		]);
+	});
+
 	test('shows the names a household chose for a unit and a food', async () => {
 		const database = await openDatabase();
 		await addFoodFixture(database);

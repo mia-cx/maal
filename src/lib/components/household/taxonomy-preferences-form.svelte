@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import XIcon from '@lucide/svelte/icons/x';
 
@@ -26,7 +27,7 @@
 		foods,
 		locale,
 		canManageHousehold,
-		saving = false,
+		busy = false,
 		onsave,
 		onaddname
 	}: {
@@ -35,7 +36,8 @@
 		foods: FoodOptions;
 		locale: string;
 		canManageHousehold: boolean;
-		saving?: boolean;
+		/** Loading or saving. Nothing can be edited, and no new view is taken in. */
+		busy?: boolean;
 		onsave: (input: SaveHouseholdDisplayOverridesInput) => void | Promise<void>;
 		/** Adds a name for a food or unit, shared or kept in this household. */
 		onaddname: (
@@ -74,73 +76,51 @@
 		);
 
 	let nextOverrideRowId = 0;
-	let appliedRows = '';
 	let preferredMassUnit = $state('');
 	let preferredVolumeUnit = $state('');
 	let preferredTemperatureUnit = $state('');
 	let unitOverrideRows = $state<UnitOverrideRow[]>([]);
 	let ingredientOverrideRows = $state<IngredientOverrideRow[]>([]);
-	let initialValues = $state('');
 
-	const serializeValues = (
-		mass: string,
-		volume: string,
-		temperature: string,
-		units: readonly UnitOverrideRow[],
-		ingredients: readonly IngredientOverrideRow[]
-	) =>
-		JSON.stringify({
-			mass,
-			volume,
-			temperature,
-			units: serializeUnitRows(units),
-			ingredients: serializeIngredientRows(ingredients)
-		});
-	const currentValues = () =>
-		serializeValues(
-			preferredMassUnit,
-			preferredVolumeUnit,
-			preferredTemperatureUnit,
-			unitOverrideRows,
-			ingredientOverrideRows
-		);
-	const changed = $derived(currentValues() !== initialValues);
-	const applyView = (nextView: HouseholdTaxonomyEditorView) => {
-		const { displayOverrideRows: rows, unitOptions: options } = nextView;
-		const persisted = serializeValues(
-			rows.preferredMassUnit ?? '',
-			rows.preferredVolumeUnit ?? '',
-			rows.preferredTemperatureUnit ?? '',
-			rows.unitOverrides,
-			rows.ingredientOverrides
-		);
-		if (persisted === appliedRows && changed) return;
-		appliedRows = persisted;
-		const mass = rows.preferredMassUnit ?? options.weightPresetOptions[0]?.value ?? '';
-		const volume = rows.preferredVolumeUnit ?? options.volumePresetOptions[0]?.value ?? '';
-		const temperature =
-			rows.preferredTemperatureUnit ?? options.temperaturePresetOptions[0]?.value ?? '';
-		const incoming = serializeValues(
-			mass,
-			volume,
-			temperature,
-			rows.unitOverrides,
-			rows.ingredientOverrides
-		);
-		if (incoming === initialValues) return;
-		preferredMassUnit = mass;
-		preferredVolumeUnit = volume;
-		preferredTemperatureUnit = temperature;
-		unitOverrideRows = cloneUnitRows(rows.unitOverrides);
-		ingredientOverrideRows = cloneIngredientRows(rows.ingredientOverrides);
-		initialValues = incoming;
+	const current = $derived({
+		mass: preferredMassUnit,
+		volume: preferredVolumeUnit,
+		temperature: preferredTemperatureUnit,
+		units: serializeUnitRows(unitOverrideRows),
+		ingredients: serializeIngredientRows(ingredientOverrideRows)
+	});
+	/** What the last view held. A field that differs from it is the person's own edit. */
+	let shown = $state({ mass: '', volume: '', temperature: '', units: '[]', ingredients: '[]' });
+	const changed = $derived(JSON.stringify(current) !== JSON.stringify(shown));
+
+	/** Follows a new view field by field, and keeps what the person changed. */
+	const applyView = ({ displayOverrideRows: rows, unitOptions: options }: typeof view) => {
+		const next = {
+			mass: rows.preferredMassUnit ?? options.weightPresetOptions[0]?.value ?? '',
+			volume: rows.preferredVolumeUnit ?? options.volumePresetOptions[0]?.value ?? '',
+			temperature:
+				rows.preferredTemperatureUnit ?? options.temperaturePresetOptions[0]?.value ?? '',
+			units: serializeUnitRows(rows.unitOverrides),
+			ingredients: serializeIngredientRows(rows.ingredientOverrides)
+		};
+		const before = current;
+		if (before.mass === shown.mass) preferredMassUnit = next.mass;
+		if (before.volume === shown.volume) preferredVolumeUnit = next.volume;
+		if (before.temperature === shown.temperature) preferredTemperatureUnit = next.temperature;
+		if (before.units === shown.units) unitOverrideRows = cloneUnitRows(rows.unitOverrides);
+		if (before.ingredients === shown.ingredients) {
+			ingredientOverrideRows = cloneIngredientRows(rows.ingredientOverrides);
+		}
+		shown = next;
 	};
 
 	$effect(() => {
-		if (!saving) applyView(view);
+		if (busy) return;
+		const next = view;
+		untrack(() => applyView(next));
 	});
 
-	const fieldDisabled = $derived(!canManageHousehold || saving);
+	const fieldDisabled = $derived(!canManageHousehold || busy);
 	const addUnitOverrideRow = () => {
 		unitOverrideRows = [
 			...unitOverrideRows,
@@ -189,7 +169,7 @@
 		variant="ghost"
 		size="icon"
 		class="text-muted-foreground"
-		disabled={saving}
+		disabled={busy}
 		aria-label={m.menu_remove()}
 		title={m.menu_remove()}
 		onclick={remove}
@@ -216,7 +196,8 @@
 			]}
 		/>
 	{:else}
-		<form class="grid gap-8" onsubmit={submit}>
+		<!-- While the units install, the fields stand there quietly, without asking for a choice. -->
+		<form class="grid gap-8" aria-busy={busy} onsubmit={submit}>
 			<fieldset class="grid gap-4">
 				<legend class="sr-only">{m.household_units()}</legend>
 				<div class="grid gap-3 @min-[34rem]/group:grid-cols-3">
@@ -229,7 +210,7 @@
 							bind:value={preferredMassUnit}
 							options={view.unitOptions.weightPresetOptions}
 							disabled={fieldDisabled}
-							placeholder={m.household_select_weight_unit()}
+							placeholder={busy ? '' : m.household_select_weight_unit()}
 							searchPlaceholder={m.household_search_units()}
 							onadd={addNameFor('unit', WEIGHT_FAMILY)}
 						/>
@@ -243,7 +224,7 @@
 							bind:value={preferredVolumeUnit}
 							options={view.unitOptions.volumePresetOptions}
 							disabled={fieldDisabled}
-							placeholder={m.household_select_volume_unit()}
+							placeholder={busy ? '' : m.household_select_volume_unit()}
 							searchPlaceholder={m.household_search_units()}
 							onadd={addNameFor('unit', VOLUME_FAMILY)}
 						/>
@@ -257,7 +238,7 @@
 							bind:value={preferredTemperatureUnit}
 							options={view.unitOptions.temperaturePresetOptions}
 							disabled={fieldDisabled}
-							placeholder={m.household_select_temperature_unit()}
+							placeholder={busy ? '' : m.household_select_temperature_unit()}
 							searchPlaceholder={m.household_search_units()}
 							onadd={addNameFor('unit', TEMPERATURE_FAMILY)}
 						/>
@@ -295,7 +276,7 @@
 				<Button
 					variant="secondary"
 					class="justify-self-start"
-					disabled={saving}
+					disabled={busy}
 					onclick={addUnitOverrideRow}
 				>
 					<PlusIcon />
@@ -348,7 +329,7 @@
 				<Button
 					variant="secondary"
 					class="justify-self-start"
-					disabled={saving}
+					disabled={busy}
 					onclick={addIngredientOverrideRow}
 				>
 					<PlusIcon />
@@ -356,7 +337,7 @@
 				</Button>
 			</fieldset>
 
-			<Button type="submit" class="justify-self-start" disabled={!changed || saving}>
+			<Button type="submit" class="justify-self-start" disabled={!changed || busy}>
 				{m.household_save_units_and_names()}
 			</Button>
 		</form>

@@ -106,11 +106,35 @@ const focusRings = (page: Page) =>
 		return { input: outlineOf(input), field: outlineOf(input.closest('[role="group"]')!) };
 	});
 
+/** Waits until a store on the device holds `text`, however slow the machine is. */
+const whenStored = (page: Page, store: string, text: string) =>
+	page.waitForFunction(
+		async ([name, store, text]) => {
+			const database = await new Promise<IDBDatabase>((resolve, reject) => {
+				const request = indexedDB.open(name);
+				request.onsuccess = () => resolve(request.result);
+				request.onerror = () => reject(request.error);
+			});
+			const rows = await new Promise<unknown[]>((resolve, reject) => {
+				const request = database.transaction(store).objectStore(store).getAll();
+				request.onsuccess = () => resolve(request.result);
+				request.onerror = () => reject(request.error);
+			});
+			database.close();
+			return JSON.stringify(rows).includes(text);
+		},
+		[databaseName, store, text] as const
+	);
+
+/** Until the shipped foods are on the device, nobody can add one: it may be among them. */
+const foodsInstalled = (page: Page) => whenStored(page, 'meta', 'taxonomySeedVersion');
+
 test('adds a missing food and unit while editing a recipe offline', async ({ context, page }) => {
 	await page.goto('/menu');
 	await expect(page.getByRole('heading', { name: 'Sign in to save your recipes' })).toBeVisible();
 	await page.evaluate(seed, databaseName);
 	await page.reload();
+	await foodsInstalled(page);
 	await page.getByRole('button', { name: 'Add recipe' }).click();
 	await context.setOffline(true);
 
@@ -174,4 +198,44 @@ test('adds a missing food and unit while editing a recipe offline', async ({ con
 	await search.fill('plain flour');
 	await expect(page.getByRole('option').first()).toHaveText('all-purpose flour');
 	await expect(page.getByRole('option', { name: /^Add/ })).toHaveCount(0);
+});
+
+test('an ingredient typed before the foods arrive is saved, and finds its food later', async ({
+	context,
+	page
+}) => {
+	await page.addInitScript(() => {
+		const { put } = IDBObjectStore.prototype;
+		IDBObjectStore.prototype.put = function (...row) {
+			if (this.name === 'foods' && localStorage.getItem('foods-may-arrive') === null) {
+				throw new DOMException('This test holds the foods back.', 'AbortError');
+			}
+			return put.apply(this, row);
+		};
+	});
+	await page.goto('/menu');
+	await expect(page.getByRole('button', { name: 'Add recipe' })).toBeVisible();
+	await page.evaluate(seed, databaseName);
+	await page.reload();
+	await page.getByRole('button', { name: 'Add recipe' }).click();
+	await context.setOffline(true);
+
+	await page.getByLabel('Title').fill('Pancakes');
+	await page.getByLabel('Ingredient 1 amount').fill('2');
+	await page.getByRole('button', { name: 'Ingredient 1', exact: true }).focus();
+	await page.keyboard.type('flour, sifted');
+	await expect(page.getByRole('option')).toHaveCount(0);
+	await page.keyboard.press('Enter');
+	await expect(page.getByRole('button', { name: 'Ingredient 1: flour, sifted' })).toBeVisible();
+	await page.getByRole('button', { name: 'Save recipe' }).click();
+	await expect(page.getByRole('button', { name: 'Open Pancakes' })).toBeVisible();
+	const { recipes } = await page.evaluate(readSaved, databaseName);
+	expect(recipes).toMatchObject([
+		{ ingredients: [{ originalText: '2 flour, sifted', foodId: null }] }
+	]);
+
+	await context.setOffline(false);
+	await page.evaluate(() => localStorage.setItem('foods-may-arrive', 'yes'));
+	await page.reload();
+	await whenStored(page, 'recipes', '"foodId":"flour"');
 });
