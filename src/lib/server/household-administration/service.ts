@@ -405,12 +405,15 @@ export class HouseholdAdministrationService {
 				this.repository.membership(identityHousehold.id, workosUserId)
 			)
 		);
-		const memberProjections = projectedMemberships.map((membership, index) => {
-			if (!membership) {
-				throw new HouseholdAdministrationError({ code: 'projection_write_failed' });
-			}
-			return { membership, user: identities[index]! };
-		});
+		const memberProjections = projectedMemberships
+			.map((membership, index) => {
+				if (!membership) {
+					throw new HouseholdAdministrationError({ code: 'projection_write_failed' });
+				}
+				return { membership, user: identities[index]! };
+			})
+			// Someone can leave after WorkOS made the list. Devices take whoever is missing as gone.
+			.filter(({ membership }) => membership.status === 'active');
 		const actor = memberProjections.find(
 			({ membership }) => membership.workosUserId === actorUserId
 		)?.membership;

@@ -532,25 +532,41 @@ describe('household administration Worker service', () => {
 		});
 	});
 
-	test('a member who leaves while a refresh lists the members stays out', async () => {
-		const { bob } = await bootstrapHousehold();
+	/** Ends `membershipId` while a refresh waits for the list of members, which still has it. */
+	const leaveDuringNextList = (membershipId: string) => {
 		const listMemberships = identity.listMemberships.bind(identity);
-		let calls = 0;
 		identity.listMemberships = async (householdId) => {
 			const members = await listMemberships(householdId);
-			calls += 1;
 			now = '2026-08-22T09:00:00.000Z';
-			await repository.markMembershipRevoked(bob.id, now);
+			await repository.markMembershipRevoked(membershipId, now);
 			now = '2026-08-22T09:00:01.000Z';
 			return members;
 		};
+	};
 
-		await service().refreshHousehold(actor(aliceId, ['org_family']), 'org_family');
+	test('a member who leaves while a refresh lists the members stays out', async () => {
+		const { bob } = await bootstrapHousehold();
+		leaveDuringNextList(bob.id);
 
-		expect(calls).toBe(1);
+		const projection = await service().refreshHousehold(
+			actor(aliceId, ['org_family']),
+			'org_family'
+		);
+
 		await expect(repository.membership('org_family', bobId)).resolves.toMatchObject({
 			status: 'revoked'
 		});
+		// A device takes a member who is missing here as someone who left, and keeps their copy.
+		expect(projection.members.map(({ membership }) => membership.workosUserId)).toEqual([aliceId]);
+	});
+
+	test('someone who leaves during their own refresh gets no household back', async () => {
+		const { bob } = await bootstrapHousehold();
+		leaveDuringNextList(bob.id);
+
+		await expect(
+			service().refreshHousehold(actor(bobId, ['org_family']), 'org_family')
+		).rejects.toMatchObject({ code: 'membership_inactive' });
 	});
 
 	test('a repeated revocation keeps the time the member left', async () => {
