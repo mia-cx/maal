@@ -47,7 +47,7 @@
 		display: block;
 		font-family: var(--font-display);
 		font-size: clamp(2.5rem, 4.4vw, 4rem);
-		letter-spacing: -0.04em;
+		letter-spacing: var(--tracking-display);
 		line-height: 1.05;
 	}
 </style>

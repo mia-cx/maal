@@ -140,7 +140,7 @@
 	}
 	h1 {
 		font-size: min(7.25vw, 12svh, 8rem);
-		letter-spacing: -0.05em;
+		letter-spacing: var(--tracking-display);
 		line-height: 1.06;
 	}
 	.slot {
@@ -181,7 +181,7 @@
 	.phrase {
 		position: relative;
 		font-size: min(1em, calc(18em / var(--letters)));
-		letter-spacing: -0.05em;
+		letter-spacing: var(--tracking-display);
 	}
 	a {
 		display: inline-flex;
@@ -266,7 +266,7 @@
 		}
 		.phrase {
 			/* Two lines between the arrow targets, even on a narrow phone. */
-			font-size: min(1em, calc((100cqi - 88px) * 3.15 / var(--letters)));
+			font-size: min(1em, calc((100cqi - 88px) * 2.9 / var(--letters)));
 			text-wrap: balance;
 		}
 		a {

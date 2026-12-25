@@ -24,6 +24,8 @@
 	--ticket: #fff;
 	--lane: oklch(0.972 0.001 60);
 	--crumb: #b9743f;
+	/* Large Lexend. Any tighter and pairs such as "ea" touch. */
+	--tracking-display: -0.025em;
 	/* Motion, from the transitions.dev scale. */
 	--duration-quick: 150ms;
 	--duration-fast: 250ms;

@@ -260,7 +260,7 @@
 	main :global(.stage > h2),
 	main :global(.copy > h2) {
 		font-size: clamp(2.5rem, 5.6vw, 5.25rem);
-		letter-spacing: -0.04em;
+		letter-spacing: var(--tracking-display);
 		line-height: 1.02;
 		text-wrap: balance;
 	}
@@ -302,7 +302,7 @@
 		font-family: var(--font-display);
 		font-size: clamp(1.75rem, 4.2vw, 3.75rem);
 		font-weight: 500;
-		letter-spacing: -0.03em;
+		letter-spacing: var(--tracking-display);
 		line-height: 1.15;
 	}
 
@@ -325,7 +325,7 @@
 		font-family: var(--font-display);
 		font-size: clamp(3.5rem, 8vw, 7rem);
 		font-weight: 700;
-		letter-spacing: -0.05em;
+		letter-spacing: var(--tracking-display);
 		line-height: 1;
 	}
 	.plans ul {
