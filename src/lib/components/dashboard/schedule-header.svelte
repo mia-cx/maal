@@ -32,19 +32,21 @@
 </script>
 
 <header
-	class="z-40 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 bg-background px-3 pt-3 pb-2 md:h-20 md:flex-nowrap md:px-5 md:py-0"
+	class="z-40 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 bg-background px-3 pt-3 pb-2 @min-[52rem]/dashboard-main:h-20 @min-[52rem]/dashboard-main:flex-nowrap @min-[52rem]/dashboard-main:px-5 @min-[52rem]/dashboard-main:py-0"
 >
 	<Sidebar.Trigger class="size-10 shrink-0" />
 	<h1 class="flex min-w-0 flex-1 items-baseline gap-2.5 whitespace-nowrap">
-		<span class="truncate text-2xl leading-tight tracking-tight md:text-[1.75rem]"
+		<span
+			class="truncate text-2xl leading-tight tracking-tight @min-[52rem]/dashboard-main:text-[1.75rem]"
 			>{heading.title}</span
 		>
-		<span class="hidden truncate text-base font-medium text-muted-foreground sm:block"
+		<span
+			class="hidden truncate text-base font-medium text-muted-foreground @min-[30rem]/dashboard-main:block"
 			>{heading.detail}</span
 		>
 	</h1>
 
-	<div class="flex shrink-0 items-center md:order-last">
+	<div class="flex shrink-0 items-center @min-[52rem]/dashboard-main:order-last">
 		<button
 			type="button"
 			class="step"
@@ -67,7 +69,7 @@
 	<div
 		role="group"
 		aria-label={m.plan_meal_plan_view()}
-		class="grid w-full grid-cols-3 rounded-full bg-muted p-1 md:w-auto"
+		class="grid w-full grid-cols-3 rounded-full bg-muted p-1 @min-[52rem]/dashboard-main:w-auto"
 	>
 		{#each modes as option (option.value)}
 			<button

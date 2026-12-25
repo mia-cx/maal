@@ -25,7 +25,7 @@
 	)}
 	onclick={addMeal}
 >
-	<MealPlate state="setting" class={layout === 'feature' ? 'w-24 sm:w-36' : 'w-[7.25rem] -ml-1'} />
+	<MealPlate state="setting" class={layout === 'feature' ? 'w-28 sm:w-44' : 'w-[8.25rem]'} />
 	{m.plan_a_meal()}
 </button>
 

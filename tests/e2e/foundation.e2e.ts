@@ -2,13 +2,13 @@ import { expect, test } from '@playwright/test';
 
 test('enters the local-first meal plan through the shared shell', async ({ page }) => {
 	await page.goto('/');
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Dinner plans that can change');
+	await expect(page.getByRole('heading', { level: 1 })).toContainText('Meal planning built for');
 	await expect(page.getByTestId('shared-app-shell')).toHaveCount(0);
 	await page.getByRole('link', { name: 'Pricing' }).click();
 	await expect(
-		page.getByRole('heading', { name: 'Free forever locally, pay for sync' })
+		page.getByRole('heading', { name: 'Free on one device. Pay to share.' })
 	).toBeInViewport();
-	await page.getByRole('main').getByRole('link', { name: 'Open the planner' }).click();
+	await page.getByRole('main').getByRole('link', { name: 'Open the planner' }).first().click();
 
 	await expect(page).toHaveURL(/\/plan$/);
 	await expect(page).toHaveTitle('Meal plan · Maal');
@@ -50,7 +50,7 @@ test('links from legal pages to the live pricing section', async ({ page }) => {
 	await page.getByRole('contentinfo').getByRole('link', { name: 'Pricing' }).click();
 	await expect(page).toHaveURL(new URL('/#pricing', page.url()).href);
 	await expect(
-		page.getByRole('heading', { name: 'Free forever locally, pay for sync' })
+		page.getByRole('heading', { name: 'Free on one device. Pay to share.' })
 	).toBeInViewport();
 });
 
@@ -100,9 +100,8 @@ test('serves localized landing pages and reciprocal search metadata without Java
 	await page.getByRole('link', { name: 'Nederlands' }).click();
 	await expect(page).toHaveURL(/\/nl\/$/);
 	await expect(page.locator('html')).toHaveAttribute('lang', 'nl');
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-		'Avondeten plannen mag anders lopen'
-	);
+	// The page copy is English until the final version is translated.
+	await expect(page.getByRole('heading', { level: 1 })).toContainText('Meal planning built for');
 	await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', dutchUrl);
 	for (const language of ['en', 'x-default']) {
 		await expect(page.locator(`link[hreflang="${language}"]`)).toHaveAttribute(

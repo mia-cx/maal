@@ -116,7 +116,7 @@
 				inputmode="numeric"
 				placeholder={m.plan_default_cook_minutes()}
 				disabled={!cooked}
-				class="h-11 rounded-xl px-3 text-base tabular-nums"
+				class="h-11 rounded-xl px-3 text-base tabular-nums md:text-base"
 			/>
 		</label>
 	{/if}
@@ -126,7 +126,7 @@
 		<Textarea
 			bind:value={reason}
 			placeholder={m.plan_what_worked_or_didn_t()}
-			class="rounded-xl px-3 py-2 text-base"
+			class="rounded-xl px-3 py-2 text-base md:text-base"
 		/>
 	</label>
 

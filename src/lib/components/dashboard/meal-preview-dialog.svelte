@@ -18,6 +18,7 @@
 		convertInstructionTemperatures,
 		type UnitPreferences
 	} from '$lib/recipes/ingredient-text';
+	import { recipeImageSrc } from '$lib/menu/recipe-image';
 	import MealIngredients from './meal-ingredients.svelte';
 	import MealPlate from './meal-plate.svelte';
 	import { familiarityLabels } from './meal-labels';
@@ -59,6 +60,8 @@
 	let cookTimeDraft = $state('30');
 	let cookTimeEdited = $state(false);
 	let servings = $state(1);
+	let failedHeroSrc = $state<string>();
+	const heroSrc = $derived(recipeImageSrc(meal?.image));
 	let plannedCookDraft = $state('');
 	let scheduleEditorOpen = $state(false);
 	let deleteConfirmOpen = $state(false);
@@ -367,8 +370,13 @@
 						onclose={() => (open = false)}
 					>
 						<div bind:this={heroElement} class="relative overflow-hidden rounded-t-xl">
-							{#if meal.image}
-								<img src={meal.image} alt={meal.title} class="aspect-[2/1] w-full object-cover" />
+							{#if heroSrc && failedHeroSrc !== heroSrc}
+								<img
+									src={heroSrc}
+									alt={meal.title}
+									class="aspect-[2/1] w-full object-cover"
+									onerror={() => (failedHeroSrc = heroSrc)}
+								/>
 							{:else}
 								<div class="flex justify-center bg-[var(--lane)] pt-8 pb-6">
 									<MealPlate

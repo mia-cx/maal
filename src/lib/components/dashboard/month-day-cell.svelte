@@ -2,7 +2,7 @@
 	import * as m from '$lib/paraglide/messages';
 	import { cn } from '$lib/utils.js';
 	import { getScheduleContext } from './schedule-context';
-	import { onMount, tick } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { dateKey, isSameMonth, isToday } from './schedule-date';
 	import { handleBlankScheduleTarget } from './schedule-interactions';
 	import ScheduledMealList from './scheduled-meal-list.svelte';
@@ -43,7 +43,8 @@
 
 	let sectionElement: HTMLElement;
 	let contentElement: HTMLDivElement;
-	let visibleMealCount = $state(0);
+	// Every meal shows until the cell is measured, so a page without JavaScript still has them.
+	let visibleMealCount = $state(untrack(() => meals.length));
 	let measureVersion = 0;
 	let lastMeasurementKey = '';
 

@@ -123,6 +123,24 @@
 		}, touchLongPressDelayMs);
 	};
 
+	/**
+	 * Stops the page from scrolling under a held meal. Picking a meal up takes its card out of the
+	 * page, but the finger's touch events keep going to that card, so the card has to listen.
+	 */
+	const holdPageWhileDragging = (card: HTMLElement) => {
+		const hold = (event: TouchEvent) => {
+			if (dragStarted) event.preventDefault();
+		};
+		const release = () => {
+			card.removeEventListener('touchmove', hold);
+			card.removeEventListener('touchend', release);
+			card.removeEventListener('touchcancel', release);
+		};
+		card.addEventListener('touchmove', hold, { passive: false });
+		card.addEventListener('touchend', release);
+		card.addEventListener('touchcancel', release);
+	};
+
 	const startPickupCandidate = (event: PointerEvent) => {
 		if (!onpick || (event.pointerType === 'mouse' && event.button !== 0)) return;
 		const target = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
@@ -142,7 +160,9 @@
 			return;
 		}
 		// In a scrolling page the browser moves the page itself, until the long press takes the meal.
-		if (!schedule.inPage) {
+		if (schedule.inPage) {
+			holdPageWhileDragging(target);
+		} else {
 			touchScrollElement = target.closest<HTMLElement>('[data-drag-secondary-scroll]');
 			target.setPointerCapture(event.pointerId);
 		}
@@ -293,7 +313,7 @@
 		</div>
 	{:else if layout === 'feature'}
 		<div class="flex items-center gap-4 sm:gap-7">
-			{@render plate('w-24 sm:w-36')}
+			{@render plate('w-28 sm:w-44')}
 			<div class="min-w-0 flex-1">
 				<p class="meal-title text-xl leading-tight font-bold text-pretty sm:text-2xl">
 					{meal.title}
@@ -333,7 +353,7 @@
 			</div>
 		</div>
 	{:else}
-		{@render plate('w-[7.25rem] -ml-1')}
+		{@render plate('w-[8.25rem]')}
 		<p
 			class={cn(
 				'meal-title mt-2 line-clamp-3 text-base leading-[1.2] font-medium text-pretty',

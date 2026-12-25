@@ -1,10 +1,23 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { ArrowDown, ArrowRight, Bookmark, CalendarDays, Sparkles, WifiOff } from '@lucide/svelte';
+	import AgentScene from '$lib/components/marketing/home/agent-scene.svelte';
+	import CheckInScene from '$lib/components/marketing/home/check-in-scene.svelte';
+	import ClosingScene from '$lib/components/marketing/home/closing-scene.svelte';
+	import CrookedWeek from '$lib/components/marketing/home/crooked-week.svelte';
+	import DemoBoard from '$lib/components/marketing/home/demo-board.svelte';
+	import Hero from '$lib/components/marketing/home/hero.svelte';
+	import ServingsScene from '$lib/components/marketing/home/servings-scene.svelte';
+	import TimerScene from '$lib/components/marketing/home/timer-scene.svelte';
+	import ZoomOut from '$lib/components/marketing/home/zoom-out.svelte';
+	import PricingTable from '$lib/components/marketing/pricing-table.svelte';
 	import PublicHead from '$lib/components/public-head.svelte';
+	import WordmarkLogo from '$lib/components/wordmark-logo.svelte';
 	import * as m from '$lib/paraglide/messages';
 	import { getLocale } from '$lib/paraglide/runtime';
 	import { alternatesFor, canonicalOrigin } from '$lib/public-site';
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
 
 	const languages = {
 		en: 'English',
@@ -51,79 +64,80 @@
 
 <PublicHead {title} {description} {canonical} {alternates} {structuredData} />
 
-<div class="landing">
-	<header class="frame masthead">
-		<div class="brand">
-			<img src="/favicon.svg" alt="" width="32" height="32" />
-			Maal
-		</div>
-		<a class="button outline" href={resolve('/plan')} data-sveltekit-reload>
-			{m.landing_open()}
-			<ArrowRight size={16} aria-hidden="true" />
-		</a>
+<div class="home" lang="en">
+	<header>
+		<a class="logo" href={resolve('/')} aria-label="Maal home"><WordmarkLogo class="h-6 w-20" /></a>
+		<nav aria-label="Main">
+			<a href="#pricing">Pricing</a>
+			<a class="open" href={resolve('/plan')} data-sveltekit-reload>Open the planner</a>
+		</nav>
 	</header>
 
 	<main>
-		<section class="frame hero">
-			<div class="intro">
-				<p class="eyebrow">{m.landing_label()}</p>
-				<h1>{m.landing_headline()}</h1>
-				<p class="lead">{m.landing_intro()}</p>
-				<div class="actions">
-					<a class="button solid" href={resolve('/plan')} data-sveltekit-reload>
-						{m.landing_open()}
-						<ArrowRight size={18} aria-hidden="true" />
-					</a>
-					<a class="text-link" href="#pricing">
-						{m.landing_pricing()}
-						<ArrowDown size={15} aria-hidden="true" />
-					</a>
-				</div>
-			</div>
+		<Hero />
+		<TimerScene />
 
-			<figure class="illustration">
-				<div class="pool">
-					<p class="card-label"><Bookmark size={19} aria-hidden="true" /> {m.landing_pool()}</p>
-					<div class="meal yellow">{m.landing_meal_two()}</div>
-					<div class="meal green">{m.landing_meal_three()}</div>
-				</div>
-				<div class="week">
-					<p class="card-label"><CalendarDays size={19} aria-hidden="true" /> {m.landing_week()}</p>
-					<div class="day">
-						<span>{m.landing_monday()}</span><span class="empty" aria-hidden="true"></span>
-					</div>
-					<div class="day">
-						<span>{m.landing_tuesday()}</span><span class="meal pink">{m.landing_meal_one()}</span>
-					</div>
-					<div class="day">
-						<span>{m.landing_wednesday()}</span><span class="empty" aria-hidden="true"></span>
-					</div>
-				</div>
-				<figcaption>{m.landing_example()}</figcaption>
-			</figure>
+		<section class="board">
+			<div class="copy">
+				<h2>Not every meal needs a day</h2>
+				<p>
+					Keep ideas in the salmon tray. When you know what Thursday looks like, drag one onto it.
+					This is the real planner with a sample week, so go ahead.
+				</p>
+			</div>
+			<DemoBoard />
 		</section>
 
-		<section class="details" id="pricing">
-			<div class="frame">
-				<h2>{m.landing_pricing_headline()}</h2>
-				<div class="plans">
-					<div>
-						<WifiOff size={26} aria-hidden="true" />
-						<h3>{m.landing_local_title()}</h3>
-						<p>{m.landing_local_body()}</p>
-					</div>
-					<div>
-						<Sparkles size={26} aria-hidden="true" />
-						<h3>{m.landing_sync_title()}</h3>
-						<p>{m.landing_sync_body()}</p>
-					</div>
+		<CrookedWeek />
+		<CheckInScene />
+		<ServingsScene />
+		<ZoomOut />
+
+		<section class="offline">
+			<h2>No signal, still dinner</h2>
+			<p class="lines">
+				<span>Your plan and recipes live on your device.</span>
+				<span>They open offline and save offline.</span>
+				<span>Export everything to a file whenever you want.</span>
+			</p>
+		</section>
+
+		<AgentScene />
+
+		<section class="pricing" id="pricing">
+			<h2>Free on one device. Pay to share.</h2>
+			<div class="plans">
+				<div>
+					<h3>On this device</h3>
+					<p class="free">Free</p>
+					<ul>
+						<li>Plan meals and keep recipes, with no limit</li>
+						<li>Check-ins and your own cooking times</li>
+						<li>Works offline after you sign in once</li>
+						<li>Import and export as a file</li>
+					</ul>
+				</div>
+				<div>
+					<h3>For the household</h3>
+					<PricingTable pricing={data.pricing} />
+					<ul>
+						<li>One price covers everyone in the household</li>
+						<li>The same plan on every device</li>
+						<li>Import recipes from a link</li>
+						<li>Access for AI agents</li>
+					</ul>
 				</div>
 			</div>
 		</section>
+
+		<ClosingScene />
 	</main>
 
-	<footer class="frame footer">
-		<p>Maal</p>
+	<footer>
+		<div>
+			<a href="mailto:maal@mia.cx">maal@mia.cx</a>
+			<a href="https://github.com/mia-cx/maal">GitHub</a>
+		</div>
 		<nav aria-label="Legal">
 			<a href={resolve('/legal/privacy')}>Privacy Policy</a>
 			<a href={resolve('/legal/terms')}>Terms of Use</a>
@@ -148,281 +162,201 @@
 </div>
 
 <style>
-	:global(html):has(.landing),
-	:global(body):has(.landing) {
+	/* The app fills one screen and never scrolls its page. This page does. */
+	:global(html:has(.home)),
+	:global(html:has(.home) body) {
 		height: auto;
 		overflow: visible;
 	}
-
-	.landing {
-		--ink: #2b1b17;
-		--muted: #624c44;
-		--paper: #fff8ef;
-		--line: #e4cec2;
-		background: var(--paper);
-		color: var(--ink);
-		min-height: 100vh;
-		font-family: 'Inter Variable', sans-serif;
+	@media (prefers-reduced-motion: no-preference) {
+		:global(html:has(.home)) {
+			scroll-behavior: smooth;
+		}
 	}
 
-	.frame {
-		width: min(100% - 3rem, 74rem);
-		margin-inline: auto;
-	}
-	.masthead,
-	.footer {
+	header {
+		position: fixed;
+		z-index: 50;
+		top: 0.75rem;
+		right: 0;
+		left: 0;
 		display: flex;
+		width: min(100% - 1.5rem, 85.5rem);
 		align-items: center;
 		justify-content: space-between;
-		gap: 1rem;
+		margin-inline: auto;
+		border-radius: 999px;
+		background: var(--background);
+		box-shadow: 0 0 0 1px var(--border);
+		padding: 0.4rem 0.4rem 0.4rem 1.4rem;
 	}
-	.masthead {
-		padding-block: 1.5rem;
-		border-bottom: 1px solid var(--line);
-	}
-	.brand,
-	.footer p {
-		font:
-			700 1.7rem / 1 'Lexend',
-			sans-serif;
-	}
-	.brand,
-	.button,
-	.text-link {
+	.logo {
 		display: inline-flex;
+		min-height: 2.75rem;
 		align-items: center;
-		gap: 0.6rem;
+		color: var(--brand-salmon);
 	}
-	.button {
-		text-decoration: none;
+	header nav {
+		display: flex;
+		align-items: center;
+		gap: 0.25rem;
+		font-size: 0.9375rem;
+		font-weight: 600;
 	}
-	.button {
-		justify-content: center;
+	header nav a {
+		display: inline-flex;
 		min-height: 2.75rem;
-		padding: 0.75rem 1rem;
-		border: 1px solid var(--ink);
-		border-radius: 0.65rem;
-		font-size: 0.92rem;
-		font-weight: 700;
-		line-height: 1.25;
+		align-items: center;
+		border-radius: 999px;
+		padding-inline: 1.1rem;
 	}
-	.button :global(svg),
-	.text-link :global(svg) {
-		flex-shrink: 0;
-	}
-	.outline:hover,
-	.outline:focus-visible {
-		background: #fce9de;
-	}
-	.solid {
-		background: var(--ink);
-		color: #fff8ef;
-	}
-	.solid:hover,
-	.solid:focus-visible {
-		background: #543328;
-	}
-	.text-link {
-		min-height: 2.75rem;
-		text-decoration: underline;
-		text-underline-offset: 0.25em;
-		font-weight: 650;
+	.open {
+		background: var(--brand-salmon);
+		color: #fff;
 	}
 
-	.hero {
-		display: grid;
-		align-items: center;
-		grid-template-columns: 1fr 1fr;
-		gap: clamp(2rem, 5vw, 5rem);
-		padding-block: clamp(3rem, 6vw, 6rem);
+	/* Plates roll and tip past the edges. `clip` keeps the pinned scenes pinned. */
+	main {
+		overflow-x: clip;
 	}
-	.eyebrow {
-		display: inline-block;
-		border-radius: 2rem;
-		padding: 0.4rem 0.75rem;
-		background: #f9dbc9;
-		font-size: 0.78rem;
-		font-weight: 750;
-	}
-	h1,
-	h2 {
-		font-family: 'Nunito Sans Variable', sans-serif;
-		font-weight: 900;
-		letter-spacing: -0.06em;
+
+	/* Section headings only: the calendar inside the demos keeps its own. */
+	main :global(section > h2),
+	main :global(.stage > h2),
+	main :global(.copy > h2) {
+		font-size: clamp(2.5rem, 5.6vw, 5.25rem);
+		letter-spacing: -0.04em;
+		line-height: 1.02;
 		text-wrap: balance;
 	}
-	h1 {
-		margin-block: 0.9rem 1.2rem;
-		font-size: clamp(2.75rem, 5vw, 5.1rem);
-		line-height: 0.99;
-	}
-	h2 {
-		font-size: clamp(2rem, 4vw, 3.6rem);
-		line-height: 1.05;
-	}
-	.lead {
-		color: var(--muted);
-		max-width: 38ch;
-		font-size: clamp(1rem, 2vw, 1.2rem);
-	}
-	.actions {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.5rem 1.3rem;
-		margin-top: 1.65rem;
+	.copy p,
+	main :global(.copy > p) {
+		font-size: clamp(1.125rem, 1.5vw, 1.375rem);
+		line-height: 1.5;
 	}
 
-	.illustration {
-		position: relative;
+	.board {
 		display: grid;
-		grid-template-columns: 1fr 1.1fr;
-		align-items: center;
-		gap: 1rem;
-		padding: 2rem 1.3rem 1.2rem;
-		min-width: 0;
-		border: 1px solid #e4a890;
-		border-radius: 1.5rem;
-		background: radial-gradient(circle at 15% 10%, #fff1d8, transparent 65%), #f9bfa7;
+		gap: clamp(2rem, 5svh, 3.5rem);
+		width: min(100% - 1.5rem, 90rem);
+		margin-inline: auto;
+		padding-block: clamp(6rem, 16svh, 11rem);
 	}
-	.pool,
-	.week {
-		min-width: 0;
-		border: 1px solid #bc8d7a;
-		border-radius: 0.9rem;
-		padding: 0.75rem;
-		background: #fffaf4;
-		box-shadow: 0 6px 0 #723a2418;
-	}
-	.pool {
-		transform: rotate(-4deg);
-	}
-	.week {
-		transform: rotate(4deg);
-	}
-	.card-label {
-		display: flex;
-		align-items: center;
-		gap: 0.35rem;
-		margin-bottom: 0.65rem;
-		font-weight: 800;
-		font-size: 0.9rem;
-	}
-	.card-label :global(svg) {
-		flex-shrink: 0;
-	}
-	.meal {
-		border-radius: 0.45rem;
-		padding: 0.44rem 0.55rem;
-		font-size: 0.78rem;
-		font-weight: 675;
-		line-height: 1.23;
-		overflow-wrap: anywhere;
-	}
-	.pool .meal + .meal {
-		margin-top: 0.42rem;
-	}
-	.pink {
-		background: #f9d9d1;
-	}
-	.yellow {
-		background: #f6e5b8;
-	}
-	.green {
-		background: #deebd4;
-	}
-	.day {
+	.board .copy {
 		display: grid;
-		gap: 0.24rem;
-		padding: 0.36rem 0;
-		border-top: 1px solid #ebded2;
-		font-size: 0.75rem;
-		font-weight: 650;
+		gap: 1.5rem 4rem;
+		padding-inline: clamp(0.5rem, 3vw, 3rem);
 	}
-	.empty {
-		height: 0.6rem;
-		border: 1px dashed #d9bcaf;
-		border-radius: 0.25rem;
+	.board .copy p {
+		max-width: 34rem;
 	}
-	figcaption {
-		grid-column: 1 / -1;
-		color: #56382f;
-		font-size: 0.8rem;
-		text-align: center;
+	@media (min-width: 60rem) {
+		.board .copy {
+			grid-template-columns: 1.2fr 1fr;
+			align-items: end;
+		}
 	}
 
-	.details {
-		padding-block: clamp(2.5rem, 5vw, 4.5rem);
-		border-block: 1px solid var(--line);
-		background: #faeadd;
+	.offline {
+		width: min(100% - 2.5rem, 84rem);
+		margin-inline: auto;
+		padding-block: clamp(7rem, 20svh, 14rem) clamp(2rem, 6svh, 4rem);
+	}
+	.lines {
+		margin-top: 2.5rem;
+		font-family: var(--font-display);
+		font-size: clamp(1.75rem, 4.2vw, 3.75rem);
+		font-weight: 500;
+		letter-spacing: -0.03em;
+		line-height: 1.15;
+	}
+	.lines span {
+		display: block;
+		padding-block: 0.35em;
+	}
+
+	.pricing {
+		width: min(100% - 2.5rem, 84rem);
+		margin-inline: auto;
+		padding-block: clamp(6rem, 16svh, 10rem);
 	}
 	.plans {
 		display: grid;
-		grid-template-columns: 1fr 1fr;
-		gap: 0.9rem;
-		margin-top: 1.6rem;
-	}
-	.plans > div {
-		padding: clamp(1.1rem, 3vw, 1.8rem);
-		border: 1px solid var(--line);
-		border-radius: 1rem;
-		background: var(--paper);
+		gap: 4rem clamp(2rem, 7vw, 7rem);
+		margin-top: clamp(2.5rem, 6svh, 4.5rem);
 	}
 	.plans h3 {
-		margin-block: 0.55rem 0.3rem;
-		font-size: 1.15rem;
-		font-weight: 780;
+		font-size: 1.5rem;
 	}
-	.plans p {
-		color: var(--muted);
-		max-width: 47ch;
+	.free {
+		margin-top: 1rem;
+		color: var(--brand-salmon);
+		font-family: var(--font-display);
+		font-size: clamp(3.5rem, 8vw, 7rem);
+		font-weight: 700;
+		letter-spacing: -0.05em;
+		line-height: 1;
 	}
-	.footer {
-		flex-wrap: wrap;
-		padding-block: 1.5rem;
+	.plans ul {
+		margin-top: 2rem;
+		font-size: 1.0625rem;
+		line-height: 1.5;
 	}
-	.footer p {
-		font-size: 1.1rem;
+	.plans li {
+		border-top: 1px solid var(--border);
+		padding-block: 0.75rem;
 	}
-	.footer nav {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.3rem 0.8rem;
-		font-size: 0.83rem;
-		color: var(--muted);
-	}
-	.footer a {
-		display: inline-flex;
-		align-items: center;
-		min-height: 1.6rem;
-	}
-	.footer a[aria-current],
-	.footer a:hover {
-		text-decoration: underline;
-		text-underline-offset: 0.2em;
+	@media (min-width: 52rem) {
+		.plans {
+			grid-template-columns: 1fr 1.25fr;
+		}
 	}
 
-	@media (max-width: 47rem) {
-		.frame {
-			width: calc(100% - 2rem);
+	footer {
+		display: flex;
+		width: min(100% - 2.5rem, 84rem);
+		flex-wrap: wrap;
+		justify-content: space-between;
+		gap: 0.5rem 3rem;
+		margin-inline: auto;
+		padding-block: 2.5rem;
+		color: var(--muted-foreground);
+		font-size: 0.875rem;
+	}
+	footer > * {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 1.25rem;
+	}
+	footer a {
+		display: inline-flex;
+		min-height: 2rem;
+		align-items: center;
+	}
+	footer a:hover,
+	footer a[aria-current] {
+		color: var(--foreground);
+		text-decoration: underline;
+		text-underline-offset: 0.25em;
+	}
+
+	@media (prefers-reduced-motion: no-preference) {
+		@supports (animation-timeline: view()) {
+			.lines span {
+				animation: read linear both;
+				animation-timeline: view();
+				animation-range: cover 12% cover 88%;
+			}
 		}
-		.masthead {
-			padding-block: 0.9rem;
+	}
+	@keyframes read {
+		0%,
+		100% {
+			opacity: 0.18;
 		}
-		.hero,
-		.plans {
-			grid-template-columns: 1fr;
-		}
-		.hero {
-			padding-block: 2.6rem 2.25rem;
-		}
-		.illustration {
-			padding: 1.25rem 0.8rem 0.8rem;
-			gap: 0.7rem;
-		}
-		.pool,
-		.week {
-			padding: 0.55rem;
+		38%,
+		62% {
+			opacity: 1;
 		}
 	}
 </style>

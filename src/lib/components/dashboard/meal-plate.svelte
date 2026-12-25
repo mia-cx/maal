@@ -1,19 +1,23 @@
 <script lang="ts">
 	import { cn } from '$lib/utils.js';
 	import type { MealFeedbackVerdict } from '$lib/domain/meal-feedback';
-	import { dishFor } from './dish';
-	import DishArt from './dish-art.svelte';
+	import { recipeImageSrc } from '$lib/menu/recipe-image';
+	import { chinaFor } from './china';
+	import ChinaArt from './china-art.svelte';
 
 	/**
-	 * A meal as a plate. The ring is a kitchen timer: a full turn is one hour of cooking, and the
-	 * second hour winds over the first as a thicker line. `state` says what is on the plate:
-	 * the meal, what is left once it is eaten, a skipped meal, or an empty place at the table.
+	 * A meal as a plate, holding the recipe's own photo. Painted china lies under every photo, so a
+	 * meal without one, or one that can't load, still has a finished plate.
+	 *
+	 * The ring is a kitchen timer: a full turn is one hour of cooking, and the second hour winds over
+	 * the first as a thicker line. `state` says what is on the plate: the meal, what is left once it
+	 * is eaten, a skipped meal, or an empty place at the table.
 	 */
 	let {
 		title = '',
 		image,
 		cookMinutes = 0,
-		state = 'served',
+		state: plateState = 'served',
 		verdict,
 		class: className
 	}: {
@@ -25,32 +29,35 @@
 		class?: string;
 	} = $props();
 
+	let failedSrc = $state<string>();
+	const src = $derived(recipeImageSrc(image));
 	const firstHour = $derived(Math.min(60, cookMinutes));
 	const secondHour = $derived(Math.min(60, Math.max(0, cookMinutes - 60)));
-	const showFood = $derived(state === 'served' || state === 'skipped');
+	const showMeal = $derived(plateState === 'served' || plateState === 'skipped');
+	const showRing = $derived(plateState === 'served' && cookMinutes > 0);
 </script>
 
 <div
 	class={cn('plate relative aspect-square w-20', className)}
-	data-plate={state}
+	data-plate={plateState}
 	aria-hidden="true"
 >
 	<svg viewBox="0 0 120 120" class="block size-full overflow-visible">
-		{#if state === 'setting' || state === 'target'}
+		{#if plateState === 'setting' || plateState === 'target'}
 			<circle class="place" cx="60" cy="60" r="36" />
 			<g class="cutlery">
 				<path d="M13 38v13a5 5 0 0 0 10 0V38M18 38v46" />
 				<path d="M102 84V38c6 3 8 13 5 24h-5" />
 			</g>
 		{:else}
-			{#if cookMinutes > 0}
+			{#if showRing}
 				<g class="ring" transform="rotate(-90 60 60)">
-					<circle class="track" cx="60" cy="60" r="55" />
+					<circle class="track" cx="60" cy="60" r="57" />
 					<circle
 						class="hour"
 						cx="60"
 						cy="60"
-						r="55"
+						r="57"
 						pathLength="60"
 						stroke-dasharray="{firstHour} 60"
 					/>
@@ -59,21 +66,19 @@
 							class="hour second"
 							cx="60"
 							cy="60"
-							r="55"
+							r="57"
 							pathLength="60"
 							stroke-dasharray="{secondHour} 60"
 						/>
 					{/if}
 				</g>
 			{/if}
-			<circle class="shade" cx="60" cy="63" r="46" />
-			<circle class="china" cx="60" cy="60" r="46" />
-			<circle class="well" cx="60" cy="60" r="39" />
-			{#if showFood && !image}
-				<g transform="translate(60 60) scale(1.14)" class="food"
-					><DishArt dish={dishFor(title)} /></g
-				>
-			{:else if state === 'eaten'}
+			<circle class="shade" cx="60" cy="62.5" r="50" />
+			<circle class="base" cx="60" cy="60" r="50" />
+			{#if showMeal}
+				<g transform="translate(60 60)" class="face"><ChinaArt china={chinaFor(title)} /></g>
+			{:else}
+				<circle class="well" cx="60" cy="60" r="40" />
 				<g class="crumbs">
 					<circle cx="45" cy="44" r="1.8" /><circle cx="52" cy="38" r="1.2" /><circle
 						cx="39"
@@ -96,14 +101,16 @@
 			{/if}
 		{/if}
 	</svg>
-	{#if showFood && image}
+	{#if showMeal && src && failedSrc !== src}
 		<img
-			src={image}
+			{src}
 			alt=""
 			loading="lazy"
+			decoding="async"
 			draggable="false"
 			data-meal-card-thumbnail=""
-			class="pointer-events-none absolute inset-[17%] size-[66%] rounded-full object-cover select-none [-webkit-user-drag:none]"
+			class="pointer-events-none absolute inset-[11.66%] size-[76.68%] rounded-full object-cover select-none [-webkit-user-drag:none]"
+			onerror={() => (failedSrc = src)}
 		/>
 	{/if}
 </div>
@@ -112,7 +119,7 @@
 	.shade {
 		fill: var(--plate-shade);
 	}
-	.china {
+	.base {
 		fill: var(--plate);
 		stroke: var(--plate-edge);
 	}
@@ -128,11 +135,11 @@
 		stroke: var(--plate-track);
 	}
 	.hour {
-		stroke: var(--brand-salmon);
+		stroke: var(--ring-ink, var(--brand-salmon));
 		stroke-linecap: round;
 	}
 	.ring .second {
-		stroke-width: 10;
+		stroke-width: 9;
 	}
 	.place,
 	.cutlery path {
@@ -146,7 +153,7 @@
 		stroke-dasharray: 1 6.54;
 	}
 	.crumbs {
-		fill: var(--food-crust);
+		fill: var(--crumb);
 	}
 	.heart {
 		fill: var(--brand-salmon);
@@ -161,15 +168,13 @@
 		stroke: var(--cutlery);
 		stroke-width: 2.4;
 	}
-	/* An eaten meal's timer has run out. */
-	[data-plate='eaten'] .ring,
-	[data-plate='skipped'] .ring {
-		display: none;
-	}
-	[data-plate='skipped'] .food,
-	[data-plate='skipped'] img {
+	[data-plate='skipped'] .face {
 		filter: grayscale(1);
 		opacity: 0.35;
+	}
+	/* Faded without transparency, or the china would show through. */
+	[data-plate='skipped'] img {
+		filter: grayscale(1) contrast(0.45) brightness(1.5);
 	}
 	[data-plate='target'] .place,
 	[data-plate='target'] .cutlery path {

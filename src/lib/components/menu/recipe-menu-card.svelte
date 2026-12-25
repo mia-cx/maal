@@ -18,6 +18,7 @@
 		verdictToneClasses
 	} from './menu-format';
 	import type { RecipeMenuItem } from '$lib/menu/menu-types';
+	import { recipeImageSrc } from '$lib/menu/recipe-image';
 
 	let {
 		recipe,
@@ -49,6 +50,7 @@
 		...(recipe.dietTags?.slice(0, 2) ?? [])
 	]);
 
+	const imageSrc = $derived(recipeImageSrc(recipe.image));
 	const selectRecipe = () => onselect?.(recipe);
 </script>
 
@@ -80,8 +82,8 @@
 		class="flex h-full w-full min-w-0 appearance-none flex-col items-stretch justify-start rounded-[inherit] border-0 bg-transparent p-0 text-left text-inherit -outline-offset-2!"
 		onclick={selectRecipe}
 	>
-		{#if recipe.image}
-			<img src={recipe.image} alt="" loading="lazy" class="aspect-[2/1] w-full object-cover" />
+		{#if imageSrc}
+			<img src={imageSrc} alt="" loading="lazy" class="aspect-[2/1] w-full object-cover" />
 		{/if}
 
 		<Card.Header class="space-y-1.5 p-3 pb-2 pl-4">

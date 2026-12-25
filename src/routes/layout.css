@@ -23,14 +23,7 @@
 	--cutlery: oklch(0.62 0.008 40);
 	--ticket: #fff;
 	--lane: oklch(0.972 0.001 60);
-	/* What is on the plate. Tomato red is always the brand salmon. */
-	--food-leaf: #3c9468;
-	--food-herb: #93c265;
-	--food-corn: #ffc23d;
-	--food-crust: #b9743f;
-	--food-beet: #80406f;
-	--food-grain: #eadfc6;
-	--food-nori: #2c3a36;
+	--crumb: #b9743f;
 	/* Motion, from the transitions.dev scale. */
 	--duration-quick: 150ms;
 	--duration-fast: 250ms;
