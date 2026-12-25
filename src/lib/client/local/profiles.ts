@@ -260,7 +260,7 @@ export const finalizeProfileSignOut = async (
 	});
 };
 
-const catalogTables = (database: MaalDatabase) =>
+export const catalogTables = (database: MaalDatabase) =>
 	[
 		database.units,
 		database.unitAliases,
@@ -269,42 +269,34 @@ const catalogTables = (database: MaalDatabase) =>
 		database.foodWeights
 	] as readonly Table<CatalogRow, string>[];
 
-/** The catalog rows a household keeps to itself, by store. */
-export const readHouseholdCatalogRows = async (
-	database: MaalDatabase,
-	householdId: string
-): Promise<{ table: Table<CatalogRow, string>; rows: CatalogRow[] }[]> =>
-	Promise.all(
-		catalogTables(database).map(async (table) => ({
-			table,
-			rows: await table.filter((row) => row.householdId === householdId).toArray()
-		}))
-	);
-
 /** Deletes what a household keeps to itself, when the household leaves this device. */
 export const deleteHouseholdCatalogRows = async (
 	database: MaalDatabase,
 	householdId: string
 ): Promise<void> => {
-	for (const { table, rows } of await readHouseholdCatalogRows(database, householdId)) {
-		await table.bulkDelete(rows.map(({ id }) => id));
+	for (const table of catalogTables(database)) {
+		await table.filter((row) => row.householdId === householdId).delete();
 	}
 };
 
 /**
  * Deletes the catalog rows this person has in review, except those another record on this device
- * still uses: a household keeps the foods and names it uses after their submitter leaves.
+ * still uses: a household keeps the foods and names it uses after their submitter leaves. `null`
+ * stands for the copies made for a household someone was removed from, which have no submitter. What a
+ * household keeps to itself has none either, but it goes only with its household.
  */
-const deleteUnusedSubmissions = async (
+export const deleteUnusedSubmissions = async (
 	database: MaalDatabase,
-	workosUserId: string
+	workosUserId: string | null
 ): Promise<void> => {
 	const tables = await Promise.all(
 		catalogTables(database).map(async (table) => ({ table, rows: await table.toArray() }))
 	);
 	const catalog = tables.flatMap(({ rows }) => rows);
 	const isOwn = (row: CatalogRow) =>
-		row.status === 'in_review' && row.submittedByUserId === workosUserId;
+		row.status === 'in_review' &&
+		typeof row.householdId !== 'string' &&
+		row.submittedByUserId === workosUserId;
 	const records = await Promise.all(
 		[
 			database.recipes,
@@ -434,6 +426,7 @@ export const removeProfileFromDevice = async (
 		if (retainedHouseholdIds.length === 0) {
 			await deleteUnusedSubmissions(database, profile.workosUserId);
 		}
+		await deleteUnusedSubmissions(database, null);
 
 		await database.memberships.where('workosUserId').equals(profile.workosUserId).delete();
 		// Sign-in rebinds earlier slots' work to the current slot, so these two IDs own all of it.

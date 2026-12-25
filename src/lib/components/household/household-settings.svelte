@@ -816,7 +816,7 @@
 						</Select.Root>
 					</label>
 				</div>
-				{#if canManage}<div>
+				{#if !readOnly}<div>
 						<Button type="submit" disabled={pending}>{m.household_save_household()}</Button>
 					</div>{/if}
 			</form>
@@ -845,7 +845,7 @@
 					</label>
 				{/each}
 			</div>
-			{#if canManage}<div>
+			{#if !readOnly}<div>
 					<Button type="button" disabled={pending} onclick={() => void saveAppliances()}
 						>{m.household_save_appliances()}</Button
 					>
