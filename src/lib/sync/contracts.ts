@@ -33,6 +33,16 @@ export const RECIPE_NOT_OWNED = 'recipe_not_owned' as const;
 /** Rejects a recipe, version, or meal that gives two of its lines or other parts one ID (spec §8.1). */
 export const PART_ID_REPEATED = 'part_id_repeated' as const;
 
+/**
+ * Rejects a record that names something D1 doesn't have, such as an alias of an unknown food. It says
+ * the same about what the writer may not know of. Nothing remembers this answer: the device sends the
+ * record again while what it names may still arrive (spec §8.6).
+ */
+export const REFERENCE_MISSING = 'reference_missing' as const;
+
+/** Rejects a record that D1 will never take as it is (spec §8.6). */
+export const RECORD_NOT_STORABLE = 'record_not_storable' as const;
+
 /** Rejects a record whose stored row belongs to someone else, or to another household (spec §8.1). */
 export const RECORD_NOT_OWNED = 'record_not_owned' as const;
 

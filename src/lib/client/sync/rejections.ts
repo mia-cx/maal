@@ -5,6 +5,7 @@ import type { OutboxRecord } from '$lib/client/local/records.js';
 import { readActiveProfile } from '$lib/client/local/profiles.js';
 import { readRecipeVersions } from '$lib/client/recipes/versions.js';
 import { newestContentVersion } from '$lib/domain/recipes/versions.js';
+import { CATALOG_ENTITY_KINDS } from '$lib/domain/taxonomy/schema.js';
 import * as m from '$lib/paraglide/messages.js';
 import { RECIPE_NOT_OWNED, RECORD_NOT_OWNED } from '$lib/sync/contracts.js';
 import { HOUSEHOLD_ROLE_REFUSED, RECIPE_NOT_SHARED } from '$lib/sync/household-contracts.js';
@@ -29,7 +30,8 @@ const ENTITY_NOUNS: Readonly<Record<string, () => string>> = {
 	meal: m.sync_a_meal,
 	meal_check_in: m.sync_a_check_in,
 	household: m.sync_household_settings,
-	householdAppliance: m.sync_household_appliances
+	householdAppliance: m.sync_household_appliances,
+	...Object.fromEntries(CATALOG_ENTITY_KINDS.map((kind) => [kind, m.sync_a_food_or_unit]))
 };
 
 const titleOf = (value: unknown): string | null =>

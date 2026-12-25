@@ -17,7 +17,7 @@ import {
 	schemaFingerprint
 } from './d1-test-migrations.js';
 
-const SCHEMA_FINGERPRINT = 'c0d55501023bb75e849b878bf60cd0d23bea21bcc125acb5b983bf41d11c6718';
+const SCHEMA_FINGERPRINT = '59d0173b7b465776c41c26643e8b5c00424dd5c2400cc7087384297717d39ec3';
 
 const instances: Miniflare[] = [];
 
@@ -42,7 +42,8 @@ describe('rewrite D1 migration baseline', () => {
 			'0004_household_catalog.sql',
 			'0005_mcp_oauth.sql',
 			'0006_membership_revision.sql',
-			'0007_food_preference_name.sql'
+			'0007_food_preference_name.sql',
+			'0008_preferences_without_rows.sql'
 		]);
 
 		const database = await createDatabase();
@@ -149,6 +150,79 @@ describe('rewrite D1 migration baseline', () => {
 				.map(({ id, foodId, unitId, grams, source }) => ({ id, foodId, unitId, grams, source }))
 				.toSorted(byId)
 		);
+	});
+
+	test('keeps every preference when they stop needing their food or unit', async () => {
+		const database = await createDatabase();
+		const migrations = await readD1MigrationFiles();
+		const at = migrations.findIndex(({ name }) => name.endsWith('_preferences_without_rows.sql'));
+		await applyD1Migrations(database, migrations.slice(0, at));
+		const tables = [
+			'user_food_preferences',
+			'user_food_display_overrides',
+			'user_unit_display_overrides',
+			'household_food_display_overrides',
+			'household_unit_display_overrides'
+		];
+		const run = (...statements: string[]) =>
+			database.batch(statements.map((statement) => database.prepare(statement)));
+		await run(
+			"INSERT INTO users (workos_user_id) VALUES ('alice'), ('bob')",
+			"INSERT INTO households (household_id) VALUES ('home')",
+			"INSERT INTO units (id, base_unit_id, source, household_id) VALUES ('mug', 'mug', 'community', 'home')",
+			"INSERT INTO foods (id, source, household_id) VALUES ('crisp', 'community', 'home')",
+			`INSERT INTO food_aliases (id, food_id, alias, locale, source, household_id)
+			 VALUES ('crisp-name', 'crisp', 'Peanut crisp', 'en', 'community', 'home')`,
+			`INSERT INTO unit_aliases (id, unit_id, base_unit_id, alias, locale, source, household_id)
+			 VALUES ('mug-name', 'mug', 'mug', 'mug', 'en', 'community', 'home')`,
+			`INSERT INTO user_food_preferences
+			 (id, workos_user_id, food_id, food_name, preference, reason, revision, updated_at, deleted_at)
+			 VALUES ('p1', 'alice', 'crisp', 'Peanut crisp', 'disallowed', 'Allergy', 7, '2026-01-02', NULL),
+			  ('p2', 'bob', 'crisp', NULL, 'like', NULL, 2, '2026-01-03', '2026-01-03')`,
+			...['user', 'household'].flatMap((kind) => {
+				const owner = kind === 'user' ? ['workos_user_id', 'alice'] : ['household_id', 'home'];
+				return [
+					`INSERT INTO ${kind}_food_display_overrides
+					 (id, ${owner[0]}, food_id, locale, preferred_food_alias_id, preferred_measure_unit_id,
+					  preferred_measure_base_unit_id, revision)
+					 VALUES ('full', '${owner[1]}', 'crisp', 'en', 'crisp-name', 'mug', 'mug', 3),
+					  ('bare', '${owner[1]}', 'crisp', 'nl', NULL, NULL, NULL, 1)`,
+					`INSERT INTO ${kind}_unit_display_overrides
+					 (id, ${owner[0]}, base_unit_id, locale, preferred_unit_id, preferred_unit_alias_id, revision)
+					 VALUES ('unit', '${owner[1]}', 'mug', 'en', 'mug', 'mug-name', 4)`
+				];
+			})
+		);
+		const rows = async () =>
+			Object.fromEntries(
+				await Promise.all(
+					tables.map(async (table) => [
+						table,
+						(await database.prepare(`SELECT * FROM ${table} ORDER BY id`).all()).results
+					])
+				)
+			);
+		const before = await rows();
+
+		await applyD1Migrations(database, migrations.slice(at));
+
+		await expect(rows()).resolves.toEqual(before);
+		await run(
+			'DELETE FROM foods WHERE household_id IS NOT NULL',
+			"DELETE FROM units WHERE id = 'mug'"
+		);
+		await expect(rows()).resolves.toEqual(before);
+		// They still go with their owner, and one person still has one preference for a food.
+		await expect(
+			run(
+				"INSERT INTO user_food_preferences (id, workos_user_id, food_id, preference) VALUES ('p3', 'alice', 'crisp', 'like')"
+			)
+		).rejects.toThrow('UNIQUE');
+		await run("DELETE FROM users WHERE workos_user_id = 'alice'", 'DELETE FROM households');
+		await expect(rows()).resolves.toEqual({
+			...Object.fromEntries(tables.map((table) => [table, []])),
+			user_food_preferences: [expect.objectContaining({ id: 'p2' })]
+		});
 	});
 
 	test('rejects a populated prototype schema without changing its data', async () => {

@@ -59,6 +59,18 @@ export const byOccurrence = (left: OutboxRecord, right: OutboxRecord): number =>
 	Date.parse(left.occurredAt) - Date.parse(right.occurredAt) ||
 	left.mutationId.localeCompare(right.mutationId);
 
+/**
+ * The rows of every record that has one due, oldest first. A record's changes go together: an edit that
+ * was refused and waits would otherwise arrive after the deletion made since, and undo it.
+ */
+export const dueRecords = (rows: readonly OutboxRecord[], now: Date): OutboxRecord[] => {
+	const recordOf = (row: OutboxRecord) => `${row.entityKind}\u0000${row.aggregateId}`;
+	const due = new Set(
+		rows.filter((row) => Date.parse(row.nextAttemptAt) <= now.getTime()).map(recordOf)
+	);
+	return rows.filter((row) => due.has(recordOf(row))).toSorted(byOccurrence);
+};
+
 /** The conflict group that carries `deletedAt` for an entity with these groups. */
 export const deletionGroupFor = (groups: readonly string[]): string =>
 	groups.includes('deletion') ? 'deletion' : groups[0]!;
@@ -123,6 +135,9 @@ export const coalesceOutbox = async (
 		aggregates.set(newest.mutationId, loaded);
 		const { aggregate, deletionGroup } = loaded;
 		const purged = 'purgedAt' in aggregate;
+		// The server already has the deletion when none of these rows carries it. An edit that waited
+		// until then changes the deleted record, and doesn't bring it back.
+		const isGone = !group.some((row) => ownedGroups(row, aggregate).includes(deletionGroup));
 		let folded: OutboxRecord[] = [];
 		for (const [index, row] of group.entries()) {
 			const owned = ownedGroups(row, aggregate);
@@ -134,7 +149,7 @@ export const coalesceOutbox = async (
 				string,
 				...string[]
 			];
-			const ownsDeletion = purged || conflictGroups.includes(deletionGroup);
+			const ownsDeletion = purged || isGone || conflictGroups.includes(deletionGroup);
 			planned.push({
 				host: row,
 				folded,

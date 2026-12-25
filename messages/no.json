@@ -656,6 +656,7 @@
 	"sync_a_meal": "et måltid",
 	"sync_a_check_in": "en innsjekking",
 	"sync_a_preference": "en preferanse",
+	"sync_a_food_or_unit": "en matvare eller enhet",
 	"sync_household_settings": "innstillingene for husstanden",
 	"sync_household_appliances": "kjøkkenutstyret",
 	"sync_not_saved": "Endringen din av {name} ble ikke lagret.",

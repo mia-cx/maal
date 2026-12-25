@@ -16,7 +16,8 @@ const expectedMigrations = [
 	'0004_household_catalog.sql',
 	'0005_mcp_oauth.sql',
 	'0006_membership_revision.sql',
-	'0007_food_preference_name.sql'
+	'0007_food_preference_name.sql',
+	'0008_preferences_without_rows.sql'
 ];
 
 const run = (persistenceDirectory, args, expectedSuccess = true) => {

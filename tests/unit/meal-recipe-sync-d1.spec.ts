@@ -520,6 +520,13 @@ describe('what outlives a purged household whose unit it used', () => {
 				);
 			const crisp = { foodId: 'crisp', preference: 'disallowed', reason: 'Allergy' };
 
+			// It can't note a food it may not see, and hears the same about one that doesn't exist.
+			for (const foodId of ['crisp', 'made-up']) {
+				await expect(
+					ask('set_food_preference', [householdId], { ...crisp, foodId })
+				).rejects.toMatchObject({ code: 'not_found', message: 'That food was not found.' });
+			}
+			await note(alice.userId, 'crisp');
 			const written = await ask('set_food_preference', [householdId], crisp);
 			expect(written).toContain('Allergy');
 			expect(written).not.toContain('Peanut crisp');

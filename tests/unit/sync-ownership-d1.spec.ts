@@ -698,7 +698,7 @@ describe('someone in two households, and what one of them keeps', () => {
 			deleted(checkIn(OTHER, 'carol', null, idOf(own)))
 		]);
 		await expect(send('carol', [checkIn(OTHER, 'carol', idOf(theirs))])).resolves.toEqual([
-			'meal_household_mismatch'
+			'reference_missing'
 		]);
 	});
 

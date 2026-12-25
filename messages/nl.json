@@ -656,6 +656,7 @@
 	"sync_a_meal": "een maaltijd",
 	"sync_a_check_in": "een check-in",
 	"sync_a_preference": "een voorkeur",
+	"sync_a_food_or_unit": "een product of eenheid",
 	"sync_household_settings": "de instellingen van het huishouden",
 	"sync_household_appliances": "de keukenapparatuur",
 	"sync_not_saved": "Je wijziging aan {name} is niet opgeslagen.",

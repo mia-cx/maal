@@ -24,6 +24,7 @@ import {
 	RECIPE_NOT_OWNED,
 	RECIPE_VERSION_IMMUTABLE,
 	RECORD_NOT_OWNED,
+	REFERENCE_MISSING,
 	USER_SYNC_ENTITY_KINDS,
 	type MutationReceipt,
 	type SyncChange,
@@ -49,8 +50,7 @@ import {
 	KEPT_FOOD_NAME_SQL,
 	activeHouseholdIds,
 	catalogRowFromD1,
-	refuseCatalogWrite,
-	requireCatalogRows
+	refuseCatalogWrite
 } from './catalog.js';
 import {
 	COMMIT_RACED,
@@ -74,7 +74,7 @@ import {
 	type CommitResult,
 	type EntityIdentity
 } from './d1-snapshot.js';
-import { ServerSyncUnavailable, requireBasis } from './errors.js';
+import { ServerSyncUnavailable, refusalAfter, requireBasis } from './errors.js';
 import {
 	guardsHold,
 	insertOnce,
@@ -324,7 +324,7 @@ const rejectMutation = async (
 	errorCode: string
 ): Promise<MutationReceipt> => {
 	const retainUntil = new Date(Date.parse(receivedAt) + 365 * 86_400_000).toISOString();
-	await database
+	const remembered = database
 		.prepare(
 			`INSERT INTO sync_mutation_receipts
 			 (mutation_id, audience_kind, audience_id, entity_kind, entity_id, status, sequence,
@@ -339,8 +339,8 @@ const rejectMutation = async (
 			errorCode,
 			receivedAt,
 			retainUntil
-		)
-		.run();
+		);
+	if (errorCode !== REFERENCE_MISSING) await remembered.run();
 	return {
 		mutationId: mutation.mutationId,
 		status: 'rejected',
@@ -356,7 +356,7 @@ const mergeRecipe = (
 	acceptedGroups: readonly string[],
 	revision: number,
 	clock: WinningClock
-): unknown => {
+): StoredRecipe => {
 	const incoming = incomingInput as StoredRecipe;
 	const current = currentInput as StoredRecipe | null;
 	if (current === null || !isRecipeAggregate(current) || !isRecipeAggregate(incoming)) {
@@ -410,7 +410,8 @@ const mergeRecipe = (
 	}
 	const clocks = { ...current.conflictClocks };
 	for (const group of acceptedGroups) clocks[group] = clock;
-	return { ...next, revision, updatedAt: clock.occurredAt, conflictClocks: clocks };
+	const updatedAt = clock.occurredAt;
+	return { ...next, revision, updatedAt, conflictClocks: clocks } as unknown as StoredRecipe;
 };
 
 /**
@@ -1041,6 +1042,16 @@ export class D1UserSyncRepository implements UserSyncRepository {
 		});
 	}
 
+	/** `recipe`, which forgets where it was saved from once that household is gone. */
+	private async withSavedFrom(recipe: StoredRecipe): Promise<StoredRecipe> {
+		if (!isRecipeAggregate(recipe) || recipe.savedFromHouseholdId === null) return recipe;
+		const household = await this.database
+			.prepare('SELECT 1 AS present FROM households WHERE household_id = ?')
+			.bind(recipe.savedFromHouseholdId)
+			.first();
+		return household === null ? { ...recipe, savedFromHouseholdId: null } : recipe;
+	}
+
 	/**
 	 * The name a preference is stored with, so its food stays known once its household is gone. A
 	 * device that sends none, such as an older app, doesn't take it away.
@@ -1178,12 +1189,6 @@ export class D1UserSyncRepository implements UserSyncRepository {
 			);
 			if (refusal !== null) return rejected(refusal);
 		}
-		if (isRecipeCommit && isRecipeAggregate(decodedIncoming.aggregate as StoredRecipe)) {
-			await requireCatalogRows(
-				this.database,
-				(decodedIncoming.aggregate as unknown as RecipeAggregate).ingredients
-			);
-		}
 		// Read the head before the tombstone: a deletion committing in between moves the head, so the
 		// guarded batch retries and the revival decision sees it.
 		const versions = await readVersions(
@@ -1293,7 +1298,9 @@ export class D1UserSyncRepository implements UserSyncRepository {
 		};
 
 		const result = isRecipeCommit
-			? mergeRecipe(current, decodedIncoming.aggregate, acceptedGroups, revision, clock)
+			? await this.withSavedFrom(
+					mergeRecipe(current, decodedIncoming.aggregate, acceptedGroups, revision, clock)
+				)
 			: {
 					...decodedIncoming.aggregate,
 					...(entityKind === 'userFoodPreference' && {
@@ -1477,6 +1484,8 @@ export class D1UserSyncRepository implements UserSyncRepository {
 		} catch (error) {
 			if (!(await guardsHold(this.database, ownership))) return rejected(notOwnedCode(entityKind));
 			if (await this.raced(input, head, guards)) return COMMIT_RACED;
+			const refusal = refusalAfter(error);
+			if (refusal !== null) return rejected(refusal);
 			throw error;
 		}
 		const receipt = await this.database

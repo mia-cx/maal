@@ -16,7 +16,6 @@ import {
 	MEAL_CONTENT_GROUPS,
 	MEAL_COPY_GROUPS,
 	isLiveMeal,
-	isMealAggregate,
 	isRecipeFollowingMeal,
 	type MealCheckIn,
 	type RecipeFollowingMeal,
@@ -33,6 +32,7 @@ import {
 	CATALOG_ROW_NOT_EDITABLE,
 	PART_ID_REPEATED,
 	RECORD_NOT_OWNED,
+	REFERENCE_MISSING,
 	type MutationReceipt
 } from '$lib/sync/contracts.js';
 import {
@@ -72,7 +72,13 @@ import {
 	type EntityIdentity
 } from './d1-snapshot.js';
 import { D1UserSyncRepository } from './d1-repository.js';
-import { RECIPE_VERSION_PENDING, ServerSyncUnavailable, requireBasis } from './errors.js';
+import {
+	RECIPE_VERSION_PENDING,
+	SOURCE_RECIPE_PENDING,
+	ServerSyncUnavailable,
+	refusalAfter,
+	requireBasis
+} from './errors.js';
 import {
 	guardsHold,
 	ownPartsGuards,
@@ -103,7 +109,6 @@ import {
 	catalogRowFromD1,
 	readHouseholdCatalog,
 	refuseCatalogWrite,
-	requireCatalogRows,
 	withStoredCatalogRows
 } from './catalog.js';
 import {
@@ -1294,7 +1299,7 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 		code: string;
 	}): Promise<MutationReceipt> {
 		const retainUntil = new Date(Date.parse(input.receivedAt) + 365 * 86_400_000).toISOString();
-		await this.database
+		const remembered = this.database
 			.prepare(
 				`INSERT INTO sync_mutation_receipts
 				 (mutation_id, audience_kind, audience_id, entity_kind, entity_id, status, sequence,
@@ -1309,8 +1314,8 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 				input.code,
 				input.receivedAt,
 				retainUntil
-			)
-			.run();
+			);
+		if (input.code !== REFERENCE_MISSING) await remembered.run();
 		return {
 			mutationId: input.mutation.mutationId,
 			status: 'rejected',
@@ -1399,7 +1404,7 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 					.prepare('SELECT 1 AS present FROM meals WHERE id = ? AND household_id = ?')
 					.bind(mealId, input.householdId)
 					.first<{ present: number }>();
-				if (!ownedMeal) return rejected('meal_household_mismatch');
+				if (!ownedMeal) return rejected(REFERENCE_MISSING);
 			}
 		}
 		if (
@@ -1428,9 +1433,7 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 			if (refusal !== null) return rejected(refusal);
 		}
 		if (input.mutation.entityKind === 'meal') {
-			const incoming = decodedIncoming.aggregate as unknown as StoredMeal;
 			if (repeatsPartId(decodedIncoming.aggregate)) return rejected(PART_ID_REPEATED);
-			if (isMealAggregate(incoming)) await requireCatalogRows(this.database, incoming.ingredients);
 		}
 		// Read the head before the tombstone: a deletion committing in between moves the head, so the
 		// guarded batch retries and the revival decision sees it.
@@ -1706,6 +1709,8 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 				);
 			}
 			if (await this.raced(input, head, guards)) return COMMIT_RACED;
+			const refusal = refusalAfter(error);
+			if (refusal !== null) return rejected(refusal);
 			throw error;
 		}
 		const receipt = await this.database
@@ -1858,7 +1863,7 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 		if (owner === undefined || versions.length === 0) {
 			if (owner !== undefined && owner !== input.actorUserId) return { refusal: RECIPE_NOT_SHARED };
 			throw new ServerSyncUnavailable({
-				code: 'source_recipe_pending',
+				code: SOURCE_RECIPE_PENDING,
 				message: 'The recipe this meal follows has no version in D1 yet.'
 			});
 		}

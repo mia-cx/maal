@@ -857,12 +857,12 @@ test('a household’s own food cannot be shared, claimed, or named by anyone out
 	await expect(
 		pushToHousehold('food', { ...food, householdId: 'org_second' }, { household: 'org_second' })
 	).resolves.toMatchObject(refused);
-	// A name another household keeps would carry the food along.
+	// A name another household keeps would carry the food along. The answer is as for an unknown food.
 	await expect(
 		pushToHousehold('foodAlias', kept({ ...drafts.foodAlias, foodId: food.id }, 'org_second'), {
 			household: 'org_second'
 		})
-	).resolves.toMatchObject(refused);
+	).resolves.toMatchObject({ status: 'rejected', errorCode: 'reference_missing' });
 	await expect(
 		d1.prepare('SELECT household_id FROM foods WHERE id = ?').bind(food.id).first()
 	).resolves.toEqual({ household_id: householdId });
@@ -919,13 +919,12 @@ test('a recipe that uses a food of a household without sync still syncs, with it
 		now: () => new Date(clock)
 	});
 
-	let state = '';
-	for (let attempt = 0; attempt < 5 && state !== 'complete'; attempt += 1) {
+	// The first time the server misses the food, and the second time the recipe goes without it.
+	for (let attempt = 0; attempt < 2; attempt += 1) {
 		clock += 60_000;
-		state = await sync.syncNow().catch(() => 'refused');
+		await expect(sync.syncNow()).resolves.toBe('complete');
 	}
 
-	expect(state).toBe('complete');
 	await expect(
 		d1
 			.prepare('SELECT original_text, food_id, unit_id FROM recipe_ingredients ORDER BY line_index')

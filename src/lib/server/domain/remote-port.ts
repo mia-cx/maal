@@ -533,6 +533,16 @@ export class D1RemoteDomainPort implements RemoteDomainPort {
 		householdIds: readonly string[];
 		aggregate: UserFoodPreference;
 	}): Promise<UserFoodPreference> {
+		// Sync stores a preference for any food. An agent can make one up, and learns nothing by trying.
+		const known = await this.database
+			.prepare(
+				`SELECT 1 AS present FROM foods WHERE id = ?1
+				  AND (household_id IS NULL OR household_id IN (SELECT value FROM json_each(?2)))
+				 UNION ALL SELECT 1 FROM user_food_preferences WHERE food_id = ?1 AND workos_user_id = ?3`
+			)
+			.bind(input.aggregate.foodId, JSON.stringify(input.householdIds), input.actorUserId)
+			.first();
+		if (known === null) throw new RemoteDomainError('not_found', 'That food was not found.');
 		const now = new Date().toISOString() as `${string}Z`;
 		const { receipt, aggregate } = await this.users.commitWithResult({
 			actorUserId: input.actorUserId,

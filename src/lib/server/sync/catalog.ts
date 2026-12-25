@@ -18,9 +18,8 @@ import {
 	type CatalogOwner,
 	type CatalogRow
 } from '$lib/domain/taxonomy/schema.js';
-import { CATALOG_ROW_NOT_EDITABLE } from '$lib/sync/contracts.js';
+import { CATALOG_ROW_NOT_EDITABLE, REFERENCE_MISSING } from '$lib/sync/contracts.js';
 
-import { ServerSyncUnavailable } from './errors.js';
 import { JSON_IDS, camelize, queryAll } from './d1-snapshot.js';
 import { sharedChangeStatements, type SharedEntity } from './shared-changes.js';
 
@@ -80,32 +79,25 @@ export const catalogRowFromD1 = (row: Record<string, unknown>): Record<string, u
 	return record;
 };
 
-/**
- * Reads the household that each food and unit a write uses belongs to, or null for a shared one.
- * Makes the device retry while D1 does not hold one yet: user and household scopes sync
- * independently, so a meal can arrive before the food it uses.
- */
-const readUsedRows = async (
+/** Whether D1 has every one of these foods and units, shared or kept by `householdId`. */
+const hasRowsFor = async (
 	database: D1Database,
+	householdId: string | null,
 	foodIds: ReadonlySet<string>,
 	unitIds: ReadonlySet<string>
-): Promise<(string | null)[]> => {
+): Promise<boolean> => {
 	const count = foodIds.size + unitIds.size;
-	if (count === 0) return [];
-	const held = await queryAll<{ household_id: string | null }>(
+	if (count === 0) return true;
+	const visible = 'AND (household_id IS NULL OR household_id = ?3)';
+	const held = await queryAll(
 		database,
-		`SELECT household_id FROM foods WHERE id IN (${JSON_IDS})
-		 UNION ALL SELECT household_id FROM units WHERE id IN (${JSON_IDS})`,
+		`SELECT id FROM foods WHERE id IN (SELECT value FROM json_each(?1)) ${visible}
+		 UNION ALL SELECT id FROM units WHERE id IN (SELECT value FROM json_each(?2)) ${visible}`,
 		JSON.stringify([...foodIds]),
-		JSON.stringify([...unitIds])
+		JSON.stringify([...unitIds]),
+		householdId
 	);
-	if (held.length !== count) {
-		throw new ServerSyncUnavailable({
-			code: 'catalog_row_pending',
-			message: 'This uses a food or unit that has not been uploaded yet.'
-		});
-	}
-	return held.map(({ household_id }) => household_id);
+	return held.length === count;
 };
 
 /**
@@ -176,20 +168,8 @@ export const refuseCatalogWrite = async (
 		return CATALOG_ROW_NOT_EDITABLE;
 	}
 	const { foodIds, unitIds } = describedRows(kind, row);
-	const households = await readUsedRows(database, foodIds, unitIds);
-	return households.every((id) => id === null || id === row.householdId)
-		? null
-		: CATALOG_ROW_NOT_EDITABLE;
-};
-
-/** Makes the device retry while an ingredient uses a food or unit D1 does not hold yet. */
-export const requireCatalogRows = async (
-	database: D1Database,
-	ingredients: readonly { readonly foodId: string | null; readonly unitId: string | null }[]
-): Promise<void> => {
-	const used = (key: 'foodId' | 'unitId') =>
-		new Set(ingredients.flatMap((ingredient) => ingredient[key] ?? []));
-	await readUsedRows(database, used('foodId'), used('unitId'));
+	// The same answer for a row that another household keeps, or this would tell that it exists.
+	return (await hasRowsFor(database, row.householdId, foodIds, unitIds)) ? null : REFERENCE_MISSING;
 };
 
 interface MeasuredPart {
@@ -307,8 +287,7 @@ const sharedEntity = (
 
 /**
  * Reads shared rows in review. A row a household keeps never matches, whatever `where` says: a
- * meal planned elsewhere can use one, and a row without a submitter equals another without one. Nor
- * does the emptied food of a household that is gone, which only keeps an ID valid.
+ * meal planned elsewhere can use one, and a row without a submitter equals another without one.
  */
 const readCatalog = async (
 	database: D1Database,
@@ -322,9 +301,7 @@ const readCatalog = async (
 					await queryAll(
 						database,
 						`SELECT * FROM ${CATALOG_TABLES[kind]} AS shared
-						 WHERE status = 'in_review' AND household_id IS NULL
-						 AND NOT (submitted_by_user_id IS NULL AND deleted_at IS NOT NULL)
-						 AND (${where(kind)})`,
+						 WHERE status = 'in_review' AND household_id IS NULL AND (${where(kind)})`,
 						...binds
 					)
 				).flatMap((row) => sharedEntity(kind, row) ?? [])
