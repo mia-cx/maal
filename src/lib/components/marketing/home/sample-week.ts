@@ -105,12 +105,12 @@ const dishes = {
 		['160 g rice noodles', '400 ml coconut milk', '2 tbsp curry paste', '2 carrots'],
 		noodlesPhoto
 	),
-	pizza: dish('Freezer pizza', 12, 0, 'It counts.', ['1 frozen pizza'], pizzaPhoto),
+	pizza: dish('Freezer pizza', 12, 0, '', ['1 frozen pizza'], pizzaPhoto),
 	roast: dish(
 		'Slow roast vegetables',
 		75,
 		15,
-		'Long but lazy.',
+		'',
 		['600 g root vegetables', '1 red onion', '3 tbsp olive oil', '100 g feta'],
 		drawingImage('roast')
 	),

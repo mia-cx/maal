@@ -10,7 +10,6 @@
 	separate elements snap to whole pixels on their own and drift apart.
 -->
 <section class="closing">
-	<h2>What's for dinner?</h2>
 	<a class="button on-salmon" href={resolve('/plan')} data-sveltekit-reload>Open the planner</a>
 	<svg class="mark" viewBox="0 0 1795 551" aria-hidden="true">
 		<mask id="wordmark" style="mask-type: alpha">

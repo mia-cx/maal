@@ -19,8 +19,7 @@
 		{/each}
 	</div>
 	<div class="copy">
-		<h2>Two for dinner. No, six.</h2>
-		<p>Change who's eating and the ingredients follow.</p>
+		<h2>How many are eating?</h2>
 		<div class="list">
 			<MealIngredients ingredients={tomatoPasta.ingredients} baseServings={2} bind:servings />
 		</div>
@@ -40,9 +39,6 @@
 		display: grid;
 		grid-template-columns: repeat(4, minmax(0, 1fr));
 		gap: clamp(0.5rem, 1.6vw, 1.25rem);
-	}
-	.copy > p {
-		margin-top: 1.5rem;
 	}
 	.list {
 		max-width: 30rem;

@@ -2,14 +2,14 @@
 	import MealPlate from '$lib/components/dashboard/meal-plate.svelte';
 	import { sampleDish, type DishName } from './sample-week';
 
-	const days: { day: string; dish?: DishName; text: string }[] = [
-		{ day: 'Monday', dish: 'pasta', text: 'Cooked and eaten. One down.' },
-		{ day: 'Tuesday', text: 'Home late. The soup rolls to Thursday.' },
-		{ day: 'Wednesday', dish: 'pizza', text: 'Low spoons. Pizza counts.' },
-		{ day: 'Thursday', dish: 'soup', text: 'Soup, two days late and just as good.' },
-		{ day: 'Friday', dish: 'tacos', text: 'Skipped. The plate goes grey.' },
-		{ day: 'Saturday', dish: 'roast', text: 'There was time, so it got used.' },
-		{ day: 'Sunday', text: 'Nothing planned. Leave it open.' }
+	const days: { day: string; dish?: DishName; text?: string }[] = [
+		{ day: 'Monday', dish: 'pasta' },
+		{ day: 'Tuesday', text: 'Moved to Thursday' },
+		{ day: 'Wednesday', dish: 'pizza' },
+		{ day: 'Thursday', dish: 'soup' },
+		{ day: 'Friday', dish: 'tacos', text: 'Skipped' },
+		{ day: 'Saturday', dish: 'roast' },
+		{ day: 'Sunday' }
 	];
 </script>
 
@@ -48,7 +48,7 @@
 								/>
 							{/if}
 						</div>
-						<p>{text}</p>
+						{#if text}<p>{text}</p>{/if}
 					</li>
 				{/each}
 			</ol>
@@ -118,7 +118,7 @@
 		@supports (animation-timeline: view()) {
 			.week {
 				view-timeline: --week block;
-				height: 480svh;
+				height: 320svh;
 			}
 			.stage {
 				position: sticky;

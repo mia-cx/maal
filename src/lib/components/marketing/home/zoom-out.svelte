@@ -13,11 +13,11 @@
 <!-- The month view, starting so close that only tonight fits on the screen. -->
 <section class="zoom">
 	<div class="stage">
-		<h2>One dinner, or the whole month</h2>
+		<h2 class="sr-only">The month view</h2>
 		<div
 			class="month"
 			role="img"
-			aria-label="A month of dinners: clean plates up to today, full plates after it"
+			aria-label="A month calendar with empty plates for past dinners and full plates for planned ones"
 		>
 			<div class="sheet @container/month" inert>
 				<div class="grid grid-cols-7">
@@ -50,10 +50,6 @@
 		overflow: clip;
 		padding: 5rem 1.25rem 1.25rem;
 		text-align: center;
-	}
-	h2 {
-		position: relative;
-		z-index: 1;
 	}
 	.month {
 		width: min(100%, 78rem);
@@ -94,22 +90,12 @@
 				animation-timeline: --zoom;
 				animation-range: contain 0% contain 72%;
 			}
-			h2 {
-				animation: appear linear both;
-				animation-timeline: --zoom;
-				animation-range: contain 62% contain 80%;
-			}
 		}
 	}
 	@keyframes step-back {
 		from {
 			transform: translateY(-56%) scale(2);
 			animation-timing-function: cubic-bezier(0.3, 0.6, 0.4, 1);
-		}
-	}
-	@keyframes appear {
-		from {
-			opacity: 0;
 		}
 	}
 </style>

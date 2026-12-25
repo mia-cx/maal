@@ -29,7 +29,7 @@
 		{/each}
 	</div>
 {:else}
-	<p class="mt-4 text-lg">Prices could not load. You see them before you pay.</p>
+	<p class="mt-4 text-lg">We couldn't load the prices. Reload the page to try again.</p>
 {/if}
 <a
 	class="mt-6 inline-flex min-h-13 items-center rounded-full bg-[var(--brand-salmon)] px-7 font-bold text-white"

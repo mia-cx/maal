@@ -80,10 +80,7 @@
 		<section class="board">
 			<div class="copy">
 				<h2>Not every meal needs a day</h2>
-				<p>
-					Keep ideas in the salmon tray. When you know what Thursday looks like, drag one onto it.
-					This is the real planner with a sample week, so go ahead.
-				</p>
+				<p>Hold a meal under "No day yet" and drag it onto a day.</p>
 			</div>
 			<DemoBoard />
 		</section>
@@ -94,37 +91,36 @@
 		<ZoomOut />
 
 		<section class="offline">
-			<h2>No signal, still dinner</h2>
+			<h2>Works offline</h2>
 			<p class="lines">
-				<span>Your plan and recipes live on your device.</span>
-				<span>They open offline and save offline.</span>
-				<span>Export everything to a file whenever you want.</span>
+				Your plan and recipes stay on your device. Export them to a file whenever you want.
 			</p>
 		</section>
 
 		<AgentScene />
 
 		<section class="pricing" id="pricing">
-			<h2>Free on one device. Pay to share.</h2>
+			<h2>Free on one device</h2>
 			<div class="plans">
 				<div>
-					<h3>On this device</h3>
+					<h3>On one device</h3>
 					<p class="free">Free</p>
 					<ul>
-						<li>Plan meals and keep recipes, with no limit</li>
+						<li>Unlimited meals and recipes</li>
 						<li>Check-ins and your own cooking times</li>
 						<li>Works offline after you sign in once</li>
-						<li>Import and export as a file</li>
+						<li>Export to a file, and import it again</li>
 					</ul>
 				</div>
 				<div>
 					<h3>For the household</h3>
 					<PricingTable pricing={data.pricing} />
 					<ul>
-						<li>One price covers everyone in the household</li>
-						<li>The same plan on every device</li>
+						<li>30 days free on the monthly plan, if you and your household never had a trial</li>
+						<li>One price for the whole household</li>
+						<li>Sync across all your devices</li>
 						<li>Import recipes from a link</li>
-						<li>Access for AI agents</li>
+						<li>Connect your own AI agent</li>
 					</ul>
 				</div>
 			</div>
@@ -135,13 +131,13 @@
 
 	<footer>
 		<div>
-			<a href="mailto:maal@mia.cx">maal@mia.cx</a>
+			<a href="mailto:support@maal.is">support@maal.is</a>
 			<a href="https://github.com/mia-cx/maal">GitHub</a>
 		</div>
 		<nav aria-label="Legal">
-			<a href={resolve('/legal/privacy')}>Privacy Policy</a>
-			<a href={resolve('/legal/terms')}>Terms of Use</a>
-			<a href={resolve('/legal/cookies')}>Cookie Policy</a>
+			<a href={resolve('/legal/privacy')}>Privacy policy</a>
+			<a href={resolve('/legal/terms')}>Terms of use</a>
+			<a href={resolve('/legal/cookies')}>Cookie policy</a>
 		</nav>
 		<nav aria-label={m.landing_languages()}>
 			{#each alternates as { locale: language, href } (language)}
@@ -269,10 +265,6 @@
 		font-weight: 500;
 		letter-spacing: -0.03em;
 		line-height: 1.15;
-	}
-	.lines span {
-		display: block;
-		padding-block: 0.35em;
 	}
 
 	.pricing {
