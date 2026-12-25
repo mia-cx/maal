@@ -21,6 +21,8 @@ import {
 import type { LiveWorkOSMembership } from './adapter.js';
 
 interface DiscoveryRow {
+	role_slug: Membership['roleSlug'];
+	permissions: string;
 	household_id: string;
 	name: string;
 	locale: string;
@@ -130,10 +132,10 @@ export const discoverActiveHouseholds = async (input: {
 	]);
 
 	const entries = await Promise.all(
-		memberships.map(async ({ live, roleSlug }): Promise<HouseholdDiscoveryEntry | null> => {
+		memberships.map(async ({ live }): Promise<HouseholdDiscoveryEntry | null> => {
 			const row = await input.database
 				.prepare(
-					`SELECT h.*,
+					`SELECT h.*, hm.role_slug, hm.permissions,
 						 bs.status AS billing_status, bs.stripe_subscription_id, bs.stripe_price_id,
 						 bs.subscriber_user_id,
 					 bs.current_period_end, bs.cancel_at_period_end, bs.interruption_started_at,
@@ -172,8 +174,8 @@ export const discoverActiveHouseholds = async (input: {
 				membershipId: live.membershipId,
 				householdId: live.householdId,
 				workosUserId: input.workosUserId,
-				roleSlug,
-				permissions: live.permissions,
+				roleSlug: row.role_slug,
+				permissions: JSON.parse(row.permissions) as Membership['permissions'],
 				status: 'active',
 				directoryManaged: live.directoryManaged ?? false,
 				workosCreatedAt: (live.workosCreatedAt ?? input.now) as `${string}Z`,
