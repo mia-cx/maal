@@ -58,8 +58,8 @@ jobs:
           fetch-depth: ${{ (inputs.sha || inputs.environment == 'staging') && 1 || 0 }}
 
       # Pushes reach the queue out of order and waiting runs get dropped, so whichever run holds the
-      # slot ships the newest state: staging is main, chosen in staging.yml or here, production the
-      # newest release on main. Neither can roll back to an older commit, and a dropped run's changes still
+      # slot ships the newest state: staging is main, as of staging.yml or as checked out here, production
+      # the newest release on main. Neither can roll back to an older commit, and a dropped run's changes still
       # go out with the run that replaced it.
       - name: Choose the commit to deploy
         id: target

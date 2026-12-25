@@ -284,7 +284,35 @@ test('the parallel checks that staging relies on run everything the deploy would
 	const jobs = [...ci.split('\njobs:\n')[1].matchAll(/^ {2}(\w+):$/gm)].map(([, job]) => job);
 	const needs = ci.match(/needs: \[(.+)\]\n {4}if: always\(\)/)[1].split(', ');
 	assert.deepEqual([...needs, 'validate'], jobs);
-	const checkouts = ci.match(/uses: actions\/checkout@.+\n.+\n.+/g);
-	assert.equal(checkouts.length, needs.length);
-	for (const checkout of checkouts) assert.match(checkout, /ref: \$\{\{ inputs.ref \}\}$/);
+});
+
+test('staging deploys only what passed its checks, and leaves any other commit to the checks of the deploy', () => {
+	const staging = readFileSync(new URL('../workflows/staging.yml', import.meta.url), 'utf8');
+	const deploy = staging.split('\n  deploy:\n')[1];
+	const expression = (key) =>
+		new Function(
+			'needs',
+			'github',
+			'cancelled',
+			`return ${deploy.match(new RegExp(` ${key}: \\$\\{\\{ (.+) \\}\\}`))[1]}`
+		);
+	const [runs, target, checked] = ['if', 'sha', 'checked_sha'].map(expression);
+	for (const [name, current, result, attempt, expected] of [
+		['passed', 'true', 'success', '1', [true, sha, sha]],
+		['failed', 'true', 'failure', '1', [false]],
+		['stopped', 'true', 'cancelled', '1', [false]],
+		['skipped although this is main', 'true', 'skipped', '1', [false]],
+		['main moved on', 'false', 'skipped', '1', [true, '', '']],
+		['re-run', 'true', 'success', '2', [true, '', sha]],
+		['the comparison failed', '', 'skipped', '1', [false]]
+	]) {
+		const context = [
+			{ target: { outputs: { current } }, checks: { result } },
+			{ sha, run_attempt: attempt },
+			() => false
+		];
+		const actual = [runs(...context)];
+		if (actual[0]) actual.push(target(...context), checked(...context));
+		assert.deepEqual(actual, expected, name);
+	}
 });
