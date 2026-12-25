@@ -43,6 +43,7 @@
 				<div>
 					<CatalogCombobox
 						kind="unit"
+						class="h-7"
 						freeText
 						value={ingredient.unit ?? ''}
 						onchange={(unit, unitId) => updateIngredientUnit(ingredient.draftId, unit, unitId)}
@@ -59,6 +60,7 @@
 				<div>
 					<CatalogCombobox
 						kind="food"
+						class="h-7"
 						freeText
 						nameOf={foodIn}
 						value={ingredient.item}
