@@ -39,9 +39,10 @@ export const decodeMaalPrice = (price: Stripe.Price, productId: string): Billing
 
 export const listMaalPrices = async (
 	stripe: Stripe,
-	productId: string
+	productId: string,
+	options?: Stripe.RequestOptions
 ): Promise<BillingPrice[]> => {
-	const page = await stripe.prices.list({ product: productId, active: true, limit: 100 });
+	const page = await stripe.prices.list({ product: productId, active: true, limit: 100 }, options);
 	const prices = page.data
 		.map((price) => decodeMaalPrice(price, productId))
 		.filter((price): price is BillingPrice => price !== null)
