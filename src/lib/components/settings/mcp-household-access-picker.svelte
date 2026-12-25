@@ -5,7 +5,6 @@
 	import * as Popover from '$lib/components/ui/popover';
 	import * as RadioGroup from '$lib/components/ui/radio-group';
 	import type { SettingsHousehold } from '$lib/settings/types';
-	import CheckIcon from '@lucide/svelte/icons/check';
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 
 	let {
@@ -73,10 +72,10 @@
 								<Command.Item
 									value={household.id}
 									aria-checked={checked}
+									data-checked={checked}
 									onSelect={() => toggleMcpHousehold(household.id, !checked)}
 								>
 									<span class="min-w-0 flex-1 truncate">{household.name}</span>
-									{#if checked}<CheckIcon />{/if}
 								</Command.Item>
 							{/each}
 						</Command.List>

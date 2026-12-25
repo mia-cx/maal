@@ -7,6 +7,7 @@
 	let {
 		mcpKeys,
 		mcpKeysBusy,
+		failed,
 		rerollingMcpKeyId,
 		revokingMcpKeyId,
 		loadMcpKeys,
@@ -16,6 +17,8 @@
 	}: {
 		mcpKeys: McpKey[];
 		mcpKeysBusy: boolean;
+		/** An error stands below the list, so an empty list says nothing about which agents there are. */
+		failed: boolean;
 		rerollingMcpKeyId: string | null;
 		revokingMcpKeyId: string | null;
 		loadMcpKeys: (force?: boolean) => void | Promise<void>;
@@ -28,7 +31,7 @@
 {#if mcpKeysBusy && mcpKeys.length === 0}
 	<p class="text-muted-foreground">{m.settings_loading_mcp_keys()}</p>
 {:else if mcpKeys.length === 0}
-	<p class="text-muted-foreground">{m.settings_no_connected_agents()}</p>
+	{#if !failed}<p class="text-muted-foreground">{m.settings_no_connected_agents()}</p>{/if}
 {:else}
 	<ul class="grid gap-4">
 		{#each mcpKeys as key (key.id)}

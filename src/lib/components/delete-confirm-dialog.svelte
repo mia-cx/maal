@@ -63,7 +63,7 @@
 </script>
 
 <Dialog.Root bind:open>
-	<Dialog.Content showCloseButton={false} class="sm:max-w-[26rem]">
+	<Dialog.Content showCloseButton={false} class={extra ? 'sm:max-w-lg' : 'sm:max-w-[26rem]'}>
 		<Dialog.Header>
 			<Dialog.Title class="pr-0">{title}</Dialog.Title>
 			{#if description}<Dialog.Description>{description}</Dialog.Description>{/if}

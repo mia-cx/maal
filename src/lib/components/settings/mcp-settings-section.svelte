@@ -146,6 +146,7 @@
 		<McpKeyList
 			{mcpKeys}
 			{mcpKeysBusy}
+			failed={mcpError !== null}
 			{rerollingMcpKeyId}
 			{revokingMcpKeyId}
 			{loadMcpKeys}

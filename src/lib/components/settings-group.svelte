@@ -17,8 +17,10 @@
 </script>
 
 <section class={cn('@container/group', className)} aria-labelledby={headingId}>
-	<div class="grid grid-cols-1 gap-x-10 gap-y-4 @min-[44rem]/group:grid-cols-[12rem_minmax(0,1fr)]">
-		<h2 id={headingId} class="text-lg leading-snug tracking-tight @min-[44rem]/group:pt-2">
+	<div
+		class="grid grid-cols-1 gap-x-10 gap-y-4 @min-[44rem]/group:items-baseline @min-[44rem]/group:grid-cols-[12rem_minmax(0,1fr)]"
+	>
+		<h2 id={headingId} class="text-lg leading-snug tracking-tight">
 			{title}
 		</h2>
 		<div class="grid min-w-0 grid-cols-1 content-start gap-5">{@render children()}</div>

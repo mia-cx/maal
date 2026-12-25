@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { liveQuery } from 'dexie';
-	import { onMount } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
 	import { uuidv7 } from 'uuidv7';
 
 	import * as m from '$lib/paraglide/messages.js';
@@ -100,7 +100,8 @@
 		profileId,
 		householdId,
 		onexport,
-		oncopy
+		oncopy,
+		notice
 	}: {
 		database: MaalDatabase;
 		profileId: string;
@@ -108,6 +109,8 @@
 		onexport?: (householdId: string) => void | Promise<void>;
 		/** Called after a copy, with how many damaged meals are not in it. The copy is active by then. */
 		oncopy?: (leftOutMealCount: number) => void;
+		/** Shown between the header and the settings. */
+		notice?: Snippet;
 	} = $props();
 
 	const id = $props.id();
@@ -499,6 +502,7 @@
 		title={household.name}
 		detail={readOnly ? m.household_read_only() : m.household_household_settings()}
 	/>
+	{@render notice?.()}
 	<div class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
 		<div
 			class="mx-auto grid w-full max-w-4xl gap-14 px-4 pt-6 pb-24 @min-[52rem]/dashboard-main:px-8"

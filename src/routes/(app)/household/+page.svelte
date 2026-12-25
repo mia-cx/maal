@@ -112,17 +112,6 @@
 			</div>
 		{:else if activeProfileId && activeHouseholdId}
 			<PortableDataDialog {database} profileId={activeProfileId} bind:open={exportOpen} />
-			{#if mealsMissingFromCopy > 0}
-				<div class="pt-3">
-					<NoticeStrip>
-						<p>
-							{mealsMissingFromCopy === 1
-								? '1 meal is left out of the copy because of damage.'
-								: `${mealsMissingFromCopy} meals are left out of the copy because of damage.`}
-						</p>
-					</NoticeStrip>
-				</div>
-			{/if}
 			{#key `${activeProfileId}:${activeHouseholdId}`}
 				<HouseholdSettings
 					{database}
@@ -134,7 +123,19 @@
 					oncopy={(leftOutMealCount) => {
 						mealsMissingFromCopy = leftOutMealCount;
 					}}
-				/>
+				>
+					{#snippet notice()}
+						{#if mealsMissingFromCopy > 0}
+							<NoticeStrip>
+								<p>
+									{mealsMissingFromCopy === 1
+										? '1 meal is left out of the copy because of damage.'
+										: `${mealsMissingFromCopy} meals are left out of the copy because of damage.`}
+								</p>
+							</NoticeStrip>
+						{/if}
+					{/snippet}
+				</HouseholdSettings>
 			{/key}
 		{/if}
 	</section>
