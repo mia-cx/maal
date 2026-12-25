@@ -1,177 +1,56 @@
 <script lang="ts">
 	import * as m from '$lib/paraglide/messages';
-	import { CookIcon, PrepIcon } from '$lib/components/icons/solar-outline';
-	import * as Button from '$lib/components/ui/button';
-	import * as Card from '$lib/components/ui/card/index.js';
 	import ReinstatedBadge from '$lib/components/reinstated-badge.svelte';
 	import { cn } from '$lib/utils.js';
-	import SparklesIcon from '@lucide/svelte/icons/sparkles';
+	import CheckIcon from '@lucide/svelte/icons/check';
 	import { familiarityLabels } from './meal-labels';
+	import MealPlate from './meal-plate.svelte';
+	import { cookMinutes, formatMinutes, mealCanCheckIn, startCookingTime } from './meal-time';
+	import { getScheduleContext } from './schedule-context';
 	import type {
 		Meal,
-		MealCardDensity,
+		MealCardLayout,
 		MealCheckInHandler,
 		MealPickHandler,
 		MealSelectHandler
 	} from './schedule-types';
 
-	type MealLoad = 'low' | 'medium' | 'high';
-
-	const familiarityLoadScore: Record<Meal['familiarity'] & string, number> = {
-		exploration: 0.55,
-		safe: 0.15,
-		wildcard: 0.85
-	};
-
-	const loadAccentClasses: Record<MealLoad, string> = {
-		low: 'after:bg-meal-load-low',
-		medium: 'after:bg-meal-load-medium',
-		high: 'after:bg-meal-load-high'
-	};
-	const dayMinutes = 24 * 60;
-	const lowCookLoadMinutes = 20;
-	const highCookLoadMinutes = 75;
-	const defaultDragStartThresholdPx = 6;
+	const dragStartThresholdPx = 6;
 	const touchLongPressDelayMs = 420;
 	const touchLongPressMoveTolerancePx = 16;
 
+	/**
+	 * One meal on the table. `layout` follows where it sits: a `column` in the week, a `feature` in
+	 * the day, a `mini` in the month, or a `ticket` in the tray of meals without a day.
+	 */
 	let {
 		meal,
-		density = 'summary',
+		layout = 'column',
+		solo = false,
 		hidden = false,
-		showImage = false,
-		imageLayout = 'side',
-		imageAspect = 'landscape',
-		dragStartThreshold = defaultDragStartThresholdPx,
+		ghost = false,
 		onpick,
 		onselect,
 		oncheckin,
 		class: className
 	}: {
 		meal: Meal;
-		density?: MealCardDensity;
+		layout?: MealCardLayout;
+		/** The only meal in its month cell, which leaves room for a bigger plate. */
+		solo?: boolean;
 		hidden?: boolean;
-		showImage?: boolean;
-		imageLayout?: 'side' | 'side-compact' | 'top' | 'adaptive';
-		imageAspect?: 'landscape' | 'portrait';
-		dragStartThreshold?: number;
+		/** Previews where a dragged meal will land. */
+		ghost?: boolean;
 		onpick?: MealPickHandler;
 		onselect?: MealSelectHandler;
 		oncheckin?: MealCheckInHandler;
 		class?: string;
 	} = $props();
 
-	const minutesFromTime = (time: string): number | null => {
-		const match = /^(\d{2}):(\d{2})(?::\d{2})?$/.exec(time);
-		if (!match) return null;
-		return Number(match[1]) * 60 + Number(match[2]);
-	};
+	const schedule = getScheduleContext();
 
-	const timeFromMinutes = (minutes: number): string => {
-		const wrappedMinutes = ((minutes % dayMinutes) + dayMinutes) % dayMinutes;
-		const hours = Math.floor(wrappedMinutes / 60)
-			.toString()
-			.padStart(2, '0');
-		const remainingMinutes = (wrappedMinutes % 60).toString().padStart(2, '0');
-		return `${hours}:${remainingMinutes}`;
-	};
-
-	const startCookingTime = (meal: Meal): string | undefined => {
-		if (!meal.time) return;
-		const duration = meal.adjustedCookTimeMinutes ?? meal.cookTimeMinutes;
-		if (!duration) return meal.time;
-		const eatingTime = minutesFromTime(meal.time);
-		return eatingTime === null ? meal.time : timeFromMinutes(eatingTime - duration);
-	};
-
-	const clamp = (value: number, min = 0, max = 1): number => Math.min(max, Math.max(min, value));
-
-	const smoothstep = (edge0: number, edge1: number, value: number): number => {
-		const progress = clamp((value - edge0) / (edge1 - edge0));
-		return progress * progress * (3 - 2 * progress);
-	};
-
-	const cookTimeLoadScore = (meal: Meal): number =>
-		smoothstep(
-			lowCookLoadMinutes,
-			highCookLoadMinutes,
-			meal.adjustedCookTimeMinutes ?? meal.cookTimeMinutes ?? lowCookLoadMinutes
-		);
-
-	const combinedMentalLoadScore = (meal: Meal): number => {
-		const familiarityScore = meal.familiarity ? familiarityLoadScore[meal.familiarity] : 0.45;
-		const timeScore = cookTimeLoadScore(meal);
-		const independentLoad = 1 - (1 - familiarityScore) ** 0.65 * (1 - timeScore) ** 0.45;
-		const interactionLoad = 0.12 * familiarityScore * timeScore;
-		return clamp(independentLoad + interactionLoad);
-	};
-
-	const mentalLoadLevel = (score: number): MealLoad => {
-		if (score < 0.35) return 'low';
-		if (score < 0.7) return 'medium';
-		return 'high';
-	};
-
-	const mealLoad = $derived(mentalLoadLevel(combinedMentalLoadScore(meal)));
-	const displayedTime = $derived(startCookingTime(meal));
-	const prepTimeMinutes = $derived(meal.prepTimeMinutes ?? 0);
-	const cookTimeMinutes = $derived(meal.cookTimeMinutes ?? 0);
-	const showMetadata = $derived(density !== 'title');
-	const showDescription = $derived(density === 'detail' && meal.description);
-	const showCardImage = $derived(showImage && density !== 'title' && meal.image);
-	const showAdaptiveImage = $derived(showCardImage && imageLayout === 'adaptive');
-	const showCompactSideImage = $derived(showCardImage && imageLayout === 'side-compact');
-	const showTopImage = $derived(
-		showCardImage && (imageLayout === 'top' || imageLayout === 'adaptive')
-	);
-	const showSideImage = $derived(
-		showCardImage &&
-			(imageLayout === 'side' || imageLayout === 'side-compact' || imageLayout === 'adaptive')
-	);
-	const topImageClass = $derived(
-		cn(
-			'pointer-events-none aspect-[2/1] w-full object-cover select-none [-webkit-user-drag:none]',
-			showAdaptiveImage && '@max-h-[42rem]/multi-day-column:hidden'
-		)
-	);
-	const compactSideImageVisibility = 'hidden @min-[22rem]:block';
-	const adaptiveSideImageVisibility = 'hidden @min-[22rem]:block';
-	const sideImageClass = $derived(
-		imageAspect === 'portrait'
-			? cn(
-					'pointer-events-none aspect-square w-14 shrink-0 self-start object-cover select-none [-webkit-user-drag:none] @min-[22rem]:w-20 @min-[28rem]:w-24',
-					showCompactSideImage
-						? compactSideImageVisibility
-						: showAdaptiveImage
-							? adaptiveSideImageVisibility
-							: 'hidden @min-[22rem]:block'
-				)
-			: cn(
-					'pointer-events-none aspect-square w-20 shrink-0 self-start object-cover select-none [-webkit-user-drag:none] @min-[24rem]:w-24 @min-[32rem]:w-28',
-					showCompactSideImage
-						? compactSideImageVisibility
-						: showAdaptiveImage
-							? adaptiveSideImageVisibility
-							: 'hidden @min-[24rem]:block'
-				)
-	);
-	const sideLayoutBreakpoint = $derived(imageAspect === 'portrait' ? '22rem' : '24rem');
-	const sideLayoutClass = $derived(
-		sideLayoutBreakpoint === '22rem'
-			? '@min-[22rem]:flex @min-[22rem]:items-stretch @min-[22rem]:gap-2 @min-[22rem]:pr-0'
-			: '@min-[24rem]:flex @min-[24rem]:items-stretch @min-[24rem]:gap-2 @min-[24rem]:pr-0'
-	);
-	const sideCardFlushClass = $derived(
-		sideLayoutBreakpoint === '22rem'
-			? '@min-[22rem]:py-0 @min-[22rem]:data-[size=sm]:py-0'
-			: '@min-[24rem]:py-0 @min-[24rem]:data-[size=sm]:py-0'
-	);
-	const sideBodyPaddingClass = $derived(
-		sideLayoutBreakpoint === '22rem' ? '@min-[22rem]:py-2' : '@min-[24rem]:py-2'
-	);
-
+	let currentDate = $state(schedule.now());
 	let pendingPointerId: number | null = null;
-	let pendingPointerType: PointerEvent['pointerType'] | null = null;
 	let dragStarted = false;
 	let suppressClick = false;
 	let pointerStartX = 0;
@@ -181,58 +60,25 @@
 	let touchScrollElement: HTMLElement | null = null;
 	let touchScrollStarted = false;
 	let latestPickupEvent: PointerEvent | undefined;
-	let currentDate = $state(new Date());
 	let longPressTimeout: ReturnType<typeof setTimeout> | undefined;
 
-	const localDateKey = (date: Date, timeZone?: string): string => {
-		if (timeZone) {
-			const parts = Object.fromEntries(
-				new Intl.DateTimeFormat('en-CA', {
-					timeZone,
-					year: 'numeric',
-					month: '2-digit',
-					day: '2-digit'
-				})
-					.formatToParts(date)
-					.map(({ type, value }) => [type, value])
-			);
-			return `${parts.year}-${parts.month}-${parts.day}`;
-		}
-		const year = date.getFullYear();
-		const month = String(date.getMonth() + 1).padStart(2, '0');
-		const day = String(date.getDate()).padStart(2, '0');
-		return `${year}-${month}-${day}`;
-	};
-
-	const mealCanCheckIn = (meal: Meal, now: Date): boolean => {
-		if (!meal.date) return false;
-		const today = localDateKey(now, meal.householdTimeZone);
-		if (meal.date < today) return true;
-		if (meal.date > today) return false;
-		const zonedTime = meal.householdTimeZone
-			? Object.fromEntries(
-					new Intl.DateTimeFormat('en-GB', {
-						timeZone: meal.householdTimeZone,
-						hour: '2-digit',
-						minute: '2-digit',
-						hourCycle: 'h23'
-					})
-						.formatToParts(now)
-						.map(({ type, value }) => [type, value])
-				)
-			: null;
-		const nowMinutes = zonedTime
-			? Number(zonedTime.hour) * 60 + Number(zonedTime.minute)
-			: now.getHours() * 60 + now.getMinutes();
-		const mealMinutes = meal.time ? minutesFromTime(meal.time) : null;
-		return nowMinutes >= 18 * 60 || (mealMinutes !== null && mealMinutes <= nowMinutes);
-	};
-
-	const showCheckIn = $derived(Boolean(oncheckin && mealCanCheckIn(meal, currentDate)));
 	const hasCheckIn = $derived(Boolean(meal.latestCheckIn));
+	const showCheckIn = $derived(Boolean(oncheckin && mealCanCheckIn(meal, currentDate)));
+	const checkInLabel = $derived(hasCheckIn ? 'Edit check-in' : 'Check in');
+	const cooking = $derived(cookMinutes(meal));
+	const prep = $derived(meal.prepTimeMinutes ?? 0);
+	const startTime = $derived(startCookingTime(meal));
+	const plateState = $derived(
+		ghost
+			? 'target'
+			: hasCheckIn && meal.status === 'cooked'
+				? 'eaten'
+				: hasCheckIn && meal.status === 'skipped'
+					? 'skipped'
+					: 'served'
+	);
 
 	const clearLongPress = () => {
-		if (!longPressTimeout) return;
 		clearTimeout(longPressTimeout);
 		longPressTimeout = undefined;
 	};
@@ -240,31 +86,20 @@
 	const resetPointer = () => {
 		clearLongPress();
 		pendingPointerId = null;
-		pendingPointerType = null;
 		dragStarted = false;
 		touchScrollElement = null;
 		touchScrollStarted = false;
 		latestPickupEvent = undefined;
 	};
 
-	const releaseCapturedPointer = (event: PointerEvent) => {
+	const releasePointer = (event: PointerEvent) => {
+		if (pendingPointerId !== event.pointerId) return;
 		if (
 			event.currentTarget instanceof HTMLElement &&
 			event.currentTarget.hasPointerCapture(event.pointerId)
 		) {
 			event.currentTarget.releasePointerCapture(event.pointerId);
 		}
-	};
-
-	const releasePointer = (event: PointerEvent) => {
-		if (pendingPointerId !== event.pointerId) return;
-		releaseCapturedPointer(event);
-		resetPointer();
-	};
-
-	const cancelPointer = (event: PointerEvent) => {
-		if (pendingPointerId !== event.pointerId) return;
-		releaseCapturedPointer(event);
 		resetPointer();
 	};
 
@@ -288,57 +123,71 @@
 		}, touchLongPressDelayMs);
 	};
 
+	/**
+	 * Stops the page from scrolling under a held meal. Picking a meal up takes its card out of the
+	 * page, but the finger's touch events keep going to that card, so the card has to listen.
+	 */
+	const holdPageWhileDragging = (card: HTMLElement) => {
+		const hold = (event: TouchEvent) => {
+			if (dragStarted) event.preventDefault();
+		};
+		const release = () => {
+			card.removeEventListener('touchmove', hold);
+			card.removeEventListener('touchend', release);
+			card.removeEventListener('touchcancel', release);
+		};
+		card.addEventListener('touchmove', hold, { passive: false });
+		card.addEventListener('touchend', release);
+		card.addEventListener('touchcancel', release);
+	};
+
 	const startPickupCandidate = (event: PointerEvent) => {
 		if (!onpick || (event.pointerType === 'mouse' && event.button !== 0)) return;
 		const target = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
-		if (!target) return;
-
-		if (event.pointerType === 'touch' && !event.isPrimary) return;
+		if (!target || (event.pointerType === 'touch' && !event.isPrimary)) return;
 
 		pendingPointerId = event.pointerId;
-		pendingPointerType = event.pointerType;
 		dragStarted = false;
+		suppressClick = false;
 		pointerStartX = event.clientX;
 		pointerStartY = event.clientY;
 		touchScrollLastX = event.clientX;
 		touchScrollLastY = event.clientY;
 		latestPickupEvent = event;
 
-		if (event.pointerType === 'touch') {
-			touchScrollElement = target.closest<HTMLElement>('[data-drag-secondary-scroll]');
+		if (event.pointerType !== 'touch') {
 			target.setPointerCapture(event.pointerId);
-			startTouchLongPress(event, target);
 			return;
 		}
-
-		target.setPointerCapture(event.pointerId);
+		// In a scrolling page the browser moves the page or the tray, until the long press takes the meal.
+		if (schedule.inPage) {
+			holdPageWhileDragging(target);
+		} else {
+			touchScrollElement = target.closest<HTMLElement>('[data-drag-secondary-scroll]');
+			target.setPointerCapture(event.pointerId);
+		}
+		startTouchLongPress(event, target);
 	};
 
 	const maybeStartPickup = (event: PointerEvent) => {
 		if (!onpick || pendingPointerId !== event.pointerId) return;
+		latestPickupEvent = event;
 		const distance = Math.hypot(event.clientX - pointerStartX, event.clientY - pointerStartY);
 
-		if (pendingPointerType === 'touch') {
+		if (event.pointerType === 'touch') {
 			if (dragStarted) {
-				latestPickupEvent = event;
 				event.preventDefault();
-				return;
-			}
-
-			if (touchScrollStarted || distance > touchLongPressMoveTolerancePx) {
+			} else if (touchScrollStarted || distance > touchLongPressMoveTolerancePx) {
 				clearLongPress();
 				touchScrollStarted = true;
 				suppressClick = true;
 				scrollTouchSource(event);
 				event.preventDefault();
-				return;
 			}
-
-			latestPickupEvent = event;
 			return;
 		}
 
-		if (dragStarted || distance < dragStartThreshold) return;
+		if (dragStarted || distance < dragStartThresholdPx) return;
 		dragStarted = true;
 		suppressClick = true;
 		event.preventDefault();
@@ -363,6 +212,7 @@
 	};
 
 	const selectMealFromKeyboard = (event: KeyboardEvent) => {
+		if (event.target !== event.currentTarget) return;
 		if (event.key !== 'Enter' && event.key !== ' ') return;
 		event.preventDefault();
 		onselect?.(meal);
@@ -370,197 +220,236 @@
 
 	const wrapperClass = $derived(
 		cn(
-			'@container min-w-0 touch-none appearance-none border-0 bg-transparent p-0 text-left text-inherit select-none',
+			'meal block min-w-0 rounded-2xl text-left select-none',
+			schedule.inPage ? 'touch-manipulation' : 'touch-none',
 			onselect && 'cursor-pointer',
-			onpick && !onselect && 'cursor-default',
 			hidden && 'opacity-0',
+			schedule.landedMealId === meal.id && 'landed',
 			className
 		)
 	);
 
 	$effect(() => {
-		const interval = setInterval(() => {
-			currentDate = new Date();
-		}, 60_000);
-		return () => clearInterval(interval);
+		const interval = setInterval(() => (currentDate = schedule.now()), 60_000);
+		return () => {
+			clearInterval(interval);
+			clearLongPress();
+		};
 	});
 </script>
 
-{#snippet card()}
-	<Card.Root
-		size="sm"
+{#snippet plate(size: string)}
+	<MealPlate
+		title={meal.title}
+		image={meal.image}
+		cookMinutes={cooking}
+		state={plateState}
+		verdict={meal.latestVerdict}
+		class={cn('shrink-0', size)}
+	/>
+{/snippet}
+
+{#snippet checkInButton()}
+	<button
+		type="button"
 		class={cn(
-			"relative h-full w-full min-w-0 gap-0 overflow-hidden bg-card/50 pt-1 pb-3 shadow-sm ring-1 ring-border/70 after:absolute after:inset-y-0 after:left-0 after:w-1 after:content-[''] data-[size=sm]:pt-1 data-[size=sm]:pb-3",
-			showTopImage && 'pt-0',
-			showSideImage && sideCardFlushClass,
-			showAdaptiveImage &&
-				'@min-h-[42rem]/multi-day-column:py-1 @min-h-[42rem]/multi-day-column:data-[size=sm]:py-1',
-			loadAccentClasses[mealLoad]
+			'inline-flex h-8 w-fit items-center rounded-full px-3.5 text-[0.8125rem] font-semibold transition-colors',
+			hasCheckIn
+				? '-ml-3.5 text-muted-foreground hover:bg-muted hover:text-foreground'
+				: 'bg-[var(--brand-salmon)] text-white hover:bg-[var(--brand-salmon)]/90'
 		)}
+		onpointerdown={(event) => event.stopPropagation()}
+		onclick={checkIn}
 	>
-		{#if showTopImage}
-			<img
-				src={meal.image}
-				alt=""
-				loading="lazy"
-				draggable="false"
-				data-meal-card-thumbnail=""
-				class={topImageClass}
-			/>
-		{/if}
+		{checkInLabel}
+	</button>
+{/snippet}
 
+{#snippet content()}
+	{#if layout === 'mini'}
 		<div
-			class={cn(
-				'min-w-0 py-0 pr-2.5 pl-3.5',
-				showTopImage && 'pt-1',
-				showSideImage && 'flex-1',
-				showSideImage && sideLayoutClass
-			)}
+			class="flex min-w-0 flex-col items-center gap-x-2 @min-[7rem]/day:flex-row @min-[7rem]/day:items-center"
 		>
-			<div
-				class={cn(
-					'@container/meal-card-body min-w-0 flex-1',
-					showSideImage && 'flex flex-col justify-start',
-					showSideImage && sideBodyPaddingClass
-				)}
-			>
-				<div class="flex min-w-0 items-baseline gap-2">
-					<p class="min-w-0 flex-1 truncate text-xs leading-tight font-medium">{meal.title}</p>
-					{#if meal.reinstated}<ReinstatedBadge class="-my-1 h-4 self-center" />{/if}
-					{#if displayedTime}
-						<time
-							class="hidden shrink-0 text-[0.6875rem] leading-tight text-muted-foreground tabular-nums @min-[12rem]:block"
-							datetime={displayedTime}
-						>
-							{displayedTime}
-						</time>
-					{/if}
-				</div>
-
-				{#if showMetadata}
-					<div
-						class="mt-0.5 grid min-w-0 gap-0.5 overflow-visible text-[0.6875rem] leading-tight text-muted-foreground @min-[28ch]/meal-card-body:flex @min-[28ch]/meal-card-body:flex-wrap @min-[28ch]/meal-card-body:items-center @min-[28ch]/meal-card-body:gap-x-1.5 @min-[28ch]/meal-card-body:gap-y-0.5"
-					>
-						<span
-							class="inline-flex min-w-0 items-center gap-1 tabular-nums"
-							title={m.plan_prep_time()}
-						>
-							<PrepIcon class="size-3 shrink-0" />
-							<span>{prepTimeMinutes} min</span>
-						</span>
-						<span
-							aria-hidden="true"
-							class="hidden text-muted-foreground/60 @min-[28ch]/meal-card-body:inline"
-						>
-							•
-						</span>
-						<span
-							class="inline-flex min-w-0 items-center gap-1 tabular-nums"
-							title={m.plan_cook_time_2()}
-						>
-							<CookIcon class="size-3 shrink-0" />
-							<span>{cookTimeMinutes} min</span>
-						</span>
-						{#if meal.familiarity}
-							<span
-								aria-hidden="true"
-								class="hidden text-muted-foreground/60 @min-[28ch]/meal-card-body:inline"
-							>
-								•
-							</span>
-							<span class="inline-flex min-w-0 items-center gap-1">
-								<SparklesIcon class="size-3 shrink-0" />
-								<span>{familiarityLabels[meal.familiarity]}</span>
-							</span>
-						{/if}
-					</div>
-				{/if}
-
-				{#if showDescription}
-					<p class="mt-1.5 line-clamp-3 text-[0.6875rem] leading-snug text-muted-foreground">
-						{meal.description}
-					</p>
-				{/if}
-
-				{#if showCheckIn && showSideImage}
-					<Button.Root
+			<div class="relative shrink-0">
+				{@render plate(solo ? 'w-11 @min-[7rem]/day:w-[3.5rem]' : 'w-7 @min-[7rem]/day:w-9')}
+				{#if showCheckIn}
+					<button
 						type="button"
-						variant="outline"
-						size={density === 'title' ? 'xs' : 'sm'}
+						aria-label={checkInLabel}
+						title={checkInLabel}
 						class={cn(
-							'mt-1 w-fit max-w-full px-3',
+							'absolute -right-1 bottom-0 size-6 place-items-center rounded-full border-2 border-background transition-colors',
 							hasCheckIn
-								? 'bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground dark:bg-muted/40'
-								: 'border-transparent bg-foreground text-background hover:bg-foreground/90 hover:text-background dark:bg-foreground dark:hover:bg-foreground/90'
+								? 'hidden bg-muted @min-[7rem]/day:grid text-muted-foreground hover:text-foreground'
+								: 'grid bg-[var(--brand-salmon)] text-white'
 						)}
 						onpointerdown={(event) => event.stopPropagation()}
 						onclick={checkIn}
 					>
-						{hasCheckIn ? 'Edit check-in' : 'Check in'}
-					</Button.Root>
+						<CheckIcon class="size-3" strokeWidth={3.5} />
+					</button>
 				{/if}
 			</div>
-
-			{#if showSideImage}
-				<img
-					src={meal.image}
-					alt=""
-					loading="lazy"
-					draggable="false"
-					data-meal-card-thumbnail=""
-					class={sideImageClass}
-				/>
-			{/if}
-		</div>
-
-		{#if showCheckIn && !showSideImage}
-			<Button.Root
-				type="button"
-				variant="outline"
-				size={density === 'title' ? 'xs' : 'sm'}
+			<p
 				class={cn(
-					showTopImage
-						? 'ml-3.5 w-[calc(100%-1.5rem)] px-3'
-						: 'ml-3.5 w-fit max-w-[calc(100%-1.5rem)] px-3',
-					hasCheckIn
-						? 'bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground dark:bg-muted/40'
-						: 'border-transparent bg-foreground text-background hover:bg-foreground/90 hover:text-background dark:bg-foreground dark:hover:bg-foreground/90'
+					'meal-title hidden min-w-0 flex-1 text-xs leading-[1.2] font-medium @min-[7rem]/day:line-clamp-2',
+					hasCheckIn && 'text-muted-foreground'
 				)}
-				onpointerdown={(event) => event.stopPropagation()}
-				onclick={checkIn}
 			>
-				{hasCheckIn ? 'Edit check-in' : 'Check in'}
-			</Button.Root>
-		{/if}
-	</Card.Root>
+				{meal.title}
+			</p>
+		</div>
+	{:else if layout === 'ticket'}
+		<div class="flex h-full items-center gap-2 py-1 pr-6 pl-1.5">
+			{@render plate('w-[3.75rem]')}
+			<div class="min-w-0">
+				<p class="meal-title line-clamp-2 text-sm leading-[1.2] font-medium">{meal.title}</p>
+				{#if meal.reinstated}
+					<ReinstatedBadge class="mt-0.5 h-4" />
+				{:else if cooking}
+					<p class="mt-0.5 text-xs text-muted-foreground tabular-nums">{formatMinutes(cooking)}</p>
+				{/if}
+			</div>
+		</div>
+	{:else if layout === 'feature'}
+		<div class="flex items-center gap-4 sm:gap-7">
+			{@render plate('w-28 sm:w-44')}
+			<div class="min-w-0 flex-1">
+				<p class="meal-title text-xl leading-tight font-bold text-pretty sm:text-2xl">
+					{meal.title}
+				</p>
+				{#if meal.reinstated}<ReinstatedBadge class="mt-1" />{/if}
+				<dl
+					class="mt-1.5 flex flex-wrap gap-x-4 gap-y-0.5 text-sm text-muted-foreground tabular-nums [&_dd]:font-semibold [&_dd]:text-foreground [&>div]:flex [&>div]:gap-1.5"
+				>
+					{#if startTime}
+						<div>
+							<dt>{m.plan_start_cooking()}</dt>
+							<dd>{startTime}</dd>
+						</div>
+						<div>
+							<dt>{m.plan_start_eating()}</dt>
+							<dd>{meal.time}</dd>
+						</div>
+					{/if}
+					{#if prep}<div>
+							<dt>{m.plan_prep_time()}</dt>
+							<dd>{formatMinutes(prep)}</dd>
+						</div>{/if}
+					{#if cooking}
+						<div>
+							<dt>{m.plan_cook_time_2()}</dt>
+							<dd>{formatMinutes(cooking)}</dd>
+						</div>
+					{/if}
+					{#if meal.familiarity}<div><dd>{familiarityLabels[meal.familiarity]}</dd></div>{/if}
+				</dl>
+				{#if meal.description}
+					<p class="mt-2 line-clamp-2 max-w-prose text-[0.9375rem] leading-normal">
+						{meal.description}
+					</p>
+				{/if}
+				{#if showCheckIn}<div class="mt-3">{@render checkInButton()}</div>{/if}
+			</div>
+		</div>
+	{:else}
+		{@render plate('w-[8.25rem]')}
+		<p
+			class={cn(
+				'meal-title mt-2 line-clamp-3 text-base leading-[1.2] font-medium text-pretty',
+				hasCheckIn && 'text-muted-foreground'
+			)}
+		>
+			{meal.title}
+		</p>
+		<div
+			class="mt-1 flex flex-wrap items-baseline gap-x-1.5 text-[0.8125rem] leading-snug whitespace-nowrap text-muted-foreground tabular-nums"
+		>
+			{#if startTime}
+				<time
+					class="font-semibold text-foreground"
+					datetime={startTime}
+					title={m.plan_start_cooking()}
+				>
+					{startTime}
+				</time>
+			{/if}
+			{#if cooking}<span title={m.plan_cook_time_2()}>{formatMinutes(cooking)}</span>{/if}
+			{#if prep}<span title={m.plan_prep_time()}>+{formatMinutes(prep)}</span>{/if}
+		</div>
+		{#if meal.reinstated}<ReinstatedBadge class="mt-1" />{/if}
+		{#if showCheckIn}<div class="mt-2">{@render checkInButton()}</div>{/if}
+	{/if}
 {/snippet}
 
-{#if onselect}
+{#if ghost}
+	<div class={wrapperClass}>{@render content()}</div>
+{:else if onselect}
 	<div
 		role="button"
 		tabindex="0"
 		aria-label={`Open ${meal.title}`}
 		data-meal-card-id={meal.id}
+		data-layout={layout}
 		onpointerdown={startPickupCandidate}
 		onpointermove={maybeStartPickup}
 		onpointerup={releasePointer}
-		onpointercancel={cancelPointer}
+		onpointercancel={releasePointer}
 		onclick={selectMeal}
 		onkeydown={selectMealFromKeyboard}
 		class={wrapperClass}
 	>
-		{@render card()}
+		{@render content()}
 	</div>
 {:else}
 	<div
 		role="presentation"
 		data-meal-card-id={meal.id}
+		data-layout={layout}
 		onpointerdown={startPickupCandidate}
 		onpointermove={maybeStartPickup}
 		onpointerup={releasePointer}
-		onpointercancel={cancelPointer}
+		onpointercancel={releasePointer}
 		class={wrapperClass}
 	>
-		{@render card()}
+		{@render content()}
 	</div>
 {/if}
+
+<style>
+	.meal-title {
+		font-family: var(--font-display);
+	}
+	.meal :global(.plate) {
+		transition: transform var(--duration-fast) var(--ease-smooth-out);
+	}
+	@media (hover: hover) {
+		.meal[data-meal-card-id]:hover :global(.plate) {
+			transform: translateY(-3px) rotate(-3deg);
+		}
+	}
+	.landed :global(.plate) {
+		animation: settle 560ms var(--ease-smooth-out);
+	}
+	/* A plate put down on a table: it tips, rocks back, and lies still. */
+	@keyframes settle {
+		0% {
+			transform: translateY(-14px) rotate(-10deg) scale(1.08);
+		}
+		45% {
+			transform: rotate(5deg);
+		}
+		72% {
+			transform: rotate(-2deg);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.meal :global(.plate) {
+			animation: none;
+			transition: none;
+		}
+		.meal[data-meal-card-id]:hover :global(.plate) {
+			transform: none;
+		}
+	}
+</style>

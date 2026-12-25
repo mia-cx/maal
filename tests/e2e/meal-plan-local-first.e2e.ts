@@ -425,6 +425,17 @@ test('preserves the schedule composition at desktop and phone widths', async ({ 
 	});
 });
 
+test('the month shows the only dinner of a day on a short screen', async ({ page }) => {
+	await page.clock.setFixedTime(new Date('2026-08-24T12:00:00.000Z'));
+	await page.setViewportSize({ width: 1280, height: 720 });
+	await seed(page);
+	await planRecipeOn(page, '2026-08-23');
+	await page.getByRole('button', { name: 'Month' }).click();
+	const day = page.locator('[data-meal-drop-date="2026-08-23"]').first();
+	await expect(day.locator('[data-meal-card-id]')).toBeVisible();
+	await expect(day.getByText('+1')).toHaveCount(0);
+});
+
 test.describe('meal pool', () => {
 	test.beforeEach(async ({ page }) => {
 		await page.clock.setFixedTime(new Date('2026-08-24T12:00:00.000Z'));

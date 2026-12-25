@@ -1,8 +1,15 @@
 <script lang="ts">
 	import * as m from '$lib/paraglide/messages';
-	import type { MealAddHandler } from './schedule-types';
+	import { cn } from '$lib/utils.js';
+	import MealPlate from './meal-plate.svelte';
+	import type { MealAddHandler, MealCardLayout } from './schedule-types';
 
-	let { date, onaddmeal }: { date?: string; onaddmeal?: MealAddHandler } = $props();
+	/** An empty place at the table. Choosing it plans a meal for that day. */
+	let {
+		date,
+		layout = 'column',
+		onaddmeal
+	}: { date?: string; layout?: MealCardLayout; onaddmeal?: MealAddHandler } = $props();
 
 	const addMeal = (event: MouseEvent) => {
 		event.stopPropagation();
@@ -12,8 +19,27 @@
 
 <button
 	type="button"
-	class="rounded-sm pl-2.5 text-left text-sm text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:outline-none"
-	ondblclick={addMeal}
+	class={cn(
+		'empty-place flex w-full gap-2 rounded-2xl text-left text-sm font-medium text-muted-foreground transition-colors hover:text-foreground',
+		layout === 'feature' ? 'items-center gap-4 sm:gap-7' : 'flex-col'
+	)}
+	onclick={addMeal}
 >
-	{m.app_no_meals_planned()}
+	<MealPlate state="setting" class={layout === 'feature' ? 'w-28 sm:w-44' : 'w-[8.25rem]'} />
+	{m.plan_a_meal()}
 </button>
+
+<style>
+	.empty-place :global(.plate) {
+		transition: scale var(--duration-fast) var(--ease-smooth-out);
+	}
+	.empty-place:hover :global(.plate) {
+		--place-setting: var(--brand-salmon);
+		scale: 1.04;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.empty-place :global(.plate) {
+			transition: none;
+		}
+	}
+</style>

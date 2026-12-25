@@ -29,7 +29,7 @@
 	let database = $state<MaalDatabase | null>(null);
 	let error = $state<string | null>(null);
 	let sidebarOpen = $state(true);
-	let sidebarWidth = $state(256);
+	let sidebarWidth = $state(232);
 	let resizingSidebar = $state(false);
 	let SettingsDialog = $state<Component<{ database: MaalDatabase }> | null>(null);
 	let settingsDialogLoading = $state(false);
