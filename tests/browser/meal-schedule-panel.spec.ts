@@ -46,7 +46,7 @@ test('D asks to delete the open meal, and leaves the plan behind it alone', asyn
 	const modes: string[] = [];
 	await renderPlan({
 		onmealdelete: () => {},
-		onuistatechange: ({ scheduleMode }) => modes.push(scheduleMode)
+		onuistatechange: ({ scheduleMode }) => void modes.push(scheduleMode)
 	});
 	await page.getByRole('button', { name: 'Open Tomato pasta' }).click();
 	await expect.element(page.getByRole('dialog', { name: 'Tomato pasta' })).toBeVisible();
