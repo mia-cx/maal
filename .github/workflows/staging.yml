@@ -1,0 +1,54 @@
+name: Staging
+
+# Runs the parallel checks of ci.yml on main as it stands now, then deploys that same commit to
+# staging.maal.is. The caller holds one slot for this whole workflow, so no other push deploys between
+# choosing the commit and deploying it.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  target:
+    name: Choose the commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.target.outputs.sha }}
+      checked_sha: ${{ steps.target.outputs.checked_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+
+      # GitHub reads ci.yml from the commit that was pushed. When main has moved on and changed its
+      # checks since, that ci.yml may lack one, so the deploy runs every check itself.
+      - id: target
+        run: |
+          sha="$(git rev-parse HEAD)"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          if git diff --quiet "$GITHUB_SHA" "$sha" -- .github; then
+            echo "checked_sha=$sha" >> "$GITHUB_OUTPUT"
+          fi
+
+  checks:
+    name: Checks
+    needs: target
+    uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ needs.target.outputs.sha }}
+
+  deploy:
+    name: Deploy
+    needs: [target, checks]
+    uses: ./.github/workflows/deploy.yml
+    with:
+      environment: staging
+      # Re-running only the failed jobs keeps the commit chosen back then, which may be older than what
+      # staging has by now. A re-run therefore deploys main, and checks it unless it is still that commit.
+      sha: ${{ github.run_attempt == 1 && needs.target.outputs.sha || '' }}
+      checked_sha: ${{ needs.target.outputs.checked_sha }}
+    secrets: inherit

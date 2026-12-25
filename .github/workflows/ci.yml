@@ -5,8 +5,14 @@ name: CI
 on:
   pull_request:
   push:
-    # Pushes to main run the same checks in the staging deploy (release.yml).
+    # Pushes to main run these checks before the staging deploy (staging.yml).
     branches: [rewrite/local-first-v1]
+  workflow_call:
+    inputs:
+      ref:
+        description: The commit to check; empty checks the commit that started the run
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -18,6 +24,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
       - uses: ./.github/actions/setup
       - run: pnpm lint
 
@@ -27,6 +35,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
       - uses: ./.github/actions/setup
       - run: pnpm check
       - run: pnpm test:d1-schema
@@ -39,6 +49,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
       - uses: ./.github/actions/setup
         with:
           browser: true
@@ -55,6 +67,8 @@ jobs:
         shard: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
       - uses: ./.github/actions/setup
       - run: pnpm test:unit --project d1 --shard ${{ matrix.shard }}/2
 
@@ -64,6 +78,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
       - uses: ./.github/actions/setup
       - run: pnpm build
       - run: pnpm perf:budget
@@ -87,6 +103,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
       - uses: ./.github/actions/setup
         with:
           browser: true

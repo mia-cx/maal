@@ -17,6 +17,11 @@ on:
         required: false
         type: string
         default: ''
+      checked_sha:
+        description: Main commit that passed every job of ci.yml in this run; staging only
+        required: false
+        type: string
+        default: ''
     outputs:
       sha:
         description: The commit that was deployed
@@ -53,8 +58,8 @@ jobs:
           fetch-depth: ${{ (inputs.sha || inputs.environment == 'staging') && 1 || 0 }}
 
       # Pushes reach the queue out of order and waiting runs get dropped, so whichever run holds the
-      # slot ships the newest state: staging is always main as checked out here, production the newest
-      # release on main. Neither can roll back to an older commit, and a dropped run's changes still
+      # slot ships the newest state: staging is main, chosen in staging.yml or here, production the
+      # newest release on main. Neither can roll back to an older commit, and a dropped run's changes still
       # go out with the run that replaced it.
       - name: Choose the commit to deploy
         id: target
@@ -98,11 +103,11 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Install the browser for the app's tests
-        if: ${{ !(inputs.environment == 'production' && github.event_name == 'push' && github.ref == 'refs/heads/main' && inputs.validated_sha == steps.target.outputs.sha) }}
+        if: ${{ !(inputs.environment == 'production' && github.event_name == 'push' && github.ref == 'refs/heads/main' && inputs.validated_sha == steps.target.outputs.sha) && !(inputs.environment == 'staging' && inputs.checked_sha == steps.target.outputs.sha) }}
         run: pnpm exec playwright install --with-deps chromium
 
       - name: Check code
-        if: ${{ !(inputs.environment == 'production' && github.event_name == 'push' && github.ref == 'refs/heads/main' && inputs.validated_sha == steps.target.outputs.sha) }}
+        if: ${{ !(inputs.environment == 'production' && github.event_name == 'push' && github.ref == 'refs/heads/main' && inputs.validated_sha == steps.target.outputs.sha) && !(inputs.environment == 'staging' && inputs.checked_sha == steps.target.outputs.sha) }}
         run: |
           pnpm validate
           pnpm test:d1-schema

@@ -224,17 +224,20 @@ test('deploy skips only validated production checks and always builds and deploy
 		const condition = text.match(/if: \$\{\{ (.+) \}\}/)[1];
 		// These boolean/string expressions use the same operators in Actions and JavaScript.
 		const shouldCheck = new Function('inputs', 'github', 'steps', `return ${condition}`);
-		for (const [name, environment, event, ref, validated, target, expected] of [
+		for (const [name, environment, event, ref, validated, target, expected, checked = ''] of [
 			['validated release', 'production', 'push', 'main', sha, sha, false],
 			['unvalidated release', 'production', 'push', 'main', '', sha, true],
 			['queue selects another release', 'production', 'push', 'main', sha, 'b'.repeat(40), true],
 			['manual retry', 'production', 'workflow_dispatch', 'main', sha, sha, true],
-			['staging push', 'staging', 'push', 'main', sha, sha, true],
+			['staging push without parallel checks', 'staging', 'push', 'main', sha, sha, true],
+			['staging after its parallel checks', 'staging', 'push', 'main', '', sha, false, sha],
+			['staging on a commit they did not check', 'staging', 'push', 'main', '', sha, true, 'b'],
+			['production with the checks of staging', 'production', 'push', 'main', '', sha, true, sha],
 			['another branch', 'production', 'push', 'feature', sha, sha, true]
 		]) {
 			assert.equal(
 				shouldCheck(
-					{ environment, validated_sha: validated },
+					{ environment, validated_sha: validated, checked_sha: checked },
 					{ event_name: event, ref: `refs/heads/${ref}` },
 					{ target: { outputs: { sha: target } } }
 				),
@@ -258,4 +261,30 @@ test('deploy skips only validated production checks and always builds and deploy
 		workflow.split('\n  staging:\n')[1].split('\n  production:\n')[0],
 		/validated_sha/
 	);
+});
+
+test('the parallel checks that staging relies on run everything the deploy would, and every job counts', () => {
+	const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
+	const ci = read('../workflows/ci.yml');
+	const deploy = read('../workflows/deploy.yml');
+	const { scripts } = JSON.parse(read('../../package.json'));
+	const checkCode = deploy.split('      - name: Check code\n')[1].split('\n\n')[0];
+	const checks = checkCode
+		.match(/pnpm \S+/g)
+		.flatMap((command) =>
+			command === 'pnpm validate' ? scripts.validate.split(' && ') : [command]
+		);
+	const run = [...ci.matchAll(/^ +- run: (.+)$/gm)].map(([, command]) => command);
+	for (const check of checks)
+		assert.ok(
+			run.some((command) => command === check || command.startsWith(`${check} `)),
+			`ci.yml runs ${check}`
+		);
+
+	const jobs = [...ci.split('\njobs:\n')[1].matchAll(/^ {2}(\w+):$/gm)].map(([, job]) => job);
+	const needs = ci.match(/needs: \[(.+)\]\n {4}if: always\(\)/)[1].split(', ');
+	assert.deepEqual([...needs, 'validate'], jobs);
+	const checkouts = ci.match(/uses: actions\/checkout@.+\n.+\n.+/g);
+	assert.equal(checkouts.length, needs.length);
+	for (const checkout of checkouts) assert.match(checkout, /ref: \$\{\{ inputs.ref \}\}$/);
 });
