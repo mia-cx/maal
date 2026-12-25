@@ -12,12 +12,12 @@
 	import TimerScene from '$lib/components/marketing/home/timer-scene.svelte';
 	import ZoomOut from '$lib/components/marketing/home/zoom-out.svelte';
 	import PricingTable from '$lib/components/marketing/pricing-table.svelte';
+	import SiteHeader from '$lib/components/marketing/site-header.svelte';
 	import PublicHead from '$lib/components/public-head.svelte';
-	import WordmarkLogo from '$lib/components/wordmark-logo.svelte';
 	import * as m from '$lib/paraglide/messages';
 	import { rememberLanguage } from '$lib/current-language.svelte.js';
 	import { languageNames } from '$lib/language.js';
-	import { getLocale, localizeHref } from '$lib/paraglide/runtime';
+	import { getLocale } from '$lib/paraglide/runtime';
 	import { alternatesFor, canonicalOrigin } from '$lib/public-site';
 	import type { PageData } from './$types';
 
@@ -91,15 +91,7 @@
 <PublicHead {title} {description} {canonical} {alternates} {structuredData} />
 
 <div class="home" class:carrying {@attach animateCursors}>
-	<header>
-		<a class="logo" href={resolve(localizeHref('/') as '/')} aria-label={m.landing_home()}>
-			<WordmarkLogo class="h-6 w-20" />
-		</a>
-		<nav aria-label={m.landing_nav()}>
-			<a href="#pricing">{m.landing_pricing()}</a>
-			<a class="open" href={resolve('/plan')} data-sveltekit-reload>{m.landing_open()}</a>
-		</nav>
-	</header>
+	<SiteHeader pricingHref="#pricing" />
 
 	<main>
 		<Hero />
@@ -232,57 +224,6 @@
 		}
 		.home .board :global([data-meal-card-id]:active) {
 			cursor: var(--grip, grabbing);
-		}
-	}
-
-	header {
-		position: fixed;
-		z-index: 50;
-		top: 0.75rem;
-		right: 0;
-		left: 0;
-		display: flex;
-		width: min(100% - 1.5rem, 85.5rem);
-		align-items: center;
-		justify-content: space-between;
-		margin-inline: auto;
-		border-radius: 999px;
-		background: var(--background);
-		box-shadow: 0 0 0 1px var(--border);
-		padding: 0.4rem 0.4rem 0.4rem 1.4rem;
-	}
-	.logo {
-		display: inline-flex;
-		min-height: 2.75rem;
-		align-items: center;
-		color: var(--brand-salmon);
-	}
-	header nav {
-		display: flex;
-		align-items: center;
-		gap: 0.25rem;
-		font-size: 0.9375rem;
-		font-weight: 600;
-	}
-	header nav a {
-		display: inline-flex;
-		min-height: 2.75rem;
-		align-items: center;
-		border-radius: 999px;
-		padding-inline: 1.1rem;
-		text-align: center;
-	}
-	.open {
-		background: var(--brand-salmon);
-		color: #fff;
-	}
-	/* Room for "Ouvrir le planning" on one line on a small phone. */
-	@media (max-width: 24rem) {
-		header {
-			padding-left: 1rem;
-		}
-		header nav a {
-			padding-inline: 0.7rem;
 		}
 	}
 

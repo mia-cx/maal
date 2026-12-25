@@ -55,6 +55,7 @@ There are two corners. `rounded-control` is half a control's height, so a one-li
 
 - A dropped plate tips and settles. A carried plate leans with the pointer.
 - Homepage scenes use CSS scroll timelines and no script. Plates that travel really roll: the turn matches the distance over their circumference.
+- The header of the public pages lies flat at the top, and lifts off as a pill while the first screen scrolls away. The page blurs and fades out under it. `site-header.svelte` times its first frames and drops the blur on a computer that can't keep up.
 - With reduced motion, or without scroll timelines, every scene is an ordinary section with all its content.
 
 ## Homepage demos
