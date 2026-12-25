@@ -21,8 +21,7 @@ import { authenticateSyncSlot } from './auth.js';
 import {
 	d1HouseholdSyncCapabilityAuthorizer,
 	d1UserSyncCapabilityAuthorizer,
-	type HouseholdSyncPermission,
-	type UserSyncPermission
+	type HouseholdSyncPermission
 } from './capability.js';
 import { D1UserSyncRepository } from './d1-repository.js';
 import { ServerSyncMalformedRequest, ServerSyncUnavailable } from './errors.js';
@@ -44,9 +43,6 @@ const schemaFor = {
 	bootstrap: BootstrapRequestSchema,
 	backfill: BackfillRequestSchema
 } as const;
-
-const permissionFor = (operation: SyncOperation): UserSyncPermission =>
-	operation === 'pull' || operation === 'bootstrap' ? 'recipes:read' : 'recipes:write';
 
 const householdPermissionsFor = (
 	operation: SyncOperation,
@@ -260,7 +256,6 @@ export const handleUserSyncRequest = async (
 			database,
 			workosUserId: slot.workosUserId,
 			activeWorkOSMemberships: slot.activeMemberships,
-			permission: permissionFor(operation),
 			now: new Date().toISOString()
 		});
 		const repository = new D1UserSyncRepository(database);

@@ -152,8 +152,11 @@ in it takes `households:write`. The Worker and the device decide by the same fun
 command and hides its controls. When the Worker refuses a push because the role changed meanwhile, the device
 fetches the Worker's version with a bootstrap, drops those changes with a notice (§8.6), takes that permission
 off its membership projection, and keeps syncing. A record the Worker lacks goes only when a refused change
-created it: one restored from a backup stays. On the device, personal data needs no household permission: a
-read-only member keeps their own recipes, preferences, and settings.
+created it: one restored from a backup stays.
+
+Personal data needs no household permission, on the device or at the Worker. An active membership of any
+household with a plan or grant lets a person sync their own recipes, preferences, and submitted foods and
+units, whatever their role there. Without a plan or grant, nothing syncs.
 
 ### 4.3 Sign-out, removal, membership loss, and deletion
 
