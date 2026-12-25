@@ -223,8 +223,8 @@ export const openMaalDatabase = async (
 	}
 };
 
-/** Few enough rows to write between two frames. */
-const SEED_BATCH_ROWS = 500;
+/** Everything someone saves during the install waits for the batch before it, several times over. */
+const SEED_BATCH_ROWS = 100;
 
 /** Writes in batches, so the page stays responsive. */
 const installRows = async <T>(table: Table<T, string>, rows: readonly T[]): Promise<void> => {
