@@ -24,6 +24,7 @@
 	import { convertInstructionTemperatures } from '$lib/recipes/instruction-temperatures';
 	import { emptyTaxonomyPreferences, type MeasurePreferences } from '$lib/taxonomy/preferences';
 	import { familiarityLabels } from './meal-labels';
+	import type { WeekStartsOn } from './schedule-date';
 	import type { HouseholdMember, Meal } from './schedule-types';
 
 	const fallbackDurationMinutes = 30;
@@ -34,7 +35,8 @@
 		householdMembers = [],
 		onmealchange,
 		onmealdelete,
-		unitPreferences = emptyTaxonomyPreferences()
+		unitPreferences = emptyTaxonomyPreferences(),
+		weekStartsOn = 'monday'
 	}: {
 		meal: Meal | null;
 		open?: boolean;
@@ -46,6 +48,7 @@
 		onmealchange?: (meal: Meal) => unknown;
 		onmealdelete?: (meal: Meal) => unknown;
 		unitPreferences?: MeasurePreferences;
+		weekStartsOn?: WeekStartsOn;
 	} = $props();
 
 	let lastMealId = $state<string | null>(null);
@@ -306,7 +309,12 @@
 </script>
 
 {#snippet scheduleEditorControls()}
-	<Calendar.Calendar type="single" bind:value={scheduledDateValue} class="mx-auto p-0" />
+	<Calendar.Calendar
+		type="single"
+		bind:value={scheduledDateValue}
+		weekStartsOn={weekStartsOn === 'sunday' ? 0 : 1}
+		class="mx-auto p-0"
+	/>
 	<!-- Beside the calendar in the popover, so it fits under the button on a low screen. -->
 	<div
 		class="grid grid-cols-[repeat(auto-fit,minmax(min(8.5rem,100%),1fr))] gap-3 sm:w-44 sm:grid-cols-1 sm:gap-4"

@@ -15,7 +15,7 @@
 		addDays,
 		dateFromKey,
 		dateKey,
-		isoWeekNumber,
+		formatWeek,
 		startOfDay,
 		startOfWeek
 	} from './schedule-date';
@@ -139,10 +139,6 @@
 
 	const dayName = (date: Date): string =>
 		new Intl.DateTimeFormat('en', { weekday: 'long' }).format(date);
-	const fastScrollMonthFormatter = new Intl.DateTimeFormat('en', {
-		month: 'long',
-		year: 'numeric'
-	});
 	const mealsForDate = (date: Date): Meal[] => {
 		const key = dateKey(date);
 		return sortScheduledMeals(
@@ -160,7 +156,7 @@
 
 	const fastScrollGate = createFastScrollGate<Date>({
 		debugName: 'multi-day',
-		label: (date) => `Week ${isoWeekNumber(date)}, ${fastScrollMonthFormatter.format(date)}`,
+		label: formatWeek,
 		onOverlayChange: ({ visible, label }) => {
 			fastScrollOverlayVisible = visible;
 			fastScrollOverlayLabel = label;

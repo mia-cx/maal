@@ -1,3 +1,5 @@
+import * as m from '$lib/paraglide/messages';
+import { getLocale } from '$lib/paraglide/runtime';
 import { dateKey as formatDateKey, parseDateKey } from '$lib/plan/date-key';
 
 const dayMs = 24 * 60 * 60 * 1000;
@@ -55,36 +57,45 @@ export const dateFromKey = (key: string): Date => {
 	return date;
 };
 
-const dayHeadingFormatter = new Intl.DateTimeFormat('en', {
-	weekday: 'long',
-	month: 'long',
-	day: 'numeric',
-	year: 'numeric'
-});
+const dayFormat = { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' } as const;
+const monthFormat = { month: 'long', year: 'numeric' } as const;
 
-const monthHeadingFormatter = new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric' });
-const monthNameFormatter = new Intl.DateTimeFormat('en', { month: 'long' });
+const inWords = (date: Date, format: Intl.DateTimeFormatOptions): string =>
+	date.toLocaleDateString(getLocale(), format);
 
-const relativePrefix = (
-	index: number,
-	labels: { previous: string; current: string; next: string }
-): string | undefined => {
-	if (index === -1) return labels.previous;
-	if (index === 0) return labels.current;
-	if (index === 1) return labels.next;
-};
+/** Most languages write "dinsdag" and "deze week" in lower case, but not at the start of a line. */
+const asHeading = (text: string): string =>
+	text.charAt(0).toLocaleUpperCase(getLocale()) + text.slice(1);
+
+/** "yesterday", "this week" or "next week", for the period before, around and after now. */
+const relativeName = (offset: number, unit: 'day' | 'week'): string | undefined =>
+	Math.abs(offset) <= 1
+		? new Intl.RelativeTimeFormat(getLocale(), { numeric: 'auto' }).format(offset, unit)
+		: undefined;
 
 export const formatDayHeading = (date: Date, reference = new Date()): string => {
 	const dayOffset = Math.round(
 		(startOfDay(date).getTime() - startOfDay(reference).getTime()) / dayMs
 	);
-	const prefix = relativePrefix(dayOffset, {
-		previous: 'Yesterday',
-		current: 'Today',
-		next: 'Tomorrow'
-	});
-	const formatted = dayHeadingFormatter.format(date);
-	return prefix ? `${prefix}, ${formatted}` : formatted;
+	const relative = relativeName(dayOffset, 'day');
+	const day = inWords(date, dayFormat);
+	return asHeading(relative ? `${relative}, ${day}` : day);
+};
+
+/** "August 2026", for a label. */
+export const formatMonth = (date: Date): string => asHeading(inWords(date, monthFormat));
+
+/** "Week 35, August 2026", for a label. */
+export const formatWeek = (date: Date): string =>
+	`${m.plan_week_number({ number: isoWeekNumber(date) })}, ${inWords(date, monthFormat)}`;
+
+/** The short names of the days, from the day a week starts on. */
+export const weekdayNames = (weekStartsOn: WeekStartsOn): string[] => {
+	const monday = new Date(2024, 0, 1);
+	const start = weekStartsOn === 'sunday' ? addDays(monday, -1) : monday;
+	return Array.from({ length: 7 }, (_, index) =>
+		inWords(addDays(start, index), { weekday: 'short' })
+	);
 };
 
 /** What the schedule shows right now: a name for the period, and where it sits in the year. */
@@ -99,20 +110,14 @@ export const weekHeading = (
 	const relativeWeekIndex = Math.round(
 		(weekStart.getTime() - startOfWeek(reference, weekStartsOn).getTime()) / (7 * dayMs)
 	);
-	const week = `Week ${isoWeekNumber(date)}`;
-	const relative = relativePrefix(relativeWeekIndex, {
-		previous: 'Last week',
-		current: 'This week',
-		next: 'Next week'
-	});
-	const month = monthHeadingFormatter.format(date);
+	const relative = relativeName(relativeWeekIndex, 'week');
 	return relative
-		? { title: relative, detail: `${week}, ${month}` }
-		: { title: week, detail: month };
+		? { title: asHeading(relative), detail: formatWeek(date) }
+		: { title: m.plan_week_number({ number: isoWeekNumber(date) }), detail: formatMonth(date) };
 };
 
 export const monthHeading = (date: Date): ScheduleHeading => ({
-	title: monthNameFormatter.format(date),
+	title: asHeading(inWords(date, { month: 'long' })),
 	detail: String(date.getFullYear())
 });
 
