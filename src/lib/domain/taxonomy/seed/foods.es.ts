@@ -49,7 +49,7 @@ export const es: FoodNames = {
 	cauliflower: 'coliflor/coliflores',
 	white_cabbage: 'repollo/repollos | col/coles | col blanca',
 	red_cabbage: 'lombarda/lombardas | col lombarda | repollo morado | col morada',
-	savoy_cabbage: 'col rizada de Saboya | col de Saboya | berza',
+	savoy_cabbage: 'col rizada de Saboya | col de Saboya',
 	pointed_cabbage: 'col picuda | col puntiaguda',
 	napa_cabbage: 'col china/coles chinas | repollo chino',
 	pak_choi: 'pak choi | bok choy | pak choy',
@@ -193,12 +193,12 @@ export const es: FoodNames = {
 	cassava_flour: 'harina de yuca | harina de mandioca',
 	cornflour: 'maicena | almidón de maíz | fécula de maíz | harina fina de maíz',
 	potato_starch: 'fécula de patata | fécula de papa | almidón de patata',
-	tapioca: 'tapioca | almidón de yuca | almidón de tapioca',
-	cornmeal: 'harina de maíz | polenta | sémola de maíz | masa harina',
+	tapioca: 'tapioca',
+	cornmeal: 'harina de maíz | polenta | sémola de maíz',
 	semolina: 'sémola | sémola de trigo',
 	rolled_oats: 'copos de avena | avena | avena en hojuelas | hojuelas de avena',
 	wheat_bran: 'salvado de trigo | salvado',
-	muesli: 'muesli | granola',
+	muesli: 'muesli',
 	rice: 'arroz | arroz blanco | arroz largo | arroz de grano largo',
 	basmati_rice: 'arroz basmati',
 	jasmine_rice: 'arroz jazmín',
@@ -232,7 +232,7 @@ export const es: FoodNames = {
 		'pan de hamburguesa/panes de hamburguesa | pan para hamburguesa/panes para hamburguesa',
 	tortilla:
 		'tortilla de trigo/tortillas de trigo | tortilla de harina/tortillas de harina | tortilla mexicana/tortillas mexicanas',
-	corn_tortilla: 'tortilla de maíz/tortillas de maíz | tortilla/tortillas | totopos | tostadas',
+	corn_tortilla: 'tortilla de maíz/tortillas de maíz | tortilla/tortillas',
 	pitta: 'pan de pita/panes de pita | pan pita/panes pita',
 	breadcrumbs: 'pan rallado | pan molido',
 	panko: 'panko',
@@ -257,7 +257,7 @@ export const es: FoodNames = {
 	agar: 'agar-agar | agar agar',
 	sugar: 'azúcar | azúcar blanco | azúcar blanca | azúcar blanquilla | azúcar granulada',
 	brown_sugar: 'azúcar moreno | azúcar morena | azúcar mascabado | azúcar moscabado',
-	cane_sugar: 'azúcar de caña | piloncillo | panela | papelón',
+	cane_sugar: 'azúcar de caña',
 	icing_sugar:
 		'azúcar glas | azúcar glass | azúcar impalpable | azúcar en polvo | azúcar glasé | azúcar flor',
 	vanilla_sugar: 'azúcar vainillado | azúcar avainillado | azúcar vainillada',
@@ -266,8 +266,8 @@ export const es: FoodNames = {
 	palm_sugar: 'azúcar de palma | azúcar de coco',
 	honey: 'miel | miel de abeja | miel de abejas',
 	maple_syrup: 'sirope de arce | jarabe de arce | miel de maple | jarabe de maple',
-	golden_syrup: 'miel de caña',
-	treacle: 'melaza',
+	golden_syrup: 'sirope dorado | golden syrup | jarabe dorado',
+	treacle: 'melaza | miel de caña',
 	corn_syrup: 'jarabe de maíz | glucosa | sirope de maíz | jarabe de glucosa',
 	agave_syrup: 'sirope de agave | jarabe de agave | miel de agave',
 	jam: 'mermelada | mermelada de fresa | mermelada de albaricoque | mermelada de frambuesa',
@@ -287,7 +287,7 @@ export const es: FoodNames = {
 	biscuit: 'galleta/galletas | galleta maría/galletas maría | galletas digestive',
 	ladyfinger:
 		'bizcocho de soletilla/bizcochos de soletilla | soletilla/soletillas | vainillas | soletas',
-	marshmallow: 'malvavisco/malvaviscos | nube/nubes | bombones',
+	marshmallow: 'malvavisco/malvaviscos | nube/nubes',
 	custard_powder: 'preparado para flan | polvo para natillas | flan en polvo',
 
 	// Dairy and eggs
@@ -295,14 +295,14 @@ export const es: FoodNames = {
 	egg_white: 'clara de huevo/claras de huevo | clara/claras',
 	egg_yolk: 'yema de huevo/yemas de huevo | yema/yemas',
 	milk: 'leche | leche entera | leche semidesnatada | leche desnatada | leche descremada',
-	buttermilk: 'suero de leche | suero de mantequilla | buttermilk',
+	buttermilk: 'suero de mantequilla | buttermilk',
 	cream: 'nata líquida | nata para cocinar | crema de leche | nata | crema | nata de cocina',
 	whipping_cream:
 		'nata para montar | crema para batir | nata montada | nata líquida para montar | crema batida | crema chantilly',
 	sour_cream: 'nata agria | crema agria | crema ácida',
 	creme_fraiche: 'crème fraîche | creme fraiche',
 	yogurt: 'yogur/yogures | yogur natural/yogures naturales | yogurt | yogurt natural',
-	greek_yogurt: 'yogur griego/yogures griegos | yogurt griego | skyr',
+	greek_yogurt: 'yogur griego/yogures griegos | yogurt griego',
 	quark: 'queso quark | queso fresco batido | quark | queso batido',
 	condensed_milk: 'leche condensada',
 	evaporated_milk: 'leche evaporada | leche ideal',
@@ -314,10 +314,10 @@ export const es: FoodNames = {
 	coconut_cream: 'crema de coco',
 	ice_cream: 'helado de vainilla | helado',
 	butter:
-		'mantequilla | manteca | mantequilla sin sal | mantequilla derretida | mantequilla a temperatura ambiente | mantequilla fundida',
+		'mantequilla | mantequilla sin sal | mantequilla derretida | mantequilla a temperatura ambiente | mantequilla fundida',
 	ghee: 'mantequilla clarificada | ghee',
 	margarine: 'margarina',
-	cheese: 'queso | queso manchego | queso curado | queso semicurado',
+	cheese: 'queso | queso curado | queso semicurado',
 	grated_cheese: 'queso rallado | queso rallado para gratinar',
 	cream_cheese: 'queso crema | queso de untar | queso para untar | queso Philadelphia',
 	cottage_cheese: 'requesón | queso cottage',
@@ -328,7 +328,7 @@ export const es: FoodNames = {
 	cheddar: 'cheddar | queso cheddar',
 	parmesan: 'parmesano | queso parmesano | queso parmesano rallado | parmesano rallado',
 	pecorino: 'pecorino | queso pecorino',
-	feta: 'queso feta | feta | queso fresco | queso de Burgos',
+	feta: 'queso feta | feta',
 	goat_cheese: 'queso de cabra | rulo de queso de cabra | rulo de cabra',
 	gouda: 'gouda | queso gouda',
 	emmental: 'emmental | queso emmental | queso suizo',
@@ -404,13 +404,13 @@ export const es: FoodNames = {
 	aniseed: 'anís | anís en grano | granos de anís | semillas de anís | matalahúva | matalauva',
 	fennel_seed: 'semillas de hinojo | hinojo en grano',
 	caraway: 'alcaravea | semillas de alcaravea',
-	mustard_seed: 'semillas de mostaza | mostaza en grano | mostaza en polvo',
+	mustard_seed: 'semillas de mostaza | mostaza en grano',
 	fenugreek: 'fenogreco | alholva',
 	juniper_berry: 'baya de enebro/bayas de enebro | enebro',
 	saffron: 'azafrán | hebra de azafrán/hebras de azafrán',
 	cayenne_pepper: 'pimienta de cayena | cayena | cayena molida',
 	chilli_flakes:
-		'copos de chile | chile seco | hojuelas de chile | guindilla seca | copos de guindilla | ají molido | chile en hojuelas',
+		'copos de chile | hojuelas de chile | guindilla seca | copos de guindilla | ají molido | chile en hojuelas',
 	chilli_powder: 'chile en polvo | guindilla en polvo | ají en polvo',
 	curry_powder: 'curry | curry en polvo',
 	curry_paste: 'pasta de curry | pasta de curry rojo | pasta de curry verde',
@@ -432,7 +432,7 @@ export const es: FoodNames = {
 	vegetable_stock: 'caldo de verduras | caldo vegetal',
 	chicken_stock: 'caldo de pollo | caldo de ave',
 	beef_stock: 'caldo de carne | caldo de res | caldo de ternera',
-	fish_stock: 'caldo de pescado | fumet de pescado | dashi | fumet | caldo dashi',
+	fish_stock: 'caldo de pescado | fumet de pescado | fumet',
 	stock_cube:
 		'pastilla de caldo/pastillas de caldo | cubo de caldo/cubos de caldo | cubito de caldo/cubitos de caldo | caldo en polvo | avecrem',
 	tomato_paste: 'concentrado de tomate | pasta de tomate | extracto de tomate | tomate concentrado',
@@ -445,11 +445,10 @@ export const es: FoodNames = {
 	mustard: 'mostaza | mostaza antigua | mostaza amarilla | mostaza a la antigua',
 	dijon_mustard: 'mostaza de Dijon | mostaza Dijon',
 	vinegar: 'vinagre | vinagre de vino | vinagre blanco',
-	white_wine_vinegar: 'vinagre de vino blanco | vinagre de Jerez',
+	white_wine_vinegar: 'vinagre de vino blanco',
 	red_wine_vinegar: 'vinagre de vino tinto',
 	cider_vinegar: 'vinagre de manzana | vinagre de sidra',
-	balsamic_vinegar:
-		'vinagre balsámico | vinagre de Módena | aceto balsámico | crema de vinagre balsámico',
+	balsamic_vinegar: 'vinagre balsámico | vinagre de Módena | aceto balsámico',
 	rice_vinegar: 'vinagre de arroz',
 	soy_sauce: 'salsa de soja | salsa de soya | soja',
 	sweet_soy_sauce: 'salsa de soja dulce | ketjap manis',
@@ -458,15 +457,14 @@ export const es: FoodNames = {
 	oyster_sauce: 'salsa de ostras | salsa de ostión',
 	hoisin_sauce: 'salsa hoisin',
 	teriyaki_sauce: 'salsa teriyaki',
-	chilli_sauce:
-		'salsa picante | tabasco | salsa de chile dulce | sriracha | salsa tabasco | salsa valentina',
-	sambal: 'sambal oelek | pasta de chile | gochujang | pasta de ají',
+	chilli_sauce: 'salsa picante | tabasco | sriracha | salsa tabasco | salsa valentina',
+	sambal: 'sambal oelek | pasta de chile | pasta de ají',
 	harissa: 'harissa',
 	pesto: 'pesto | salsa pesto',
 	salsa: 'salsa mexicana | salsa roja | salsa verde | pico de gallo',
 	hummus: 'hummus | humus',
 	miso: 'miso | pasta de miso',
-	mirin: 'mirin | vino de arroz | sake',
+	mirin: 'mirin',
 	tamarind: 'tamarindo | pasta de tamarindo | pulpa de tamarindo',
 
 	// Beans, lentils and soy
@@ -482,7 +480,7 @@ export const es: FoodNames = {
 	brown_bean:
 		'judía pinta/judías pintas | frijol/frijoles | alubia pinta/alubias pintas | frijol pinto/frijoles pintos | frijoles bayos',
 	split_pea: 'guisantes partidos | arvejas partidas | guisantes secos',
-	edamame: 'edamame | habas de soja',
+	edamame: 'edamame',
 	tofu: 'tofu | tofu firme',
 	tempeh: 'tempeh',
 
@@ -509,13 +507,13 @@ export const es: FoodNames = {
 	bacon_lardons:
 		'taquitos de beicon | tiras de beicon | taquitos de bacon | dados de bacon | daditos de panceta',
 	pancetta: 'panceta italiana | pancetta',
-	ham: 'jamón cocido | jamón de York | jamón | jamón dulce | jamón york | lacón',
+	ham: 'jamón cocido | jamón de York | jamón | jamón dulce | jamón york',
 	prosciutto:
 		'jamón serrano | jamón curado | jamón ibérico | taquitos de jamón | taquitos de jamón serrano',
 	chorizo: 'chorizo/chorizos | chorizo fresco',
 	salami: 'salami | salchichón',
 	sausage:
-		'salchicha/salchichas | longaniza/longanizas | butifarra/butifarras | salchicha fresca/salchichas frescas | morcilla/morcillas',
+		'salchicha/salchichas | longaniza/longanizas | butifarra/butifarras | salchicha fresca/salchichas frescas',
 	smoked_sausage: 'salchicha ahumada/salchichas ahumadas',
 	frankfurter:
 		'salchicha de Frankfurt/salchichas de Frankfurt | salchicha tipo Frankfurt/salchichas tipo Frankfurt',
@@ -529,12 +527,11 @@ export const es: FoodNames = {
 	turkey: 'pavo/pavos | pechuga de pavo | carne picada de pavo | carne molida de pavo',
 	duck: 'pato/patos | pechuga de pato | magret de pato | muslo de pato/muslos de pato',
 	rabbit: 'conejo/conejos',
-	venison: 'carne de venado | ciervo | jabalí | venado | carne de caza | perdiz/perdices',
+	venison: 'carne de venado | ciervo | venado',
 	liver: 'hígado | hígado de pollo/hígados de pollo | higaditos de pollo | hígado de cerdo',
 
 	// Fish and seafood
-	fish_fillet:
-		'pescado blanco | filete de pescado/filetes de pescado | merluza | pescado | rape | filete de merluza/filetes de merluza | lomo de merluza/lomos de merluza',
+	fish_fillet: 'pescado blanco | filete de pescado/filetes de pescado | pescado',
 	salmon:
 		'salmón | lomo de salmón/lomos de salmón | filete de salmón/filetes de salmón | salmón fresco',
 	smoked_salmon: 'salmón ahumado',
@@ -546,17 +543,16 @@ export const es: FoodNames = {
 	mackerel: 'caballa/caballas',
 	sardine: 'sardina/sardinas',
 	trout: 'trucha/truchas',
-	sea_bass: 'lubina/lubinas | dorada/doradas | corvina | robalo',
-	anchovy:
-		'anchoa/anchoas | boquerón/boquerones | filete de anchoa/filetes de anchoa | anchoas en aceite',
+	sea_bass: 'lubina/lubinas | robalo',
+	anchovy: 'anchoa/anchoas | filete de anchoa/filetes de anchoa | anchoas en aceite',
 	prawn:
 		'gamba/gambas | langostino/langostinos | camarón/camarones | gambas peladas | gambón/gambones',
-	crab: 'cangrejo/cangrejos | carne de cangrejo | jaiba/jaibas | nécora/nécoras',
-	lobster: 'langosta/langostas | bogavante/bogavantes | cigala/cigalas',
+	crab: 'cangrejo/cangrejos | carne de cangrejo | jaiba/jaibas',
+	lobster: 'langosta/langostas | bogavante/bogavantes',
 	mussel: 'mejillón/mejillones',
-	clam: 'almeja/almejas | berberecho/berberechos | chirla/chirlas',
+	clam: 'almeja/almejas | chirla/chirlas',
 	scallop: 'vieira/vieiras | callo de hacha/callos de hacha',
-	squid: 'calamar/calamares | sepia/sepias | chipirón/chipirones | anillas de calamar',
+	squid: 'calamar/calamares | chipirón/chipirones | anillas de calamar',
 	octopus: 'pulpo/pulpos',
 
 	// Drinks
@@ -566,17 +562,17 @@ export const es: FoodNames = {
 	beer: 'cerveza | cerveza negra | cerveza rubia',
 	cider: 'sidra',
 	rum: 'ron | ron blanco | ron añejo | ron oscuro',
-	brandy: 'brandy | coñac | aguardiente | orujo',
+	brandy: 'brandy | coñac',
 	vodka: 'vodka',
 	whisky: 'whisky | whiskey | bourbon | güisqui',
 	gin: 'ginebra',
 	port: 'oporto | vino de Oporto',
-	sherry: 'jerez | vino de Jerez | marsala | fino | manzanilla',
+	sherry: 'jerez | vino de Jerez | fino | manzanilla',
 	orange_liqueur: 'licor de naranja | Cointreau | Grand Marnier | triple sec',
 	coffee: 'café | café expreso | café solo | café espresso',
 	instant_coffee: 'café soluble | café instantáneo',
 	tea: 'té | té negro | bolsita de té/bolsitas de té',
-	sparkling_water: 'agua con gas | soda | agua mineral con gas | sifón | gaseosa'
+	sparkling_water: 'agua con gas | soda | agua mineral con gas | sifón'
 };
 
 export const regionalEs: Readonly<Record<string, RegionalFoodNames>> = {
@@ -624,7 +620,7 @@ export const regionalEs: Readonly<Record<string, RegionalFoodNames>> = {
 		baking_powder: 'polvo para hornear | polvo de hornear',
 		cornflour: 'fécula de maíz | maicena',
 		gelatine: 'grenetina',
-		cane_sugar: 'piloncillo',
+		marshmallow: 'bombón/bombones | malvavisco/malvaviscos',
 		icing_sugar: 'azúcar glass',
 		brown_sugar: 'azúcar morena',
 		maple_syrup: 'miel de maple',

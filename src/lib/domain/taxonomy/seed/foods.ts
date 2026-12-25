@@ -14,7 +14,7 @@
  *
  * People's recipes and preferences refer to a food by its ID, so never rename or remove one.
  */
-import type { UnitId } from '../global-seed.js';
+import type { UnitId } from './units.js';
 
 type FoodSeed = readonly [
 	unitId: UnitId,
@@ -167,7 +167,7 @@ export const foodSeed = {
 	almond: ['cups', { cups: [143, 170567], pieces: [1.2, 170567] }],
 	ground_almond: ['cups', { cups: [95, 170567] }],
 	flaked_almond: ['cups', { cups: [92, 170567] }],
-	walnut: ['cups', { cups: [117, 170187], pieces: [4] }],
+	walnut: ['cups', { cups: [117, 170187] }], // Recipes count halves too, so there is no weight per piece.
 	hazelnut: ['cups', { cups: [135, 170581], pieces: [1.4, 170581] }],
 	pecan: ['cups', { cups: [99, 170182] }],
 	cashew: ['cups', { cups: [137] }],
@@ -549,6 +549,8 @@ export type FoodId = keyof typeof foodSeed;
  * and correct them where they stand.
  *
  * Leave out a name the food's weight is wrong for: a cup of "cooked rice" weighs less than dry rice.
+ * Leave out a name for another product too, however similar: someone who shops for "marsala" must not
+ * come home with sherry. A brand, a cut or a colour of the same thing is fine.
  */
 export type FoodNames = Readonly<Record<FoodId, string>>;
 /** Words one region uses instead of the language's first name, such as "cilantro" in en-US. */
