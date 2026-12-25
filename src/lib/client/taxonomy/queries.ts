@@ -6,6 +6,7 @@ import {
 	WEIGHT_FAMILY
 } from '$lib/domain/taxonomy/regional-units.js';
 import { isShippedId, type FoodAlias, type UnitAlias } from '$lib/domain/taxonomy/schema.js';
+import { seedAliasPrefix } from '$lib/domain/taxonomy/seed/shipped.js';
 import { byScopeAndLocale, localeRank } from '$lib/taxonomy/aliases.js';
 
 import { loadEffectiveTaxonomyPreferences } from './effective-preferences.js';
@@ -38,6 +39,9 @@ export interface FoodOptions {
 }
 
 type Ranks = ReturnType<typeof localeRank>;
+
+/** Sorts after every ID with the same start. */
+const LAST_KEY = '\uffff';
 
 const bestByKey = <T extends { locale: string; scopeRank: number }, K>(
 	rows: readonly T[],
@@ -193,7 +197,30 @@ export const loadUnitOptions = async (
 	};
 };
 
-/** The foods people can pick. It reads thousands of names, so nothing else should wait for it. */
+/**
+ * The food names someone reads, plus every name people added. Shipped names come in ten languages,
+ * and reading them all takes seconds on a slow phone.
+ */
+const readFoodAliases = async (database: MaalDatabase, ranks: Ranks): Promise<FoodAlias[]> => {
+	const between = (from: string, to: string) =>
+		database.foodAliases.where('id').between(from, to).toArray();
+	const shipped = seedAliasPrefix('food');
+	const languages = new Set([...ranks.keys()].map((locale) => locale.split('-')[0]!));
+	const rows = await Promise.all([
+		database.foodAliases.where('id').below(shipped).toArray(),
+		...[...languages].map((language) => {
+			const prefix = seedAliasPrefix('food', language);
+			return between(prefix, prefix + LAST_KEY);
+		}),
+		database.foodAliases
+			.where('id')
+			.above(shipped + LAST_KEY)
+			.toArray()
+	]);
+	return rows.flat();
+};
+
+/** The foods people can pick. It reads many names, so nothing else should wait for it. */
 export const loadFoodOptions = async (
 	database: MaalDatabase,
 	params: HouseholdReader
@@ -203,7 +230,7 @@ export const loadFoodOptions = async (
 	const usable = await usableInHousehold(database, params);
 	const [foods, foodAliases] = await Promise.all([
 		database.foods.toArray().then(usable),
-		database.foodAliases.toArray().then(usable)
+		readFoodAliases(database, ranks).then(usable)
 	]);
 	const names = namesOf(foodAliases, ({ foodId }) => foodId, ranks);
 	return {

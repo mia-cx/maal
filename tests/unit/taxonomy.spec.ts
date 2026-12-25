@@ -992,6 +992,40 @@ describe('prototype display compatibility', () => {
 		expect(await offered('user_alice', 'household_one')).toContain(food.id);
 	});
 
+	test('foods can be found in the household’s language and in English, not in others', async () => {
+		const database = await openDatabase();
+		const shippedGarlic = (await database.foodAliases.get('food_alias_seed_en_garlic_0'))!;
+		await database.foodAliases.bulkPut([
+			{ ...shippedGarlic, id: 'food_alias_seed_da_garlic_0', locale: 'da', alias: 'hvidløg' },
+			{
+				...shippedGarlic,
+				...inReview(),
+				id: uuidv7(),
+				locale: 'nl',
+				alias: 'bolletje geluk',
+				defaultForLocale: false
+			}
+		]);
+		const garlicIn = async (locale: string) => {
+			const { foodOptions } = await loadFoodOptions(database, {
+				workosUserId: 'user_alice',
+				householdId: 'household_one',
+				locale
+			});
+			return foodOptions.find(({ value }) => value === 'garlic');
+		};
+
+		const dutch = await garlicIn('nl-NL');
+		expect(dutch?.label).toBe('knoflook');
+		expect(dutch?.keywords).toEqual(
+			expect.arrayContaining(['bolletje geluk', 'knoflook', 'garlic'])
+		);
+		expect(dutch?.keywords).not.toContain('hvidløg');
+		expect((await garlicIn('nl-BE'))?.label).toBe('look');
+		expect((await garlicIn('en-GB'))?.label).toBe('garlic');
+		expect((await garlicIn('da-DK'))?.label).toBe('hvidløg');
+	});
+
 	test('settings offer the units amounts already show in first', async () => {
 		const database = await openDatabase();
 		const firstChoices = async (locale: string) => {
@@ -1017,6 +1051,55 @@ describe('prototype display compatibility', () => {
 			locale: 'nb-NO'
 		});
 		expect(volumePresetOptions.map(({ value }) => value)).toContain('spiseskje');
+	});
+
+	test('units save from a form filled before the name of a chosen food was installed', async () => {
+		const database = await openMaalDatabase(`taxonomy-${crypto.randomUUID()}`, {
+			waitForCatalog: false
+		});
+		databases.push(database);
+		databaseNames.add(database.name);
+		// The foods never finish, so a save that waits for them never does either.
+		vi.spyOn(database.foods, 'bulkPut').mockReturnValue(
+			Dexie.Promise.resolve(new Promise(() => {}))
+		);
+		await signIn(database);
+		await joinHousehold(database, 'household_one');
+		const params = { workosUserId: 'user_alice', householdId: 'household_one', locale: 'en-US' };
+		await database.householdFoodDisplayPreferences.put({
+			id: uuidv7(),
+			householdId: params.householdId,
+			foodId: tomatoAlias.foodId,
+			locale: params.locale,
+			preferredFoodAliasId: tomatoAlias.id,
+			preferredMeasureUnitId: 'grams',
+			preferredMeasureBaseUnitId: 'grams',
+			schemaVersion: 1,
+			revision: 1,
+			createdAt: timestamp,
+			updatedAt: timestamp,
+			deletedAt: null,
+			conflictClocks: {}
+		});
+		const { ingredientOverrides } = await loadDisplayOverrideRows(
+			database,
+			params.householdId,
+			params.locale
+		);
+		await database.foodAliases.put(tomatoAlias);
+
+		await saveHouseholdDisplayOverrides(commandContext(database), params, {
+			preferredMassUnit: 'lb',
+			preferredVolumeUnit: 'cup',
+			preferredTemperatureUnit: '°F',
+			unitOverrides: [],
+			ingredientOverrides
+		});
+
+		await expect(database.householdUnitDisplayPreferences.count()).resolves.toBe(3);
+		await expect(database.householdFoodDisplayPreferences.toArray()).resolves.toMatchObject([
+			{ preferredFoodAliasId: tomatoAlias.id, revision: 1, deletedAt: null }
+		]);
 	});
 
 	test('shows the names a household chose for a unit and a food', async () => {

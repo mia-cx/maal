@@ -12,7 +12,8 @@ export default defineConfig({
 		trace: 'on-first-retry'
 	},
 	webServer: {
-		command: 'pnpm build && pnpm preview',
+		// CI builds once, in the job before this one.
+		command: process.env.MAAL_PREBUILT ? 'pnpm preview' : 'pnpm build && pnpm preview',
 		url: 'http://127.0.0.1:4173',
 		reuseExistingServer: !process.env.CI
 	}
