@@ -992,6 +992,40 @@ describe('prototype display compatibility', () => {
 		expect(await offered('user_alice', 'household_one')).toContain(food.id);
 	});
 
+	test('foods can be found in the household’s language and in English, not in others', async () => {
+		const database = await openDatabase();
+		const shippedGarlic = (await database.foodAliases.get('food_alias_seed_en_garlic_0'))!;
+		await database.foodAliases.bulkPut([
+			{ ...shippedGarlic, id: 'food_alias_seed_da_garlic_0', locale: 'da', alias: 'hvidløg' },
+			{
+				...shippedGarlic,
+				...inReview(),
+				id: uuidv7(),
+				locale: 'nl',
+				alias: 'bolletje geluk',
+				defaultForLocale: false
+			}
+		]);
+		const garlicIn = async (locale: string) => {
+			const { foodOptions } = await loadFoodOptions(database, {
+				workosUserId: 'user_alice',
+				householdId: 'household_one',
+				locale
+			});
+			return foodOptions.find(({ value }) => value === 'garlic');
+		};
+
+		const dutch = await garlicIn('nl-NL');
+		expect(dutch?.label).toBe('knoflook');
+		expect(dutch?.keywords).toEqual(
+			expect.arrayContaining(['bolletje geluk', 'knoflook', 'garlic'])
+		);
+		expect(dutch?.keywords).not.toContain('hvidløg');
+		expect((await garlicIn('nl-BE'))?.label).toBe('look');
+		expect((await garlicIn('en-GB'))?.label).toBe('garlic');
+		expect((await garlicIn('da-DK'))?.label).toBe('hvidløg');
+	});
+
 	test('settings offer the units amounts already show in first', async () => {
 		const database = await openDatabase();
 		const firstChoices = async (locale: string) => {

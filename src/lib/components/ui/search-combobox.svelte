@@ -78,7 +78,7 @@
 	let open = $state(false);
 	let search = $state('');
 	let input = $state<HTMLInputElement | null>(null);
-	/** The first letter was typed on the closed field, so the text is not a value to replace. */
+	/** The first letters were typed on the field itself, so the text is not a value to replace. */
 	let startedTyping = false;
 
 	const selectedOption = $derived(
@@ -88,16 +88,24 @@
 	const typedName = $derived(nameOf(search));
 	const typed = $derived(searchable(typedName));
 	const labelOf = (option: SearchComboboxOption) => option.label ?? option.value;
+	/** Kept between letters: there are thousands of names, and a slow phone needs a while for them. */
+	const searched = $derived(
+		options.map((option) => ({
+			option,
+			label: searchable(labelOf(option)),
+			keywords: (option.keywords ?? []).map(searchable)
+		}))
+	);
 	const shown = $derived(
 		typed === ''
 			? options.slice(0, MAX_SHOWN)
-			: options
-					.map((option) => ({
+			: searched
+					.map(({ option, label, keywords }) => ({
 						option,
 						// A name in the list goes before the same word as another name for something.
 						score: Math.max(
-							fit(searchable(labelOf(option)), typed) + 0.5,
-							...(option.keywords ?? []).map((keyword) => fit(searchable(keyword), typed))
+							fit(label, typed) + 0.5,
+							...keywords.map((keyword) => fit(keyword, typed))
 						)
 					}))
 					.filter(({ score }) => score >= 1)
@@ -106,9 +114,7 @@
 					.map(({ option }) => option)
 	);
 	const isKnown = $derived(
-		options.some((option) =>
-			[labelOf(option), ...(option.keywords ?? [])].some((name) => searchable(name) === typed)
-		)
+		searched.some(({ label, keywords }) => label === typed || keywords.includes(typed))
 	);
 	const canAdd = $derived(onadd !== undefined && typed !== '' && !isKnown);
 
@@ -160,11 +166,13 @@
 				aria-label={label && (value ? `${label}: ${displayValue}` : label)}
 				class={cn('w-full justify-between px-4 text-base font-normal', className)}
 				onkeydown={(event: KeyboardEvent) => {
-					const isLetter = event.key.length === 1 && event.key !== ' ';
-					if (!freeText || !isLetter || event.ctrlKey || event.metaKey || event.altKey) return;
+					if (event.key.length !== 1 || event.ctrlKey || event.metaKey || event.altKey) return;
+					// A space opens the closed field, like any button.
+					if (!open && (!freeText || event.key === ' ')) return;
 					event.preventDefault();
+					// A fast typist gets here before the focus moves to the search field.
+					start(open && startedTyping ? search + event.key : event.key);
 					startedTyping = true;
-					start(event.key);
 				}}
 			>
 				<span class={cn('truncate', !value && 'text-muted-foreground')}>{displayValue}</span>

@@ -55,6 +55,8 @@ test('reopens the local shell offline without content API requests', async ({ co
 
 test('opens the landing page offline after setting up the planner', async ({ context, page }) => {
 	await page.goto('/plan');
+	// Ready means the whole app is stored, however long that takes.
+	await page.evaluate(async () => navigator.serviceWorker.ready.then(() => undefined));
 	await expect
 		.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller)))
 		.toBe(true);
