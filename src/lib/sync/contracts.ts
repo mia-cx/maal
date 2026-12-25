@@ -30,6 +30,9 @@ export const RECIPE_VERSION_IMMUTABLE = 'recipe_version_immutable' as const;
 /** Rejects a recipe or version whose recipe belongs to another user (spec §8.1, §8.7). */
 export const RECIPE_NOT_OWNED = 'recipe_not_owned' as const;
 
+/** Rejects a recipe, version, or meal that gives two of its lines or other parts one ID (spec §8.1). */
+export const PART_ID_REPEATED = 'part_id_repeated' as const;
+
 /** Rejects a record whose stored row belongs to someone else, or to another household (spec §8.1). */
 export const RECORD_NOT_OWNED = 'record_not_owned' as const;
 

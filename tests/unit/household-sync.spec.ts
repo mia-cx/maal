@@ -32,6 +32,7 @@ import {
 	updateMealSchedule
 } from '$lib/client/meals/commands.js';
 import { commitImportedRecipeCandidate } from '$lib/client/recipes/commands.js';
+import { scopeOutbox } from '$lib/client/sync/outbox.js';
 import { readReinstatedIds } from '$lib/client/sync/reinstatements.js';
 import { candidateFromToolRecipe } from '$lib/server/mcp/builders.js';
 import { usableInHousehold } from '$lib/client/taxonomy/queries.js';
@@ -1030,6 +1031,56 @@ describe('foreground household coordinator', () => {
 		});
 		await saveDataCoordinator.syncNow();
 		expect(backfill).toHaveBeenCalledTimes(2);
+	});
+
+	test('a backfilled record the server gave no receipt for waits alone', async () => {
+		const database = await openDatabase('backfill-unanswered');
+		await seedProfile(database, {
+			userId: 'user_alice',
+			profileId: 'profile_alice',
+			authSlotId: 'slot_alice',
+			paid: true
+		});
+		const deviceId = String((await database.meta.get('deviceId'))!.value);
+		for (let day = 1; day <= 27; day += 1) {
+			await database.meals.put(
+				meal(uuidv7(), uuidv7(), deviceId, {
+					date: `2026-09-${String(day).padStart(2, '0')}` as `${number}-${number}-${number}`
+				})
+			);
+		}
+		let current = new Date(timestamp);
+		const transport = new MemoryHouseholdServer().transport('user_alice');
+		const { backfill } = transport;
+		const sent: string[][] = [];
+		let waiting: string | undefined;
+		transport.backfill = async (slot, request) => {
+			sent.push(request.mutations.map(({ entityId }) => entityId));
+			waiting ??= request.mutations[0]!.entityId;
+			const answered = request.mutations.filter(
+				({ entityId }) => sent.length > 2 || entityId !== waiting
+			);
+			return backfill(slot, { ...request, mutations: answered });
+		};
+		const coordinator = createHouseholdSyncCoordinator({
+			database,
+			authSlotId: 'slot_alice',
+			workosUserId: 'user_alice',
+			householdId,
+			transport,
+			environment: environment({ saveData: false }),
+			now: () => current
+		});
+
+		for (let round = 0; round < 6; round += 1) {
+			await expect(coordinator.syncNow()).resolves.toBe('complete');
+			current = new Date(current.getTime() + HOUSEHOLD_BACKFILL_INTERVAL_MS + 1);
+		}
+
+		// The rest goes first, and then the one that waited.
+		expect(sent.map((ids) => ids.length)).toEqual([25, 2, 1]);
+		expect(sent[2]).toEqual([waiting]);
+		await expect(scopeOutbox(database, 'household', householdId)).resolves.toEqual([]);
 	});
 
 	test('does not backfill an aggregate a quarantined member edit touched', async () => {

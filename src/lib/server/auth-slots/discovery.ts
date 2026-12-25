@@ -122,7 +122,8 @@ export const discoverActiveHouseholds = async (input: {
 					  status = 'active',
 					  directory_managed = excluded.directory_managed,
 					  last_verified_at = excluded.last_verified_at,
-					  updated_at = excluded.updated_at`
+					  updated_at = excluded.updated_at
+					 WHERE excluded.last_verified_at >= household_memberships.last_verified_at`
 				)
 				.bind(
 					live.membershipId,

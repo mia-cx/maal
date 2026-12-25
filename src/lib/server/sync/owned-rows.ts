@@ -205,16 +205,24 @@ export const ownPartsGuards = (
 	];
 };
 
+/** Whether two parts of one kind have the same ID. D1 would keep only one of them. */
+export const repeatsPartId = (aggregate: Record<string, unknown>): boolean =>
+	PARTS.some(([property]) => {
+		const parts = partsIn(aggregate, property);
+		return new Set(parts.map(({ id }) => id)).size !== parts.length;
+	});
+
 /**
- * `meals`, in the same order, with a new ID for each part whose ID a different meal holds. A copy's
- * part IDs follow from the meal's ID, so someone who knew it could hold one. For copies the Worker
- * makes itself, which have to succeed: a member's departure waits for them.
+ * `meals`, in the same order, with a new ID for each part whose ID a different meal holds, or an
+ * earlier part of the same meal. A copy's part IDs follow from the meal's ID, so someone who knew it
+ * could hold one. For copies the Worker makes itself, which have to succeed: a member's departure
+ * waits for them.
  */
 export const withFreePartIds = async (
 	database: D1Database,
 	meals: readonly Record<string, unknown>[]
 ): Promise<Record<string, unknown>[]> => {
-	const taken = (
+	const rows = (
 		await Promise.all(
 			PARTS.map(([property, name]) =>
 				queryAll<{ id: string }>(
@@ -229,22 +237,24 @@ export const withFreePartIds = async (
 			)
 		)
 	).flat();
-	if (taken.length === 0) return [...meals];
-	const freeIds = new Map(taken.map(({ id }) => [id, uuidv7()]));
-	const free = (id: unknown) => freeIds.get(String(id)) ?? id;
-	return meals.map((meal) => ({
-		...meal,
-		...Object.fromEntries(
-			PARTS.map(([property]) => [
+	const taken = new Set<unknown>(rows.map(({ id }) => id));
+	return meals.map((meal) => {
+		// Steps come before their events, which name them by ID.
+		const steps = new Map<unknown, unknown>();
+		const parts = PARTS.map(([property]) => {
+			const used = new Set<unknown>();
+			return [
 				property,
-				partsIn(meal, property).map((part) => ({
-					...part,
-					id: free(part.id),
-					...('mealInstructionId' in part
-						? { mealInstructionId: free(part.mealInstructionId) }
-						: {})
-				}))
-			])
-		)
-	}));
+				partsIn(meal, property).map((part) => {
+					const id = taken.has(part.id) || used.has(part.id) ? uuidv7() : part.id;
+					used.add(part.id);
+					if (property === 'instructions' && !steps.has(part.id)) steps.set(part.id, id);
+					return property === 'instructionEvents'
+						? { ...part, id, mealInstructionId: steps.get(part.mealInstructionId) }
+						: { ...part, id };
+				})
+			];
+		});
+		return { ...meal, ...Object.fromEntries(parts) };
+	});
 };

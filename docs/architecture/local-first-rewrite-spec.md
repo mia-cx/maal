@@ -171,9 +171,14 @@ units, whatever their role there. Without a plan or grant, nothing syncs.
   The Worker writes the copies in the same D1 batch that ends the membership, guarded so that a household
   write committing in between makes it read again, and household sync sends them to the remaining
   members. An edit the leaver made offline before leaving but uploaded after does not reach the copies.
-  The batch commits only once no live meal there follows a leaver's recipe any more, and only with whole
-  copies. A departure never waits for content: a check-in whose version D1 lacks doesn't count, and a meal
-  whose recipe has no content left in D1 is deleted.
+  A departure ends one exact membership. The batch writes nothing unless that membership is still the one it
+  read and the household is still there, no live meal there follows the leaver's recipes any more, and every
+  copy is whole. Someone who joined again has a new membership, which an older departure leaves alone. A
+  member refresh changes nobody who joined or left after it asked WorkOS for the list.
+  A departure never waits for content. The copy shows, in this order, the version the meal resolves to without
+  the check-ins whose version D1 lacks, the newest version there is, or the recipe itself. A meal is deleted
+  only when D1 has none of these. When someone had already left, only what D1 had by then counts, because
+  later edits were never shared.
 - **Membership revoked on this device:** retain a read-only detached snapshot. It can be exported or
   explicitly forked with new IDs; it never uploads under the former household identity. When a local
   profile's membership ends, the device copies that household's meals of the profile's recipes, locally
@@ -407,9 +412,10 @@ A check-in on a recipe-following meal pins the version the meal resolves to as i
 `recipeVersionId` records it, and is null on a meal copy. The check-in is the person's own explicit write,
 and nothing else pins. From then on the meal resolves to that version (§5.3), whatever later happens to its
 date or its recipe, so history shows what was cooked. A check-in record or envelope without the field
-decodes to null. The Worker keeps a pin only when it names a version of the meal's own recipe. While that
+decodes to null. The Worker keeps a pin only when it names a version of the recipe the meal has as the check-in
+is stored. One that was already stored also stays once its meal is gone or its recipe is purged. While the
 version has not reached D1, the check-in gets no receipt and the device sends it again later; the rest of the
-push goes on.
+push or backfill goes on.
 
 ### 5.5 Catalog and preferences
 
@@ -694,7 +700,8 @@ and other parts. A recipe also stays its owner's while a version of it remains. 
 its SQL, and the batch commits only while no row it writes belongs to someone else. Otherwise nothing changes,
 no change is recorded, and the mutation gets a rejected receipt: `recipe_not_owned`,
 `catalog_row_not_editable`, or `record_not_owned`. The rest of the push goes on. `owned-rows.ts` holds the
-rule for live pushes, backfill, and MCP tools alike.
+rule for live pushes, backfill, and MCP tools alike. A recipe, version, or meal that gives two of its parts of
+one kind the same ID is rejected as `part_id_repeated`, because D1 can hold only one of them.
 
 ### 8.2 Ordering and reconciliation
 
@@ -723,7 +730,8 @@ Interactive outbox mutations run first. Historical current-state backfill sends 
 256 KiB once per 30 seconds while foregrounded and online, pauses for `Save-Data`, and persists every
 checkpoint. Priority is upcoming/recent meals and referenced recipes, then older meals, recipes, and focused
 check-ins. A profile's recipe versions backfill before its recipes, so the Worker holds a recipe's versions
-when it compares the recipe with its newest one (§5.2). It never reconstructs edit history Maal did not store.
+when it compares the recipe with its newest one (§5.2). A household record that gets no receipt waits until the
+others have gone. It never reconstructs edit history Maal did not store.
 
 Ordinary changes remain 90 days; tombstones remain one year. A cursor below the retained floor receives
 `bootstrap_required`. A server-acknowledged local ID absent from the authoritative snapshot is deleted, not
