@@ -16,7 +16,7 @@ import {
 	schemaFingerprint
 } from './d1-test-migrations.js';
 
-const SCHEMA_FINGERPRINT = '2b7e60d11b9de8fcef5d45b1db2562444e1563c167774ff27cdb1a282e64023a';
+const SCHEMA_FINGERPRINT = '9ebd229468c83ebf35d6b238a74bb12894e64637f82e0e522b507fdacd705d79';
 
 const instances: Miniflare[] = [];
 
