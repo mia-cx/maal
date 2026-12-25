@@ -73,7 +73,7 @@ A deleted recipe or meal that a recent edit brought back. It returns like a reco
 _Avoid_: Restored record (that is a recipe brought back from the bin)
 
 **Catalog**:
-The one global set of foods, units, their aliases, and food weights. No part of it belongs to a person or a household.
+The one global set of foods, units, their aliases, and food weights. No part of it belongs to a person or a household. A household-only entry sits beside it.
 _Avoid_: Taxonomy (in product text), custom foods
 
 **Alias**:
@@ -87,6 +87,10 @@ _Avoid_: Density
 **Contribution**:
 A catalog row someone submitted, new or as a correction. It is in review until approved, and its submitter and their households can use it meanwhile.
 _Avoid_: Custom food, household alias
+
+**Household-only entry**:
+A food, unit, alias or food weight that one household keeps to itself. Any member can change it, it stays when the person who added it leaves, and nobody reviews it.
+_Avoid_: Private food, custom food
 
 **In production**:
 The status of a catalog row that everyone sees.

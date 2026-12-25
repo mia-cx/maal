@@ -748,8 +748,11 @@
 							disabled={readOnly}
 							placeholder={m.household_select_locale()}
 							searchPlaceholder={m.household_search_locales()}
-							allowCustom
-							customOptionLabel={(input) => m.household_use_custom_locale({ locale: input })}
+							addLabel={(input) => m.household_use_custom_locale({ locale: input })}
+							onadd={async (input) => {
+								locale = input;
+								return true;
+							}}
 						/>
 					</label>
 					<label class="grid min-w-0 gap-1 text-xs font-medium">

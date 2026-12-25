@@ -258,6 +258,10 @@ const planRecipeOn = async (page: Page, date: string) => {
 	const targetDay = page.locator(`[data-meal-drop-date="${date}"]`).first();
 	await dragTo(page, recipeCard, targetDay);
 	await expect(targetDay).toContainText('Gingery chicken rice bowls');
+	// The day shows the meal before it is saved, and a reload in between would lose it.
+	await expect
+		.poll(async () => (await readStore(page, 'meals')).some((meal) => meal.date === date))
+		.toBe(true);
 	return { targetDay };
 };
 
@@ -758,7 +762,9 @@ test.describe('meal sheet', () => {
 		await page.goto('/menu');
 		await page.getByRole('button', { name: 'Open Gingery chicken rice bowls' }).click();
 		await expect(page.getByLabel('Ingredient 1 amount')).toHaveValue('400');
-		await expect(page.getByLabel('Ingredient 1 unit')).toHaveValue('g');
+		await expect(
+			page.getByRole('button', { name: 'Ingredient 1 unit: g', exact: true })
+		).toBeVisible();
 	});
 
 	test('shows meal sheet temperatures in the household’s preferred unit', async ({ page }) => {

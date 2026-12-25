@@ -1,6 +1,7 @@
-import type { MaalDatabase } from '$lib/client/local/database.js';
+import { showsInHousehold } from '$lib/client/local/catalog-usage.js';
+import { catalogReady, unitsReady, type MaalDatabase } from '$lib/client/local/database.js';
 import { regionalUnitsFor } from '$lib/domain/taxonomy/regional-units.js';
-import type { FoodWeight, UnitAlias } from '$lib/domain/taxonomy/schema.js';
+import type { CatalogRow, FoodWeight, UnitAlias } from '$lib/domain/taxonomy/schema.js';
 import type { RecipeCatalog } from '$lib/recipes/source-normalization.js';
 import { localeRank, normalizedAlias } from '$lib/taxonomy/aliases.js';
 import type { EffectiveTaxonomyPreferences, FoodMeasures } from '$lib/taxonomy/preferences.js';
@@ -51,6 +52,8 @@ export const loadEffectiveTaxonomyPreferences = async (
 		locale
 	}: { workosUserId: string; householdId: string; locale: string }
 ): Promise<EffectiveTaxonomyPreferences> => {
+	const showsHere = showsInHousehold(householdId);
+	const activeHere = <T extends CatalogRow>(rows: readonly T[]) => active(rows).filter(showsHere);
 	const [
 		memberships,
 		units,
@@ -64,10 +67,11 @@ export const loadEffectiveTaxonomyPreferences = async (
 		tastes
 	] = await Promise.all([
 		database.memberships.where('householdId').equals(householdId).toArray(),
-		database.units.toArray().then(active),
-		database.unitAliases.toArray().then(active),
-		database.foods.toArray().then(active),
-		database.foodWeights.toArray(),
+		// Filtering in the database reads one row at a time, which is slow for this many.
+		database.units.toArray().then(activeHere),
+		database.unitAliases.toArray().then(activeHere),
+		database.foods.toArray().then(activeHere),
+		database.foodWeights.toArray().then((rows) => rows.filter(showsHere)),
 		database.userUnitDisplayPreferences.where({ workosUserId }).toArray().then(active),
 		database.householdUnitDisplayPreferences.where({ householdId }).toArray().then(active),
 		database.userFoodDisplayPreferences.where({ workosUserId }).toArray().then(active),
@@ -151,11 +155,17 @@ export const loadEffectiveTaxonomyPreferences = async (
 			}
 		)
 	);
-	const foodAliases = await database.foodAliases.bulkGet(
-		[...chosenFoods.values()].map(({ preferredFoodAliasId }) => preferredFoodAliasId ?? '')
-	);
+	// Even an empty read of the food names waits for the batch that is installing.
+	const foodAliases =
+		chosenFoods.size === 0
+			? []
+			: await database.foodAliases.bulkGet(
+					[...chosenFoods.values()].map(({ preferredFoodAliasId }) => preferredFoodAliasId ?? '')
+				);
 	const foodNameById = new Map(
-		foodAliases.flatMap((row) => (row && row.deletedAt === null ? [[row.id, row.alias]] : []))
+		foodAliases.flatMap((row) =>
+			row && row.deletedAt === null && showsHere(row) ? [[row.id, row.alias]] : []
+		)
 	);
 	const measuresOf = (foodId: string): FoodMeasures => {
 		const choice = chosenFoods.get(foodId);
@@ -210,11 +220,43 @@ export const loadEffectiveTaxonomyPreferences = async (
 	};
 };
 
-/** The catalog that someone's recipes are read with: also what their households have in review. */
+/**
+ * The part of the catalog a save reads: amounts, units and temperatures, and of the foods only those
+ * someone picked for a line. The words of the other lines get their foods after the save, with
+ * `linkRecipeFoods`, so nobody waits for thousands of names.
+ */
+export const loadUnitCatalog = async (
+	database: MaalDatabase,
+	workosUserId: string,
+	lines: readonly { readonly foodId?: string }[] = []
+): Promise<RecipeCatalog> => {
+	await unitsReady(database);
+	const picked = lines.flatMap(({ foodId }) => foodId ?? []);
+	const [memberships, units, unitAliases, foods] = await Promise.all([
+		database.memberships.toArray(),
+		database.units.toArray(),
+		database.unitAliases.toArray(),
+		// Even an empty read of the foods waits for the batch that is installing.
+		picked.length === 0 ? [] : database.foods.bulkGet(picked)
+	]);
+	const usable = usableRows(workosUserId, memberships);
+	return {
+		units: usable(units),
+		unitAliases: usable(unitAliases),
+		foods: usable(foods.flatMap((food) => food ?? [])),
+		foodAliases: []
+	};
+};
+
+/**
+ * The whole catalog that someone's recipes are read with: also what their households have in review.
+ * It waits until the foods are installed, so never call it while a person waits.
+ */
 export const loadRecipeCatalog = async (
 	database: MaalDatabase,
 	workosUserId: string
 ): Promise<RecipeCatalog> => {
+	await catalogReady(database);
 	const [memberships, units, unitAliases, foods, foodAliases] = await Promise.all([
 		database.memberships.toArray(),
 		database.units.toArray(),

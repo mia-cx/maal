@@ -1,7 +1,7 @@
 import { Schema } from 'effect';
 
 import { createDecodedLiveQuery } from '$lib/client/local/live-query.js';
-import type { MaalDatabase } from '$lib/client/local/database.js';
+import { catalogReady, unitsReady, type MaalDatabase } from '$lib/client/local/database.js';
 import { derivedId } from '$lib/domain/contracts/derived-id.js';
 import { TaxonomyInvariantError } from '$lib/domain/contracts/errors.js';
 import {
@@ -20,10 +20,11 @@ import {
 } from './commands.js';
 import {
 	PRESET_BASE_UNIT_IDS,
-	loadTaxonomyOptions,
-	readTaxonomySnapshot,
-	usableCatalog,
-	type TaxonomyOptions
+	loadFoodOptions,
+	loadUnitOptions,
+	usableInHousehold,
+	type FoodOptions,
+	type UnitOptions
 } from './queries.js';
 
 export type UnitOverrideInput = { baseUnit: string; preferredUnitAlias: string };
@@ -42,7 +43,7 @@ export type DisplayOverrideRows = {
 
 export type HouseholdTaxonomyEditorView = {
 	displayOverrideRows: DisplayOverrideRows;
-	taxonomyOptions: TaxonomyOptions;
+	unitOptions: UnitOptions;
 };
 
 export type HouseholdTaxonomyEditorParams = {
@@ -62,7 +63,24 @@ export type SaveHouseholdDisplayOverridesInput = {
 const TaxonomyOptionSchema = Schema.Struct({
 	value: Schema.String,
 	label: Schema.String,
-	keywords: Schema.optional(Schema.Array(Schema.String))
+	keywords: Schema.optional(Schema.Array(Schema.String)),
+	of: Schema.optional(Schema.String)
+});
+
+export const UnitOptionsSchema = Schema.Struct({
+	weightPresetOptions: Schema.Array(TaxonomyOptionSchema),
+	volumePresetOptions: Schema.Array(TaxonomyOptionSchema),
+	temperaturePresetOptions: Schema.Array(TaxonomyOptionSchema),
+	baseUnitOptions: Schema.Array(TaxonomyOptionSchema),
+	unitAliasOptions: Schema.Array(TaxonomyOptionSchema),
+	measureUnitOptions: Schema.Array(TaxonomyOptionSchema),
+	ingredientUnitOptions: Schema.Array(TaxonomyOptionSchema),
+	sizeUnitOptions: Schema.Array(TaxonomyOptionSchema)
+});
+
+export const FoodOptionsSchema = Schema.Struct({
+	foodOptions: Schema.Array(TaxonomyOptionSchema),
+	foodAliasOptions: Schema.Array(TaxonomyOptionSchema)
 });
 
 const DisplayOverrideRowsSchema = Schema.Struct({
@@ -84,31 +102,24 @@ const DisplayOverrideRowsSchema = Schema.Struct({
 
 const HouseholdTaxonomyEditorViewSchema = Schema.Struct({
 	displayOverrideRows: DisplayOverrideRowsSchema,
-	taxonomyOptions: Schema.Struct({
-		weightPresetOptions: Schema.Array(TaxonomyOptionSchema),
-		volumePresetOptions: Schema.Array(TaxonomyOptionSchema),
-		temperaturePresetOptions: Schema.Array(TaxonomyOptionSchema),
-		baseUnitOptions: Schema.Array(TaxonomyOptionSchema),
-		unitAliasOptions: Schema.Array(TaxonomyOptionSchema),
-		measureUnitOptions: Schema.Array(TaxonomyOptionSchema),
-		foodOptions: Schema.Array(TaxonomyOptionSchema),
-		foodAliasOptions: Schema.Array(TaxonomyOptionSchema)
-	})
+	unitOptions: UnitOptionsSchema
 });
 
 export const emptyHouseholdTaxonomyEditorView = (): HouseholdTaxonomyEditorView => ({
 	displayOverrideRows: { unitOverrides: [], ingredientOverrides: [] },
-	taxonomyOptions: {
+	unitOptions: {
 		weightPresetOptions: [],
 		volumePresetOptions: [],
 		temperaturePresetOptions: [],
 		baseUnitOptions: [],
 		unitAliasOptions: [],
 		measureUnitOptions: [],
-		foodOptions: [],
-		foodAliasOptions: []
+		ingredientUnitOptions: [],
+		sizeUnitOptions: []
 	}
 });
+
+export const emptyFoodOptions = (): FoodOptions => ({ foodOptions: [], foodAliasOptions: [] });
 
 const active = <T extends { deletedAt: string | null }>(rows: readonly T[]): T[] =>
 	rows.filter((row) => row.deletedAt === null);
@@ -144,9 +155,12 @@ export const loadDisplayOverrideRows = async (
 		database.unitAliases.bulkGet(
 			unitPreferences.map(({ preferredUnitAliasId }) => preferredUnitAliasId ?? '')
 		),
-		database.foodAliases.bulkGet(
-			foodPreferences.map(({ preferredFoodAliasId }) => preferredFoodAliasId ?? '')
-		)
+		// Even an empty read of the food names waits for the batch that is installing.
+		foodPreferences.length === 0
+			? []
+			: database.foodAliases.bulkGet(
+					foodPreferences.map(({ preferredFoodAliasId }) => preferredFoodAliasId ?? '')
+				)
 	]);
 	const result: {
 		preferredMassUnit?: string;
@@ -185,11 +199,11 @@ export const loadHouseholdTaxonomyEditorView = async (
 	database: MaalDatabase,
 	params: HouseholdTaxonomyEditorParams
 ): Promise<HouseholdTaxonomyEditorView> => {
-	const [displayOverrideRows, taxonomyOptions] = await Promise.all([
+	const [displayOverrideRows, unitOptions] = await Promise.all([
 		loadDisplayOverrideRows(database, params.householdId, params.locale),
-		loadTaxonomyOptions(database, params)
+		loadUnitOptions(database, params)
 	]);
-	return { displayOverrideRows, taxonomyOptions };
+	return { displayOverrideRows, unitOptions };
 };
 
 export const createHouseholdTaxonomyEditorLiveQuery = (
@@ -203,7 +217,26 @@ export const createHouseholdTaxonomyEditorLiveQuery = (
 		query: () => loadHouseholdTaxonomyEditorView(database, params)
 	});
 
-/** The usable catalog alias this text names, preferring one in production over one in review. */
+/**
+ * The foods the settings form offers, apart from its units: reading them is slow. Wait for
+ * `catalogReady` first, or this reads them again after every batch of the install.
+ */
+export const createFoodOptionsLiveQuery = (
+	database: MaalDatabase,
+	params: HouseholdTaxonomyEditorParams
+) =>
+	createDecodedLiveQuery({
+		database,
+		schema: FoodOptionsSchema,
+		initialValue: emptyFoodOptions(),
+		query: () => loadFoodOptions(database, params)
+	});
+
+/**
+ * The usable catalog alias this text names, preferring the household's language, then one in
+ * production over one in review. A saved name can be in another language. That one must be found too,
+ * or saving would submit the text as a new name and share one the household keeps.
+ */
 const findAlias = <T extends UnitAlias | FoodAlias>(
 	rows: readonly T[],
 	alias: string,
@@ -211,16 +244,15 @@ const findAlias = <T extends UnitAlias | FoodAlias>(
 ): T | undefined => {
 	const localeSet = new Set(localeFallbacks(locale));
 	const matches = rows.filter(
-		(row) =>
-			row.sourceDomain === null &&
-			localeSet.has(row.locale) &&
-			normalizedAlias(row.alias) === normalizedAlias(alias)
+		(row) => row.sourceDomain === null && normalizedAlias(row.alias) === normalizedAlias(alias)
 	);
+	const spoken = matches.filter((row) => localeSet.has(row.locale));
+	const candidates = spoken.length > 0 ? spoken : matches;
 	return (
 		bestLocaleRow(
-			matches.filter(({ status }) => status === 'in_production'),
+			candidates.filter(({ status }) => status === 'in_production'),
 			locale
-		) ?? bestLocaleRow(matches, locale)
+		) ?? bestLocaleRow(candidates, locale)
 	);
 };
 
@@ -260,12 +292,10 @@ const saveUnitFamily = async (
 			active(saved).map(({ preferredUnitAliasId }) => preferredUnitAliasId ?? '')
 		)
 	).filter((row) => row !== undefined);
-	const { unitAliases } = await usableCatalog(
-		database,
-		await readTaxonomySnapshot(database),
-		params
+	const usable = await usableInHousehold(database, params);
+	const inFamily = usable(await database.unitAliases.toArray()).filter(
+		(row) => row.baseUnitId === baseUnitId
 	);
-	const inFamily = unitAliases.filter((row) => row.baseUnitId === baseUnitId);
 
 	const kept = new Set<string>();
 	for (const name of params.entered) {
@@ -327,18 +357,13 @@ const saveFoodDisplayOverride = async (
 			: undefined;
 	const keepsName = inUse && normalizedAlias(inUse.alias) === normalizedAlias(aliasText);
 	if (keepsName && existing?.preferredMeasureUnitId === measureUnit.id) return;
-	const { foodAliases } = await usableCatalog(
-		context.database,
-		await readTaxonomySnapshot(context.database),
-		params
+	const usable = await usableInHousehold(context.database, params);
+	const foodNames = usable(
+		await context.database.foodAliases.filter((row) => row.foodId === baseFood).toArray()
 	);
 	const alias =
 		(keepsName ? inUse : undefined) ??
-		findAlias(
-			foodAliases.filter((row) => row.foodId === baseFood),
-			aliasText,
-			params.locale
-		) ??
+		findAlias(foodNames, aliasText, params.locale) ??
 		(await submitCatalogRow(context, 'foodAlias', {
 			submittedByUserId: params.workosUserId,
 			foodId: baseFood,
@@ -366,6 +391,8 @@ export const saveHouseholdDisplayOverrides = async (
 	params: HouseholdTaxonomyEditorParams,
 	input: SaveHouseholdDisplayOverridesInput
 ): Promise<void> => {
+	await unitsReady(context.database);
+	const shown = await loadDisplayOverrideRows(context.database, params.householdId, params.locale);
 	const presetRows = [
 		{ baseUnit: WEIGHT_FAMILY, preferredUnitAlias: input.preferredMassUnit.trim() },
 		{ baseUnit: VOLUME_FAMILY, preferredUnitAlias: input.preferredVolumeUnit.trim() },
@@ -381,11 +408,22 @@ export const saveHouseholdDisplayOverrides = async (
 	if (unitRows.some((row) => !row.baseUnit || !row.preferredUnitAlias)) {
 		invalid('Unit override rows must be complete.');
 	}
-	const ingredientRows = input.ingredientOverrides.map((row) => ({
+	const enteredFoods = input.ingredientOverrides.map((row) => ({
 		baseFood: row.baseFood.trim(),
 		preferredFoodAlias: row.preferredFoodAlias.trim(),
 		preferredMeasureUnit: row.preferredMeasureUnit.trim()
 	}));
+	const ingredientRows = enteredFoods.filter(
+		(row) =>
+			!shown.ingredientOverrides.some(
+				(saved) =>
+					saved.baseFood === row.baseFood &&
+					saved.preferredFoodAlias === row.preferredFoodAlias &&
+					saved.preferredMeasureUnit === row.preferredMeasureUnit
+			)
+	);
+	// Only a changed food needs the foods, so choosing units does not wait for them to install.
+	if (ingredientRows.length > 0) await catalogReady(context.database);
 	if (
 		ingredientRows.some(
 			(row) => !row.baseFood || !row.preferredFoodAlias || !row.preferredMeasureUnit
@@ -415,7 +453,6 @@ export const saveHouseholdDisplayOverrides = async (
 		})
 	);
 
-	const shown = await loadDisplayOverrideRows(context.database, params.householdId, params.locale);
 	const shownUnits = Map.groupBy(
 		[
 			{ baseUnit: WEIGHT_FAMILY, preferredUnitAlias: shown.preferredMassUnit },
@@ -449,7 +486,7 @@ export const saveHouseholdDisplayOverrides = async (
 	for (const row of ingredientRows) {
 		await saveFoodDisplayOverride(context, { ...params, row });
 	}
-	const desiredFoodIds = new Set(ingredientRows.map((row) => row.baseFood));
+	const desiredFoodIds = new Set(enteredFoods.map((row) => row.baseFood));
 	const obsoleteFoodRows = active(
 		await context.database.householdFoodDisplayPreferences
 			.where('householdId')

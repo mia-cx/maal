@@ -17,6 +17,7 @@ import {
 	type StoredMeal
 } from '$lib/domain/meals/schema.js';
 import type { RecipeVersion } from '$lib/domain/recipes/versions.js';
+import { isCatalogEntityKind, type CatalogRow } from '$lib/domain/taxonomy/schema.js';
 import type { MutationReceipt } from '$lib/sync/contracts.js';
 import {
 	RECIPE_NOT_SHARED,
@@ -60,7 +61,15 @@ import {
 	sharedVersionSnapshot,
 	sharedVersionStatements
 } from './recipe-versions.js';
-import { activeMemberIds, readHouseholdCatalog, requireCatalogRows } from './catalog.js';
+import {
+	CATALOG_TABLES,
+	CATALOG_TABLE_COLUMNS,
+	activeMemberIds,
+	catalogRowFromD1,
+	readHouseholdCatalog,
+	refuseCatalogWrite,
+	requireCatalogRows
+} from './catalog.js';
 import { incomingWinsHistoricalConflict, type WinningClock } from './reconciliation.js';
 import { sharedSnapshot } from './shared-changes.js';
 import {
@@ -119,6 +128,7 @@ interface StoredChangePayload {
 }
 
 const HOUSEHOLD_TABLES = {
+	...CATALOG_TABLES,
 	household: 'households',
 	householdAppliance: 'household_appliances',
 	householdFoodDisplayPreference: 'household_food_display_overrides',
@@ -126,6 +136,7 @@ const HOUSEHOLD_TABLES = {
 } as const;
 
 const HOUSEHOLD_TABLE_COLUMNS = {
+	...CATALOG_TABLE_COLUMNS,
 	household: [
 		'householdId',
 		'name',
@@ -761,7 +772,7 @@ const readSnapshotChanges = async (
 							...sidecars.get(entityId)
 						};
 		} else {
-			const record = camelize(row);
+			const record = isCatalogEntityKind(entityKind) ? catalogRowFromD1(row) : camelize(row);
 			if (entityKind === 'householdAppliance') record.available = record.available === 1;
 			aggregate = { ...record, conflictClocks: clocks };
 		}
@@ -1233,6 +1244,15 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 					.first<{ present: number }>();
 				if (!currentMember) return rejected('planned_cook_not_member');
 			}
+		}
+		if (isCatalogEntityKind(input.mutation.entityKind)) {
+			const refusal = await refuseCatalogWrite(
+				this.database,
+				input.mutation.entityKind,
+				{ scopeKind: 'household', scopeId: input.householdId },
+				decodedIncoming.aggregate as unknown as CatalogRow
+			);
+			if (refusal !== null) return rejected(refusal);
 		}
 		if (input.mutation.entityKind === 'meal') {
 			const incoming = decodedIncoming.aggregate as unknown as StoredMeal;
