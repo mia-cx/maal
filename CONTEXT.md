@@ -96,6 +96,18 @@ _Avoid_: Private food, custom food
 The status of a catalog row that everyone sees.
 _Avoid_: Accepted, published
 
+**Batch**:
+One cooking session that makes a dish for more portions than are eaten that day.
+_Avoid_: Meal prep (in product text), bulk meal
+
+**Portion**:
+A share of a batch eaten on its cooking day or later. A later day with a portion needs no groceries and no cooking.
+_Avoid_: Leftover, serving (that is the amount a recipe is scaled to)
+
+**Sponsored default**:
+The product a brand pays for to be the first choice for a food, until the household has any preference about it.
+_Avoid_: Recommended product, best match, partner product
+
 **Portable archive**:
 A file through which a person can export and later restore their locally available Maal data without remote synchronization.
 _Avoid_: Cloud backup, database dump
