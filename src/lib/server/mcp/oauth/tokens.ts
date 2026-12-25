@@ -1,7 +1,7 @@
 import { uuidv7 } from 'uuidv7';
 
 import { MCP_ACCESS_TOKEN_PREFIX, type MaalApiScope, type McpKeyPreset } from '../contracts.js';
-import { hashMcpKey, McpKeyRepository, randomMcpSecret } from '../keys.js';
+import { decodeScopes, hashMcpKey, McpKeyRepository, randomMcpSecret } from '../keys.js';
 import { oauthError } from './contracts.js';
 
 const MINUTE_MS = 60_000;
@@ -228,6 +228,9 @@ export class OAuthTokenRepository {
 	 * Uses up a code or refresh token and stores what replaces it, in one step. Only the first use
 	 * stores `refreshToken`, so one line of refresh tokens remains. A later use gets an access token
 	 * only if it brings that same `refreshToken`, and null otherwise.
+	 *
+	 * Nothing else may touch D1 before the answer: if that failed, the client would never get its tokens,
+	 * and its retry would look like a stolen code.
 	 */
 	private async issue(
 		row: TokenRow,
@@ -238,7 +241,7 @@ export class OAuthTokenRepository {
 		const accessToken = randomMcpSecret(MCP_ACCESS_TOKEN_PREFIX);
 		const refreshHash = await hashMcpKey(refreshToken);
 		const connectionExpiresAt = later(now, CONNECTION_IDLE_LIFETIME_MS);
-		const [, , issued] = await this.database.batch([
+		const [, , issued, , , connection] = await this.database.batch<{ scopes: string }>([
 			this.database
 				.prepare(
 					`INSERT INTO mcp_oauth_tokens
@@ -274,19 +277,27 @@ export class OAuthTokenRepository {
 				),
 			this.database
 				.prepare('UPDATE mcp_keys SET expires_at = ? WHERE id = ? AND revoked_at IS NULL')
-				.bind(connectionExpiresAt, row.connection_id)
+				.bind(connectionExpiresAt, row.connection_id),
+			// The nightly job deletes a registration that never got tokens after a week.
+			this.database
+				.prepare(
+					`UPDATE mcp_oauth_clients SET last_used_at = ?1
+					 WHERE id = ?2 AND EXISTS (SELECT 1 FROM mcp_oauth_tokens WHERE token_hash = ?3)`
+				)
+				.bind(now, row.oauth_client_id, refreshHash),
+			this.database
+				.prepare('SELECT scopes FROM mcp_keys WHERE id = ? AND revoked_at IS NULL')
+				.bind(row.connection_id)
 		]);
 		if (!issued?.meta.changes) return null;
-		const connection = await this.keys.byId(row.owner_user_id, row.connection_id);
-		if (!connection || connection.revokedAt !== null) {
-			throw oauthError('invalid_grant', 'This agent was disconnected.');
-		}
+		const scopes = connection?.results[0]?.scopes;
+		if (scopes === undefined) throw oauthError('invalid_grant', 'This agent was disconnected.');
 		return {
 			access_token: accessToken,
 			token_type: 'Bearer',
 			expires_in: ACCESS_TOKEN_LIFETIME_MS / 1_000,
 			refresh_token: refreshToken,
-			scope: connection.scopes.join(' ')
+			scope: decodeScopes(scopes).join(' ')
 		};
 	}
 }

@@ -154,26 +154,22 @@ const token = async (context: EndpointContext) => {
 	if (grantType !== 'authorization_code' && grantType !== 'refresh_token') {
 		throw oauthError('unsupported_grant_type', 'Use authorization_code or refresh_token.');
 	}
-	const clients = new OAuthClientRepository(environment.DB);
-	await clients.authenticate(client.clientId, client.secret);
+	await new OAuthClientRepository(environment.DB).authenticate(client.clientId, client.secret);
 	const tokens = new OAuthTokenRepository(environment.DB);
-	const issued =
-		grantType === 'authorization_code'
-			? await tokens.exchangeCode({
-					code: required(form, 'code'),
-					clientId: client.clientId,
-					redirectUri: form.get('redirect_uri'),
-					codeVerifier: required(form, 'code_verifier'),
-					now
-				})
-			: await tokens.refresh({
-					refreshToken: required(form, 'refresh_token'),
-					clientId: client.clientId,
-					secret: readAuthSlotConfig(environment).cookiePassword,
-					now
-				});
-	await clients.touch(client.clientId, now);
-	return issued;
+	return grantType === 'authorization_code'
+		? tokens.exchangeCode({
+				code: required(form, 'code'),
+				clientId: client.clientId,
+				redirectUri: form.get('redirect_uri'),
+				codeVerifier: required(form, 'code_verifier'),
+				now
+			})
+		: tokens.refresh({
+				refreshToken: required(form, 'refresh_token'),
+				clientId: client.clientId,
+				secret: readAuthSlotConfig(environment).cookiePassword,
+				now
+			});
 };
 
 const revoke = async ({ request, environment, now }: EndpointContext) => {

@@ -184,13 +184,4 @@ export class OAuthClientRepository {
 			.first<{ id: string }>();
 		if (!row) throw oauthError('invalid_client', 'The client ID or client secret is wrong.');
 	}
-
-	/** Records that a client got tokens. The nightly job deletes a client that never did after a week. */
-	async touch(clientId: string, now: string): Promise<void> {
-		if (isMetadataDocumentId(clientId)) return;
-		await this.database
-			.prepare('UPDATE mcp_oauth_clients SET last_used_at = ? WHERE id = ?')
-			.bind(now, clientId)
-			.run();
-	}
 }

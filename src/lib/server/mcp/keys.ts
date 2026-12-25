@@ -74,7 +74,7 @@ export const randomMcpSecret = (prefix: string): string => {
 
 const randomKey = (): string => randomMcpSecret(MCP_KEY_PREFIX);
 
-const decodeScopes = (encoded: string): readonly MaalApiScope[] => {
+export const decodeScopes = (encoded: string): readonly MaalApiScope[] => {
 	const decoded = Effect.runSync(decodeMcpScopes(encoded));
 	if (!decoded.every((scope) => scopeSet.has(scope))) throw new TypeError('Invalid MCP scope row.');
 	return Schema.decodeUnknownSync(Schema.Array(Schema.Literal(...MAAL_API_SCOPES)))(decoded);

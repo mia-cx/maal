@@ -702,6 +702,48 @@ describe('codes and tokens', () => {
 		}
 	});
 
+	test('a client gets its tokens even when D1 fails right after storing them', async () => {
+		const { client_id: clientId } = (await (
+			await maal(
+				new Request(`${ORIGIN}/register`, {
+					method: 'POST',
+					headers: { 'content-type': 'application/json' },
+					body: JSON.stringify({ redirect_uris: [CALLBACK], token_endpoint_auth_method: 'none' })
+				})
+			)
+		).json()) as { client_id: string };
+		const back = await connect(authorizeUrl({ client_id: clientId }));
+		let stored = false;
+		const failing = {
+			prepare: (query: string) => {
+				if (stored) throw new Error('D1 is down');
+				return database.prepare(query);
+			},
+			batch: async (statements: D1PreparedStatement[]) => {
+				if (stored) throw new Error('D1 is down');
+				const results = await database.batch(statements);
+				stored = true;
+				return results;
+			}
+		} as unknown as D1Database;
+		const answer = await answerOAuthClient(
+			new Request(`${ORIGIN}/token`, {
+				method: 'POST',
+				headers: { 'content-type': 'application/x-www-form-urlencoded' },
+				body: new URLSearchParams({
+					grant_type: 'authorization_code',
+					code: back.searchParams.get('code')!,
+					client_id: clientId,
+					code_verifier: VERIFIER
+				}).toString()
+			}),
+			{ ...environment(), DB: failing }
+		);
+		expect(stored).toBe(true);
+		expect(answer?.status).toBe(200);
+		expect((await useMcp(((await answer!.json()) as Tokens).access_token)).status).toBe(200);
+	});
+
 	test('a code expires after ten minutes', async () => {
 		const code = (await connect(authorizeUrl())).searchParams.get('code')!;
 		advance(10 * 60_000);
