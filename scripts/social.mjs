@@ -23,7 +23,7 @@ try {
 			.home header nav, .hero a, .hero .choice label, .hero .sparkles { display: none }
 			.home .hero { --plate-size: 198px; --seat-width: 225px; --cat-size: 325px; padding: 0 }
 			.hero .invitation { position: absolute; top: 155px; left: 67px; padding: 0; text-align: left }
-			.hero h1 { font-size: 71px }
+			.hero h1 { font-size: 66px }
 			.hero .slot { margin-left: 0 }
 			.hero .slot input:checked + .choice { grid-template-columns: max-content }
 			.hero .phrase { font-size: 1em }
