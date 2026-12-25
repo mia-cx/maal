@@ -21,7 +21,8 @@
 		sourceUrlCanImport,
 		importBusy,
 		importError,
-		importSourceUrl
+		importSourceUrl,
+		onupload
 	}: {
 		title: string;
 		sourceUrl: string;
@@ -40,6 +41,7 @@
 		importBusy: boolean;
 		importError: string | null;
 		importSourceUrl: () => void;
+		onupload?: (file: File) => Promise<string>;
 	} = $props();
 </script>
 
@@ -98,7 +100,7 @@
 		<textarea bind:value={description} rows="4" class={textareaClass}></textarea>
 	</label>
 
-	<RecipeImageField bind:image {title} />
+	<RecipeImageField bind:image {title} {onupload} />
 
 	<div class="grid gap-3 sm:grid-cols-3">
 		<label class="grid gap-1 text-xs font-medium">

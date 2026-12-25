@@ -1,6 +1,6 @@
 import type { MaalDatabase } from '$lib/client/local/database.js';
 
-import { exportPortableArchive } from './archive.js';
+import { exportPortableArchive, type PortableExportOptions } from './archive.js';
 
 const safeFilePart = (value: string): string =>
 	value
@@ -27,12 +27,14 @@ export const downloadBlob = (blob: Blob, fileName: string): void => {
 /** Saves the profile's archive. Returns how many damaged records it had to leave out. */
 export const downloadPortableArchive = async (
 	database: MaalDatabase,
-	profileId: string
+	profileId: string,
+	options: Pick<PortableExportOptions, 'onPicturesLeftOut'> = {}
 ): Promise<number> => {
 	const profile = await database.profiles.get(profileId);
 	if (!profile) throw new TypeError('The export profile is no longer available.');
 	let leftOut = 0;
 	const blob = await exportPortableArchive(database, profileId, {
+		...options,
 		onLeftOut: (count) => {
 			leftOut = count;
 		}

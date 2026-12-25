@@ -3,7 +3,7 @@
 	import UploadIcon from '@lucide/svelte/icons/upload';
 	import MealPlate from '$lib/components/dashboard/meal-plate.svelte';
 	import { Input } from '$lib/components/ui/input';
-	import { drawings, isDrawingImage, recipeImageSrc } from '$lib/menu/recipe-image';
+	import { drawings, isLinkImage, recipeImageSrc } from '$lib/menu/recipe-image';
 
 	/** A recipe's picture: a drawing from the library, a link, or an upload. The plate shows it live. */
 	let {
@@ -55,7 +55,7 @@
 				{m.menu_image_url()}
 				<Input
 					type="url"
-					value={isDrawingImage(image) ? '' : image}
+					value={isLinkImage(image) ? image : ''}
 					oninput={(event) => (image = event.currentTarget.value)}
 				/>
 			</label>

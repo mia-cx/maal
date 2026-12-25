@@ -1,0 +1,81 @@
+import { uuidv7 } from 'uuidv7';
+
+import { asLocalCommitError } from '$lib/client/local/commands.js';
+import { runTrackedLocalCommit } from '$lib/client/local/commit-activity.js';
+import type { MaalDatabase } from '$lib/client/local/database.js';
+import type { UtcInstant } from '$lib/domain/contracts/primitives.js';
+import { PICTURE_SCHEME, pictureAddress, uploadedPictureId } from '$lib/domain/pictures.js';
+
+import { shrinkPicture } from './shrink.js';
+
+/** How long a picture may wait for the recipe it was chosen for to be saved. */
+const UNSAVED_PICTURE_MS = 24 * 60 * 60 * 1_000;
+
+/**
+ * Stores a photo on this device and returns the address a recipe keeps for it. `uploadUserId` is the
+ * person whose subscription, now or later, sends it to the server.
+ */
+export const savePicture = async (
+	database: MaalDatabase,
+	file: Blob,
+	uploadUserId: string
+): Promise<string> => {
+	const blob = await shrinkPicture(file);
+	const id = uuidv7();
+	try {
+		await runTrackedLocalCommit(database.name, 'save picture', () =>
+			database.pictures.add({
+				id,
+				blob,
+				createdAt: new Date().toISOString() as UtcInstant,
+				uploadUserId
+			})
+		);
+	} catch (error) {
+		throw asLocalCommitError(error, 'save picture');
+	}
+	return pictureAddress(id);
+};
+
+/** The uploaded pictures that recipes, their versions, and meals on this device show. */
+export const picturesInUse = async (database: MaalDatabase): Promise<Set<string>> => {
+	const addresses = await Promise.all([
+		database.recipes.where('imageUrl').startsWith(PICTURE_SCHEME).uniqueKeys(),
+		database.recipeVersions.where('recipe.imageUrl').startsWith(PICTURE_SCHEME).uniqueKeys(),
+		database.meals.where('imageUrl').startsWith(PICTURE_SCHEME).uniqueKeys()
+	]);
+	return new Set(addresses.flat().flatMap((address) => uploadedPictureId(address) ?? []));
+};
+
+const snapshotPicture = (snapshot: unknown): string | undefined => {
+	if (typeof snapshot !== 'object' || snapshot === null) return;
+	const { imageUrl, recipe } = snapshot as { imageUrl?: unknown; recipe?: unknown };
+	return uploadedPictureId(imageUrl) ?? snapshotPicture(recipe);
+};
+
+/**
+ * Deletes the pictures nothing on this device uses. One added after `before` stays, because its
+ * recipe may still be open in the editor.
+ */
+export const removeUnusedPictures = async (
+	database: MaalDatabase,
+	before = new Date(Date.now() - UNSAVED_PICTURE_MS).toISOString()
+): Promise<void> => {
+	const { pictures, recipes, recipeVersions, meals, outbox } = database;
+	await database.transaction('rw', pictures, recipes, recipeVersions, meals, outbox, async () => {
+		const used = await picturesInUse(database);
+		const unused = new Set(
+			(
+				await pictures.filter(({ id, createdAt }) => !used.has(id) && createdAt < before).toArray()
+			).map(({ id }) => id)
+		);
+		if (unused.size === 0) return;
+		// An edit that waits to upload can hold a record that is not in its store right now.
+		await outbox.each(({ snapshot, authoritativeSnapshot }) => {
+			for (const id of [snapshot, authoritativeSnapshot].map(snapshotPicture)) {
+				if (id) unused.delete(id);
+			}
+		});
+		await pictures.bulkDelete([...unused]);
+	});
+};

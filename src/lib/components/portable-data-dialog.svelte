@@ -51,6 +51,7 @@
 		recipeVersions: 'Recipe version',
 		meals: 'Meal',
 		mealCheckIns: 'Check-in',
+		pictures: 'Picture',
 		userAttributions: 'Person',
 		foods: 'Food',
 		foodAliases: 'Food name',
@@ -74,11 +75,16 @@
 		message = '';
 		failed = false;
 		try {
-			const leftOut = await downloadPortableArchive(database, profileId);
+			let pictures = 0;
+			const leftOut = await downloadPortableArchive(database, profileId, {
+				onPicturesLeftOut: (count) => (pictures = count)
+			});
 			message = [
 				'Your local archive is ready.',
 				leftOut === 1 ? '1 record is left out because of damage.' : '',
-				leftOut > 1 ? `${leftOut} records are left out because of damage.` : ''
+				leftOut > 1 ? `${leftOut} records are left out because of damage.` : '',
+				pictures === 1 ? '1 picture did not fit or is not on this device yet.' : '',
+				pictures > 1 ? `${pictures} pictures did not fit or are not on this device yet.` : ''
 			]
 				.filter(Boolean)
 				.join(' ');

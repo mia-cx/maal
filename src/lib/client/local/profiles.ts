@@ -6,6 +6,8 @@ import { DomainIdSchema, UtcInstantSchema } from '$lib/domain/contracts/primitiv
 import { ProfileSchema, type Profile } from '$lib/domain/household/contracts.js';
 import { StoredMealSchema, isRecipeFollowingMeal } from '$lib/domain/meals/schema.js';
 import type { CatalogRow } from '$lib/domain/taxonomy/schema.js';
+import { removeUnusedPictures } from '$lib/client/pictures/store.js';
+import { PHOTO_CACHE } from '$lib/pwa/photo-cache.js';
 
 import { catalogIdsInUse } from './catalog-usage.js';
 import type { MaalDatabase } from './database.js';
@@ -448,6 +450,10 @@ export const removeProfileFromDevice = async (
 			}
 		}
 	});
+
+	await removeUnusedPictures(database, new Date().toISOString());
+	// Nothing says whose recipes these photos belong to. The ones others still see load again.
+	await globalThis.caches?.delete(PHOTO_CACHE);
 
 	return { removedProfileId: profileId, removedHouseholdIds, retainedHouseholdIds };
 };

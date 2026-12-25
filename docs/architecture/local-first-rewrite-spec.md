@@ -15,9 +15,9 @@ multiple real local profiles, and file import/export work without a subscription
 plan adds every server-backed feature: D1 synchronization, cross-device household collaboration, MCP, and
 future remote compute or integrations.
 
-V1 includes profiles, recipes, meals, households, custom invite codes, import/export, focused check-ins, the
-implemented taxonomy and preferences, billing, sync, MCP, and PWA behavior. It excludes groceries, pantry,
-anonymous profiles, passkeys, owned-image ingestion/R2, external grocery integrations, bring-your-own storage,
+V1 includes profiles, recipes, meals, households, custom invite codes, import/export, focused check-ins,
+uploaded pictures, the implemented taxonomy and preferences, billing, sync, MCP, and PWA behavior. It excludes
+groceries, pantry, anonymous profiles, passkeys, external grocery integrations, bring-your-own storage,
 alternate identity providers, prototype-data migration, and marketing work.
 
 Portable file import/export is free and local. Importing a recipe from a remote URL is an existing core Maal
@@ -73,11 +73,14 @@ flowchart LR
 
 Cloudflare resource names describe the environment and never include an application or schema version:
 
-| Environment | Worker         | D1             |
-| ----------- | -------------- | -------------- |
-| Local       | `maal-local`   | `maal-local`   |
-| Staging     | `maal-staging` | `maal-staging` |
-| Production  | `maal`         | `maal-prod`    |
+| Environment | Worker         | D1             | R2                    |
+| ----------- | -------------- | -------------- | --------------------- |
+| Local       | `maal-local`   | `maal-local`   | `maal-local-images`   |
+| Staging     | `maal-staging` | `maal-staging` | `maal-staging-images` |
+| Production  | `maal`         | `maal-prod`    | `maal-images`         |
+
+A deploy fails while its R2 bucket does not exist. The buckets have no public address: only the Worker reads
+them.
 
 The tracked Wrangler configuration retains the existing staging and production D1 IDs. Future application and
 schema versions migrate these databases in place through the committed forward-only migration chain. They do
@@ -160,6 +163,8 @@ mapping only during migration. Server authorization uses permissions, not a trus
   The Worker writes the copies in the same D1 batch that ends the membership, guarded so that a household
   write committing in between makes it read again, and household sync sends them to the remaining
   members. An edit the leaver made offline before leaving but uploaded after does not reach the copies.
+  The batch also records which of the leaver's uploaded pictures the household's meals show, so the remaining
+  members keep seeing them (§7.6).
 - **Membership revoked on this device:** retain a read-only detached snapshot. It can be exported or
   explicitly forked with new IDs; it never uploads under the former household identity. When a local
   profile's membership ends, the device copies that household's meals of the profile's recipes, locally
@@ -236,7 +241,22 @@ pairs; action requires none of those payload fields.
 within the recipe.
 
 `Media`: `id`, `kind`, `position`, nullable `url`, `contentUrl`, `embedUrl`, `thumbnailUrl`, `name`, `caption`,
-`createdAt`. Kind is `image` or `video`; at least one URL form is required. V1 stores URLs only.
+`createdAt`. Kind is `image` or `video`; at least one URL form is required. Media rows hold URLs only.
+
+**Picture.** `imageUrl` holds the one picture a recipe or meal shows, as one of three kinds:
+
+- `maal-icon:<id>`: a drawing from Maal's own set, which ships with the app;
+- `maal-image:<id>`: an upload;
+- anything else: a link to a picture on another website.
+
+It syncs in the `header` group like any other field, and a meal copy takes it along. A drawing, link, or upload
+that can't be shown leaves the design for recipes without a picture.
+
+An upload is a UUIDv7 and a file, and it never changes: a new photo gets a new ID. The device draws the photo
+again before it stores it, with a longest side of at most 1,600 px, as WebP at quality 80. Safari can't write
+WebP, so it stores a JPEG at the same quality. Drawing it again removes the location and every other piece of
+metadata, and the device, the archive reader, and the Worker all refuse a file that has any. A file the browser
+can't read as an image is refused, and a full device fails like any other local command (§6).
 
 `NutritionFact`: `id`, `nutrient`, `schemaOrgProperty`, `originalText`, nullable `amount`, `unitId`,
 `baseAmount`, `baseUnitId`, required `locale`, `confidence`, `createdAt`, `updatedAt`. Nutrient is `calories`,
@@ -437,10 +457,11 @@ exact list; an index is added together with the query that needs it.
 | `memberships`          | `&membershipId`; compound unique `[householdId+workosUserId]`; index `[workosUserId+status]`.                                                                                |
 | `householdInvites`     | Safe remote summary only; raw code exists only at creation/share time. Index `householdId`.                                                                                  |
 | `householdAppliances`  | `&id`; unique `[householdId+appliance]`.                                                                                                                                     |
-| `recipes`              | Complete recipe aggregate; indexes `ownerUserId,*searchTokens`.                                                                                                              |
-| `recipeVersions`       | `&id`; index `recipeId`. Immutable versions of local profiles' recipes and versions shared with a household (§5.2, §8.7).                                                    |
-| `meals`                | Recipe-following meal or meal copy; indexes `householdId,[householdId+date],sourceRecipeId,deletedAt`.                                                                       |
+| `recipes`              | Complete recipe aggregate; indexes `ownerUserId,*searchTokens,imageUrl`.                                                                                                     |
+| `recipeVersions`       | `&id`; indexes `recipeId,recipe.imageUrl`. Immutable versions of local profiles' recipes and versions shared with a household (§5.2, §8.7).                                  |
+| `meals`                | Recipe-following meal or meal copy; indexes `householdId,[householdId+date],sourceRecipeId,deletedAt,imageUrl`.                                                              |
 | `mealCheckIns`         | Complete check-in; unique `[mealId+reporterUserId]`; index `mealId`.                                                                                                         |
+| `pictures`             | `&id`; index `uploadUserId`. The file of an uploaded picture (§5.2) and whose upload to the server is still to come (§8.9).                                                  |
 | catalog, preferences   | One store for each catalog table and preference in §5.5.                                                                                                                     |
 | `billingCapabilities`  | `&householdId`; status, grace/deadline, subscriber, price, period end, `validUntil`, source and stale state.                                                                 |
 | `mcpKeySummaries`      | `&id`; owner, label, preset, grant mode, scopes, selected household IDs, expiry/revocation/last-use. Never raw key/hash.                                                     |
@@ -454,6 +475,10 @@ exact list; an index is added together with the query that needs it.
 Every aggregate is a versioned Effect envelope. Conflict clocks live inside the aggregate record; child rows
 are arrays with stable IDs. Commands that affect a household record and user-owned recipe in one gesture use
 one Dexie transaction across every involved store and outbox row.
+
+A picture is deleted from the device once no recipe, recipe version, meal, or waiting edit there names it. One
+added in the last day stays, because its recipe may still be open in the editor. Removing a profile deletes the
+pictures only that profile used at once.
 
 Quota failure aborts the transaction and never evicts domain data. Migration failure opens recovery, exports
 every decodable record, and never resets without confirmation. Migrations are forward-only and
@@ -483,7 +508,8 @@ D1 retains the prototype's normalized domain table families and every field/cons
   meal has a title;
 - `recipe_versions`: `id` PK, `owner_user_id`, `recipe_id` without a foreign key, `effective_at`, nullable
   JSON `recipe`, and the common columns. A version is an immutable snapshot of an aggregate already
-  validated as a recipe, always read whole and never queried by field, so one JSON column holds it;
+  validated as a recipe and always read whole, so one JSON column holds it. Only its `imageUrl` is indexed,
+  to find the versions that show an uploaded picture (§7.6);
 - `meal_check_ins`, with nullable `recipe_version_id`;
 - the catalog tables `foods`, `food_aliases`, `food_weights`, `units`, and `unit_aliases`, and the preference
   and display-override tables from §5.5.
@@ -552,6 +578,9 @@ only while the recipe head and the recipe's versions are what it read. After a r
 it adds nothing once a later commit changed the content, which versions its own. Overlapping tool writes
 therefore always leave the newest version matching the recipe.
 
+Every recipe and meal in a tool result says `hasPicture`. A tool never gets the address or the bytes of an
+upload, only `imageUrl: null`, and it can't set one. It can set and read links and drawings.
+
 ### 7.5 Synchronization
 
 - `sync_changes`: autoincrement `seq` PK; unique `mutation_id`; `actor_user_id`, `origin_device_id`, audience
@@ -568,6 +597,30 @@ therefore always leave the newest version matching the recipe.
 
 The normalized write, entity-version update, accepted idempotency row, and `sync_changes` append occur in one
 D1 transaction. D1 sequence—not request/client time—wins routine live conflicts.
+
+### 7.6 Uploaded pictures
+
+- `pictures`: `id` PK, nullable `owner_user_id`, `content_type`, `bytes`, `created_at`. R2 holds the file under
+  `pictures/<id>`, which names no person. Deleting the owner's `users` row sets the owner to null.
+- `household_pictures`: PK `(household_id, picture_id)`; the pictures a household keeps after their owner left.
+
+**Who may see one.** The Worker decides on every request, and naming a picture never gives access to it:
+
+- its owner, who uploaded it;
+- a current member of a household whose live meal shows it, in its own content or through a version of a recipe
+  it follows. The picture's owner must be an active member there, or `household_pictures` must list it. So a
+  recipe or meal someone writes with another person's picture ID in it shows them nothing.
+
+Both need the Maal plan. Everyone else gets the same `404` as for a picture that does not exist.
+
+**Limits.** 3 MiB for each picture and 1,000 pictures for each person. The Worker checks that the file is a WebP
+or JPEG without metadata.
+
+**Deletion.** The last step of the nightly job deletes every picture that is older than 7 days and that no
+recipe or version of its owner and no meal of a household that may see it uses. It looks at what the other purges
+left, so deleting a recipe for good, an account, or a household needs no picture step of its own. It deletes the
+file before the row, so an interrupted run finds the picture again. The 7 days cover an upload whose recipe has
+not synced yet.
 
 ## 8. Sync protocol
 
@@ -759,6 +812,20 @@ receives them, read-only, so a meal shows the same food to every member.
 - **Device apply.** A device stores shared rows beside its own. It keeps its own copy when that is newer or
   has not uploaded yet.
 
+### 8.9 Uploaded pictures
+
+A picture travels beside the sync protocol, because its bytes don't fit an envelope. `PUT` and `GET
+/api/auth-slots/:slot/pictures/:id` send and fetch one file.
+
+- **Upload.** A device sends a picture once a recipe or meal there shows it and its person has the plan. Someone
+  without the plan keeps their pictures on the device, and they upload when a plan starts.
+- **Download.** A device fetches the pictures that its recipes, versions, and meals name and it does not have,
+  newest first, so they show offline and go into a backup.
+- **Order.** A recipe can arrive before its picture. The device tries again after 30 seconds, then after twice as
+  long each time, up to an hour, and at once when it comes online.
+- **Cost.** Transfers start on a local change, never on a poll, and without the plan there are none. One tab runs
+  them at a time.
+
 ## 9. Import and export
 
 V1 portable archives are unencrypted ZIP files with:
@@ -769,7 +836,12 @@ V1 portable archives are unencrypted ZIP files with:
 - `taxonomy.json` containing the visible catalog rows in review (rows in production ship with the app), and
   `preferences.json`;
 - `recipe-versions.json` holding the versions of the exported recipes;
-- `deleted-recipes.json` and `detached-households.json` when visible.
+- `deleted-recipes.json` and `detached-households.json` when visible;
+- `picture-<id>.webp` or `.jpg` for each uploaded picture the archived records show.
+
+Pictures go in newest first until the archive reaches its size limit, and the export says how many did not fit
+or are not on the device yet. An importer who is not the exporter gets copies of the pictures under new IDs for
+the records that become their own, because a picture on the server has one owner.
 
 The active user may export everything they can see, including complete accessible household snapshots and
 recoverable deleted recipes. `meals.json` holds both meal kinds. A recipe-following meal stays a reference
@@ -807,6 +879,12 @@ silently win by timestamp.
   to reload. A critical update may force reload only after local commits complete.
 - `versionchange` closes old Dexie connections. One installation never runs two application/schema writers.
 - Offline reopen boots from cached shell and Dexie without checking authentication or billing.
+- Photos on other websites that someone has seen stay available offline, on that device only. The service worker
+  asks the website for a readable copy first. Without permission to read it, the browser hides the response and
+  counts far more than its size: Chromium 149 counted 8.9 MB for a 300 KB photo, against 0.3 MB for a readable
+  one. The cache holds at most 250 MB and 5% of the browser's quota, counts 10 MB for each hidden photo, and
+  drops its oldest photos first. A device without space left drops all of them to make room for recipes. A proxy
+  through the Worker would avoid the difference, but free use never calls it.
 - The service worker does not own domain state in v1. Later background sync must acquire the same Dexie
   per-auth-slot lease as the page and pass the identical protocol test suite.
 

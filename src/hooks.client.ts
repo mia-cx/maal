@@ -8,6 +8,7 @@ import {
 } from '$lib/client/local/browser.js';
 import { refreshBillingOnLoad } from '$lib/client/billing.js';
 import { readRecoveryState } from '$lib/client/local/recovery.js';
+import { startPictureSync } from '$lib/client/pictures/sync.js';
 import { startForegroundRecipeRetention } from '$lib/client/recipes/retention.js';
 import { startDeviceSync } from '$lib/client/sync/device-coordinator.js';
 import { deLocalizeUrl, localizeHref } from '$lib/paraglide/runtime';
@@ -39,6 +40,7 @@ export const init: ClientInit = async () => {
 		startForegroundRecipeRetention(database);
 		void refreshBillingOnLoad(database, new URL(window.location.href));
 		startDeviceSync(database);
+		startPictureSync(database);
 	} catch {
 		clearBrowserDatabasePromises();
 		markBrowserRecoveryRequired();

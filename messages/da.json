@@ -130,6 +130,7 @@
 	"menu_picture": "Picture",
 	"menu_remove_picture": "Remove picture",
 	"menu_upload_photo": "Upload photo",
+	"menu_picture_unreadable": "Maal can't read this file as a photo. Try a JPEG or PNG.",
 	"menu_prep_minutes": "Prep minutes",
 	"menu_cook_minutes": "Cook minutes",
 	"menu_yield": "Yield",

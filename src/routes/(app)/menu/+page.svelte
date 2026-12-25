@@ -15,6 +15,7 @@
 	import { liveRecipeStatistics, type RecipeStatistics } from '$lib/client/recipes/statistics.js';
 	import { confirmUrlImport, fetchRecipeUrlCandidate } from '$lib/client/recipes/url-import.js';
 	import { getBrowserDatabase } from '$lib/client/local/browser.js';
+	import { savePicture } from '$lib/client/pictures/store.js';
 	import { dismissReinstatement, readReinstatedIds } from '$lib/client/sync/reinstatements.js';
 	import type { MaalDatabase } from '$lib/client/local/database.js';
 	import { DomainIdSchema } from '$lib/domain/contracts/primitives.js';
@@ -93,6 +94,11 @@
 		if (!database) throw new Error('Local recipe storage is still opening.');
 		const candidate = await fetchRecipeUrlCandidate(database, url);
 		return importedCandidateToMenuItem(candidate, `draft-recipe-${crypto.randomUUID()}`);
+	};
+
+	const uploadPicture = async (file: File): Promise<string> => {
+		if (!database || !activeOwnerUserId) throw new Error('Choose a local profile first.');
+		return savePicture(database, file, activeOwnerUserId);
 	};
 
 	const deleteLocalRecipe = async (recipe: RecipeMenuItem) => {
@@ -193,6 +199,7 @@
 	{unreadable}
 	onsave={saveRecipe}
 	onimporturl={importRecipeFromUrl}
+	onupload={uploadPicture}
 	ondelete={deleteLocalRecipe}
 	onrestore={restoreLocalRecipe}
 	onpermanentdelete={permanentlyDeleteLocalRecipes}

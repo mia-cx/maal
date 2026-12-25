@@ -27,14 +27,24 @@
 		recipe,
 		onsaved,
 		ondeleted,
-		onimporturl
+		onimporturl,
+		onupload
 	}: {
 		open?: boolean;
 		recipe: RecipeMenuItem | null;
 		onsaved?: (recipe: RecipeMenuItem) => void | Promise<void>;
 		ondeleted?: (recipe: RecipeMenuItem) => void | Promise<void>;
 		onimporturl?: (url: string) => Promise<RecipeMenuItem>;
+		/** Stores a photo and returns the value a recipe keeps for it. */
+		onupload?: (file: File) => Promise<string>;
 	} = $props();
+
+	/** Saving waits for this, so a photo picked just before Save is never lost. */
+	let pendingUpload: Promise<string> | null = null;
+	const uploadPicture = $derived(
+		onupload &&
+			((file: File) => (pendingUpload = onupload(file).finally(() => (pendingUpload = null))))
+	);
 
 	let editingRecipeId = $state<string | null>(null);
 	let importedCandidate = $state<RecipeMenuItem['importedCandidate']>();
@@ -376,6 +386,7 @@
 		saveBusy = true;
 		saveError = null;
 		try {
+			await pendingUpload;
 			await onsaved?.({
 				...recipe,
 				importedCandidate,
@@ -483,6 +494,7 @@
 									{importBusy}
 									{importError}
 									{importSourceUrl}
+									onupload={uploadPicture}
 								/>
 
 								<RecipeIngredientsEditor

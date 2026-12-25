@@ -5,11 +5,13 @@ import { catalogIdsInUse } from '$lib/client/local/catalog-usage.js';
 import { runTrackedLocalCommit } from '$lib/client/local/commit-activity.js';
 import type { LocalStoreName, MaalDatabase } from '$lib/client/local/database.js';
 import { activeHouseholdKey } from '$lib/client/local/profiles.js';
+import type { PictureRecord } from '$lib/client/local/records.js';
 import { readRecipeVersions } from '$lib/client/recipes/versions.js';
 import { requestLocalSync, type SyncRequestedScope } from '$lib/client/sync/requests.js';
 import { derivedId } from '$lib/domain/contracts/derived-id.js';
 import { PortableArchiveError } from '$lib/domain/contracts/errors.js';
 import { sameRecipeContent } from '$lib/domain/meals/recipe-following.js';
+import { pictureAddress, uploadedPictureId } from '$lib/domain/pictures.js';
 import type { PortableArchive } from '$lib/domain/portability/schema.js';
 import type { CatalogRow } from '$lib/domain/taxonomy/schema.js';
 import { RecipeAggregateSchema } from '$lib/domain/recipes/schema.js';
@@ -871,6 +873,53 @@ const planRecipeVersions = async (
 	return { versionIds, withheld };
 };
 
+/**
+ * Brings the archived pictures of the planned records. A picture on the server has one owner, so
+ * records that become the importer's own take a copy of someone else's picture under a new ID.
+ */
+const planPictures = async (
+	database: MaalDatabase,
+	state: PlannerState,
+	archive: PortableArchive,
+	input: { readonly importerUserId: string; readonly newHouseholdIds: ReadonlySet<string> }
+): Promise<void> => {
+	const fromSomeoneElse = archive.manifest.exporterWorkosUserId !== input.importerUserId;
+	const recipes = [
+		...(state.writes.get('recipes') ?? []),
+		...(state.writes.get('recipeVersions') ?? []).flatMap(({ recipe }) =>
+			recipe === null ? [] : [asRecord(recipe as object)]
+		)
+	];
+	const meals = state.writes.get('meals') ?? [];
+	const copies = new Map<string, string>();
+	if (fromSomeoneElse) {
+		const becomeOwn = meals.filter((meal) => input.newHouseholdIds.has(text(meal.householdId)));
+		for (const row of [...recipes, ...becomeOwn]) {
+			const id = uploadedPictureId(row.imageUrl);
+			if (!id) continue;
+			const copy = copies.get(id) ?? uuidv7();
+			copies.set(id, copy);
+			row.imageUrl = pictureAddress(copy);
+		}
+	}
+	const archivedIds = new Map([...copies].map(([archivedId, copy]) => [copy, archivedId]));
+	const shown = new Set(
+		[...recipes, ...meals, ...state.matched].flatMap(
+			({ imageUrl }) => uploadedPictureId(imageUrl) ?? []
+		)
+	);
+	for (const id of shown) {
+		const blob = archive.pictures?.get(archivedIds.get(id) ?? id);
+		if (!blob || (await database.pictures.get(id))) continue;
+		addWrite(state, 'pictures', {
+			id,
+			blob,
+			createdAt: new Date().toISOString(),
+			uploadUserId: input.importerUserId
+		} satisfies Omit<PictureRecord, 'createdAt'> & { createdAt: string });
+	}
+};
+
 export const planPortableImport = async (
 	database: MaalDatabase,
 	archive: PortableArchive,
@@ -1104,6 +1153,12 @@ export const planPortableImport = async (
 	}
 
 	await dropUnusedCopies(database, state, catalogCopies);
+	await planPictures(database, state, archive, {
+		importerUserId: profile.workosUserId,
+		newHouseholdIds: new Set(
+			[...householdIds].flatMap(([archivedId, id]) => (archivedId === id ? [] : [id]))
+		)
+	});
 	for (const user of archive.users.users) addWrite(state, 'userAttributions', copyRecord(user));
 	validatePlannedUniqueness(state);
 	await validatePlannedReferences(database, state);

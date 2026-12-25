@@ -29,7 +29,8 @@
 		onopen,
 		onimporturl = async () => {
 			throw new Error('URL import requires an active Maal plan.');
-		}
+		},
+		onupload
 	}: {
 		recipes?: RecipeMenuItem[];
 		archivedRecipes?: RecipeMenuItem[];
@@ -41,6 +42,7 @@
 		onrestore?: (recipe: RecipeMenuItem) => void | Promise<void>;
 		onpermanentdelete?: (recipes: RecipeMenuItem[]) => void | Promise<void>;
 		onimporturl?: (url: string) => Promise<RecipeMenuItem>;
+		onupload?: (file: File) => Promise<string>;
 	} = $props();
 
 	let sheetOpen = $state(false);
@@ -511,4 +513,5 @@
 	onsaved={saveRecipeFromSheet}
 	ondeleted={ondelete}
 	onimporturl={loadRecipeDraftFromUrl}
+	{onupload}
 />
