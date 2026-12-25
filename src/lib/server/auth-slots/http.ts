@@ -1,8 +1,10 @@
-import { json } from '@sveltejs/kit';
+import { isHttpError, json } from '@sveltejs/kit';
 
 import { reportError } from '$lib/server/observability/report-error.js';
 
 export function taggedErrorResponse(error: unknown) {
+	// SvelteKit answers its own errors, such as the 404 for a malformed slot ID.
+	if (isHttpError(error)) throw error;
 	const tag =
 		typeof error === 'object' && error !== null && '_tag' in error && typeof error._tag === 'string'
 			? error._tag
