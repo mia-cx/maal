@@ -1,30 +1,31 @@
 <script lang="ts">
 	import MealPlate from '$lib/components/dashboard/meal-plate.svelte';
-	import { sampleDish, type DishName } from './sample-week';
+	import * as m from '$lib/paraglide/messages';
+	import { getLocale } from '$lib/paraglide/runtime';
+	import { demoWeek, sampleDish, type DishName } from './sample-week';
 
-	const added: [day: string, dish: DishName][] = [
-		['Mon', 'noodles'],
-		['Tue', 'tacos'],
-		['Thu', 'salmon']
+	const [monday, tuesday, , thursday] = demoWeek as [Date, Date, Date, Date];
+	const added: [day: Date, dish: DishName][] = [
+		[monday, 'noodles'],
+		[tuesday, 'tacos'],
+		[thursday, 'salmon']
 	];
+	const weekday = new Intl.DateTimeFormat(getLocale(), { weekday: 'short' });
 </script>
 
 <section class="agent">
 	<div class="copy">
-		<h2>Or hand it to your agent</h2>
-		<p>
-			A household subscription lets you create an MCP key. You choose what your agent can read and
-			change.
-		</p>
+		<h2>{m.landing_agent_title()}</h2>
+		<p>{m.landing_agent_body()}</p>
 	</div>
 	<div class="chat">
-		<p class="ask">We're out on Wednesday. Plan three quick dinners from my recipes.</p>
+		<p class="ask">{m.landing_agent_ask()}</p>
 		<div class="served">
-			{#each added as [day, dish] (day)}
+			{#each added as [day, dish] (dish)}
 				{@const { title, image, cookTimeMinutes } = sampleDish(dish)}
 				<div class="served-meal">
 					<MealPlate {title} {image} cookMinutes={cookTimeMinutes} class="w-full" />
-					<strong>{day}</strong>
+					<strong>{weekday.format(day)}</strong>
 					{title}
 				</div>
 			{/each}

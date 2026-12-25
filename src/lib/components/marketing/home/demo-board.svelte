@@ -14,6 +14,7 @@
 	} from '$lib/components/dashboard/schedule-ordering.js';
 	import type { Meal, MealCheckInPayload } from '$lib/components/dashboard/schedule-types.js';
 	import type { RecipeMenuItem } from '$lib/components/menu/index.js';
+	import * as m from '$lib/paraglide/messages';
 	import {
 		boardMeals,
 		demoNow,
@@ -25,6 +26,7 @@
 
 	/** One week of the real calendar. It lives in memory and never opens the visitor's Maal data. */
 	let meals = $state(boardMeals());
+	const recipes = demoRecipes();
 	let selectedId = $state<string | null>(null);
 	let addDate = $state<string | undefined>();
 	let open = $state<'preview' | 'check-in' | 'add' | null>(null);
@@ -126,7 +128,7 @@
 	<div
 		bind:this={days}
 		role="region"
-		aria-label="A sample week you can change"
+		aria-label={m.landing_board_label()}
 		tabindex="0"
 		class="relative grid min-h-[34rem] auto-cols-[minmax(10.5rem,1fr)] [scrollbar-width:none] grid-flow-col overflow-x-auto -outline-offset-4! [&::-webkit-scrollbar]:hidden"
 	>
@@ -161,7 +163,13 @@
 		bind:open={() => open === 'preview', (value) => (open = value ? 'preview' : null)}
 		meal={selected}
 		householdMembers={[
-			{ id: demoUserId, userId: demoUserId, name: 'You', email: '', role: 'admin' }
+			{
+				id: demoUserId,
+				userId: demoUserId,
+				name: m.landing_board_you(),
+				email: '',
+				role: 'admin'
+			}
 		]}
 		onmealchange={replace}
 		onmealdelete={(meal) => (meals = meals.filter(({ id }) => id !== meal.id))}
@@ -175,10 +183,10 @@
 	<dialogs.Add
 		bind:open={() => open === 'add', (value) => (open = value ? 'add' : null)}
 		date={addDate}
-		recipes={demoRecipes}
+		{recipes}
 		error={addError}
 		onexisting={addMeal}
-		onnewrecipe={(title) => addMeal({ ...demoRecipes[0]!, id: 'custom', title })}
-		onurl={() => (addError = 'Links import in the planner, with a household subscription.')}
+		onnewrecipe={(title) => addMeal({ ...recipes[0]!, id: 'custom', title })}
+		onurl={() => (addError = m.landing_board_no_links())}
 	/>
 {/if}
