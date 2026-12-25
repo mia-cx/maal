@@ -262,7 +262,7 @@
 				{#if manageProfile?.profile.lockPolicy === 'pin'}
 					<Button
 						type="button"
-						variant="outline"
+						variant="secondary"
 						disabled={pending}
 						onclick={() => void removePin()}>Remove PIN</Button
 					>
@@ -287,7 +287,7 @@
 		<div class="flex flex-wrap gap-2">
 			{#if !removeProfile?.locked}
 				<Button
-					variant="outline"
+					variant="secondary"
 					onclick={() => removeProfile && void openPortableData(removeProfile.profile.profileId)}
 				>
 					Export data first

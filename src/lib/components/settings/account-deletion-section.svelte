@@ -78,7 +78,7 @@
 			stays until you remove the profile.
 		</p>
 	{:else if signInHref}
-		<Button class="w-fit" variant="outline" size="sm" href={signInHref}>
+		<Button class="w-fit" variant="secondary" size="sm" href={signInHref}>
 			Sign in to delete account
 		</Button>
 	{:else}
@@ -98,7 +98,7 @@
 	{#if error && !confirmOpen}
 		<p class="text-xs text-destructive" role="alert">{error}</p>
 		{#if signInHref}
-			<Button class="w-fit" variant="outline" size="sm" href={signInHref}>Sign in</Button>
+			<Button class="w-fit" variant="secondary" size="sm" href={signInHref}>Sign in</Button>
 		{/if}
 	{/if}
 </section>
@@ -118,7 +118,7 @@
 		<Dialog.Footer>
 			<Button
 				class="sm:me-auto"
-				variant="outline"
+				variant="secondary"
 				disabled={pending}
 				onclick={() => void exportData()}>Export data first</Button
 			>

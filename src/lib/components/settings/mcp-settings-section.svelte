@@ -97,7 +97,7 @@
 					{m.settings_use_this_url_when_connecting_claude_desktop_()}
 				</p>
 			</div>
-			<Button variant="outline" size="sm" onclick={copyMcpServerUrl}>{m.settings_copy()}</Button>
+			<Button variant="secondary" size="sm" onclick={copyMcpServerUrl}>{m.settings_copy()}</Button>
 		</div>
 		<code class="overflow-x-auto rounded bg-background px-2 py-1.5 text-xs">{mcpServerUrl}</code>
 		{#if mcpServerCopyError}<p class="text-xs text-destructive">{mcpServerCopyError}</p>{/if}

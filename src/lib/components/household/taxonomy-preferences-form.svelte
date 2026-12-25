@@ -246,7 +246,12 @@
 				{/each}
 				{#if canManageHousehold}
 					<div>
-						<Button type="button" variant="outline" disabled={saving} onclick={addUnitOverrideRow}>
+						<Button
+							type="button"
+							variant="secondary"
+							disabled={saving}
+							onclick={addUnitOverrideRow}
+						>
 							{m.household_add_unit_override()}
 						</Button>
 					</div>
@@ -309,7 +314,7 @@
 					<div>
 						<Button
 							type="button"
-							variant="outline"
+							variant="secondary"
 							disabled={saving}
 							onclick={addIngredientOverrideRow}
 						>

@@ -220,14 +220,14 @@
 				<p class="text-sm text-muted-foreground">
 					{m.billing_choose_profile_and_household_first()}
 				</p>
-				<Button href="/household" variant="outline">{m.household_household_settings()}</Button>
+				<Button href="/household" variant="secondary">{m.household_household_settings()}</Button>
 			</div>
 		{:else if view.localOnly}
 			<div class="grid justify-items-center gap-3 text-center">
 				<p class="text-sm text-muted-foreground">
 					{m.billing_connect_household_before_subscribing({ householdName: view.householdName })}
 				</p>
-				<Button href="/household" variant="outline">{m.household_household_settings()}</Button>
+				<Button href="/household" variant="secondary">{m.household_household_settings()}</Button>
 			</div>
 		{:else if !view.canManage}
 			<p class="text-center text-sm text-muted-foreground">{m.billing_manager_required()}</p>
@@ -242,7 +242,7 @@
 							{busy ? m.billing_opening() : m.billing_manage_subscriptions()}
 						</Button>
 					{/if}
-					<Button variant="outline" onclick={() => goto(resolve('/plan'))}
+					<Button variant="secondary" onclick={() => goto(resolve('/plan'))}
 						>{m.household_back_to_meal_plan()}</Button
 					>
 				</div>
@@ -259,7 +259,7 @@
 			<div class="grid justify-items-center gap-3 text-center">
 				<p class="text-sm text-muted-foreground">{m.billing_pricing_unavailable()}</p>
 				<Button
-					variant="outline"
+					variant="secondary"
 					onclick={() => {
 						requestedProjectionFor = null;
 						const local = database;

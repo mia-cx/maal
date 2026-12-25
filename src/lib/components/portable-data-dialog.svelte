@@ -187,7 +187,11 @@
 				<h3 class="text-sm font-medium">Export this profile</h3>
 				<p class="text-xs text-muted-foreground">Works entirely on this device.</p>
 			</div>
-			<Button variant="outline" disabled={pending || !profileId} onclick={() => void exportData()}>
+			<Button
+				variant="secondary"
+				disabled={pending || !profileId}
+				onclick={() => void exportData()}
+			>
 				<DownloadIcon /> Export Maal archive
 			</Button>
 		</section>
@@ -226,20 +230,20 @@
 							<h4 class="text-xs font-medium">Choose how to handle matching records</h4>
 							<div class="flex flex-wrap gap-1">
 								<Button
-									size="xs"
+									size="sm"
 									variant="ghost"
 									disabled={pending}
 									onclick={() => void resolveAll('keep-local')}>Keep all local</Button
 								>
 								<Button
-									size="xs"
+									size="sm"
 									variant="ghost"
 									disabled={pending}
 									onclick={() => void resolveAll('replace')}>Replace all</Button
 								>
 								{#if canCopyAny}
 									<Button
-										size="xs"
+										size="sm"
 										variant="ghost"
 										disabled={pending}
 										onclick={() => void resolveAll('import-as-copy')}>Import all as copies</Button

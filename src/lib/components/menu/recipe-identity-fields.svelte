@@ -56,7 +56,7 @@
 			{#if canImportFromUrl}
 				<Button.Root
 					type="button"
-					variant="outline"
+					variant="secondary"
 					disabled={!sourceUrlCanImport || importBusy}
 					onclick={importSourceUrl}
 				>

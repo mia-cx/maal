@@ -57,7 +57,7 @@
 					{:else}
 						<Button
 							type="button"
-							variant="outline"
+							variant="secondary"
 							size="sm"
 							disabled={busyProfileId !== null}
 							onclick={() => onswitch(profile)}

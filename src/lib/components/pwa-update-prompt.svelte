@@ -41,7 +41,7 @@
 				<RefreshCwIcon /> Reload and update
 			</Button>
 		{:else if (state.status === 'preparing' || state.status === 'waiting-for-tabs') && !state.critical}
-			<Button variant="outline" size="sm" onclick={() => getPwaUpdateCoordinator().cancel()}>
+			<Button variant="secondary" size="sm" onclick={() => getPwaUpdateCoordinator().cancel()}>
 				Cancel update
 			</Button>
 		{:else if state.status === 'reload-required'}

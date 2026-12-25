@@ -66,7 +66,7 @@
 					<div class="grid flex-1 gap-1">
 						<Button.Root
 							type="button"
-							variant="outline"
+							variant="secondary"
 							size="sm"
 							class="h-7 px-1"
 							disabled={instruction.position === 1}
@@ -88,7 +88,7 @@
 						/>
 						<Button.Root
 							type="button"
-							variant="outline"
+							variant="secondary"
 							size="sm"
 							class="h-7 px-1"
 							disabled={instruction.position === sortedInstructionCount}
@@ -121,7 +121,7 @@
 		{/each}
 	</div>
 	<div>
-		<Button.Root variant="outline" size="sm" class="w-full" onclick={addInstruction}
+		<Button.Root variant="secondary" size="sm" class="w-full" onclick={addInstruction}
 			>{m.menu_add_step()}</Button.Root
 		>
 	</div>

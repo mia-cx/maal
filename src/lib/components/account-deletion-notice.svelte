@@ -93,7 +93,7 @@
 				</Button>
 			{/if}
 			<Button
-				variant="outline"
+				variant="secondary"
 				size="sm"
 				onclick={() =>
 					void database.uiState.put({

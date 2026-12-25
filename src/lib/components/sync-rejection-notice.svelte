@@ -51,7 +51,7 @@
 		</div>
 		<!-- Dismissing marks only the shown messages, so the hidden ones show next. -->
 		<Button
-			variant="outline"
+			variant="secondary"
 			size="sm"
 			onclick={() =>
 				void markRejectionsSeen(

@@ -232,16 +232,16 @@
 			</div>
 			<div class="flex flex-wrap gap-2">
 				{#if ownsBilling}
-					<Button variant="outline" size="sm" disabled={busy} onclick={() => void portal()}>
+					<Button variant="secondary" size="sm" disabled={busy} onclick={() => void portal()}>
 						{busy ? m.billing_opening() : m.billing_manage_subscriptions()}
 					</Button>
 				{/if}
 				{#if canManage && !householdHasPlan && prices.length === 0}
-					<Button variant="outline" size="sm" disabled={busy} onclick={() => void refresh()}>
+					<Button variant="secondary" size="sm" disabled={busy} onclick={() => void refresh()}>
 						{busy ? m.settings_loading_billing() : m.billing_see_plans()}
 					</Button>
 				{:else if !ownsBilling}
-					<Button variant="outline" size="sm" disabled={busy} onclick={() => void refresh()}>
+					<Button variant="secondary" size="sm" disabled={busy} onclick={() => void refresh()}>
 						{busy ? m.settings_loading_billing() : m.settings_refresh()}
 					</Button>
 				{/if}
@@ -284,7 +284,7 @@
 				</label>
 				<Button
 					type="button"
-					variant="outline"
+					variant="secondary"
 					disabled={busy || !selectedTransferUserId}
 					onclick={() => void transfer()}>{m.billing_transfer()}</Button
 				>

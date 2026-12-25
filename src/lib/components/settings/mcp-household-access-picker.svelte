@@ -44,7 +44,7 @@
 			<Popover.Trigger>
 				<Button
 					type="button"
-					variant="outline"
+					variant="secondary"
 					class="h-8 w-full justify-between text-xs font-normal"
 				>
 					<span class="truncate">{mcpHouseholdPickerLabel}</span>

@@ -36,7 +36,7 @@
 					<GripVerticalIcon class="size-4" />
 				</span>
 				<div class="grid flex-1 gap-1">
-					<Button.Root type="button" variant="outline" size="sm" class="h-7 px-1" disabled>
+					<Button.Root type="button" variant="secondary" size="sm" class="h-7 px-1" disabled>
 						<ChevronUpIcon class="size-4" />
 					</Button.Root>
 					<Input
@@ -45,7 +45,7 @@
 						readonly
 						class="px-1 text-center"
 					/>
-					<Button.Root type="button" variant="outline" size="sm" class="h-7 px-1" disabled>
+					<Button.Root type="button" variant="secondary" size="sm" class="h-7 px-1" disabled>
 						<ChevronDownIcon class="size-4" />
 					</Button.Root>
 				</div>

@@ -158,7 +158,6 @@
 				</p>
 			</div>
 			<Button
-				size="lg"
 				class="min-h-11 w-full sm:w-fit"
 				disabled={!database || pending}
 				onclick={() => void downloadRecovery()}
@@ -185,7 +184,6 @@
 			/>
 			<Button
 				variant="destructive"
-				size="lg"
 				class="min-h-11 w-full sm:w-fit"
 				disabled={!database || pending || confirmation !== requiredConfirmation}
 				onclick={() => void resetDatabase()}

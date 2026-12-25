@@ -301,7 +301,7 @@
 			</p>
 			<div class="flex gap-2">
 				<Button
-					variant="outline"
+					variant="secondary"
 					size="sm"
 					disabled={!selectedRecipes.length}
 					onclick={() => {
@@ -392,7 +392,7 @@
 						</p>
 						<div class="flex flex-wrap gap-2">
 							<Button
-								variant="outline"
+								variant="secondary"
 								size="sm"
 								disabled={!selectedArchivedRecipes.length}
 								onclick={() => {
@@ -403,7 +403,7 @@
 								{m.menu_deselect_all()}
 							</Button>
 							<Button
-								variant="outline"
+								variant="secondary"
 								size="sm"
 								disabled={!selectedArchivedRecipes.length || Boolean(archiveActionRecipeId)}
 								onclick={restoreSelectedArchivedRecipes}
@@ -458,7 +458,7 @@
 									</div>
 									<div class="flex shrink-0 gap-2">
 										<Button
-											variant="outline"
+											variant="secondary"
 											size="sm"
 											disabled={archiveActionRecipeId === recipe.id}
 											onclick={() => restoreArchivedRecipe(recipe)}

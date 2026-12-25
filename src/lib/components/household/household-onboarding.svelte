@@ -161,7 +161,7 @@
 				/>
 			</label>
 			<Button
-				variant="outline"
+				variant="secondary"
 				disabled={busy || !inviteCode.trim()}
 				onclick={() => void joinHousehold()}
 			>

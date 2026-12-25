@@ -119,7 +119,7 @@
 				<div class="grid gap-2 border-t border-border pt-4">
 					<p class="text-xs text-muted-foreground">Other profiles</p>
 					{#each others as view (view.profile.profileId)}
-						<Button variant="outline" class="justify-start" onclick={() => void choose(view)}>
+						<Button variant="secondary" class="justify-start" onclick={() => void choose(view)}>
 							<span class="truncate">{view.profile.displayName}</span>
 							{#if view.locked}<LockKeyholeIcon class="ms-auto text-muted-foreground" />{/if}
 						</Button>

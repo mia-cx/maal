@@ -58,7 +58,7 @@
 		{/each}
 	</div>
 	<div>
-		<Button.Root variant="outline" size="sm" class="w-full" onclick={addIngredient}>
+		<Button.Root variant="secondary" size="sm" class="w-full" onclick={addIngredient}>
 			{m.menu_add_ingredient()}
 		</Button.Root>
 	</div>

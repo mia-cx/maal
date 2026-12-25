@@ -228,7 +228,7 @@
 			{/if}
 
 			<div class="flex justify-end">
-				<Button variant="outline" onclick={() => (open = false)} disabled={busy}
+				<Button variant="secondary" onclick={() => (open = false)} disabled={busy}
 					>{m.settings_cancel()}</Button
 				>
 			</div>

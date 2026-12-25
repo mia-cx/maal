@@ -521,7 +521,7 @@
 					Share this code now. Maal will not store it.
 				</p>
 				<p class="font-mono text-lg font-semibold tracking-[0.2em]">{createdInvite.code}</p>
-				<Button type="button" variant="outline" onclick={() => void copyInvite()}
+				<Button type="button" variant="secondary" onclick={() => void copyInvite()}
 					>{m.household_copy_url()}</Button
 				>
 			</div>
@@ -573,7 +573,7 @@
 					</label>
 				</div>
 				<Dialog.Footer>
-					<Button type="button" variant="outline" onclick={() => (inviteOpen = false)}
+					<Button type="button" variant="secondary" onclick={() => (inviteOpen = false)}
 						>{m.settings_cancel()}</Button
 					>
 					<Button type="submit" disabled={pending}>{m.household_create_invite_link()}</Button>
@@ -592,7 +592,7 @@
 			</Dialog.Description>
 		</Dialog.Header>
 		<Dialog.Footer>
-			<Button type="button" variant="outline" onclick={() => (leaveHouseholdOpen = false)}
+			<Button type="button" variant="secondary" onclick={() => (leaveHouseholdOpen = false)}
 				>{m.settings_cancel()}</Button
 			>
 			<Button
@@ -620,7 +620,7 @@
 			</Dialog.Description>
 		</Dialog.Header>
 		<Dialog.Footer>
-			<Button type="button" variant="outline" onclick={() => (deleteHouseholdOpen = false)}
+			<Button type="button" variant="secondary" onclick={() => (deleteHouseholdOpen = false)}
 				>{m.settings_cancel()}</Button
 			>
 			{#if household?.localOnly}
@@ -655,7 +655,7 @@
 			>
 		</Dialog.Header>
 		<Dialog.Footer>
-			<Button type="button" variant="outline" onclick={() => (removeMemberOpen = false)}
+			<Button type="button" variant="secondary" onclick={() => (removeMemberOpen = false)}
 				>{m.settings_cancel()}</Button
 			>
 			<Button
@@ -703,7 +703,7 @@
 					</p>
 				</div>
 				<div class="flex flex-wrap gap-2">
-					<Button type="button" variant="outline" onclick={() => void onexport?.(householdId)}
+					<Button type="button" variant="secondary" onclick={() => void onexport?.(householdId)}
 						>Export snapshot</Button
 					>
 					<Button
@@ -955,7 +955,7 @@
 			{#if canManage && !household.localOnly}<div>
 					<Button
 						type="button"
-						variant="outline"
+						variant="secondary"
 						onclick={() => {
 							createdInvite = null;
 							inviteOpen = true;
@@ -970,7 +970,7 @@
 				{#if !household.localOnly}
 					<Button
 						type="button"
-						variant="outline"
+						variant="secondary"
 						disabled={!canLeave}
 						title={leaveDisabledReason ?? undefined}
 						onclick={() => (leaveHouseholdOpen = true)}>{m.household_leave_household()}</Button
@@ -987,7 +987,7 @@
 					{#if household.deletionState === 'recoverable'}
 						<Button
 							type="button"
-							variant="outline"
+							variant="secondary"
 							disabled={pending}
 							onclick={() => void recoverDeletion()}>Recover household</Button
 						>

@@ -59,8 +59,7 @@
 			<Button
 				{...props}
 				type="button"
-				variant="outline"
-				size="lg"
+				variant="secondary"
 				{disabled}
 				class={cn('h-8 w-full justify-between px-2 font-normal', className)}
 			>

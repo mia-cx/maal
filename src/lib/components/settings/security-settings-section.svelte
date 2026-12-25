@@ -63,7 +63,7 @@
 				</p>
 			</div>
 			{#if reauthHref}
-				<Button variant="outline" size="sm" href={reauthHref}>Reauthenticate</Button>
+				<Button variant="secondary" size="sm" href={reauthHref}>Reauthenticate</Button>
 			{/if}
 		</div>
 		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
@@ -115,7 +115,7 @@
 			</form>
 			{#if profile.lockPolicy === 'pin'}
 				<div class="flex flex-wrap gap-2">
-					<Button type="button" variant="outline" disabled={busy} onclick={() => onlock()}>
+					<Button type="button" variant="secondary" disabled={busy} onclick={() => onlock()}>
 						Lock now
 					</Button>
 					<Button type="button" variant="ghost" disabled={busy} onclick={() => onremovepin()}>

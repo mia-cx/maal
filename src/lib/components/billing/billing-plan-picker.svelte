@@ -60,20 +60,12 @@
 				</p>
 				<div class="mt-6 grid gap-2">
 					{#if trialAvailable && price.trialConfigured === true}
-						<Button
-							type="button"
-							size="lg"
-							class="w-full"
-							{disabled}
-							onclick={() => ontrial(price.id)}>Start trial</Button
+						<Button type="button" class="w-full" {disabled} onclick={() => ontrial(price.id)}
+							>Start trial</Button
 						>
 					{:else}
-						<Button
-							type="button"
-							size="lg"
-							class="w-full"
-							{disabled}
-							onclick={() => onselect(price.id)}>Start subscription</Button
+						<Button type="button" class="w-full" {disabled} onclick={() => onselect(price.id)}
+							>Start subscription</Button
 						>
 					{/if}
 				</div>
