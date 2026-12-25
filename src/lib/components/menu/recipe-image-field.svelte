@@ -13,8 +13,11 @@
 	}: {
 		image: string;
 		title?: string;
-		/** Stores a photo and returns the value for `image`. Upload stays disabled until this exists. */
-		onupload?: (file: File) => Promise<string>;
+		/**
+		 * Stores a photo and returns the value for `image`, or undefined when the photo was for a recipe
+		 * that is no longer open. Upload stays disabled until this exists.
+		 */
+		onupload?: (file: File) => Promise<string | undefined>;
 	} = $props();
 
 	let fileInput: HTMLInputElement;
@@ -27,7 +30,8 @@
 		uploading = true;
 		uploadError = null;
 		try {
-			image = await onupload(file);
+			const picture = await onupload(file);
+			if (picture !== undefined) image = picture;
 		} catch (error) {
 			uploadError = error instanceof Error ? error.message : 'Could not upload that photo.';
 		} finally {

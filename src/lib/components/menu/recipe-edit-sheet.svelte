@@ -39,11 +39,30 @@
 		onupload?: (file: File) => Promise<string>;
 	} = $props();
 
-	/** Saving waits for this, so a photo picked just before Save is never lost. */
-	let pendingUpload: Promise<string> | null = null;
+	/** One recipe in the open editor, until another recipe opens or the editor closes. */
+	interface EditingSession {
+		/** Saving waits for this, so a photo picked just before Save is never lost. */
+		pendingUpload?: Promise<string>;
+	}
+	let session: EditingSession = {};
+
+	/** Stores a photo for the recipe being edited. Undefined once the editor has moved on from it. */
 	const uploadPicture = $derived(
 		onupload &&
-			((file: File) => (pendingUpload = onupload(file).finally(() => (pendingUpload = null))))
+			(async (file: File): Promise<string | undefined> => {
+				const ownSession = session;
+				const pending = onupload(file);
+				ownSession.pendingUpload = pending;
+				try {
+					const picture = await pending;
+					return ownSession === session ? picture : undefined;
+				} catch (error) {
+					if (ownSession !== session) return;
+					throw error;
+				} finally {
+					if (ownSession.pendingUpload === pending) delete ownSession.pendingUpload;
+				}
+			})
 	);
 
 	let editingRecipeId = $state<string | null>(null);
@@ -129,13 +148,17 @@
 			: sortedInstructions;
 	});
 
+	const startSession = () => {
+		session = {};
+		syncRecipe(recipe);
+	};
+
 	$effect(() => {
-		if (recipe?.id !== editingRecipeId) syncRecipe(recipe);
+		if (recipe?.id !== editingRecipeId) startSession();
 	});
 
 	$effect(() => {
-		if (open && !wasOpen) syncRecipe(recipe);
-		if (!open && wasOpen) syncRecipe(recipe);
+		if (open !== wasOpen) startSession();
 		wasOpen = open;
 	});
 
@@ -385,31 +408,40 @@
 				foodId
 			}))
 			.filter((ingredient) => ingredient.amount || ingredient.unit || ingredient.item);
+		// Read before the wait for a photo, because the editor can hold another recipe after it.
+		const ownSession = session;
+		const saved: RecipeMenuItem = {
+			...recipe,
+			importedCandidate,
+			title: title.trim() || recipe.title,
+			sourceUrl: sourceUrl.trim() || undefined,
+			sourceSiteName: sourceSiteName.trim() || undefined,
+			sourceAuthorName: sourceAuthorName.trim() || undefined,
+			sourcePublisherName: sourcePublisherName.trim() || undefined,
+			sourceIsBasedOnUrl: sourceIsBasedOnUrl.trim() || undefined,
+			description: description.trim(),
+			image: image.trim() || undefined,
+			prepTimeMinutes: optionalNumber(prepTimeMinutes),
+			cookTimeMinutes: optionalNumber(cookTimeMinutes),
+			totalTimeMinutes: undefined,
+			yield: optionalWholeNumber(recipeYield),
+			ingredients: savedIngredients,
+			ingredientCount: savedIngredients.length,
+			instructions: savedInstructions()
+		};
 		saveBusy = true;
 		saveError = null;
+		let movedOn = false;
 		try {
-			await pendingUpload;
-			await onsaved?.({
-				...recipe,
-				importedCandidate,
-				title: title.trim() || recipe.title,
-				sourceUrl: sourceUrl.trim() || undefined,
-				sourceSiteName: sourceSiteName.trim() || undefined,
-				sourceAuthorName: sourceAuthorName.trim() || undefined,
-				sourcePublisherName: sourcePublisherName.trim() || undefined,
-				sourceIsBasedOnUrl: sourceIsBasedOnUrl.trim() || undefined,
-				description: description.trim(),
-				image: image.trim() || undefined,
-				prepTimeMinutes: optionalNumber(prepTimeMinutes),
-				cookTimeMinutes: optionalNumber(cookTimeMinutes),
-				totalTimeMinutes: undefined,
-				yield: optionalWholeNumber(recipeYield),
-				ingredients: savedIngredients,
-				ingredientCount: savedIngredients.length,
-				instructions: savedInstructions()
+			const picture = await ownSession.pendingUpload?.finally(() => {
+				// Saving itself can give the recipe another ID, so this only looks at the wait.
+				movedOn = ownSession !== session;
 			});
-			open = false;
+			await onsaved?.(picture ? { ...saved, image: picture } : saved);
+			if (!movedOn) open = false;
 		} catch (error) {
+			// The editor that could show this is gone, so it is reported like any other failure.
+			if (movedOn) throw error;
 			saveError = error instanceof Error ? error.message : 'Could not save recipe.';
 		} finally {
 			saveBusy = false;

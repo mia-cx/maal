@@ -41,7 +41,7 @@
 		importBusy: boolean;
 		importError: string | null;
 		importSourceUrl: () => void;
-		onupload?: (file: File) => Promise<string>;
+		onupload?: (file: File) => Promise<string | undefined>;
 	} = $props();
 </script>
 

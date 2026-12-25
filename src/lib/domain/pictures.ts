@@ -140,12 +140,54 @@ const isJpegMetadata = ({ kind }: Section): boolean =>
 	// The image itself (C0 to DF), JFIF (E0), the colour profile (E2), and Adobe's colour transform (EE).
 	!((kind >= 0xc0 && kind <= 0xdf) || [0xe0, 0xe2, 0xee].includes(kind));
 
-/** The type of a picture Maal can store: a WebP or JPEG without metadata. Null for anything else. */
+const littleEndian = (bytes: Uint8Array, start: number, length: number): number =>
+	bytes.subarray(start, start + length).reduceRight((total, byte) => total * 256 + byte, 0);
+
+/** The width and height a WebP chunk gives, if it gives them. */
+const webpSides = (bytes: Uint8Array, { kind, start }: Section): number[] => {
+	const data = start + 8;
+	switch (kind) {
+		case 'VP8X':
+			return [littleEndian(bytes, data + 4, 3) + 1, littleEndian(bytes, data + 7, 3) + 1];
+		// Each side takes 14 bits. The two above them only say how to scale.
+		case 'VP8 ':
+			return [littleEndian(bytes, data + 6, 2) & 0x3fff, littleEndian(bytes, data + 8, 2) & 0x3fff];
+		case 'VP8L': {
+			const sides = littleEndian(bytes, data + 1, 4);
+			return [(sides & 0x3fff) + 1, ((sides >>> 14) & 0x3fff) + 1];
+		}
+		default:
+			return [];
+	}
+};
+
+/** The height and width a JPEG segment gives, if it is one of the frame headers. */
+const jpegSides = (bytes: Uint8Array, { kind, start }: Section): number[] => {
+	const isFrameHeader =
+		Number(kind) >= 0xc0 && Number(kind) <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(Number(kind));
+	if (!isFrameHeader) return [];
+	return [bytes[start + 5]! * 256 + bytes[start + 6]!, bytes[start + 7]! * 256 + bytes[start + 8]!];
+};
+
+/** A small file can still hold a huge picture, which takes a lot of memory to show. */
+const isStoredSize = (sides: readonly number[]): boolean =>
+	sides.length > 0 && sides.every((side) => side > 0 && side <= PICTURE_MAX_SIDE);
+
+/**
+ * The type of a picture Maal can store: a WebP or JPEG of at most `PICTURE_MAX_SIDE`, without
+ * metadata. Null for anything else.
+ */
 export const pictureType = (bytes: Uint8Array): PictureType | null => {
 	const chunks = webpChunks(bytes);
-	if (chunks) return chunks.some(isWebpMetadata) ? null : 'image/webp';
+	if (chunks) {
+		const sides = chunks.flatMap((chunk) => webpSides(bytes, chunk));
+		return !chunks.some(isWebpMetadata) && isStoredSize(sides) ? 'image/webp' : null;
+	}
 	const segments = jpegSegments(bytes);
-	return segments && !segments.some(isJpegMetadata) ? 'image/jpeg' : null;
+	if (!segments || segments.some(isJpegMetadata)) return null;
+	return isStoredSize(segments.flatMap((segment) => jpegSides(bytes, segment)))
+		? 'image/jpeg'
+		: null;
 };
 
 /** Safari's own JPEG encoder adds an EXIF segment, so it is cut out again. */

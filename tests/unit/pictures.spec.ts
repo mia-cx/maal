@@ -29,13 +29,17 @@ import {
 import { recipeImageSrc } from '$lib/menu/recipe-image.js';
 
 const at = '2026-08-21T10:00:00.000Z' as const;
-/** The smallest file Maal takes for a WebP: a header and one image chunk. */
-const PICTURE = new Uint8Array([
-	...new TextEncoder().encode('RIFF'),
-	...[16, 0, 0, 0],
-	...new TextEncoder().encode('WEBPVP8 '),
-	...[4, 0, 0, 0, 1, 2, 3, 4]
-]);
+/** The smallest file Maal takes for a WebP: a header and one image chunk with its size. */
+const webp = (width: number, height: number) =>
+	new Uint8Array([
+		...new TextEncoder().encode('RIFF'),
+		...[26, 0, 0, 0],
+		...new TextEncoder().encode('WEBPVP8 '),
+		...[14, 0, 0, 0],
+		...[0, 0, 0, 0x9d, 0x01, 0x2a, width % 256, width >> 8, height % 256, height >> 8],
+		...[1, 2, 3, 4]
+	]);
+const PICTURE = webp(8, 8);
 
 const databases: MaalDatabase[] = [];
 let stopSync: (() => void) | undefined;
@@ -224,6 +228,24 @@ test('a restore on a shared device leaves someone else’s picture theirs', asyn
 	expect(await uploadUserOf(database, uploadedPictureId(copy)!)).toBe('user_bob');
 });
 
+test('a backup that names a picture without its file shows it only to its owner', async () => {
+	const phone = await openDevice('user_carol');
+	const id = await newPictureId('user_alice', PICTURE.buffer);
+	await addRecipe(phone.database, 'user_carol', pictureAddress(id));
+	const backup = await exportPortableArchive(phone.database, phone.profileId);
+
+	const alice = await openDevice('user_alice');
+	const blob = new Blob([PICTURE], { type: 'image/webp' });
+	await alice.database.pictures.put({ id, blob, createdAt: at });
+	const bob = await signIn(alice.database, 'user_bob');
+	await restore(backup, alice);
+	await restore(backup, bob);
+	const imageOf = async (ownerUserId: string) =>
+		(await alice.database.recipes.where({ ownerUserId }).first())?.imageUrl;
+	expect(await imageOf('user_alice')).toBe(pictureAddress(id));
+	expect(await imageOf('user_bob')).toBeNull();
+});
+
 test('a backup cannot put another file under the ID of someone’s picture', async () => {
 	const mallory = await openDevice('user_mallory');
 	const id = await newPictureId('user_alice', PICTURE.buffer);
@@ -347,13 +369,24 @@ test('a restore brings the picture of an older version that is here without it',
 	expect(await bytesOf(database, id)).toEqual(PICTURE);
 });
 
-/** The parts of a JPEG that matter here: its markers, with one byte of image data. */
-const jpeg = (...beforeEnd: number[]) =>
+/** The parts of a JPEG that matter here: its markers and size, with one byte of image data. */
+const jpegOf = (width: number, height: number, ...beforeEnd: number[]) =>
 	new Uint8Array([
-		...[0xff, 0xd8, 0xff, 0xda, 0, 3, 0, 1, 0xff, 0, 0xff, 0xd0, 2],
+		...[0xff, 0xd8, 0xff, 0xc0, 0, 8, 8, height >> 8, height % 256, width >> 8, width % 256, 0],
+		...[0xff, 0xda, 0, 3, 0, 1, 0xff, 0, 0xff, 0xd0, 2],
 		...beforeEnd,
 		...[0xff, 0xd9]
 	]);
+const jpeg = (...beforeEnd: number[]) => jpegOf(8, 8, ...beforeEnd);
+
+test.each([
+	['WebP', 'image/webp', webp],
+	['JPEG', 'image/jpeg', jpegOf]
+] as const)('a %s is refused above 1,600 px on a side', (_name, type, picture) => {
+	expect(pictureType(picture(1600, 1200))).toBe(type);
+	expect(pictureType(picture(1601, 8))).toBeNull();
+	expect(pictureType(picture(8, 16000))).toBeNull();
+});
 
 test('a JPEG is refused with anything but the image in it, also after its image data', () => {
 	const exif = [0xff, 0xe1, 0, 4, 1, 2];

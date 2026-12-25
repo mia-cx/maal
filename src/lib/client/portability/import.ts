@@ -938,8 +938,12 @@ const planPictures = async (
 		if (!id) continue;
 		const blob = archive.pictures?.get(id);
 		if (!blob) {
-			// The importer can't fetch someone else's picture, so the record has none.
-			if (fromSomeoneElse) row.imageUrl = null;
+			// The importer can't fetch someone else's picture, so the record has none. This device can hold
+			// pictures the importer may not see, so only one of their own counts here.
+			const here = await database.pictures.get(id);
+			const isOwn =
+				here && (await isPictureOf(id, input.importerUserId, await here.blob.arrayBuffer()));
+			if (fromSomeoneElse && !isOwn) row.imageUrl = null;
 			continue;
 		}
 		const bytes = await blob.arrayBuffer();

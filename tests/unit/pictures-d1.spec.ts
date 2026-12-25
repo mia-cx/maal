@@ -23,14 +23,15 @@ const NOW = '2026-08-22T12:00:00.000Z';
 const A_MONTH_LATER = '2026-09-21T12:00:00.000Z';
 const PERMISSIONS = ['recipes:read', 'recipes:write', 'meals:read', 'meals:write'] as const;
 
-/** The smallest file the server takes for a WebP: a header and one image chunk. */
+/** The smallest file the server takes for a WebP: a header and one image chunk, 8 px on each side. */
 const webp = (...pixels: number[]): Uint8Array<ArrayBuffer> => {
-	const bytes = new Uint8Array(20 + pixels.length);
+	const image = [0, 0, 0, 0x9d, 0x01, 0x2a, 8, 0, 8, 0, ...pixels];
+	const bytes = new Uint8Array(20 + image.length);
 	const view = new DataView(bytes.buffer);
 	bytes.set(new TextEncoder().encode('RIFF----WEBPVP8 '));
 	view.setUint32(4, bytes.byteLength - 8, true);
-	view.setUint32(16, pixels.length, true);
-	bytes.set(pixels, 20);
+	view.setUint32(16, image.length, true);
+	bytes.set(image, 20);
 	return bytes;
 };
 const PICTURE = webp(1, 2, 3, 4);

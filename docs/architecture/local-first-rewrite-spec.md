@@ -721,7 +721,7 @@ else. The nightly job removes a row once no meal in the household names its pict
 Both need the Maal plan. Everyone else gets the same `404` as for a picture that does not exist.
 
 **Limits.** 3 MiB for each picture and 1,000 pictures for each person. The Worker checks that the file is a WebP
-or JPEG without metadata, to its last byte.
+or JPEG without metadata, to its last byte, and that its headers give at most 1,600 px for each side.
 
 **Deletion.** The last step of the nightly job deletes every picture whose last upload is more than 7 days ago
 and that no recipe or version of its owner and no meal of a household it is shared with uses. It looks at what the
