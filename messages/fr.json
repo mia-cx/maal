@@ -249,7 +249,7 @@
 	"household_day": "jour",
 	"household_days": "jours",
 	"plan_search_cooks": "Rechercher une personne…",
-	"plan_no_cooks_found": "Personne trouvé.",
+	"plan_no_cooks_found": "Aucun résultat.",
 	"settings_saving": "Enregistrement…",
 	"settings_save": "Enregistrer",
 	"app_new_recipe_title": "Nouvelle recette : {title}",
