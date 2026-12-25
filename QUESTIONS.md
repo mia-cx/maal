@@ -2,10 +2,12 @@
 
 Each one is removed when it is answered.
 
-## 1. Homepage: the week first?
+## 1. Shall I make the food list load much faster, before the first release?
 
-The order would become: week board, a week that goes off plan, cooking timer, check-in, servings, month, offline, connecting
-an AI assistant, prices. The timer now comes first. Answer "yes", or give your order.
+On a very slow computer it takes about 7 seconds the first time before you can pick a food. You can already type and tap
+meanwhile. The wait comes back with every update of the food list. Storing the names together with each food should make it
+much shorter. It is a bigger change and delays the release, and after the release it is harder. I would do it
+([issue](https://github.com/mia-cx/maal/issues/240)). Answer "yes" or "later".
 
 ## 2. May I turn on two GitHub rules?
 
