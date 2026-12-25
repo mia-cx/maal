@@ -150,9 +150,10 @@ mapping only during migration. Server authorization uses permissions, not a trus
 Changing a household's meals, check-ins, and the foods and units it keeps takes `meals:write`; everything else
 in it takes `households:write`. The Worker and the device decide by the same function. A device refuses the
 command and hides its controls. When the Worker refuses a push because the role changed meanwhile, the device
-drops those changes with a notice (§8.6), takes that permission off its membership projection, restores the
-Worker's version with a bootstrap, and keeps syncing. On the device, personal data needs no household
-permission: a read-only member keeps their own recipes, preferences, and settings.
+fetches the Worker's version with a bootstrap, drops those changes with a notice (§8.6), takes that permission
+off its membership projection, and keeps syncing. A record the Worker lacks goes only when a refused change
+created it: one restored from a backup stays. On the device, personal data needs no household permission: a
+read-only member keeps their own recipes, preferences, and settings.
 
 ### 4.3 Sign-out, removal, membership loss, and deletion
 

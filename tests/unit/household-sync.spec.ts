@@ -1490,15 +1490,31 @@ describe('foreground household coordinator', () => {
 		const refuse = async (): Promise<never> => {
 			throw new SyncPermissionDenied({ code: 'household_permission_required', message: 'no' });
 		};
+		const noor = server.transport('user_noor');
 		const coordinator = createHouseholdSyncCoordinator({
 			database,
 			authSlotId: 'slot_noor',
 			workosUserId: 'user_noor',
 			householdId,
-			transport: { ...server.transport('user_noor'), push: refuse, backfill: refuse },
+			transport: {
+				...noor,
+				push: refuse,
+				backfill: refuse,
+				bootstrap: async (slot, request) => {
+					// What a big household's list gets (#221). Being refused must not make a device send it.
+					if (request.manifest.length > 0) throw new Error('too long');
+					return noor.bootstrap(slot, request);
+				}
+			},
 			environment: environment({ saveData: false })
 		});
 		await expect(coordinator.syncNow()).resolves.toBe('complete');
+		// Came from a backup, and nothing but this device has it yet.
+		const imported = {
+			...meal(uuidv7(), uuidv7(), uuidv7()),
+			createdAt: '2026-01-01T12:00:00.000Z' as const
+		};
+		await database.meals.put(imported);
 
 		// Noor's role changed on the server. This device has not heard, so it still takes her changes.
 		const originDeviceId = String((await database.meta.get('deviceId'))!.value);
@@ -1508,11 +1524,13 @@ describe('foreground household coordinator', () => {
 			reporterUserId: 'user_noor',
 			originDeviceId
 		};
-		await updateMealSchedule(database, context, moved.id, {
-			date: '2026-08-30',
-			time: null,
-			sortOrder: null
-		});
+		for (const { id } of [moved, imported]) {
+			await updateMealSchedule(database, context, id, {
+				date: '2026-08-30',
+				time: null,
+				sortOrder: null
+			});
+		}
 		await deleteMeal(database, context, deleted.id);
 		const added = uuidv7();
 		await addLocalMealIntent(database, {
@@ -1527,9 +1545,10 @@ describe('foreground household coordinator', () => {
 		await expect(database.meals.get(moved.id)).resolves.toEqual(moved);
 		await expect(database.meals.get(deleted.id)).resolves.toEqual(deleted);
 		await expect(database.meals.get(added)).resolves.toBeUndefined();
+		await expect(database.meals.get(imported.id)).resolves.toMatchObject({ id: imported.id });
 		const own = (await database.outbox.toArray()).filter(({ payload }) => payload !== null);
 		expect(own.map(({ status, rejectionCode }) => [status, rejectionCode])).toEqual(
-			Array(3).fill(['rejected', 'household_permission_required'])
+			Array(4).fill(['rejected', 'household_permission_required'])
 		);
 
 		const later = meal(uuidv7(), uuidv7(), uuidv7());
