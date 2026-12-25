@@ -12,10 +12,11 @@ export const trailingSlash = 'always';
 const loadPrices = async (fetcher: typeof fetch): Promise<BillingPrice[]> => {
 	try {
 		const response = await fetcher('/api/billing/prices');
-		// Read the body of an error too. SvelteKit only hands the server's answer to the browser once it
-		// is read, and otherwise the browser asks again.
-		const body = await response.json();
-		return response.ok ? body : [];
+		if (response.ok) return await response.json();
+		// SvelteKit only hands the server's answer to the browser once it is read. Otherwise the browser
+		// asks again.
+		await response.text();
+		return [];
 	} catch {
 		return [];
 	}
