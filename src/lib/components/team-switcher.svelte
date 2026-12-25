@@ -34,11 +34,7 @@
 	);
 	const householdName = $derived(activeView?.household.name ?? 'No household');
 	const householdMeta = $derived(
-		activeView?.detached
-			? m.app_household_copy()
-			: activeView
-				? 'Household'
-				: 'Create a household'
+		activeView?.detached ? m.app_household_copy() : activeView ? 'Household' : 'Create a household'
 	);
 
 	onMount(() => {

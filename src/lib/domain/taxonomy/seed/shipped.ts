@@ -12,6 +12,7 @@ export const shippedAt = <T extends `${string}Z`, S extends CatalogSource>(
 		status: 'in_production',
 		source,
 		submittedByUserId: null,
+		householdId: null,
 		correctsId: null,
 		schemaVersion: CURRENT_SCHEMA_VERSION,
 		revision: 1,

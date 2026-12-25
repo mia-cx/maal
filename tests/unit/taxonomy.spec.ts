@@ -4,10 +4,12 @@ import Dexie from 'dexie';
 import { Schema } from 'effect';
 import { get } from 'svelte/store';
 import { uuidv7 } from 'uuidv7';
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import { openMaalDatabase, type MaalDatabase } from '$lib/client/local/database.js';
 import {
+	addName,
+	addUnit,
 	createTaxonomyPreferencesLiveQuery,
 	createHouseholdTaxonomyEditorLiveQuery,
 	decodeTaxonomyRecord,
@@ -33,10 +35,16 @@ import { GLOBAL_TAXONOMY_SEED_VERSION } from '$lib/domain/taxonomy/seed/version.
 import {
 	FoodAliasSchema,
 	HouseholdFoodDisplayPreferenceSchema,
+	type Food,
 	type TaxonomyEditableEntityKind
 } from '$lib/domain/taxonomy/schema.js';
 import { displayIngredients } from '$lib/recipes/ingredient-display.js';
 import { createRecipeReader, SHIPPED_CATALOG } from '$lib/recipes/source-normalization.js';
+import {
+	bindIngredientCatalog,
+	ingredientCatalogStore,
+	type IngredientCatalog
+} from '$lib/stores/ingredient-catalog.js';
 
 const databases: MaalDatabase[] = [];
 const databaseNames = new Set<string>();
@@ -61,6 +69,7 @@ const inProduction = {
 	status: 'in_production',
 	source: 'ai',
 	submittedByUserId: null,
+	householdId: null,
 	correctsId: null,
 	schemaVersion: 1,
 	revision: 1,
@@ -71,7 +80,13 @@ const inProduction = {
 } as const;
 
 const inReview = (submittedByUserId = 'user_alice') =>
-	({ status: 'in_review', source: 'community', submittedByUserId, correctsId: null }) as const;
+	({
+		status: 'in_review',
+		source: 'community',
+		submittedByUserId,
+		householdId: null,
+		correctsId: null
+	}) as const;
 
 const tomatoAlias = {
 	...inProduction,
@@ -607,6 +622,52 @@ describe('prototype display compatibility', () => {
 		).resolves.toBe(1);
 	});
 
+	test('choosing a name the household keeps never shares it, whatever language it is in', async () => {
+		const database = await openDatabase();
+		const context = commandContext(database);
+		const params = {
+			workosUserId: 'user_alice',
+			householdId: 'household_one',
+			locale: 'en-US'
+		};
+		await database.memberships.put({
+			membershipId: 'alice',
+			householdId: params.householdId,
+			workosUserId: params.workosUserId,
+			roleSlug: 'admin',
+			permissions: [],
+			status: 'active',
+			directoryManaged: false,
+			workosCreatedAt: timestamp,
+			lastVerifiedAt: timestamp,
+			updatedAt: timestamp,
+			source: 'workos',
+			detachedAt: null,
+			denialCode: null
+		});
+		await addName(context, {
+			target: { kind: 'unit', id: 'grams' },
+			name: 'oma-gram',
+			locale: 'nl-NL',
+			submittedByUserId: params.workosUserId,
+			keptBy: params.householdId
+		});
+
+		await saveHouseholdDisplayOverrides(context, params, {
+			preferredMassUnit: 'oma-gram',
+			preferredVolumeUnit: 'ml',
+			preferredTemperatureUnit: '°C',
+			unitOverrides: [],
+			ingredientOverrides: []
+		});
+
+		const named = await database.unitAliases.filter(({ alias }) => alias === 'oma-gram').toArray();
+		expect(named).toMatchObject([{ householdId: 'household_one', submittedByUserId: null }]);
+		await expect(
+			loadDisplayOverrideRows(database, params.householdId, params.locale)
+		).resolves.toMatchObject({ preferredMassUnit: 'oma-gram' });
+	});
+
 	test('changing the weight unit keeps every volume unit the household uses', async () => {
 		const database = await openDatabase();
 		const context = commandContext(database);
@@ -755,6 +816,180 @@ describe('prototype display compatibility', () => {
 			'user_alice',
 			'user_carol'
 		]);
+	});
+
+	test('only someone who may change the household’s meals can keep an entry in it', async () => {
+		const database = await openDatabase();
+		await database.profiles.put({
+			profileId: 'profile_alice',
+			workosUserId: 'user_alice',
+			displayName: 'Alice',
+			email: 'alice@example.test',
+			profilePictureUrl: null,
+			locale: 'en-US',
+			timezone: 'Europe/Amsterdam',
+			pinSalt: null,
+			pinVerifier: null,
+			lockPolicy: 'none',
+			lastUsedAt: timestamp,
+			authState: 'authenticated'
+		});
+		await database.households.put({
+			householdId: 'household_one',
+			name: 'One',
+			locale: 'en-US',
+			timezone: 'Europe/Amsterdam',
+			weekStartsOn: 1,
+			defaultPlannedYield: 4,
+			preferredDinnerTime: '18:00',
+			stalenessThresholdMinutes: 180,
+			createdByUserId: null,
+			deletionState: 'active',
+			localOnly: false,
+			schemaVersion: 1,
+			revision: 1,
+			createdAt: timestamp,
+			updatedAt: timestamp,
+			deletedAt: null,
+			conflictClocks: {}
+		});
+		await database.memberships.put({
+			membershipId: 'alice',
+			householdId: 'household_one',
+			workosUserId: 'user_alice',
+			roleSlug: 'member',
+			permissions: ['recipes:read', 'recipes:write', 'meals:read'],
+			status: 'active',
+			directoryManaged: false,
+			workosCreatedAt: timestamp,
+			lastVerifiedAt: timestamp,
+			updatedAt: timestamp,
+			source: 'workos',
+			detachedAt: null,
+			denialCode: null
+		});
+		await database.uiState.bulkPut([
+			{ key: 'activeProfileId', value: 'profile_alice' },
+			{ key: 'activeHouseholdId:profile_alice', value: 'household_one' }
+		]);
+		const unbind = bindIngredientCatalog(database);
+		const closeEditor = ingredientCatalogStore.subscribe(() => {});
+
+		await expect.poll(() => get(ingredientCatalogStore).addFood).not.toBeNull();
+		expect(get(ingredientCatalogStore).canKeep).toBe(false);
+		await database.memberships.update('alice', { permissions: ['meals:read', 'meals:write'] });
+		await expect.poll(() => get(ingredientCatalogStore).canKeep).toBe(true);
+		closeEditor();
+		unbind();
+	});
+
+	test('a unit can be added while the foods install, and a food once they are there to pick', async () => {
+		const database = await openDatabase();
+		await database.profiles.put({
+			profileId: 'profile_alice',
+			workosUserId: 'user_alice',
+			displayName: 'Alice',
+			email: 'alice@example.test',
+			profilePictureUrl: null,
+			locale: 'en-US',
+			timezone: 'Europe/Amsterdam',
+			pinSalt: null,
+			pinVerifier: null,
+			lockPolicy: 'none',
+			lastUsedAt: timestamp,
+			authState: 'authenticated'
+		});
+		await database.uiState.put({ key: 'activeProfileId', value: 'profile_alice' });
+		// As on a device that opens an editor before the foods are installed.
+		await Promise.all([database.foods.clear(), database.foodAliases.clear()]);
+		await database.meta.delete('taxonomySeedVersion');
+		const downloaded = Promise.withResolvers<void>();
+		const install = database.foods.bulkPut.bind(database.foods);
+		vi.spyOn(database.foods, 'bulkPut').mockImplementation(((rows: Food[]) =>
+			Dexie.Promise.resolve(downloaded.promise).then(() =>
+				install(rows)
+			)) as typeof database.foods.bulkPut);
+		const unbind = bindIngredientCatalog(database);
+		const seen: IngredientCatalog[] = [];
+		const closeEditor = ingredientCatalogStore.subscribe((catalog) => seen.push(catalog));
+
+		await expect.poll(() => get(ingredientCatalogStore).addUnit).not.toBeNull();
+		expect(get(ingredientCatalogStore)).toMatchObject({ foods: [], addFood: null });
+		// A batch of foods that is being written does not hold the unit up.
+		const written = Promise.withResolvers<void>();
+		const batch = database.transaction('rw', [database.foods, database.foodAliases], () =>
+			Dexie.waitFor(written.promise)
+		);
+		const mug = await get(ingredientCatalogStore).addUnit!({
+			name: 'mug',
+			householdOnly: false,
+			size: { quantity: 300, unitId: 'milliliters' }
+		});
+		written.resolve();
+		await batch;
+		await expect(database.units.get(mug)).resolves.toMatchObject({ status: 'in_review' });
+
+		downloaded.resolve();
+		await expect.poll(() => get(ingredientCatalogStore).addFood).not.toBeNull();
+		const first = seen.find(({ addFood }) => addFood !== null)!;
+		expect(first.foods).toContainEqual(
+			expect.objectContaining({
+				value: 'flour',
+				label: 'all-purpose flour',
+				keywords: expect.arrayContaining(['flour'])
+			})
+		);
+		closeEditor();
+		unbind();
+	});
+
+	test('a unit one household keeps converts there, and shows the recipe’s words elsewhere', async () => {
+		const database = await openDatabase();
+		const member = (householdId: string) => ({
+			membershipId: `${householdId}:user_alice`,
+			householdId,
+			workosUserId: 'user_alice',
+			roleSlug: 'member' as const,
+			permissions: [],
+			status: 'active' as const,
+			directoryManaged: false,
+			workosCreatedAt: timestamp,
+			lastVerifiedAt: timestamp,
+			updatedAt: timestamp,
+			source: 'workos' as const,
+			detachedAt: null,
+			denialCode: null
+		});
+		await database.memberships.bulkPut([member('household_one'), member('household_two')]);
+		const added = { locale: 'en-NL', submittedByUserId: 'user_alice', keptBy: 'household_one' };
+		const context = commandContext(database);
+		const mug = await addUnit(context, {
+			...added,
+			name: 'mug',
+			size: { quantity: 300, unitId: 'milliliters' }
+		});
+		const glug = await addUnit(context, { ...added, name: 'glug', size: null });
+		const line = (unit: string, unitId: string) => ({
+			originalText: `2 ${unit} water`,
+			sourceUnitLabel: unit,
+			sourceFoodLabel: 'water',
+			foodId: null,
+			quantity: 2,
+			quantityMax: null,
+			unitId
+		});
+		const shown = async (householdId: string) =>
+			displayIngredients([line('mug', mug), line('glug', glug)], {
+				preferences: await loadEffectiveTaxonomyPreferences(database, {
+					workosUserId: 'user_alice',
+					householdId,
+					locale: 'en-NL'
+				}),
+				language: 'en'
+			});
+
+		expect(await shown('household_one')).toEqual(['600 ml water', '2 glug water']);
+		expect(await shown('household_two')).toEqual(['2 mug water', '2 glug water']);
 	});
 
 	test('offers a food in review to its submitter’s household only', async () => {

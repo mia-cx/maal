@@ -95,7 +95,9 @@ test('two tabs drain and acknowledge before a worker update reloads a saved loca
 
 	await page.getByRole('button', { name: 'Add recipe' }).click();
 	await page.getByLabel('Title').fill('Update-safe lentil soup');
-	await page.getByRole('textbox', { name: 'Ingredient 1', exact: true }).fill('lentils');
+	await page.getByRole('button', { name: 'Ingredient 1', exact: true }).click();
+	await page.getByPlaceholder('Search foods').fill('lentils');
+	await page.keyboard.press('Escape');
 	await page.getByRole('button', { name: 'Save recipe' }).click();
 	await expect(page.getByRole('button', { name: 'Open Update-safe lentil soup' })).toBeVisible();
 
@@ -173,7 +175,9 @@ test('cancelling an update that waits on an unresponsive tab resumes local saves
 
 	await page.getByRole('button', { name: 'Add recipe' }).click();
 	await page.getByLabel('Title').fill('Saved after cancel');
-	await page.getByRole('textbox', { name: 'Ingredient 1', exact: true }).fill('rice');
+	await page.getByRole('button', { name: 'Ingredient 1', exact: true }).click();
+	await page.getByPlaceholder('Search foods').fill('rice');
+	await page.keyboard.press('Escape');
 	await page.getByRole('button', { name: 'Save recipe' }).click();
 	await expect(page.getByRole('button', { name: 'Open Saved after cancel' })).toBeVisible();
 	expect(pageErrors).toEqual([]);

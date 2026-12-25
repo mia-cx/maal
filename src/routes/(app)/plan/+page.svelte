@@ -47,6 +47,7 @@
 	import type { RecipeMenuItem } from '$lib/components/menu/index.js';
 	import { DomainIdSchema } from '$lib/domain/contracts/primitives.js';
 	import { recipeMenuItemToEditorPatch } from '$lib/menu/recipe-local-adapter.js';
+	import { bindIngredientCatalog } from '$lib/stores/ingredient-catalog.js';
 	import {
 		bindTaxonomyPreferences,
 		taxonomyPreferencesStore
@@ -359,6 +360,8 @@
 			flushUiState();
 		};
 	});
+
+	$effect(() => (database ? bindIngredientCatalog(database) : undefined));
 
 	// Unit and temperature preferences for the meal sheet, live for this profile and household.
 	$effect(() => {

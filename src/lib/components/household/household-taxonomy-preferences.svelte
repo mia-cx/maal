@@ -1,5 +1,6 @@
 <script lang="ts">
 	import {
+		addName,
 		createFoodOptionsLiveQuery,
 		createHouseholdTaxonomyEditorLiveQuery,
 		emptyFoodOptions,
@@ -72,4 +73,22 @@
 	};
 </script>
 
-<TaxonomyPreferencesForm {view} {foods} {canManageHousehold} {saving} onsave={save} />
+<TaxonomyPreferencesForm
+	{view}
+	{foods}
+	{locale}
+	{canManageHousehold}
+	{saving}
+	onsave={save}
+	onaddname={(target, name, householdOnly) =>
+		addName(
+			{ database, authSlotId, originDeviceId },
+			{
+				target,
+				name,
+				locale,
+				submittedByUserId: workosUserId,
+				keptBy: householdOnly ? householdId : null
+			}
+		)}
+/>

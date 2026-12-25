@@ -19,6 +19,10 @@ import { households, users } from './identity.js';
  * A row starts `in_review`, usable by its submitter and their households, and reaches everyone once
  * it is `in_production`. A correction is an `in_review` row whose `corrects_id` names the row it
  * changes; approving it updates that row in place, so its ID never changes.
+ *
+ * A row with a `household_id` belongs to that household alone: it has no submitter, is never
+ * reviewed, and goes when the household goes. The sync repositories enforce that, because SQLite can
+ * only add a CHECK by rebuilding the table.
  */
 const catalogColumns = (self: () => AnySQLiteColumn) => ({
 	status: text('status', { enum: catalogStatusValues }).notNull().default('in_review'),
@@ -27,16 +31,20 @@ const catalogColumns = (self: () => AnySQLiteColumn) => ({
 		onDelete: 'set null'
 	}),
 	correctsId: text('corrects_id').references(self, { onDelete: 'cascade' }),
-	...mutableColumns()
+	...mutableColumns(),
+	householdId: text('household_id').references(() => households.householdId, {
+		onDelete: 'cascade'
+	})
 });
 
 type CatalogTable = Record<
-	'status' | 'source' | 'submittedByUserId' | 'correctsId',
+	'status' | 'source' | 'submittedByUserId' | 'householdId' | 'correctsId',
 	AnySQLiteColumn
 >;
 
 const catalogConstraints = (name: string, table: CatalogTable) => [
 	index(`${name}_submitter_idx`).on(table.submittedByUserId),
+	index(`${name}_household_idx`).on(table.householdId),
 	enumCheck(`${name}_status_check`, table.status, catalogStatusValues),
 	enumCheck(`${name}_source_check`, table.source, catalogSourceValues),
 	check(

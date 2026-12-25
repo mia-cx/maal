@@ -19,6 +19,7 @@ const inProduction = {
 	status: 'in_production',
 	source: 'reference',
 	submittedByUserId: null,
+	householdId: null,
 	correctsId: null,
 	schemaVersion: 1,
 	revision: 1,

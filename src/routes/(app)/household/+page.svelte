@@ -123,20 +123,17 @@
 				</div>
 			{/if}
 			{#key `${activeProfileId}:${activeHouseholdId}`}
-				<PageHeader title={m.app_household()} />
-				<div class="min-h-0 flex-1 overflow-y-auto">
-					<HouseholdSettings
-						{database}
-						profileId={activeProfileId}
-						householdId={activeHouseholdId}
-						onexport={() => {
-							exportOpen = true;
-						}}
-						oncopy={(leftOutMealCount) => {
-							mealsMissingFromCopy = leftOutMealCount;
-						}}
-					/>
-				</div>
+				<HouseholdSettings
+					{database}
+					profileId={activeProfileId}
+					householdId={activeHouseholdId}
+					onexport={() => {
+						exportOpen = true;
+					}}
+					oncopy={(leftOutMealCount) => {
+						mealsMissingFromCopy = leftOutMealCount;
+					}}
+				/>
 			{/key}
 		{/if}
 	</section>

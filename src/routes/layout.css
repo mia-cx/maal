@@ -234,7 +234,7 @@ label:has(> input.sr-only:focus-visible) {
 	box-shadow: 0 0 0 1px var(--background);
 }
 
-/* Fields draw the ring over their own border, so a scrolling parent or the list below can't cover it. */
+/* Fields draw the ring inside their own edge, so a scrolling parent or the list below can't cover it. */
 :where(input:not([type='checkbox']), select, textarea):focus-visible,
 [data-slot='input-group']:has([data-slot='input-group-control']:focus-visible) {
 	outline: 2px solid var(--foreground);
@@ -258,8 +258,7 @@ label:has(> input.sr-only:focus-visible) {
 	}
 }
 
-/* An input inside a group or a styled label is one control with it, so only the outer one shows the ring. */
-[data-slot='input-group-control']:focus-visible,
+/* An input inside a styled label is one control with it, so only the outer one shows the ring. */
 label > input.sr-only:focus-visible {
 	outline: none;
 }
