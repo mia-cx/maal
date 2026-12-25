@@ -77,8 +77,10 @@
 	onclick={onclose}
 ></button>
 <div class="pointer-events-none relative z-10 w-full sm:mx-auto sm:max-w-[44rem] sm:px-4">
+	<!-- The padding keeps a control that gets the focus out from under the header and the footer. -->
 	<div
 		class="h-svh [scrollbar-width:none] overflow-y-auto sm:my-4 sm:h-[calc(100svh-2rem)] sm:rounded-surface [&::-webkit-scrollbar]:hidden"
+		style:scroll-padding="5rem 0 {footerHeight + 12}px"
 	>
 		<div class="pt-0 sm:pt-[var(--sheet-lead-in)]" style={`--sheet-lead-in: ${balancedLeadIn}px;`}>
 			<div class="pointer-events-none sticky top-0 z-30 h-0">

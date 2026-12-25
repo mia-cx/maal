@@ -235,8 +235,10 @@ label:has(> input.sr-only:focus-visible) {
 	box-shadow: 0 0 0 1px var(--background);
 }
 
-/* Fields draw the ring inside their own edge, so a scrolling parent or the list below can't cover it. */
+/* Fields draw the ring inside their own edge, so a scrolling parent or the list below can't cover it.
+   A time field also holds a clock button, which only counts as plain focus. */
 :where(input:not([type='checkbox']), select, textarea):focus-visible,
+input[type='time']:focus,
 [data-slot='input-group']:has([data-slot='input-group-control']:focus-visible) {
 	outline: 2px solid var(--foreground);
 	outline-offset: -2px;
@@ -262,10 +264,6 @@ label:has(> input.sr-only:focus-visible) {
 /* An input inside a styled label is one control with it, so only the outer one shows the ring. */
 label > input.sr-only:focus-visible {
 	outline: none;
-}
-
-[data-meal-card-id]:focus-visible {
-	outline-color: var(--primary);
 }
 
 /* On the salmon tray the ring is white, with the control's own colour between them. */

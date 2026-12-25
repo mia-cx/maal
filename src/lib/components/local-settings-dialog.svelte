@@ -504,6 +504,12 @@
 			event.preventDefault();
 			categoryNav?.querySelector<HTMLElement>('[aria-current]')?.focus();
 		}}
+		onCloseAutoFocus={(event) => {
+			// The menu item that opened the settings is gone. Its menu, or the way to it, is still there.
+			event.preventDefault();
+			const menu = document.querySelector<HTMLElement>('[data-profile-menu]');
+			(menu ?? document.querySelector<HTMLElement>('[data-sidebar="trigger"]'))?.focus();
+		}}
 	>
 		<div bind:this={categoryNav} class="shrink-0 md:w-60 md:overflow-y-auto">
 			<!-- As tall as the close button's place, so the two line up. -->

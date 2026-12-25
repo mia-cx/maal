@@ -88,6 +88,18 @@
 	};
 	const saveUnit = (unitSize: UnitSize | null) =>
 		pending ? save(pending.name, pending.text, unitSize) : Promise.resolve(false);
+	/**
+	 * Tab on the panel's last button goes back to its first field. The panel does that by itself, but
+	 * not while a tooltip is open, and this button opens one as soon as it has the focus.
+	 */
+	const backToStart = (event: KeyboardEvent) => {
+		if (event.key !== 'Tab' || event.shiftKey || !(event.target instanceof Element)) return;
+		event.preventDefault();
+		event.target
+			.closest('[data-slot="popover-content"]')
+			?.querySelector<HTMLInputElement>('input')
+			?.focus();
+	};
 	const close = () => {
 		// Leaving the question open is the same as skipping it.
 		if (pending) void saveUnit(null);
@@ -126,6 +138,7 @@
 								class="text-muted-foreground"
 								aria-label={m.catalog_keep_help_label()}
 								onclick={() => (showsHelp = true)}
+								onkeydown={backToStart}
 							>
 								<InfoIcon aria-hidden="true" />
 							</Button>
