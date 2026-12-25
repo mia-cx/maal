@@ -18,10 +18,13 @@
 	/** The recipes someone archived, tucked away under the menu until they want one back. */
 	let {
 		recipes,
+		onpick,
 		onrestore,
 		onpermanentdelete
 	}: {
 		recipes: RecipeMenuItem[];
+		/** Someone ticks a recipe here, so a selection anywhere else ends. */
+		onpick?: () => void;
 		onrestore?: (recipe: RecipeMenuItem) => void | Promise<void>;
 		onpermanentdelete?: (recipes: RecipeMenuItem[]) => void | Promise<void>;
 	} = $props();
@@ -55,12 +58,14 @@
 			? m.menu_archived_recipe_status({ date: dateFormat.format(new Date(archivedAt)) })
 			: m.menu_archived_recipe_status_no_date();
 
-	const clear = () => {
+	/** Ends the selection here. */
+	export const clear = () => {
 		pickedIds = [];
 		lastPickedId = null;
 	};
 
 	const toggle = (recipe: RecipeMenuItem, selected: boolean, range: boolean) => {
+		onpick?.();
 		pickedIds = toggleMenuSelection({
 			items: recipes,
 			selectedIds: picked.map(({ id }) => id),

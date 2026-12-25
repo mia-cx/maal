@@ -63,6 +63,8 @@
 	let previousRecipeSearchQuery = '';
 	let recipeScrollElement = $state<HTMLElement>();
 	let loadMoreElement = $state<HTMLElement>();
+	/** The menu and the archive share one selection bar's place, so only one of them has a selection. */
+	let archive = $state<ReturnType<typeof ArchivedRecipes>>();
 
 	const selectedRecipe = $derived(
 		draftRecipe ?? recipes.find((recipe) => recipe.id === selectedRecipeId) ?? null
@@ -133,7 +135,13 @@
 		lastSelectedRecipeId = null;
 	};
 
+	const startSelecting = () => {
+		archive?.clear();
+		selecting = true;
+	};
+
 	const toggleRecipeSelection = (recipe: RecipeMenuItem, selected: boolean, range = false) => {
+		archive?.clear();
 		selectedRecipeIds = toggleMenuSelection({
 			items: displayedRecipes,
 			selectedIds: selectedRecipeIds,
@@ -181,7 +189,7 @@
 					variant="ghost"
 					aria-pressed={selecting}
 					class="aria-pressed:bg-field"
-					onclick={() => (selecting ? clearSelection() : (selecting = true))}
+					onclick={() => (selecting ? clearSelection() : startSelecting())}
 				>
 					{m.menu_select()}
 				</Button>
@@ -232,7 +240,13 @@
 		<div bind:this={loadMoreElement} class="h-10"></div>
 
 		{#if archivedRecipes.length}
-			<ArchivedRecipes recipes={archivedRecipes} {onrestore} {onpermanentdelete} />
+			<ArchivedRecipes
+				bind:this={archive}
+				recipes={archivedRecipes}
+				onpick={clearSelection}
+				{onrestore}
+				{onpermanentdelete}
+			/>
 		{/if}
 	</div>
 

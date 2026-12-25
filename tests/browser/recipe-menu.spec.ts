@@ -174,6 +174,32 @@ test.each(['draft', 'existing'])(
 	}
 );
 
+test('selecting in the archive ends the selection in the menu, and the other way around', async () => {
+	const screen = await render(MyMenuDashboard, {
+		recipes: [{ ...myMenuRecipes[0]!, title: 'Tomato soup' }],
+		archivedRecipes: [
+			{ ...myMenuRecipes[1]!, title: 'Old stew', archivedAt: '2026-08-20T10:00:00.000Z' }
+		]
+	});
+	const inMenu = screen.getByRole('checkbox', { name: 'Select Tomato soup' });
+	const inArchive = screen.getByRole('checkbox', { name: 'Select Old stew' });
+	const bar = screen.getByRole('group', { name: '1 selected' });
+	await screen.getByRole('button', { name: 'Archive (1)' }).click();
+
+	await inMenu.click();
+	await expect.element(bar.getByRole('button', { name: 'Archive', exact: true })).toBeVisible();
+
+	await inArchive.click();
+	await expect.element(inMenu).not.toBeChecked();
+	expect(bar.elements()).toHaveLength(1);
+	await expect.element(bar.getByRole('button', { name: 'Delete forever' })).toBeVisible();
+
+	await inMenu.click();
+	await expect.element(inArchive).not.toBeChecked();
+	expect(bar.elements()).toHaveLength(1);
+	await expect.element(bar.getByRole('button', { name: 'Archive', exact: true })).toBeVisible();
+});
+
 test('keeps recovery controls and states that copied meals survive permanent deletion', async () => {
 	const onrestore = vi.fn<(recipe: RecipeMenuItem) => void>();
 	const onpermanentdelete = vi.fn<(recipes: RecipeMenuItem[]) => void>();
