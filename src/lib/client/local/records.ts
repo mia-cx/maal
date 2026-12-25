@@ -33,6 +33,8 @@ export interface AuthSlotRecord {
 	lastVerifiedAt: UtcInstant | null;
 	nextRetryAt: UtcInstant | null;
 	retryCount: number;
+	/** Until when the account can be restored. Set while it is being deleted, and kept afterwards. */
+	accountRecoverableUntil?: UtcInstant;
 }
 
 export type HouseholdRecord = Household;

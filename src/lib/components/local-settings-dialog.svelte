@@ -25,6 +25,7 @@
 		switchActiveProfile
 	} from '$lib/client/local/profiles.js';
 	import type { AuthSlotRecord } from '$lib/client/local/records.js';
+	import AccountDeletionSection from '$lib/components/settings/account-deletion-section.svelte';
 	import AccountSettingsSection from '$lib/components/settings/account-settings-section.svelte';
 	import BillingSettingsSection from '$lib/components/settings/billing-settings-section.svelte';
 	import { mcpKeyErrorMessage, mcpKeyLabelError } from '$lib/components/settings/mcp-key-errors.js';
@@ -503,6 +504,14 @@
 						error={profileError}
 						onswitch={switchProfile}
 					/>
+					{#if view.activeProfile && view.activeSlot}
+						<AccountDeletionSection
+							{database}
+							profile={view.activeProfile}
+							slot={view.activeSlot}
+							signInHref={reauthHref}
+						/>
+					{/if}
 				{:else if activeCategory === 'security'}
 					<SecuritySettingsSection
 						profile={view.activeProfile}

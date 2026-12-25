@@ -156,6 +156,7 @@ describe('Stripe subscription projection', () => {
 				repository: repository as never,
 				stripe: {
 					prices: { retrieve: async () => price() },
+					customers: { retrieve: async (id: string) => ({ id }) },
 					subscriptions: {
 						list: async () => ({ data: [subscription({ id: stripeSubscriptionId })] })
 					},

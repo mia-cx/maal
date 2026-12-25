@@ -684,11 +684,10 @@ export const createUserSyncCoordinator = (
 		verifiedAt: string | null
 	): Promise<boolean> => {
 		if (error instanceof SyncUnauthenticated) {
-			const refused = await markProfileReauthRequired(
-				options.database,
-				options.authSlotId,
-				verifiedAt
-			);
+			const refused = await markProfileReauthRequired(options.database, options.authSlotId, {
+				verifiedAt,
+				accountRecoverableUntil: error.recoverableUntil
+			});
 			if (!refused) return false;
 			terminalBlocked = true;
 			currentState = 'reauthRequired';

@@ -1,5 +1,6 @@
 import { json } from '@sveltejs/kit';
 import type { AuthSlotMetadata } from '$lib/auth-slots';
+import { pendingAccountDeletion } from '$lib/server/account-deletion/status.js';
 import {
 	authCompletionCookieName,
 	authCookieOptions,
@@ -57,12 +58,15 @@ export const GET: RequestHandler = async (event) => {
 		const database = event.platform?.env.DB;
 		if (!database) throw new TypeError('D1 is unavailable.');
 		const now = new Date().toISOString() as `${string}Z`;
-		const households = await discoverActiveHouseholds({
-			database,
-			workosUserId: result.user.id,
-			liveMemberships: await adapter.listActiveMemberships(result.user.id),
-			now
-		});
+		const accountDeletion = await pendingAccountDeletion(database, result.user.id);
+		const households = accountDeletion
+			? []
+			: await discoverActiveHouseholds({
+					database,
+					workosUserId: result.user.id,
+					liveMemberships: await adapter.listActiveMemberships(result.user.id),
+					now
+				});
 
 		return metadataResponse({
 			schemaVersion: 1,
@@ -76,6 +80,13 @@ export const GET: RequestHandler = async (event) => {
 			featureFlags: result.featureFlags ?? [],
 			verifiedAt: now,
 			households,
+			...(accountDeletion
+				? {
+						accountDeletion: {
+							recoverableUntil: accountDeletion.recoverableUntil as `${string}Z`
+						}
+					}
+				: {}),
 			...(proof
 				? {
 						freshAuthentication: true,

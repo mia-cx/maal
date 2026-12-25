@@ -24,6 +24,7 @@ const discoverActiveHouseholds = vi.hoisted(() => vi.fn());
 const refresh = vi.hoisted(() => vi.fn());
 const readAuthSlotConfig = vi.hoisted(() => vi.fn());
 const revokeSelectedSession = vi.hoisted(() => vi.fn());
+let pendingDeletion: { recoverable_until: string } | null = null;
 
 vi.mock('$lib/server/auth-slots', async (importOriginal) => ({
 	...(await importOriginal<typeof import('$lib/server/auth-slots')>()),
@@ -50,11 +51,20 @@ const eventFor = (sealedSession?: string, completionProof?: string, query = '') 
 			set: vi.fn((name: string, value: string) => jar.set(name, value)),
 			delete: vi.fn((name: string) => jar.delete(name))
 		},
-		platform: { env: { DB: {} } }
+		platform: {
+			env: {
+				DB: {
+					prepare: () => ({
+						bind: () => ({ first: async () => pendingDeletion })
+					})
+				}
+			}
+		}
 	} as unknown as Parameters<typeof GET>[0];
 };
 
 beforeEach(() => {
+	pendingDeletion = null;
 	authenticate.mockReset().mockResolvedValue({
 		authenticated: true,
 		sessionId: 'session-secret',

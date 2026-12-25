@@ -2,7 +2,11 @@ import type { Table } from 'dexie';
 import { Data, Schema } from 'effect';
 
 import { createAuthSlotId, MAX_AUTHENTICATED_SLOTS } from '$lib/auth-slots/contracts.js';
-import { DomainIdSchema, UtcInstantSchema } from '$lib/domain/contracts/primitives.js';
+import {
+	DomainIdSchema,
+	UtcInstantSchema,
+	type UtcInstant
+} from '$lib/domain/contracts/primitives.js';
 import { ProfileSchema, type Profile } from '$lib/domain/household/contracts.js';
 import { StoredMealSchema, isRecipeFollowingMeal } from '$lib/domain/meals/schema.js';
 import type { CatalogRow } from '$lib/domain/taxonomy/schema.js';
@@ -233,20 +237,28 @@ export const readLockedActiveProfile = async (database: MaalDatabase): Promise<P
  * Called when the server rejects a slot's session. The slot's profile turns `reauthRequired` so the
  * switcher and settings offer Reauthenticate; local data stays usable (spec §4.1).
  *
- * `verifiedAt` is the slot's `lastVerifiedAt` when the rejected request was sent. A slot verified
- * since then has a newer session that this rejection says nothing about: it stays, and the result is
- * `false`.
+ * Pass `verifiedAt`, the slot's `lastVerifiedAt` when the rejected request was sent, for an answer
+ * that may arrive late. A slot verified since then has a newer session that this rejection says
+ * nothing about: it stays, and the result is `false`.
  */
 export const markProfileReauthRequired = async (
 	database: MaalDatabase,
 	authSlotId: string,
-	verifiedAt: string | null
+	refusal: {
+		readonly verifiedAt?: string | null;
+		/** Set when the server refused because the account is being deleted. */
+		readonly accountRecoverableUntil?: UtcInstant | undefined;
+	} = {}
 ): Promise<boolean> =>
 	database.transaction('rw', database.profiles, database.authSlots, async () => {
+		const { verifiedAt, accountRecoverableUntil } = refusal;
 		const slot = await database.authSlots.get(authSlotId);
 		if (!slot) return true;
-		if (slot.lastVerifiedAt !== verifiedAt) return false;
-		await database.authSlots.update(authSlotId, { sessionState: 'reauthRequired' });
+		if (verifiedAt !== undefined && slot.lastVerifiedAt !== verifiedAt) return false;
+		await database.authSlots.update(authSlotId, {
+			sessionState: 'reauthRequired',
+			...(accountRecoverableUntil ? { accountRecoverableUntil } : {})
+		});
 		await database.profiles.update(slot.profileId, { authState: 'reauthRequired' });
 		return true;
 	});

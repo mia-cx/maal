@@ -1,6 +1,10 @@
 import { Data, Schema } from 'effect';
 
-import { DomainIdSchema, UtcInstantSchema } from '$lib/domain/contracts/primitives.js';
+import {
+	DomainIdSchema,
+	UtcInstantSchema,
+	type UtcInstant
+} from '$lib/domain/contracts/primitives.js';
 import {
 	CURRENT_PROTOCOL_VERSION,
 	CURRENT_SCHEMA_VERSION
@@ -201,7 +205,9 @@ export const SyncErrorPayloadSchema = Schema.Struct({
 		),
 		code: Schema.String.pipe(Schema.minLength(1)),
 		retainedFloor: Schema.optional(CursorSchema),
-		bootstrapGeneration: Schema.optional(Schema.Int.pipe(Schema.greaterThan(0)))
+		bootstrapGeneration: Schema.optional(Schema.Int.pipe(Schema.greaterThan(0))),
+		/** Until when the account can be restored; present while it is being deleted. */
+		recoverableUntil: Schema.optional(UtcInstantSchema)
 	})
 });
 export type SyncErrorPayload = typeof SyncErrorPayloadSchema.Type;
@@ -215,9 +221,9 @@ export class SyncDecodeError extends Data.TaggedError('SyncDecodeError')<SyncFai
 export class SyncTransportError extends Data.TaggedError('SyncTransportError')<
 	SyncFailureFields & { readonly retryable: boolean }
 > {}
-export class SyncUnauthenticated extends Data.TaggedError(
-	'SyncUnauthenticated'
-)<SyncFailureFields> {}
+export class SyncUnauthenticated extends Data.TaggedError('SyncUnauthenticated')<
+	SyncFailureFields & { readonly recoverableUntil?: UtcInstant | undefined }
+> {}
 export class SyncCapabilityDenied extends Data.TaggedError(
 	'SyncCapabilityDenied'
 )<SyncFailureFields> {}

@@ -26,7 +26,11 @@ import {
 import { requireCachedPermission } from '$lib/domain/household/permissions.js';
 import { refreshJoinedHouseholdBilling } from '$lib/client/billing.js';
 import type { MaalDatabase } from '$lib/client/local/database.js';
-import { detachHouseholdSnapshot, separateSnapshots } from '$lib/client/local/households.js';
+import {
+	detachHouseholdSnapshot,
+	endAbsentMemberships,
+	separateSnapshots
+} from '$lib/client/local/households.js';
 import { LocalProfileMissing, markProfileReauthRequired } from '$lib/client/local/profiles.js';
 
 const LegacyHouseholdMembershipResponseSchema = Schema.Struct({
@@ -82,7 +86,7 @@ const requestJson = async <A, I>(
 	if (!response.ok) {
 		// The server rejected this slot's session: surface the reauth affordance before the error.
 		if (response.status === 401) {
-			await markProfileReauthRequired(database, authSlotId, verifiedAt);
+			await markProfileReauthRequired(database, authSlotId, { verifiedAt });
 		}
 		const body = Schema.decodeUnknownOption(ErrorResponseSchema)(
 			await response.json().catch(() => null)
@@ -198,32 +202,12 @@ const commitHouseholdProjection = async (
 			}
 		}
 		await database.memberships.bulkPut(projection.members.map(({ membership }) => membership));
-		for (const existing of existingMemberships) {
-			if (
-				existing.source === 'workos' &&
-				existing.status === 'active' &&
-				!projectedByUser.has(existing.workosUserId)
-			) {
-				const localProfile = await database.profiles
-					.where('workosUserId')
-					.equals(existing.workosUserId)
-					.first();
-				if (localProfile) {
-					await detachHouseholdSnapshot(database, {
-						profileId: localProfile.profileId,
-						householdId,
-						denialCode: 'workos_membership_missing',
-						detachedAt: projection.membership.lastVerifiedAt as `${string}Z`
-					});
-				} else {
-					await database.memberships.update(existing.membershipId, {
-						status: 'revoked',
-						updatedAt: projection.membership.lastVerifiedAt,
-						denialCode: 'workos_membership_missing'
-					});
-				}
-			}
-		}
+		await endAbsentMemberships(
+			database,
+			existingMemberships,
+			new Set(projectedByUser.keys()),
+			projection.membership.lastVerifiedAt as `${string}Z`
+		);
 		// Stored after the departures, so someone who was removed keeps the household as they knew it.
 		const household =
 			existingHousehold && pendingHouseholdMutation

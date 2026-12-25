@@ -18,6 +18,7 @@ import {
 } from '$lib/client/local/households.js';
 import {
 	activeHouseholdKey,
+	markProfileReauthRequired,
 	pinResetKey,
 	profileLockKey,
 	readActiveProfile,
@@ -284,7 +285,8 @@ const upsertAuthenticatedSlot = async (
 			await database.memberships.bulkPut(discovered.map(({ membership }) => membership));
 			await database.billingCapabilities.bulkPut(discovered.map(({ capability }) => capability));
 		}
-		if (metadata.households) {
+		// An account being deleted lists no households, but restoring it brings them all back.
+		if (metadata.households && !metadata.accountDeletion) {
 			// The Worker lists every current membership, so one it left out has ended. A household
 			// created or joined on this device after the Worker answered is newer than its list.
 			const current = new Set(discovered.map(({ household }) => household.householdId));
@@ -324,6 +326,12 @@ const upsertAuthenticatedSlot = async (
 			});
 		}
 		await database.uiState.bulkPut(uiState);
+		// Signing in to an account that is being deleted only offers to restore it.
+		if (metadata.accountDeletion) {
+			await markProfileReauthRequired(database, metadata.authSlotId, {
+				accountRecoverableUntil: metadata.accountDeletion.recoverableUntil
+			});
+		}
 	});
 
 	return projectedProfileId

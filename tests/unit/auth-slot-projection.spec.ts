@@ -267,7 +267,8 @@ describe('background refresh of the open profile', () => {
 	/** What a refresh leaves of `cached` memberships when the server lists only `listed`. */
 	const membershipsAfterRefresh = async (
 		cached: readonly Membership[],
-		listed: readonly Membership[]
+		listed: readonly Membership[],
+		extra: object = {}
 	) => {
 		const database = await openDatabase();
 		const alice = profile('user_alice', 'Alice');
@@ -281,6 +282,7 @@ describe('background refresh of the open profile', () => {
 				const body = await authenticatedResponse(ALICE_SLOT, 'user_alice', 'Alice', {}).json();
 				return Response.json({
 					...(body as object),
+					...extra,
 					households: listed.map((membership) => ({
 						household: householdOf(membership.householdId),
 						membership,
@@ -322,6 +324,19 @@ describe('background refresh of the open profile', () => {
 			org_family: 'active',
 			org_left: 'detached',
 			org_new: 'active'
+		});
+	});
+
+	test('keeps the households of an account that can still be restored', async () => {
+		const recoverableUntil = '2026-09-21T09:00:00.000Z';
+		const database = await membershipsAfterRefresh([membershipOf('org_family')], [], {
+			accountDeletion: { recoverableUntil }
+		});
+
+		expect(await database.memberships.toArray()).toEqual([membershipOf('org_family')]);
+		expect(await database.authSlots.get(ALICE_SLOT)).toMatchObject({
+			sessionState: 'reauthRequired',
+			accountRecoverableUntil: recoverableUntil
 		});
 	});
 
