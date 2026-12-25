@@ -5,6 +5,7 @@
 
 	import * as m from '$lib/paraglide/messages';
 	import EmptyPlace from '$lib/components/empty-place.svelte';
+	import NoticeStrip from '$lib/components/notice-strip.svelte';
 	import PageHeader from '$lib/components/page-header.svelte';
 	import UnreadableRecordsNotice from '$lib/components/unreadable-records-notice.svelte';
 	import { Button } from '$lib/components/ui/button';
@@ -22,6 +23,7 @@
 		recipes = [],
 		archivedRecipes = [],
 		unreadable = {},
+		error = null,
 		onsave,
 		ondelete,
 		onrestore,
@@ -35,6 +37,8 @@
 		archivedRecipes?: RecipeMenuItem[];
 		/** How many damaged records the route left out of the lists and their counters. */
 		unreadable?: ComponentProps<typeof UnreadableRecordsNotice>;
+		/** Why some of the menu could not be read. What was read still shows. */
+		error?: string | null;
 		onopen?: (recipe: RecipeMenuItem) => void;
 		onsave?: (recipe: RecipeMenuItem) => void | Promise<void>;
 		ondelete?: (recipe: RecipeMenuItem) => void | Promise<void>;
@@ -156,10 +160,6 @@
 	};
 </script>
 
-<svelte:head>
-	<title>{m.menu_my_menu_maal()}</title>
-</svelte:head>
-
 <section class="relative flex h-svh min-w-0 flex-col overflow-hidden bg-background text-foreground">
 	<PageHeader title={m.app_my_menu()}>
 		{#if recipes.length}
@@ -196,6 +196,7 @@
 			</Button>
 		{/if}
 	</PageHeader>
+	{#if error}<NoticeStrip role="alert" recovery><p>{error}</p></NoticeStrip>{/if}
 	<UnreadableRecordsNotice {...unreadable} />
 
 	<div

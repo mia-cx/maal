@@ -35,6 +35,10 @@
 	} from '$lib/client/recipes/index.js';
 	import { fetchRecipeUrlCandidate } from '$lib/client/recipes/url-import.js';
 	import ScheduleDashboard from '$lib/components/dashboard/schedule-dashboard.svelte';
+	import OpeningPlace from '$lib/components/opening-place.svelte';
+	import PageHeader from '$lib/components/page-header.svelte';
+	import StartPlace from '$lib/components/start-place.svelte';
+	import * as m from '$lib/paraglide/messages.js';
 	import type {
 		HouseholdMember,
 		Meal,
@@ -72,6 +76,8 @@
 
 	let database = $state<MaalDatabase | null>(null);
 	let view = $state<PlanView | null>(null);
+	/** Set by the first read, so nobody is asked to sign in while their plan still opens. */
+	let viewWasRead = $state(false);
 	let uiState = $state<{ scope: string; state: ScheduleUiState } | null>(null);
 	let rangeMeals = $state<MealCalendarRangeResult>(noMeals);
 	let poolMeals = $state<MealCalendarRangeResult>(noMeals);
@@ -309,6 +315,7 @@
 							renderedMealRange = null;
 						}
 						view = nextView;
+						viewWasRead = true;
 						// Meals or schedule state that could not be read stay unread when only a profile changes.
 						if (scopeChanged || viewFailed || error !== readError) error = null;
 						viewFailed = false;
@@ -427,22 +434,16 @@
 				/>
 			{/key}
 		{/if}
-	{:else}
-		<div class="grid min-h-svh place-items-center px-6 text-center">
-			<p class="text-sm text-muted-foreground">
-				{error ?? 'Choose a local profile and household to start planning.'}
-			</p>
-		</div>
+	{:else if error}
+		<OpeningPlace {error} />
+	{:else if viewWasRead}
+		<section class="flex h-svh flex-col">
+			<PageHeader title={m.app_meal_plan()} />
+			<div class="grid min-h-0 flex-1 place-items-center overflow-y-auto pb-20">
+				<StartPlace {database} signInTitle={m.app_sign_in_to_plan()} />
+			</div>
+		</section>
 	{/if}
 {:else}
-	<div class="grid min-h-svh place-items-center bg-background px-6 text-center text-foreground">
-		<div class="grid gap-2 text-sm text-muted-foreground">
-			<p>{error ?? 'Opening local Maal data…'}</p>
-			{#if error}
-				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-				<a class="text-primary underline underline-offset-4" href="/recovery">Open local recovery</a
-				>
-			{/if}
-		</div>
-	</div>
+	<OpeningPlace {error} />
 {/if}

@@ -9,7 +9,8 @@
 		detail,
 		children
 	}: {
-		title: string;
+		/** Left out where the screen's own content opens with the heading. */
+		title?: string;
 		/** Quiet words after the heading. Left out where there is no room. */
 		detail?: string;
 		children?: Snippet;
@@ -20,17 +21,19 @@
 	class="z-40 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 bg-background px-3 pt-3 pb-2 @min-[52rem]/dashboard-main:h-20 @min-[52rem]/dashboard-main:flex-nowrap @min-[52rem]/dashboard-main:px-5 @min-[52rem]/dashboard-main:py-0"
 >
 	<Sidebar.Trigger />
-	<h1 class="flex min-w-0 flex-1 items-baseline gap-2.5 whitespace-nowrap">
-		<span
-			class="truncate text-2xl leading-tight tracking-tight @min-[52rem]/dashboard-main:text-[1.75rem]"
-			>{title}</span
-		>
-		{#if detail}
+	{#if title}
+		<h1 class="flex min-w-0 flex-1 items-baseline gap-2.5 whitespace-nowrap">
 			<span
-				class="hidden truncate text-base font-medium text-muted-foreground @min-[30rem]/dashboard-main:block"
-				>{detail}</span
+				class="truncate text-2xl leading-tight tracking-tight @min-[52rem]/dashboard-main:text-[1.75rem]"
+				>{title}</span
 			>
-		{/if}
-	</h1>
+			{#if detail}
+				<span
+					class="hidden truncate text-base font-medium text-muted-foreground @min-[30rem]/dashboard-main:block"
+					>{detail}</span
+				>
+			{/if}
+		</h1>
+	{/if}
 	{@render children?.()}
 </header>

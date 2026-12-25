@@ -18,7 +18,10 @@
 	import DashboardSidebar from '$lib/components/dashboard/dashboard-sidebar.svelte';
 	import ProfileLockScreen from '$lib/components/profile-lock-screen.svelte';
 	import AccountDeletionNotice from '$lib/components/account-deletion-notice.svelte';
+	import NoticeCard from '$lib/components/notice-card.svelte';
+	import OpeningPlace from '$lib/components/opening-place.svelte';
 	import SyncRejectionNotice from '$lib/components/sync-rejection-notice.svelte';
+	import { Button } from '$lib/components/ui/button/index.js';
 	import * as Sidebar from '$lib/components/ui/sidebar/index.js';
 
 	const minSidebarWidth = 208;
@@ -168,17 +171,17 @@
 			{#if SettingsDialog}
 				<SettingsDialog {database} />
 			{:else if settingsDialogError}
-				<p
-					role="alert"
-					class="fixed top-4 left-1/2 z-[80] -translate-x-1/2 rounded-lg border border-destructive/30 bg-background px-4 py-2 text-sm text-destructive shadow-lg"
-				>
-					{settingsDialogError}
-				</p>
+				<NoticeCard title={settingsDialogError} role="alert">
+					{#snippet actions()}
+						<Button size="sm" onclick={() => window.location.reload()}>Reload Maal</Button>
+					{/snippet}
+				</NoticeCard>
 			{/if}
 			<DashboardSidebar {database} {activeNav} {featureFlags} />
 			{#if sidebarOpen}
 				<button
 					type="button"
+					tabindex="-1"
 					aria-label="Resize sidebar"
 					class="fixed top-0 bottom-0 z-[55] hidden w-3 cursor-col-resize bg-transparent -outline-offset-2! after:absolute after:top-0 after:bottom-0 after:left-1/2 after:w-px after:-translate-x-1/2 hover:after:bg-border md:block"
 					style:left="{sidebarWidth - 6}px"
@@ -208,16 +211,6 @@
 			</AccountDeletionNotice>
 		</Sidebar.Provider>
 	{:else}
-		<div class="grid min-h-svh place-items-center bg-background px-6 text-center text-foreground">
-			<div class="grid gap-2 text-sm text-muted-foreground">
-				<p>{error ?? 'Opening local Maal data…'}</p>
-				{#if error}
-					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-					<a class="text-primary underline underline-offset-4" href="/recovery"
-						>Open local recovery</a
-					>
-				{/if}
-			</div>
-		</div>
+		<OpeningPlace {error} />
 	{/if}
 </div>

@@ -37,6 +37,7 @@
 	} = $props();
 	let householdName = $state(untrack(() => defaultHouseholdName));
 	let inviteCode = $state(untrack(() => initialInviteCode));
+	const invited = $derived(initialInviteCode !== '');
 	let error = $state<string | null>(null);
 	let trialEligible = $state<boolean | undefined>(undefined);
 	// One idempotency key per submitted name, so retrying after a lost response reuses it.
@@ -109,69 +110,85 @@
 	};
 </script>
 
+{#snippet create()}
+	<form class="grid gap-3" onsubmit={createHousehold}>
+		<label class="grid gap-1.5 text-sm font-semibold">
+			{m.household_household_name()}
+			<Input
+				bind:value={householdName}
+				autocomplete="organization"
+				placeholder={m.household_home()}
+			/>
+		</label>
+		<Button
+			type="submit"
+			variant={invited ? 'secondary' : 'default'}
+			disabled={busy || !householdName.trim() || (standalone && trialEligible === undefined)}
+		>
+			{busy
+				? m.household_creating()
+				: trialEligible
+					? m.household_create_and_start_trial()
+					: m.household_create()}
+		</Button>
+	</form>
+{/snippet}
+
+{#snippet join()}
+	<form
+		class="grid gap-3"
+		onsubmit={(event) => {
+			event.preventDefault();
+			void joinHousehold();
+		}}
+	>
+		<label class="grid gap-1.5 text-sm font-semibold">
+			{m.household_invite_code()}
+			<Input bind:value={inviteCode} placeholder={m.household_paste_an_invite_code()} />
+		</label>
+		<Button
+			type="submit"
+			variant={invited ? 'default' : 'secondary'}
+			disabled={busy || !inviteCode.trim()}
+		>
+			{m.household_join_household()}
+		</Button>
+	</form>
+{/snippet}
+
 <section
 	class={[
-		'flex min-w-0 bg-background p-4 text-foreground',
-		standalone ? 'h-svh' : 'min-h-[calc(100svh-52px)]'
+		'grid justify-items-center overflow-y-auto bg-background px-6 py-10 text-foreground',
+		standalone ? 'h-svh' : 'min-h-full'
 	]}
 >
-	<div class="container mx-auto grid max-w-md content-center gap-6">
-		{#if hasHouseholds}
-			<div>
-				<Button href={resolve('/plan')} variant="ghost">{m.household_back_to_meal_plan()}</Button>
-			</div>
+	<div class="my-auto grid w-full max-w-sm gap-9">
+		{#if standalone}
+			<WordmarkLogo class="h-9 w-auto justify-self-center text-brand" />
 		{/if}
-		<div class="grid gap-2">
-			<WordmarkLogo class="h-6 w-auto" />
-			<h1 class="text-xl font-semibold tracking-tight">{m.household_set_up_your_household()}</h1>
-			<p class="text-sm text-muted-foreground">
-				{m.household_keep_meal_plans_in_a_household_so_cooking_hi()}
-			</p>
-		</div>
+		<svelte:element
+			this={standalone ? 'h1' : 'h2'}
+			class="text-center text-3xl leading-tight tracking-tight text-balance"
+		>
+			{m.household_set_up_your_household()}
+		</svelte:element>
 
-		<form class="grid gap-3" onsubmit={createHousehold}>
-			<label class="grid gap-1 text-sm font-medium">
-				{m.household_household_name()}
-				<Input
-					bind:value={householdName}
-					autocomplete="organization"
-					placeholder={m.household_home()}
-					class="h-9"
-				/>
-			</label>
-			<Button
-				type="submit"
-				disabled={busy || !householdName.trim() || (standalone && trialEligible === undefined)}
-			>
-				{busy
-					? m.household_creating()
-					: trialEligible
-						? m.household_create_and_start_trial()
-						: m.household_create()}
+		<!-- Someone who opened an invite came to join, so that goes first. -->
+		{#if invited}
+			{@render join()}
+			{@render create()}
+		{:else}
+			{@render create()}
+			{@render join()}
+		{/if}
+
+		{#if error}
+			<p class="text-center text-sm text-destructive" role="alert">{error}</p>
+		{/if}
+		{#if hasHouseholds}
+			<Button href={resolve('/plan')} variant="ghost" class="justify-self-center">
+				{m.household_back_to_meal_plan()}
 			</Button>
-		</form>
-
-		<div class="grid gap-2 border-t border-border pt-4">
-			<label class="grid gap-1 text-sm font-medium text-muted-foreground">
-				{m.household_invite_code()}
-				<Input
-					bind:value={inviteCode}
-					placeholder={m.household_paste_an_invite_code()}
-					class="h-9"
-				/>
-			</label>
-			<Button
-				variant="secondary"
-				disabled={busy || !inviteCode.trim()}
-				onclick={() => void joinHousehold()}
-			>
-				{m.household_join_household()}
-			</Button>
-			<p class="text-xs text-muted-foreground">
-				{m.household_have_an_invite_code_join_that_household_inst()}
-			</p>
-		</div>
-
-		{#if error}<p class="text-sm text-destructive" role="alert">{error}</p>{/if}
+		{/if}
 	</div>
 </section>

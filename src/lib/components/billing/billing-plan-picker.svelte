@@ -1,7 +1,11 @@
 <script lang="ts">
+	import { Badge } from '$lib/components/ui/badge/index.js';
 	import { Button } from '$lib/components/ui/button/index.js';
 	import type { BillingPrice } from '$lib/domain/billing/contracts.js';
+	import * as m from '$lib/paraglide/messages.js';
+	import { getLocale } from '$lib/paraglide/runtime.js';
 
+	/** One plan, paid per week, month or year. Beside each other with enough room, otherwise as rows. */
 	let {
 		pricing,
 		trialAvailable,
@@ -16,64 +20,61 @@
 		ontrial: (priceId: string) => void;
 	} = $props();
 
+	const id = $props.id();
 	const money = (amount: number, currency: string): string =>
-		new Intl.NumberFormat(undefined, {
+		new Intl.NumberFormat(getLocale(), {
 			style: 'currency',
 			currency,
 			maximumFractionDigits: amount % 100 === 0 ? 0 : 2
 		}).format(amount / 100);
-	const intervalLabel = (interval: BillingPrice['interval'], intervalCount: number): string =>
-		intervalCount === 1 ? interval : `${intervalCount} ${interval}s`;
-	const label = (interval: BillingPrice['interval']): string =>
-		interval === 'week' ? 'Weekly' : interval === 'month' ? 'Monthly' : 'Yearly';
-	const useCase = (interval: BillingPrice['interval']): string =>
-		interval === 'week'
-			? 'Trying Maal without committing to a month.'
-			: interval === 'year'
-				? 'Households that already know meal planning is staying.'
-				: 'The normal rhythm for shared meal planning.';
+	const period = ({ interval, intervalCount }: BillingPrice): string => {
+		if (intervalCount !== 1)
+			return m.landing_per_period({ period: `${intervalCount} ${interval}s` });
+		if (interval === 'week') return m.landing_per_week();
+		return interval === 'month' ? m.landing_per_month() : m.landing_per_year();
+	};
+
+	const startsTrial = (price: BillingPrice): boolean =>
+		trialAvailable && price.trialConfigured === true;
+	/** The one salmon button: the trial if there is one, otherwise the best value. */
+	const mainPriceId = $derived(
+		(pricing.find(startsTrial) ?? pricing.find(({ interval }) => interval === 'year'))?.id
+	);
 </script>
 
 {#if pricing.length}
-	<div class="grid gap-4 md:grid-cols-3">
-		{#each pricing as price (price.id)}
-			<div class="flex flex-col rounded-xl border border-border bg-card p-5">
-				<div class="flex items-start justify-between gap-3">
-					<h3 class="text-xl font-bold">{label(price.interval)}</h3>
-					{#if price.interval === 'year'}
+	<div class="@container">
+		<ul class="grid gap-6 @min-[38rem]:grid-cols-3 @min-[38rem]:gap-4">
+			{#each pricing as price (price.id)}
+				<li
+					class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 @min-[38rem]:flex-col @min-[38rem]:justify-start @min-[38rem]:gap-5"
+				>
+					<p
+						id={`${id}-${price.id}`}
+						class="flex items-baseline gap-2 @min-[38rem]:flex-col @min-[38rem]:items-center @min-[38rem]:gap-1"
+					>
 						<span
-							class="rounded-full bg-primary px-2 py-0.5 text-[0.65rem] font-medium text-primary-foreground"
-							>Best value</span
+							class="font-display text-3xl leading-none font-bold tracking-tight tabular-nums @min-[38rem]:text-5xl"
+							>{money(price.amountMinor, price.currency)}</span
 						>
-					{/if}
-				</div>
-				<p class="mt-4">
-					<span class="text-3xl font-bold tabular-nums"
-						>{money(price.amountMinor, price.currency)}</span
+						<span class="text-base text-muted-foreground">{period(price)}</span>
+						{#if price.interval === 'year'}
+							<Badge variant="secondary" class="self-center">Best value</Badge>
+						{/if}
+					</p>
+					<Button
+						class="@min-[38rem]:mt-auto"
+						variant={price.id === mainPriceId ? 'default' : 'secondary'}
+						aria-describedby={`${id}-${price.id}`}
+						{disabled}
+						onclick={() => (startsTrial(price) ? ontrial(price.id) : onselect(price.id))}
 					>
-					<span class="text-sm text-muted-foreground">
-						/ {intervalLabel(price.interval, price.intervalCount)}</span
-					>
-				</p>
-				<p class="mt-3 min-h-12 text-sm leading-6 text-muted-foreground">
-					{useCase(price.interval)}
-				</p>
-				<div class="mt-6 grid gap-2">
-					{#if trialAvailable && price.trialConfigured === true}
-						<Button type="button" class="w-full" {disabled} onclick={() => ontrial(price.id)}
-							>Start trial</Button
-						>
-					{:else}
-						<Button type="button" class="w-full" {disabled} onclick={() => onselect(price.id)}
-							>Start subscription</Button
-						>
-					{/if}
-				</div>
-			</div>
-		{/each}
+						{startsTrial(price) ? 'Start trial' : 'Start subscription'}
+					</Button>
+				</li>
+			{/each}
+		</ul>
 	</div>
 {:else}
-	<p class="rounded-xl border border-border p-4 text-sm leading-6 text-muted-foreground">
-		Pricing is temporarily unavailable. Try again in a moment.
-	</p>
+	<p class="text-base text-muted-foreground">{m.billing_pricing_unavailable()}</p>
 {/if}

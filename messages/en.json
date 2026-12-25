@@ -655,5 +655,17 @@
 	"menu_keep_recipe": "Keep recipe",
 	"menu_move_up": "Move up",
 	"menu_move_down": "Move down",
-	"app_household_copy": "Copy on this device"
+	"app_household_copy": "Copy on this device",
+	"app_sign_in": "Sign in",
+	"app_opening": "Opening Maal…",
+	"app_sign_in_to_plan": "Sign in to plan your meals",
+	"menu_sign_in_to_save": "Sign in to save your recipes",
+	"household_sign_in_to_set_up": "Sign in to set up your household",
+	"household_sign_in_to_join": "Sign in to join this household",
+	"billing_sign_in_to_choose": "Sign in to choose a plan",
+	"billing_what_you_get": "Share your meal plan with the whole household, on every device. Planning on one device stays free.",
+	"app_page_not_found": "This page isn’t available",
+	"app_page_failed": "Something went wrong here",
+	"app_pantry_not_ready": "The pantry isn’t ready yet",
+	"app_groceries_not_ready": "The grocery list isn’t ready yet"
 }
