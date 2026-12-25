@@ -1,7 +1,7 @@
 import Dexie from 'dexie';
 import { uuidv7 } from 'uuidv7';
 import { afterEach, expect, test, vi } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 
 import { openMaalDatabase, type MaalDatabase } from '$lib/client/local/database.js';
@@ -326,4 +326,27 @@ test('deletes a local-only household on this device without contacting the serve
 
 	await expect.poll(() => database.households.get(localHousehold.householdId)).toBeUndefined();
 	expect(fetch).not.toHaveBeenCalled();
+});
+
+test('holding Enter on Delete household only opens the question, on Cancel', async () => {
+	const localHousehold = household({ householdId: uuidv7(), localOnly: true });
+	const { database, profileId } = await seed({
+		household: localHousehold,
+		members: [membership('user_alice', 'admin', { source: 'localFork' })]
+	});
+	const screen = await render(HouseholdSettings, {
+		database,
+		profileId,
+		householdId: localHousehold.householdId
+	});
+	const trigger = screen.getByRole('button', { name: 'Delete household' });
+	await expect.element(trigger).toBeVisible();
+	(trigger.element() as HTMLElement).focus();
+
+	// The key repeats 40 times before it is let go.
+	await userEvent.keyboard('{Enter>40/}');
+
+	const dialog = page.getByRole('dialog', { name: 'Delete household?' });
+	await expect.element(dialog.getByRole('button', { name: 'Cancel' })).toHaveFocus();
+	await expect(database.households.get(localHousehold.householdId)).resolves.toBeDefined();
 });

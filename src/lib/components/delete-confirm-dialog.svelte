@@ -5,7 +5,10 @@
 	import { Button } from '$lib/components/ui/button';
 	import * as Dialog from '$lib/components/ui/dialog';
 
-	/** Asks once before something is deleted. The buttons name what happens. */
+	/**
+	 * Asks once before something is deleted. The buttons name what happens. It opens on Cancel and
+	 * ignores a held Enter, so the key that opened it never confirms it.
+	 */
 	let {
 		open = $bindable(false),
 		title,
@@ -15,6 +18,7 @@
 		cancelLabel = m.settings_cancel(),
 		busy = false,
 		error = null,
+		status = null,
 		onconfirm,
 		extra
 	}: {
@@ -26,12 +30,14 @@
 		cancelLabel?: string;
 		busy?: boolean;
 		error?: string | null;
+		/** How the `extra` action went. */
+		status?: string | null;
 		onconfirm: () => void | Promise<void>;
 		/** Another way out, such as exporting first. It stands before the other buttons. */
 		extra?: Snippet;
 	} = $props();
 
-	let confirmButton = $state<HTMLButtonElement | null>(null);
+	let cancelButton = $state<HTMLButtonElement | null>(null);
 	let localSubmitting = $state(false);
 	let localError = $state<string | null>(null);
 	const isBusy = $derived(busy || localSubmitting);
@@ -42,9 +48,10 @@
 		localError = null;
 	});
 
+	// Also after a failed try: the buttons were disabled then, and lost the focus.
 	$effect(() => {
 		if (!open || isBusy) return;
-		const focusTimeout = window.setTimeout(() => confirmButton?.focus());
+		const focusTimeout = window.setTimeout(() => cancelButton?.focus());
 		return () => window.clearTimeout(focusTimeout);
 	});
 
@@ -63,7 +70,13 @@
 </script>
 
 <Dialog.Root bind:open>
-	<Dialog.Content showCloseButton={false} class={extra ? 'sm:max-w-lg' : 'sm:max-w-[26rem]'}>
+	<Dialog.Content
+		showCloseButton={false}
+		class={extra ? 'sm:max-w-lg' : 'sm:max-w-[26rem]'}
+		onkeydown={(event) => {
+			if (event.key === 'Enter' && event.repeat) event.preventDefault();
+		}}
+	>
 		<Dialog.Header>
 			<Dialog.Title class="pr-0">{title}</Dialog.Title>
 			{#if description}<Dialog.Description>{description}</Dialog.Description>{/if}
@@ -72,12 +85,17 @@
 		{#if displayError}
 			<p role="alert" class="text-sm text-destructive">{displayError}</p>
 		{/if}
+		{#if status}<p role="status" class="text-sm">{status}</p>{/if}
 
 		<Dialog.Footer>
 			{@render extra?.()}
-			<Button variant="ghost" disabled={isBusy} onclick={() => (open = false)}>{cancelLabel}</Button
+			<Button
+				variant="ghost"
+				disabled={isBusy}
+				bind:ref={cancelButton}
+				onclick={() => (open = false)}>{cancelLabel}</Button
 			>
-			<Button variant="destructive" disabled={isBusy} bind:ref={confirmButton} onclick={confirm}>
+			<Button variant="destructive" disabled={isBusy} onclick={confirm}>
 				{isBusy && confirmingLabel ? confirmingLabel : confirmLabel}
 			</Button>
 		</Dialog.Footer>

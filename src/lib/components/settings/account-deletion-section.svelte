@@ -8,8 +8,8 @@
 	import type { MaalDatabase } from '$lib/client/local/database.js';
 	import type { AuthSlotRecord } from '$lib/client/local/records.js';
 	import { downloadPortableArchive, exportedMessage } from '$lib/client/portability/download.js';
+	import DeleteConfirmDialog from '$lib/components/delete-confirm-dialog.svelte';
 	import { Button } from '$lib/components/ui/button/index.js';
-	import * as Dialog from '$lib/components/ui/dialog/index.js';
 	import type { Profile } from '$lib/domain/household/contracts.js';
 
 	let {
@@ -96,31 +96,22 @@
 	{/if}
 </section>
 
-<Dialog.Root bind:open={confirmOpen}>
-	<Dialog.Content class="sm:max-w-lg">
-		<Dialog.Header>
-			<Dialog.Title>Delete the account of {profile.displayName}?</Dialog.Title>
-			<Dialog.Description>
-				Sync and MCP access stop now, on every device. You can restore the account for 30 days.
-				After that, your recipes, preferences, and check-ins are deleted for good. Other members of
-				your household keep the meals you planned.
-			</Dialog.Description>
-		</Dialog.Header>
-		{#if error}<p class="text-sm text-destructive" role="alert">{error}</p>{/if}
-		{#if exported}<p class="text-sm" role="status">{exported}</p>{/if}
-		<Dialog.Footer>
-			<Button
-				class="sm:me-auto"
-				variant="secondary"
-				disabled={pending}
-				onclick={() => void exportData()}>Export data first</Button
-			>
-			<Button variant="ghost" disabled={pending} onclick={() => (confirmOpen = false)}>
-				Cancel
-			</Button>
-			<Button variant="destructive" disabled={pending} onclick={() => void deleteAccount()}>
-				Delete account
-			</Button>
-		</Dialog.Footer>
-	</Dialog.Content>
-</Dialog.Root>
+<DeleteConfirmDialog
+	bind:open={confirmOpen}
+	title={`Delete the account of ${profile.displayName}?`}
+	description="Sync and MCP access stop now, on every device. You can restore the account for 30 days. After that, your recipes, preferences, and check-ins are deleted for good. Other members of your household keep the meals you planned."
+	confirmLabel="Delete account"
+	busy={pending}
+	{error}
+	status={exported}
+	onconfirm={deleteAccount}
+>
+	{#snippet extra()}
+		<Button
+			class="sm:me-auto"
+			variant="secondary"
+			disabled={pending}
+			onclick={() => void exportData()}>Export data first</Button
+		>
+	{/snippet}
+</DeleteConfirmDialog>
