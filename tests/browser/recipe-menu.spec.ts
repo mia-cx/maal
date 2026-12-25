@@ -46,27 +46,19 @@ test('loads the next window of recipe cards as the list scrolls', async () => {
 		title: `Scroll recipe ${index}`
 	}));
 	const screen = await render(MyMenuDashboard, { recipes });
+	// One phone screen, as in the app. Without a height nothing scrolls, and every recipe is in view.
+	screen.container.style.cssText = 'width: 390px; height: 700px';
 	const cards = screen.getByRole('button', { name: /^Open Scroll recipe/ });
 
-	// It draws steps of 24 until the screen and a bit more is full, and no further.
-	const settled = async () => {
-		let count = -1;
-		while (count !== cards.elements().length) {
-			count = cards.elements().length;
-			await new Promise((resolve) => setTimeout(resolve, 100));
-		}
-		return count;
-	};
-	const first = await settled();
-	expect(first % 24).toBe(0);
-	expect(first).toBeGreaterThan(0);
-	expect(first).toBeLessThanOrEqual(120);
+	const settled = () => new Promise((resolve) => setTimeout(resolve, 300));
+
+	await settled();
+	expect(cards.elements()).toHaveLength(24);
 	expect(screen.getByRole('button', { name: /show more/i }).elements()).toHaveLength(0);
 
 	cards.elements().at(-1)!.scrollIntoView();
-	const next = await settled();
-	expect(next).toBeGreaterThan(first);
-	expect(next).toBeLessThan(300);
+	await settled();
+	expect(cards.elements()).toHaveLength(48);
 });
 
 test.each(['draft', 'existing'])(

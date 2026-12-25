@@ -14,8 +14,9 @@ import {
 	type MealAggregate,
 	type MealCheckIn
 } from '$lib/domain/meals/schema.js';
+import { RecipeVersionSchema } from '$lib/domain/recipes/versions.js';
 
-import { loadMealResolution, resolveLocalMeal } from './resolution.js';
+import { mealResolution, readMealSources, resolveLocalMeal } from './resolution.js';
 
 export type MealCalendarRange = Readonly<{ start: string; end: string }>;
 
@@ -73,66 +74,48 @@ const queryHouseholdMealRangeRows = async (
 const isUndeleted = (row: LocalAggregateRecord): boolean => !isDeletedRow(row);
 
 /**
- * Decodes live, undeleted meals as readers show them: a recipe-following meal as the version it
- * resolves to. The reads inside a live query make it re-run when a version, pin, or timezone changes.
- * A meal whose version is not on this device yet is left out until it arrives (spec §5.3). A damaged
- * record is left out too, and reported.
+ * Live, undeleted meals as readers show them, with their check-ins: a recipe-following meal as the
+ * version it resolves to. The reads inside a live query make it re-run when a version, pin, or
+ * timezone changes, so they all come before the first long decode. A meal whose version is not on
+ * this device yet is left out until it arrives (spec §5.3). A damaged record is left out too, and
+ * reported.
  */
-const readMealRows = async (
-	database: MaalDatabase,
-	rows: readonly LocalAggregateRecord[]
-): Promise<{ meals: MealAggregate[]; unreadable: UnreadableMealRecords }> => {
-	const { decoded, damaged } = await decodeRowsInParts(StoredMealSchema, rows.filter(isUndeleted));
-	const live = decoded.filter(
-		(meal): meal is LiveMeal => isLiveMeal(meal) && meal.deletedAt === null
-	);
-	const resolution = await loadMealResolution(database, live);
-	const resolved = await mapInParts(live, (meal) => resolveLocalMeal(meal, resolution));
-	return {
-		meals: resolved.filter((meal) => meal !== null),
-		unreadable: {
-			meals: damaged.map(({ id }) => id),
-			checkIns: resolution.unreadableCheckInIds,
-			recipes: resolution.unreadableRecipeIds
-		}
-	};
-};
-
-const readMealCheckIns = async (database: MaalDatabase, mealIds: ReadonlySet<string>) => {
-	const rows =
-		mealIds.size === 0
-			? []
-			: await database.mealCheckIns
-					.where('mealId')
-					.anyOf([...mealIds])
-					.toArray();
-	const { decoded, damaged } = await decodeRowsInParts(MealCheckInSchema, rows.filter(isUndeleted));
-	return {
-		checkIns: decoded.filter(({ deletedAt, mealId }) => deletedAt === null && mealId !== null),
-		unreadableIds: damaged.map(({ id }) => id),
-		rowsRead: rows.length
-	};
-};
-
-/** Meals with their check-ins, and everything damaged that either read left out. */
 const readMealsWithCheckIns = async (
 	database: MaalDatabase,
 	rows: readonly LocalAggregateRecord[]
 ): Promise<MealCalendarRangeResult & { readonly checkInRowsRead: number }> => {
-	const { meals, unreadable } = await readMealRows(database, rows);
-	const { checkIns, unreadableIds, rowsRead } = await readMealCheckIns(
-		database,
-		new Set(meals.map(({ id }) => id))
+	const undeleted = rows.filter(isUndeleted);
+	const sources = await readMealSources(database, undeleted);
+
+	const stored = await decodeRowsInParts(StoredMealSchema, undeleted);
+	const versions = await decodeRowsInParts(RecipeVersionSchema, sources.versions);
+	const checkIns = await decodeRowsInParts(MealCheckInSchema, sources.checkIns);
+	const live = stored.decoded.filter(
+		(meal): meal is LiveMeal => isLiveMeal(meal) && meal.deletedAt === null
 	);
+	const resolution = mealResolution(live, sources.households, versions, checkIns);
+	const resolved = await mapInParts(live, (meal) => resolveLocalMeal(meal, resolution));
+	const meals = resolved.filter((meal) => meal !== null);
+	const shown = new Set<unknown>(meals.map(({ id }) => id));
 	return {
 		meals,
-		checkIns,
-		// Resolving a recipe-following meal reads its check-ins as well, so the two lists overlap.
+		checkIns: checkIns.decoded.filter(
+			({ deletedAt, mealId }) => deletedAt === null && shown.has(mealId)
+		),
 		unreadable: {
-			...unreadable,
-			checkIns: [...new Set([...unreadable.checkIns, ...unreadableIds])]
+			meals: stored.damaged.map(({ id }) => id),
+			recipes: resolution.unreadableRecipeIds,
+			// A damaged check-in counts when it may decide a meal's version, and when its meal shows.
+			checkIns: [
+				...new Set([
+					...resolution.unreadableCheckInIds,
+					...checkIns.damaged
+						.filter((row) => isUndeleted(row) && shown.has(row.mealId))
+						.map(({ id }) => id)
+				])
+			]
 		},
-		checkInRowsRead: rowsRead
+		checkInRowsRead: sources.checkIns.length
 	};
 };
 
@@ -142,7 +125,7 @@ export const listHouseholdMealsInRange = async (
 	range: MealCalendarRange
 ): Promise<MealAggregate[]> => {
 	const rows = await queryHouseholdMealRangeRows(database, householdId, decodeRange(range));
-	return (await readMealRows(database, rows)).meals;
+	return (await readMealsWithCheckIns(database, rows)).meals;
 };
 
 export const listHouseholdMeals = async (
@@ -150,7 +133,7 @@ export const listHouseholdMeals = async (
 	householdId: string
 ): Promise<MealAggregate[]> => {
 	const rows = await database.meals.where('householdId').equals(householdId).toArray();
-	return (await readMealRows(database, rows)).meals;
+	return (await readMealsWithCheckIns(database, rows)).meals;
 };
 
 /** Every undeleted meal of the household with its check-ins, whatever its date. */

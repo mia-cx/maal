@@ -96,12 +96,12 @@ export interface RecoveryArchiveExport {
 
 type GlobalSeed = typeof import('$lib/domain/taxonomy/global-seed.js');
 
-const closeRecoverySource = (
+const closeRecoverySource = async (
 	seed: GlobalSeed,
 	source: RecoverySource,
 	exporterId: string,
 	report: (store: keyof PortableSource, row: object, outcome: 'skipped' | 'repaired') => void
-): RecoverySource => {
+): Promise<RecoverySource> => {
 	const householdIds = new Set(
 		source.memberships
 			.filter((row) => row.workosUserId === exporterId && row.status !== 'revoked')
@@ -131,7 +131,10 @@ const closeRecoverySource = (
 	// recipe goes out as a copy of the version it shows, and their versions stay out (spec §9).
 	// Every other meal keeps its source row, so a repair shared by several archives counts once.
 	const exported = new Map(
-		exportedMeals(source as unknown as PortableSource, exporterId).map((meal) => [meal.id, meal])
+		(await exportedMeals(source as unknown as PortableSource, exporterId)).map((meal) => [
+			meal.id,
+			meal
+		])
 	);
 	const closed: { -readonly [K in keyof RecoverySource]: RecoverySource[K] } = {
 		...scoped,
@@ -285,13 +288,13 @@ export const exportRecoveryArchives = async (
 			workosUserId: exporter.workosUserId,
 			displayName: exporter.displayName,
 			blob: await createPortableArchiveBlob(
-				buildPortableArchive(
-					closeRecoverySource(
+				await buildPortableArchive(
+					(await closeRecoverySource(
 						seed,
 						source,
 						exporter.workosUserId,
 						report
-					) as unknown as PortableSource,
+					)) as unknown as PortableSource,
 					exporter,
 					profiles,
 					{ createdAt }

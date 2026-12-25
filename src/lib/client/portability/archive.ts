@@ -20,7 +20,8 @@ import {
 	unlinkUnknownRows
 } from '$lib/client/local/catalog-usage.js';
 import type { LocalStoreName, MaalDatabase } from '$lib/client/local/database.js';
-import { decodeRows, isDeletedRow } from '$lib/client/local/decode-rows.js';
+import { decodeRowsInParts, isDeletedRow } from '$lib/client/local/decode-rows.js';
+import { mapInParts } from '$lib/client/local/in-parts.js';
 import { PortableArchiveError } from '$lib/domain/contracts/errors.js';
 import { GLOBAL_TAXONOMY_SEED_VERSION } from '$lib/domain/taxonomy/seed/version.js';
 import {
@@ -100,6 +101,49 @@ const decode = <A, I>(schema: Schema.Schema<A, I>, value: unknown, operation: st
 			`${operation}: the archive content did not match its contract.`
 		);
 	}
+};
+
+/** `decode` for each of many records. The page keeps answering meanwhile. */
+const decodeAll = <A, I>(
+	schema: Schema.Schema<A, I>,
+	records: readonly unknown[],
+	operation: string
+): Promise<A[]> => mapInParts(records, (record) => decode(schema, record, operation));
+
+/** Records that one step of `decodeFile` takes. */
+const FILE_PART_ROWS = 10;
+
+/**
+ * `decode` for a whole archive file, which can hold years of meals, without stopping the page. It
+ * decodes a few rows of a list at a time, each time as a file with only those rows.
+ */
+const decodeFile = async <A extends object, I>(
+	schema: Schema.Schema<A, I>,
+	file: unknown,
+	operation: string
+): Promise<A> => {
+	const lists = Object.entries(file ?? {}).filter((entry): entry is [string, unknown[]] =>
+		Array.isArray(entry[1])
+	);
+	const empty = {
+		...(file as object),
+		...Object.fromEntries(lists.map(([name]) => [name, []]))
+	};
+	const decoded = { ...decode(schema, empty, operation) } as Record<string, unknown>;
+	for (const [name, rows] of lists) {
+		const parts = Array.from({ length: Math.ceil(rows.length / FILE_PART_ROWS) }, (_, index) =>
+			rows.slice(index * FILE_PART_ROWS, (index + 1) * FILE_PART_ROWS)
+		);
+		const parsed = await mapInParts(
+			parts,
+			(part) =>
+				(decode(schema, { ...empty, [name]: part }, operation) as Record<string, unknown>)[name]
+		);
+		// The schema drops a list it does not know.
+		if (name in decoded) decoded[name] = parsed.flat();
+	}
+	// Every list was decoded with its own schema, a few rows at a time.
+	return decoded as A;
 };
 
 const parseJson = (source: string, name: string): unknown => {
@@ -189,11 +233,14 @@ const exporterMemberships = (source: Pick<PortableSource, 'memberships'>, export
  * own, live or deleted. A purged recipe is only a tombstone, so the archive holds neither it nor
  * its versions.
  */
-const exportedRecipes = (source: Pick<PortableSource, 'recipes'>, exporterId: string) =>
-	source.recipes
-		.filter(({ ownerUserId }) => ownerUserId === exporterId)
-		.map((record) => decode(StoredRecipeSchema, record, 'decode recipe for export'))
-		.filter(isRecipeAggregate);
+const exportedRecipes = async (source: Pick<PortableSource, 'recipes'>, exporterId: string) =>
+	(
+		await decodeAll(
+			StoredRecipeSchema,
+			source.recipes.filter(({ ownerUserId }) => ownerUserId === exporterId),
+			'decode recipe for export'
+		)
+	).filter(isRecipeAggregate);
 
 /**
  * The live meals `exporterId` can see in `source`, as an archive holds them (spec §9). A
@@ -202,45 +249,44 @@ const exportedRecipes = (source: Pick<PortableSource, 'recipes'>, exporterId: st
  * recipe-following meal goes out as a copy of the version it shows here. A meal whose version is
  * not on this device is left out, as every view leaves it out.
  */
-export const exportedMeals = (source: PortableSource, exporterId: string): LiveMeal[] => {
+export const exportedMeals = async (
+	source: PortableSource,
+	exporterId: string
+): Promise<LiveMeal[]> => {
 	const memberships = exporterMemberships(source, exporterId);
 	const householdIds = new Set(memberships.map(({ householdId }) => householdId));
 	const activeIn = new Set(
 		memberships.filter(({ status }) => status === 'active').map(({ householdId }) => householdId)
 	);
-	const exportedRecipeIds = new Set(exportedRecipes(source, exporterId).map(({ id }) => id));
+	const exportedRecipeIds = new Set(
+		(await exportedRecipes(source, exporterId)).map(({ id }) => id)
+	);
 	const versionsByRecipe = Map.groupBy(
-		source.recipeVersions.map((record) =>
-			decode(RecipeVersionSchema, record, 'decode recipe version for export')
-		),
+		await decodeAll(RecipeVersionSchema, source.recipeVersions, 'decode recipe version for export'),
 		({ recipeId }) => recipeId
 	);
 	const checkInsByMeal = Map.groupBy(
-		source.mealCheckIns.map((record) =>
-			decode(MealCheckInSchema, record, 'decode check-in for export')
-		),
+		await decodeAll(MealCheckInSchema, source.mealCheckIns, 'decode check-in for export'),
 		({ mealId }) => mealId
 	);
 	const timeZones = new Map(
 		source.households.map(({ householdId, timezone }) => [householdId, timezone])
 	);
-	return source.meals
-		.map((record) => decode(StoredMealSchema, record, 'decode meal for export'))
+	const visible = (await decodeAll(StoredMealSchema, source.meals, 'decode meal for export'))
 		.filter(isLiveMeal)
-		.filter(({ householdId, deletedAt }) => householdIds.has(householdId) && deletedAt === null)
-		.flatMap((meal): LiveMeal[] => {
-			if (!isRecipeFollowingMeal(meal)) return [meal];
-			const context = {
-				versions: versionsByRecipe.get(meal.sourceRecipeId) ?? [],
-				checkIns: checkInsByMeal.get(meal.id) ?? [],
-				timeZone: timeZones.get(meal.householdId) ?? null
-			};
-			const reference =
-				exportedRecipeIds.has(meal.sourceRecipeId) && activeIn.has(meal.householdId);
-			if (reference) return resolveMealVersion(meal, context) === null ? [] : [meal];
-			const copy = resolveMeal(meal, context);
-			return copy === null ? [] : [copy];
-		});
+		.filter(({ householdId, deletedAt }) => householdIds.has(householdId) && deletedAt === null);
+	const exported = await mapInParts(visible, (meal): LiveMeal | null => {
+		if (!isRecipeFollowingMeal(meal)) return meal;
+		const context = {
+			versions: versionsByRecipe.get(meal.sourceRecipeId) ?? [],
+			checkIns: checkInsByMeal.get(meal.id) ?? [],
+			timeZone: timeZones.get(meal.householdId) ?? null
+		};
+		const reference = exportedRecipeIds.has(meal.sourceRecipeId) && activeIn.has(meal.householdId);
+		if (reference) return resolveMealVersion(meal, context) === null ? null : meal;
+		return resolveMeal(meal, context);
+	});
+	return exported.filter((meal) => meal !== null);
 };
 
 /**
@@ -319,12 +365,12 @@ const exportedCatalog = (
  * Builds the archive of everything `exporter` can see in `source`. `localUsers` are this
  * device's profiles; their attribution wins over cached attributions of the same user.
  */
-export const buildPortableArchive = (
+export const buildPortableArchive = async (
 	source: PortableSource,
 	exporter: PortableUserAttribution,
 	localUsers: readonly PortableUserAttribution[],
 	options: PortableExportOptions = {}
-): PortableArchive => {
+): Promise<PortableArchive> => {
 	const exporterId = exporter.workosUserId;
 	const memberships = exporterMemberships(source, exporterId);
 	const householdIds = new Set(memberships.map(({ householdId }) => householdId));
@@ -335,15 +381,19 @@ export const buildPortableArchive = (
 		)
 		.map(withoutConflictClocks);
 	const appliances = portableHouseholdRows(source.householdAppliances, householdIds);
-	const recipes = exportedRecipes(source, exporterId);
+	const recipes = await exportedRecipes(source, exporterId);
 	const exportedRecipeIds = new Set(recipes.map(({ id }) => id));
-	const versions = source.recipeVersions.map((record) =>
-		decode(RecipeVersionSchema, record, 'decode recipe version for export')
+	const versions = await decodeAll(
+		RecipeVersionSchema,
+		source.recipeVersions,
+		'decode recipe version for export'
 	);
-	const allCheckIns = source.mealCheckIns.map((record) =>
-		decode(MealCheckInSchema, record, 'decode check-in for export')
+	const allCheckIns = await decodeAll(
+		MealCheckInSchema,
+		source.mealCheckIns,
+		'decode check-in for export'
 	);
-	const meals = exportedMeals(source, exporterId);
+	const meals = await exportedMeals(source, exporterId);
 	const mealIds = new Set(meals.map(({ id }) => id));
 	// Only a meal exported as recipe-following resolves through a pin. Every other meal holds its
 	// content, so its check-ins pin nothing. A pin whose version is not in the archive is dropped,
@@ -388,7 +438,7 @@ export const buildPortableArchive = (
 		[recipes, exportedVersions, meals, storedPreferences]
 	);
 	// Decoding fills in what older rows lack, so it goes before the manifest measures the file.
-	const taxonomy = decode(
+	const taxonomy = await decodeFile(
 		PortableTaxonomyFileSchema,
 		{
 			version: PORTABLE_FILE_VERSION,
@@ -398,12 +448,12 @@ export const buildPortableArchive = (
 		'validate taxonomy export'
 	);
 	// A line can use a food that another household keeps to itself. The archive has only its words.
-	const portableRecipes = recipes.map((recipe) =>
+	const portableRecipes = await mapInParts(recipes, (recipe) =>
 		withoutConflictClocks(unlinkUnknownRows(recipe, isKnown))
 	);
 	const activeRecipes = portableRecipes.filter(({ deletedAt }) => deletedAt === null);
 	const deletedRecipes = portableRecipes.filter(({ deletedAt }) => deletedAt !== null);
-	const portableVersions = exportedVersions.map((version) => ({
+	const portableVersions = await mapInParts(exportedVersions, (version) => ({
 		...withoutConflictClocks(version),
 		recipe:
 			version.recipe === null
@@ -411,7 +461,7 @@ export const buildPortableArchive = (
 				: withoutConflictClocks(unlinkUnknownRows(version.recipe, isKnown))
 	}));
 	// Meal provenance stays as the household has it, even when the recipe belongs to another member.
-	const portableMeals = meals.map((meal) =>
+	const portableMeals = await mapInParts(meals, (meal) =>
 		withoutConflictClocks(unlinkUnknownRows(meal, isKnown))
 	);
 	const portableCheckIns = checkIns.map(withoutConflictClocks);
@@ -511,7 +561,7 @@ export const buildPortableArchive = (
 		exporterWorkosUserId: exporterId,
 		appVersion: options.appVersion ?? '0.0.1',
 		globalTaxonomySeedVersion: GLOBAL_TAXONOMY_SEED_VERSION,
-		files: entryValues.map(([name, value]) => ({
+		files: await mapInParts(entryValues, ([name, value]) => ({
 			name,
 			bytes: textEncoder.encode(jsonText(value)).byteLength,
 			count: fileCount(value)
@@ -526,9 +576,17 @@ export const buildPortableArchive = (
 			content.households,
 			'validate households export'
 		),
-		recipes: decode(PortableRecipesFileSchema, content.recipes, 'validate recipes export'),
-		meals: decode(PortableMealsFileSchema, content.meals, 'validate meals export'),
-		checkIns: decode(PortableCheckInsFileSchema, content.checkIns, 'validate check-ins export'),
+		recipes: await decodeFile(
+			PortableRecipesFileSchema,
+			content.recipes,
+			'validate recipes export'
+		),
+		meals: await decodeFile(PortableMealsFileSchema, content.meals, 'validate meals export'),
+		checkIns: await decodeFile(
+			PortableCheckInsFileSchema,
+			content.checkIns,
+			'validate check-ins export'
+		),
 		taxonomy: content.taxonomy,
 		preferences: decode(
 			PortablePreferencesFileSchema,
@@ -537,7 +595,7 @@ export const buildPortableArchive = (
 		),
 		...(content.deletedRecipes
 			? {
-					deletedRecipes: decode(
+					deletedRecipes: await decodeFile(
 						PortableDeletedRecipesFileSchema,
 						content.deletedRecipes,
 						'validate deleted recipes export'
@@ -555,7 +613,7 @@ export const buildPortableArchive = (
 			: {}),
 		...(content.recipeVersions
 			? {
-					recipeVersions: decode(
+					recipeVersions: await decodeFile(
 						PortableRecipeVersionsFileSchema,
 						content.recipeVersions,
 						'validate recipe versions export'
@@ -582,14 +640,14 @@ const profileAttribution = ({
  * the records `exporterId` could have exported, including the check-ins of the meals left out. A
  * record too damaged to say whose it is counts as theirs.
  */
-const withoutDamagedContent = (
+const withoutDamagedContent = async (
 	source: PortableSource,
 	exporterId: string
-): { source: PortableSource; leftOut: number } => {
-	const recipes = decodeRows(StoredRecipeSchema, source.recipes);
-	const recipeVersions = decodeRows(RecipeVersionSchema, source.recipeVersions);
-	const meals = decodeRows(StoredMealSchema, source.meals);
-	const mealCheckIns = decodeRows(MealCheckInSchema, source.mealCheckIns);
+): Promise<{ source: PortableSource; leftOut: number }> => {
+	const recipes = await decodeRowsInParts(StoredRecipeSchema, source.recipes);
+	const recipeVersions = await decodeRowsInParts(RecipeVersionSchema, source.recipeVersions);
+	const meals = await decodeRowsInParts(StoredMealSchema, source.meals);
+	const mealCheckIns = await decodeRowsInParts(MealCheckInSchema, source.mealCheckIns);
 
 	const memberships = exporterMemberships(source, exporterId);
 	const householdIds = new Set(memberships.map(({ householdId }) => householdId));
@@ -681,7 +739,7 @@ export const collectPortableArchive = async (
 		);
 	}
 	// Each entry holds its own table's rows, which is exactly the PortableSource shape.
-	const { source, leftOut } = withoutDamagedContent(
+	const { source, leftOut } = await withoutDamagedContent(
 		Object.fromEntries(rows) as PortableSource,
 		profile.workosUserId
 	);
@@ -868,14 +926,22 @@ export const decodePortableArchive = async (blob: Blob): Promise<PortableArchive
 				value('households.json'),
 				'decode households.json'
 			),
-			recipes: decode(PortableRecipesFileSchema, value('recipes.json'), 'decode recipes.json'),
-			meals: decode(PortableMealsFileSchema, value('meals.json'), 'decode meals.json'),
-			checkIns: decode(
+			recipes: await decodeFile(
+				PortableRecipesFileSchema,
+				value('recipes.json'),
+				'decode recipes.json'
+			),
+			meals: await decodeFile(PortableMealsFileSchema, value('meals.json'), 'decode meals.json'),
+			checkIns: await decodeFile(
 				PortableCheckInsFileSchema,
 				value('check-ins.json'),
 				'decode check-ins.json'
 			),
-			taxonomy: decode(PortableTaxonomyFileSchema, value('taxonomy.json'), 'decode taxonomy.json'),
+			taxonomy: await decodeFile(
+				PortableTaxonomyFileSchema,
+				value('taxonomy.json'),
+				'decode taxonomy.json'
+			),
 			preferences: decode(
 				PortablePreferencesFileSchema,
 				value('preferences.json'),
@@ -883,7 +949,7 @@ export const decodePortableArchive = async (blob: Blob): Promise<PortableArchive
 			),
 			...(seen.has('deleted-recipes.json')
 				? {
-						deletedRecipes: decode(
+						deletedRecipes: await decodeFile(
 							PortableDeletedRecipesFileSchema,
 							value('deleted-recipes.json'),
 							'decode deleted-recipes.json'
@@ -901,7 +967,7 @@ export const decodePortableArchive = async (blob: Blob): Promise<PortableArchive
 				: {}),
 			...(seen.has('recipe-versions.json')
 				? {
-						recipeVersions: decode(
+						recipeVersions: await decodeFile(
 							PortableRecipeVersionsFileSchema,
 							value('recipe-versions.json'),
 							'decode recipe-versions.json'
