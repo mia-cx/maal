@@ -107,6 +107,46 @@ const number = (...candidates: unknown[]): number | null => {
 	return null;
 };
 
+const webAddress = (value: unknown, pageUrl: string): string | null => {
+	const source = text(value);
+	if (!source || !URL.canParse(source, pageUrl)) return null;
+	const url = new URL(source, pageUrl);
+	return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null;
+};
+
+const pixels = (value: unknown): number => number(record(value) ? value.value : value) ?? 0;
+
+/**
+ * The address of the largest picture in a schema.org `image` value, or of the first one when the page
+ * gives no sizes. An `@id` names another node of the page's data, so it is looked up, never used as an address.
+ */
+const imageAddress = (
+	image: unknown,
+	nodes: readonly JsonObject[],
+	pageUrl: string
+): string | null => {
+	const pictures = values(image).flatMap((item) => {
+		if (!record(item)) return [{ address: webAddress(item, pageUrl), area: 0 }];
+		const id = item['@id'];
+		const described =
+			item.url || item.contentUrl || !id
+				? undefined
+				: nodes.find((node) => node['@id'] === id && (node.url || node.contentUrl));
+		const picture = described ?? item;
+		const address = [...values(picture.contentUrl), ...values(picture.url)]
+			.map((value) => webAddress(value, pageUrl))
+			.find((value) => value !== null);
+		return [{ address: address ?? null, area: pixels(picture.width) * pixels(picture.height) }];
+	});
+	return pictures
+		.filter(({ address }) => address !== null)
+		.reduce<(typeof pictures)[number]>(
+			(largest, picture) =>
+				largest.address === null || picture.area > largest.area ? picture : largest,
+			{ address: null, area: 0 }
+		).address;
+};
+
 const instructions = (value: unknown): string[] => {
 	if (typeof value === 'string') return clean(value) ? [clean(value)] : [];
 	if (Array.isArray(value)) return value.flatMap(instructions);
@@ -130,9 +170,8 @@ export const parseRecipeCandidate = async (input: {
 	finalUrl: string;
 	now?: `${string}Z`;
 }): Promise<RecipeImportedCandidate> => {
-	const recipe = jsonLd(input.html)
-		.flatMap(flatten)
-		.find((node) => isRecipe(node['@type']));
+	const nodes = jsonLd(input.html).flatMap(flatten);
+	const recipe = nodes.find((node) => isRecipe(node['@type']));
 	if (!recipe) throw new RecipeImportParseError('recipe_not_found');
 	const now = input.now ?? (new Date().toISOString() as `${string}Z`);
 	const ingredientLines = values(recipe.recipeIngredient)
@@ -149,7 +188,7 @@ export const parseRecipeCandidate = async (input: {
 		createdAt: now,
 		updatedAt: now
 	}));
-	const imageUrl = firstText(recipe.image);
+	const imageUrl = imageAddress(recipe.image, nodes, input.finalUrl);
 	const categories = [
 		...values(recipe.recipeCategory).map((value) => ['category', value] as const),
 		...values(recipe.recipeCuisine).map((value) => ['cuisine', value] as const),

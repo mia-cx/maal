@@ -145,6 +145,61 @@ describe('recipe URL candidate boundary', () => {
 		]);
 	});
 
+	test.each([
+		{
+			page: 'names its photo',
+			image: { '@type': 'ImageObject', name: 'Lentil soup', url: 'https://cdn.example/soup.jpg' },
+			expected: 'https://cdn.example/soup.jpg'
+		},
+		{
+			page: 'lists several sizes',
+			image: [
+				{ url: 'https://cdn.example/small.jpg', width: 300, height: 200 },
+				{ url: 'https://cdn.example/large.jpg', width: '1200px', height: { value: 800 } },
+				'https://cdn.example/unknown.jpg'
+			],
+			expected: 'https://cdn.example/large.jpg'
+		},
+		{
+			page: 'uses a relative address',
+			image: '/photos/soup.jpg',
+			expected: 'https://recipes.example/photos/soup.jpg'
+		},
+		{
+			page: 'refers to a photo elsewhere in its data',
+			image: { '@id': 'https://recipes.example/soups/lentil#photo' },
+			expected: 'https://cdn.example/graph.jpg'
+		},
+		{
+			page: 'embeds the photo before linking it',
+			image: ['data:image/gif;base64,R0lGODlhAQABAAAAACw=', 'https://cdn.example/soup.jpg'],
+			expected: 'https://cdn.example/soup.jpg'
+		},
+		{
+			page: 'has no usable address',
+			image: { name: 'Lentil soup', url: 'javascript:alert(1)' },
+			expected: null
+		}
+	])('imports the photo address when the page $page', async ({ image, expected }) => {
+		const data = {
+			'@graph': [
+				{ '@type': 'Recipe', name: 'Lentil soup', image },
+				{
+					'@type': 'ImageObject',
+					'@id': 'https://recipes.example/soups/lentil#photo',
+					contentUrl: 'https://cdn.example/graph.jpg'
+				}
+			]
+		};
+		const candidate = await parseRecipeCandidate({
+			html: `<script type="application/ld+json">${JSON.stringify(data)}</script>`,
+			finalUrl: 'https://recipes.example/soups/lentil',
+			now: MCP_TEST_NOW
+		});
+		expect(candidate.imageUrl).toBe(expected);
+		expect(candidate.media.map(({ url }) => url)).toEqual(expected ? [expected] : []);
+	});
+
 	test('authorizes and rate-limits before fetch while leaving D1 content untouched', async () => {
 		const counts = async () =>
 			Promise.all(
