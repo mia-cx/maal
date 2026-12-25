@@ -2476,6 +2476,64 @@ describe('one thing made on two devices while apart', () => {
 		}
 	);
 
+	test.each(['appliance', 'preference'] as const)(
+		'the last of two changes to one %s in a request counts, also from a fast clock',
+		async (kind) => {
+			const isAppliance = kind === 'appliance';
+			const at = [-60, -61].map((minutes) => minutesAgo(minutes));
+			const send = (id: string, times: readonly `${string}Z`[]) => {
+				const originDeviceId = uuidv7();
+				const mutations = times.map((time, index) => ({
+					schemaVersion: CURRENT_SCHEMA_VERSION,
+					mutationId: uuidv7(),
+					originDeviceId,
+					entityId: id,
+					conflictGroups: ['row'] as [string],
+					operation: 'upsert' as const,
+					occurredAt: time,
+					aggregate: {
+						...stamped(time),
+						id,
+						...(isAppliance
+							? { householdId, appliance: 'oven', available: true, notes: `change ${index}` }
+							: {
+									workosUserId: alice.userId,
+									foodId: 'flour',
+									preference: 'disallowed',
+									reason: `change ${index}`
+								})
+					}
+				}));
+				const request = { protocolVersion: 1 as const, deviceId: originDeviceId, baseCursor: null };
+				return isAppliance
+					? pushHouseholdSync(new D1HouseholdSyncRepository(d1), householdId, alice.userId, {
+							...request,
+							audience: { kind: 'household', id: householdId },
+							mutations: mutations.map((one) => ({ ...one, entityKind: 'householdAppliance' }))
+						})
+					: pushUserSync(new D1UserSyncRepository(d1), alice.userId, {
+							...request,
+							audience: { kind: 'user', id: alice.userId },
+							mutations: mutations.map((one) => ({ ...one, entityKind: 'userFoodPreference' }))
+						});
+			};
+			await send(uuidv7(), [minutesAgo(30)]);
+
+			const { receipts } = await send(uuidv7(), at);
+
+			expect(receipts.map(({ status }) => status)).toEqual(['accepted', 'accepted']);
+			await expect(
+				d1
+					.prepare(
+						isAppliance
+							? 'SELECT notes AS last FROM household_appliances'
+							: 'SELECT reason AS last FROM user_food_preferences'
+					)
+					.all()
+			).resolves.toMatchObject({ results: [{ last: 'change 1' }] });
+		}
+	);
+
 	test('an appliance that becomes another one, and is added again, between two pulls', async () => {
 		const { phone, laptop, tablet } = await threeDevices();
 		const first = oven(30, 'from the phone');

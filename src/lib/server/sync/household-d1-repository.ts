@@ -109,6 +109,7 @@ import {
 import {
 	incomingWinsHistoricalConflict,
 	timeSinceWinner,
+	winsMerge,
 	type WinningClock
 } from './reconciliation.js';
 import { sharedSnapshot } from './shared-changes.js';
@@ -1468,13 +1469,12 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 
 		const versionByGroup = new Map(versions.map((version) => [version.conflict_group, version]));
 		const receivedAt = await this.arrivalOf(input, decodedIncoming.aggregate);
-		const happened = { occurredAt: input.mutation.occurredAt, receivedAt };
+		const happened = { ...input.mutation, receivedAt };
 		const winningGroups = input.mutation.conflictGroups.filter((group) => {
 			const version = versionByGroup.get(group);
 			if (version === undefined) return true;
-			const later = timeSinceWinner(happened, version);
-			if (DECIDED_BY_TIME.has(group)) return later >= 0;
-			if (merges) return later > 0;
+			if (DECIDED_BY_TIME.has(group)) return timeSinceWinner(happened, version) >= 0;
+			if (merges) return winsMerge(happened, version);
 			return (
 				input.mode === 'live' ||
 				incomingWinsHistoricalConflict(
