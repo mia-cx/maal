@@ -5,6 +5,8 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import { refreshBillingProjection } from '$lib/client/billing.js';
 import { openMaalDatabase, type MaalDatabase } from '$lib/client/local/database.js';
+import { resolveLocalUserSyncCapability } from '$lib/client/sync/capability.js';
+import { createUserSyncCoordinator } from '$lib/client/sync/coordinator.js';
 import { startDeviceSync, type DeviceSyncManager } from '$lib/client/sync/device-coordinator.js';
 import type { HouseholdSyncTransport } from '$lib/client/sync/household-transport.js';
 import type { UserSyncTransport } from '$lib/client/sync/transport.js';
@@ -288,6 +290,43 @@ test('failed and disabled billing refreshes leave denied user sync paused', asyn
 	await manager.reconcileAuthSlots();
 	await new Promise((resolve) => setTimeout(resolve, 100));
 	expect(user.pull).toHaveBeenCalledTimes(1);
+});
+
+test('a plan that ends just as denied sync checks it again sends no request', async () => {
+	const user = userTransport();
+	vi.mocked(user.pull).mockRejectedValue(
+		new SyncCapabilityDenied({ code: 'maal_plan_required', message: 'Denied.' })
+	);
+	let endsPlan = false;
+	const sync = createUserSyncCoordinator({
+		database,
+		authSlotId,
+		workosUserId: userId,
+		transport: user,
+		capabilityResolver: async (...input) => {
+			const capability = await resolveLocalUserSyncCapability(...input);
+			if (endsPlan) {
+				await database.billingCapabilities.update(householdId, {
+					state: 'disabled',
+					validUntil: null,
+					stale: false
+				});
+			}
+			return capability;
+		},
+		environment: {
+			isOnline: () => true,
+			isVisible: () => true,
+			isSaveDataEnabled: () => true,
+			on: () => () => undefined
+		}
+	});
+	expect(await sync.syncNow()).toBe('blocked');
+
+	endsPlan = true;
+	await sync.syncNow();
+	expect(user.pull).toHaveBeenCalledTimes(1);
+	expect(await sync.syncNow()).toBe('disabled');
 });
 
 test('an aborted fresh-capability write cannot resume denied user sync', async () => {
