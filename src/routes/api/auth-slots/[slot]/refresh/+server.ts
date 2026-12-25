@@ -18,9 +18,11 @@ export const POST: RequestHandler = async (event) => {
 		if (!sealedSession)
 			return json({ authSlotId: slotId, status: 'reauthRequired' }, { status: 401 });
 
-		const body = (await event.request.json().catch(() => ({}))) as { organizationId?: unknown };
+		const body = (await event.request.json().catch(() => null)) as {
+			organizationId?: unknown;
+		} | null;
 		const organizationId =
-			typeof body.organizationId === 'string' ? body.organizationId : undefined;
+			typeof body?.organizationId === 'string' ? body.organizationId : undefined;
 		const result = await authSlotAdapterFor(event.platform?.env).refresh(
 			sealedSession,
 			organizationId

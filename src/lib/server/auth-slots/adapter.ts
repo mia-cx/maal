@@ -72,6 +72,27 @@ export interface AuthSlotServerConfig {
 export function createWorkOSAuthSlotAdapter(config: AuthSlotServerConfig): AuthSlotAdapter {
 	const workos = new WorkOS(config.apiKey, { clientId: config.clientId });
 
+	/**
+	 * Uses a session cookie. The library throws for some made-up cookies, as it does when WorkOS is
+	 * down. Opening the cookie calls nobody, so only a cookie that doesn't open counts as signed out.
+	 */
+	const withSession = async <Result>(
+		sessionData: string,
+		use: (session: ReturnType<WorkOS['userManagement']['loadSealedSession']>) => Promise<Result>
+	): Promise<Result | UnauthenticatedSlot> => {
+		const cookie = { sessionData, cookiePassword: config.cookiePassword };
+		try {
+			return await use(workos.userManagement.loadSealedSession(cookie));
+		} catch (error) {
+			const opens = await workos.userManagement.getSessionFromCookie(cookie).then(
+				() => true,
+				() => false
+			);
+			if (opens) throw error;
+			return { authenticated: false, reason: 'invalid_session_cookie' };
+		}
+	};
+
 	return {
 		authorizationUrl: ({ redirectUri, state, loginHint }) =>
 			workos.userManagement.getAuthorizationUrl({
@@ -108,23 +129,15 @@ export function createWorkOSAuthSlotAdapter(config: AuthSlotServerConfig): AuthS
 		},
 
 		async authenticate(sealedSession) {
-			return normalizeAuthenticationResult(
-				await workos.userManagement
-					.loadSealedSession({
-						sessionData: sealedSession,
-						cookiePassword: config.cookiePassword
-					})
-					.authenticate()
+			return withSession(sealedSession, async (session) =>
+				normalizeAuthenticationResult(await session.authenticate())
 			);
 		},
 
 		async refresh(sealedSession, organizationId) {
-			const result = await workos.userManagement
-				.loadSealedSession({
-					sessionData: sealedSession,
-					cookiePassword: config.cookiePassword
-				})
-				.refresh(organizationId ? { organizationId } : undefined);
+			const result = await withSession(sealedSession, (session) =>
+				session.refresh(organizationId ? { organizationId } : undefined)
+			);
 
 			if (!result.authenticated) return result;
 			if (!result.sealedSession)

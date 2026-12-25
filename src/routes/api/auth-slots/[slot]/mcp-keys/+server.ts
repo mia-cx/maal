@@ -31,7 +31,7 @@ const readJson = async <A, I>(request: Request, schema: Schema.Schema<A, I>): Pr
 	if (Number(request.headers.get('content-length') ?? 0) > 32_768) {
 		throw new TypeError('request_too_large');
 	}
-	return Schema.decodeUnknownSync(schema)(await request.json());
+	return Schema.decodeUnknownSync(schema)(await request.json().catch(() => null));
 };
 
 const assertSelectedHouseholds = async (input: {
