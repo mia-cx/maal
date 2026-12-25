@@ -1,42 +1,34 @@
 <!--
 @component
-The tabby watches the pointer, blinks and bats once when it comes close. With reduced
+The tabby watches the pointer, blinks and pounces when it comes close. With reduced
 motion she keeps both paws on the table and watches the dish.
 -->
 <script lang="ts">
-	import { getAbortSignal } from 'svelte';
-	import { cubicInOut, quadInOut } from 'svelte/easing';
-	import { prefersReducedMotion, Tween } from 'svelte/motion';
+	import { quadInOut } from 'svelte/easing';
+	import { prefersReducedMotion } from 'svelte/motion';
+	import { createPlay, paws, reach, table } from './hero-cat-motion';
 
 	const eyes = { x: 119, y: 73 };
 	const rest = { x: 0, y: 7 };
-	const paws = [71, 167];
-	// Round the cloth edge (140 - 9% of 240) up so no background shows under her chin.
-	const table = 119;
 	const upper = 32;
 	const forearm = 64;
-	const reach = 56;
-	const radius = reach + 9;
 	const clip = $props.id();
-	const elapsed = new Tween(0);
-	const duration = 450;
-	const lids = new Tween(0, { easing: quadInOut });
-
+	let play = createPlay();
 	let drawing: SVGSVGElement;
 	let look = $state(rest);
-	let strike = $state({ paw: 0, x: 0, y: 0 });
-	let nearby = false;
+	let strike = $state.raw(play.step(0));
+	let caught = $state(false);
+	let lids = $state(0);
 	let frame = 0;
+	let timer: ReturnType<typeof setTimeout>;
 	let visible = $state(false);
 	let hidden = $state(false);
 	let lastMove = 0;
-	const swatting = $derived(elapsed.target > 0);
-	// All parts share one clock. The head leads the paw and settles just after it.
-	const phase = (from: number, to: number) =>
-		Math.min(1, Math.max(0, (elapsed.current - from) / (to - from)));
-	const pull = $derived(quadInOut(phase(0, 80)) - quadInOut(phase(80, 175)));
-	const extension = $derived(quadInOut(phase(80, 180)) - cubicInOut(phase(180, 400)));
-	const recoil = $derived(quadInOut(phase(255, 350)) - quadInOut(phase(350, duration)));
+	let blinkAt = 0;
+	let slow = false;
+	let second = false;
+	const awake = $derived(visible && !hidden && !prefersReducedMotion.current);
+	const { extension, pull, recoil } = $derived(strike);
 	const lean = $derived(extension - pull - recoil * 0.3);
 	const side = $derived(strike.paw === paws[0] ? -1 : 1);
 	const headX = $derived(side * lean * (strike.x / reach + 1));
@@ -54,37 +46,49 @@ motion she keeps both paws on the table and watches the dish.
 		return () => observer.disconnect();
 	});
 
-	$effect(() => {
-		if (!visible || hidden || swatting || prefersReducedMotion.current) return;
-		const signal = getAbortSignal();
-		let timer: ReturnType<typeof setTimeout>;
-		async function blink(second = false) {
-			const slow = !second && performance.now() - lastMove > 3000 && Math.random() < 0.2;
-			await lids.set(1, { duration: slow ? 320 : 70 });
-			if (signal.aborted) return;
-			await lids.set(0, { delay: slow ? 180 : 30, duration: slow ? 440 : 120 });
-			if (signal.aborted) return;
-			if (!second && !slow && Math.random() < 0.2) timer = setTimeout(() => blink(true), 130);
-			else schedule();
+	function blink(sleepy: boolean) {
+		blinkAt = performance.now();
+		slow = sleepy;
+		wake();
+	}
+
+	function wake() {
+		if (awake && !frame) frame = requestAnimationFrame(tick);
+	}
+
+	function tick() {
+		frame = 0;
+		const now = performance.now();
+		strike = play.step(now);
+		caught = play.caught;
+		if (play.sleepy && !blinkAt) blink(true);
+		if (blinkAt) {
+			const ms = now - blinkAt;
+			const duration = slow ? 940 : 220;
+			lids = quadInOut(
+				Math.max(0, Math.min(1, ms / (slow ? 320 : 70), (duration - ms) / (slow ? 440 : 120)))
+			);
+			if (ms >= duration) {
+				blinkAt = 0;
+				second = !slow && !second && Math.random() < 0.2;
+			}
 		}
-		function schedule() {
-			timer = setTimeout(blink, 3000 + Math.random() * 4000);
-		}
-		schedule();
-		return () => {
+		if (play.moving || blinkAt) wake();
+		else if (!strike.extension) {
 			clearTimeout(timer);
-			void lids.set(0, { duration: 0 });
-		};
-	});
+			timer = setTimeout(
+				() => blink(!second && performance.now() - lastMove > 3000 && Math.random() < 0.2),
+				second ? 130 : 3000 + Math.random() * 4000
+			);
+		}
+	}
 
 	// Work on the right, then mirror the whole pose for the left paw.
 	function pose(t: number) {
-		const over = strike.y > 0;
-		const arc = t * (1 - t);
-		const x = paws[1] + strike.x * t + (over ? 14 : 38) * arc;
-		const y = table + strike.y * t - (over ? 72 : 32) * arc;
+		const { over } = strike;
+		const x = paws[1] + strike.x;
+		const y = table + strike.y;
 		const degrees = 180 / Math.PI;
-		const tilt = Math.atan2(-strike.x, strike.y) * degrees;
 		// Keep the elbow at the lip of the table. The upper arm pivots at
 		// the shoulder and the forearm foreshortens as it turns towards us.
 		const shoulderX = over ? 159 : paws[1];
@@ -101,7 +105,7 @@ motion she keeps both paws on the table and watches the dish.
 			x,
 			y,
 			over,
-			paw: `translate(${x} ${y}) rotate(${tilt * t})`,
+			paw: `translate(${x} ${y}) rotate(${strike.wrist})`,
 			arm: `translate(${shoulderX} ${shoulderY}) rotate(${bend * degrees}) scale(${projectedUpper / upper} 1)`,
 			leg: `translate(${elbowX} ${elbowY}) rotate(${angle * degrees})`,
 			outline: `M0 -15 Q${length / 2} -16 ${length} -11 V11 Q${length / 2} 16 0 15 A15 15 0 0 1 0 -15Z`,
@@ -109,56 +113,66 @@ motion she keeps both paws on the table and watches the dish.
 		};
 	}
 
-	async function swat(x: number, y: number) {
-		const paw = x < eyes.x ? paws[0] : paws[1];
-		const dx = (x - paw) * (paw < eyes.x ? -1 : 1);
-		const dy = y - table;
-		const distance = Math.hypot(dx, dy);
-		if (distance > radius + 14) nearby = false;
-		if (nearby || distance > radius || swatting) return;
-		nearby = true;
-		const scale = reach / Math.max(distance, reach);
-		strike = { paw, x: dx * scale, y: dy * scale };
-		await elapsed.set(duration, { duration });
-		void elapsed.set(0, { duration: 0 });
+	function follow({ clientX, clientY, pointerType, type }: PointerEvent) {
+		const touch = pointerType === 'touch';
+		if (!awake || (touch && type === 'pointermove')) return;
+		const box = drawing.getBoundingClientRect();
+		const scale = drawing.viewBox.baseVal.width / box.width;
+		const x = (clientX - box.left) * scale;
+		const y = (clientY - box.top) * scale;
+		const dx = x - eyes.x;
+		const dy = y - eyes.y;
+		const distance = Math.max(144, Math.hypot(dx, dy));
+		look = { x: (dx / distance) * 7.5, y: (dy / distance) * 8 };
+		lastMove = performance.now();
+		play.aim(x, y, lastMove, touch);
+		caught = play.caught;
+		if (play.moving) {
+			clearTimeout(timer);
+			wake();
+		}
 	}
 
-	const follow = ({ clientX, clientY, pointerType, type }: PointerEvent) => {
-		if (prefersReducedMotion.current || (pointerType === 'touch' && type === 'pointermove')) return;
-		lastMove = performance.now();
+	function reset() {
 		cancelAnimationFrame(frame);
-		frame = requestAnimationFrame(() => {
-			const box = drawing.getBoundingClientRect();
-			if (box.bottom < 0 || box.top > innerHeight) return;
-			const scale = drawing.viewBox.baseVal.width / box.width;
-			const x = (clientX - box.left) * scale;
-			const y = (clientY - box.top) * scale;
-			const dx = x - eyes.x;
-			const dy = y - eyes.y;
-			const distance = Math.max(144, Math.hypot(dx, dy));
-			look = { x: (dx / distance) * 7.5, y: (dy / distance) * 8 };
-			void swat(x, y);
-		});
-	};
-	const relax = () => {
-		nearby = false;
-		cancelAnimationFrame(frame);
+		clearTimeout(timer);
+		frame = 0;
+		blinkAt = 0;
+		lids = 0;
+		play = createPlay();
+		strike = play.step(0);
+		caught = false;
 		look = rest;
-	};
+	}
+
+	function restart() {
+		reset();
+		wake();
+	}
 
 	$effect(() => {
-		if (prefersReducedMotion.current) {
-			relax();
-			void elapsed.set(0, { duration: 0 });
-		}
-		return () => cancelAnimationFrame(frame);
+		if (awake) wake();
+		return reset;
 	});
 </script>
 
-<svelte:window onpointermove={follow} onpointerdown={follow} />
-<svelte:document onpointerleave={relax} onvisibilitychange={() => (hidden = document.hidden)} />
+<svelte:window
+	onpointermove={follow}
+	onpointerdown={follow}
+	onblur={reset}
+	onfocus={wake}
+	onscroll={restart}
+	onresize={restart}
+/>
+<svelte:document
+	onpointerleave={(event) => {
+		if (event.pointerType !== 'touch') restart();
+	}}
+	onvisibilitychange={() => (hidden = document.hidden)}
+/>
 
 <svg
+	data-caught={caught || undefined}
 	bind:this={drawing}
 	class="cat"
 	viewBox="0 0 240 140"
@@ -194,7 +208,7 @@ motion she keeps both paws on the table and watches the dish.
 					ry="5"
 					stroke="none"
 					fill="var(--ink)"
-					opacity={0.18 * extension ** 4}
+					opacity={0.2 * strike.pressure}
 				/>
 			{/if}
 			<g
@@ -252,18 +266,12 @@ motion she keeps both paws on the table and watches the dish.
 				<circle cx="98.5" cy="69" r="2.4" fill="#fff" />
 				<circle cx="144.5" cy="68" r="2.4" fill="#fff" />
 			</g>
-			{#if lids.current}
+			{#if lids}
 				<g clip-path="url(#{clip}-eyes)" stroke-width="3" fill="var(--fur)">
 					{#each [96, 142] as cx (cx)}
 						<g transform="translate({cx} {cx === 96 ? 73 : 72})">
-							<path
-								transform="translate(0 {31 * (lids.current - 1)})"
-								d="M-21 -31H21V9Q0 -5 -21 9Z"
-							/>
-							<path
-								transform="translate(0 {22 * (1 - lids.current)})"
-								d="M-21 31H21V9Q0 -5 -21 9Z"
-							/>
+							<path transform="translate(0 {31 * (lids - 1)})" d="M-21 -31H21V9Q0 -5 -21 9Z" />
+							<path transform="translate(0 {22 * (1 - lids)})" d="M-21 31H21V9Q0 -5 -21 9Z" />
 						</g>
 					{/each}
 				</g>
@@ -281,7 +289,12 @@ motion she keeps both paws on the table and watches the dish.
 	{#each paws as paw (paw)}
 		{@const t = strike.paw === paw ? extension : 0}
 		<g transform={paw === paws[0] ? mirror : undefined}>
-			<g transform={t ? joint.paw : `translate(${paws[1]} ${table + 1.5 * extension})`}>
+			<g
+				transform={t
+					? joint.paw +
+						` scale(${1 + (joint.over ? 0.05 * strike.pressure : t * 0.1)} ${1 - 0.08 * strike.pressure})`
+					: `translate(${paws[1]} ${table + 1.5 * extension})`}
+			>
 				<path fill="#fff" d="M-19 3c-2-26 37-29 38-4q1 14-12 12-6 6-13 1-11 3-13-9Z" />
 				<path d="M-7 12l-1-5m15 4-1-5" stroke-width="3" />
 				<g opacity={joint.over ? 0 : Math.max(0, t * 2 - 1)} stroke="none" fill="#ff9e90">
