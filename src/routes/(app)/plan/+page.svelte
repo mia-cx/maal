@@ -41,6 +41,7 @@
 		MealCheckInPayload
 	} from '$lib/components/dashboard/schedule-types.js';
 	import type { RecipeMenuItem } from '$lib/components/menu/index.js';
+	import TestProfile from '$lib/components/test-profile.svelte';
 	import { DomainIdSchema } from '$lib/domain/contracts/primitives.js';
 	import { recipeMenuItemToEditorPatch } from '$lib/menu/recipe-local-adapter.js';
 	import {
@@ -429,9 +430,12 @@
 		{/if}
 	{:else}
 		<div class="grid min-h-svh place-items-center px-6 text-center">
-			<p class="text-sm text-muted-foreground">
-				{error ?? 'Choose a local profile and household to start planning.'}
-			</p>
+			<div class="grid justify-items-center gap-3">
+				<p class="text-sm text-muted-foreground">
+					{error ?? 'Choose a local profile and household to start planning.'}
+				</p>
+				<TestProfile {database} as="button" />
+			</div>
 		</div>
 	{/if}
 {:else}
