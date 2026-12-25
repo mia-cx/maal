@@ -18,7 +18,8 @@ let reportsLeft = 20;
 
 /**
  * Sends an error to Sentry, or drops it when the device is offline. `hooks.client.ts` loads this
- * file when the first error happens, so a visit without errors never downloads it.
+ * file when the first error happens, so no page waits for it. The service worker does store it with
+ * the rest of the app, in the background.
  */
 export const reportError = (error: unknown): void => {
 	if (reportsLeft === 0) return;
