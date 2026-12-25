@@ -13,7 +13,7 @@ import { HouseholdAdministrationRepository } from '$lib/server/household-adminis
 import { authenticateSyncSlot } from '$lib/server/sync/auth.js';
 import { handleUserSyncRequest } from '$lib/server/sync/http.js';
 
-import { commitBeforeBatch } from './d1-interleave.js';
+import { commitBeforeBatch, commitBetweenReads } from './d1-interleave.js';
 import { applyD1Migrations, readD1MigrationFiles } from './d1-test-migrations.js';
 
 // Signing in needs WorkOS. Everything after it runs for real.
@@ -825,6 +825,21 @@ describe('two writes at once', () => {
 		await expect(send(attacker, [mine], { target })).resolves.toEqual([REFUSED]);
 		expect(await everything()).toEqual(before);
 	});
+});
+
+test('a recipe version that two devices restore is stored once', async () => {
+	const hers = recipe('alice');
+	const version = versionOf(hers);
+	// The other device’s lands right after this one was found missing.
+	const target = commitBetweenReads(database, 'AS foreign_recipe', () => send('alice', [version]));
+	await expect(send('alice', [version], { target })).resolves.toEqual(['duplicate']);
+	await expect(send('alice', [version])).resolves.toEqual(['duplicate']);
+	const changed = versionOf({ ...hers, aggregate: { ...hers.aggregate, title: 'Other' } });
+	await expect(
+		send('alice', [{ ...changed, aggregate: { ...changed.aggregate, id: idOf(version) } }])
+	).resolves.toEqual(['recipe_version_immutable']);
+	const { body } = await request('alice', 'pull', undefined, { after: 0, limit: 100 });
+	expect(body.changes).toMatchObject([{ entityId: idOf(version), resultingRevision: 1 }]);
 });
 
 test('the tools of an MCP key can’t write someone else’s recipe either', async () => {
