@@ -144,6 +144,11 @@
 	});
 </script>
 
+<svelte:head>
+	<!-- A screen names itself. Before there is one, this does. -->
+	{#if !database || lockedProfile !== null}<title>Maal</title>{/if}
+</svelte:head>
+
 <svelte:window onpointermove={resizeSidebar} onpointerup={stopSidebarResize} />
 
 <div

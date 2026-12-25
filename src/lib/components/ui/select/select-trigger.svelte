@@ -16,6 +16,7 @@
 
 <SelectPrimitive.Trigger
 	bind:ref
+	role="combobox"
 	data-slot="select-trigger"
 	data-size={size}
 	class={cn(

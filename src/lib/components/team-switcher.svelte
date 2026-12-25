@@ -75,6 +75,7 @@
 				{#snippet child({ props })}
 					<Sidebar.MenuButton
 						{...props}
+						aria-label={sidebar.state === 'collapsed' ? householdName : undefined}
 						class="h-11 gap-2.5 rounded-full p-1 pe-3 group-data-[collapsible=icon]:size-9! group-data-[collapsible=icon]:p-0! data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
 					>
 						<span

@@ -69,6 +69,7 @@
 							<Sidebar.MenuButton
 								isActive={activeNav === link.nav}
 								aria-disabled={unavailable || undefined}
+								aria-label={unavailable ? undefined : link.label()}
 								tooltipContent={unavailable ? link.unavailable() : link.label()}
 								class={[
 									'h-11 gap-3 rounded-full px-4 text-[0.9375rem] font-medium group-data-[collapsible=icon]:size-9! group-data-[collapsible=icon]:p-2! data-active:font-semibold [&_svg]:size-[1.125rem] data-active:[&_svg]:text-[var(--brand-salmon)]',

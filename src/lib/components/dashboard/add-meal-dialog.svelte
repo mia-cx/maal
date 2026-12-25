@@ -158,8 +158,8 @@
 			</p>
 			<div
 				class="min-h-0 flex-1 overflow-y-auto pb-3"
-				role="listbox"
-				aria-label={m.app_recipe_options()}
+				role={options.length > 0 ? 'listbox' : undefined}
+				aria-label={options.length > 0 ? m.app_recipe_options() : undefined}
 			>
 				{#each options as option, index (option.id)}
 					<button

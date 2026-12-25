@@ -211,16 +211,9 @@
 		oncheckin?.(meal);
 	};
 
-	const selectMealFromKeyboard = (event: KeyboardEvent) => {
-		if (event.target !== event.currentTarget) return;
-		if (event.key !== 'Enter' && event.key !== ' ') return;
-		event.preventDefault();
-		onselect?.(meal);
-	};
-
 	const wrapperClass = $derived(
 		cn(
-			'meal block min-w-0 rounded-2xl text-left select-none',
+			'meal relative block min-w-0 rounded-2xl text-left select-none',
 			// Only a card that can be picked up scrolls the board itself.
 			schedule.inPage || !onpick ? 'touch-manipulation' : 'touch-none',
 			onselect && 'cursor-pointer',
@@ -254,7 +247,7 @@
 	<button
 		type="button"
 		class={cn(
-			'touch-target inline-flex h-8 w-fit items-center rounded-full px-3.5 text-[0.8125rem] font-semibold transition-colors',
+			'touch-target relative z-2 inline-flex h-8 w-fit items-center rounded-full px-3.5 text-[0.8125rem] font-semibold transition-colors',
 			hasCheckIn
 				? '-ml-3.5 text-muted-foreground hover:bg-muted hover:text-foreground'
 				: 'bg-[var(--brand-salmon)] text-white hover:bg-[var(--brand-salmon)]/90'
@@ -279,7 +272,7 @@
 						aria-label={checkInLabel}
 						title={checkInLabel}
 						class={cn(
-							'absolute -right-1 bottom-0 size-6 place-items-center rounded-full border-2 border-background transition-colors',
+							'absolute -right-1 bottom-0 z-2 size-6 place-items-center rounded-full border-2 border-background transition-colors',
 							hasCheckIn
 								? 'hidden bg-muted @min-[7rem]/day:grid text-muted-foreground hover:text-foreground'
 								: 'grid bg-[var(--brand-salmon)] text-white'
@@ -385,23 +378,6 @@
 
 {#if ghost}
 	<div class={wrapperClass}>{@render content()}</div>
-{:else if onselect}
-	<div
-		role="button"
-		tabindex="0"
-		aria-label={m.plan_open_meal({ title: meal.title })}
-		data-meal-card-id={meal.id}
-		data-layout={layout}
-		onpointerdown={startPickupCandidate}
-		onpointermove={maybeStartPickup}
-		onpointerup={releasePointer}
-		onpointercancel={releasePointer}
-		onclick={selectMeal}
-		onkeydown={selectMealFromKeyboard}
-		class={wrapperClass}
-	>
-		{@render content()}
-	</div>
 {:else}
 	<div
 		role="presentation"
@@ -411,8 +387,17 @@
 		onpointermove={maybeStartPickup}
 		onpointerup={releasePointer}
 		onpointercancel={releasePointer}
+		onclick={onselect && selectMeal}
 		class={wrapperClass}
 	>
+		{#if onselect}
+			<!-- Lies over the whole card, under the check-in button, so neither button holds the other. -->
+			<button
+				type="button"
+				aria-label={m.plan_open_meal({ title: meal.title })}
+				class="absolute inset-0 z-1 cursor-pointer rounded-[inherit] select-none"
+			></button>
+		{/if}
 		{@render content()}
 	</div>
 {/if}

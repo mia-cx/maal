@@ -589,7 +589,7 @@
 									<Select.Trigger>
 										{weekStartsOn === '0' ? m.household_sunday() : m.household_monday()}
 									</Select.Trigger>
-									<Select.Content>
+									<Select.Content aria-label={m.household_week_starts_on()}>
 										<Select.Item value="0">{m.household_sunday()}</Select.Item>
 										<Select.Item value="1">{m.household_monday()}</Select.Item>
 									</Select.Content>
@@ -609,7 +609,7 @@
 									<Select.Trigger aria-describedby={`${id}-undo-delete`}
 										>{thresholdLabel(Number(stalenessThresholdMinutes))}</Select.Trigger
 									>
-									<Select.Content>
+									<Select.Content aria-label={m.household_undo_delete()}>
 										{#each thresholdChoices as minutes (minutes)}
 											<Select.Item value={String(minutes)}>{thresholdLabel(minutes)}</Select.Item>
 										{/each}

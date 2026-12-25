@@ -38,6 +38,7 @@
 	import * as Dialog from '$lib/components/ui/dialog/index.js';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
 	import { Input } from '$lib/components/ui/input/index.js';
+	import * as m from '$lib/paraglide/messages.js';
 	import * as Sidebar from '$lib/components/ui/sidebar/index.js';
 	import { useSidebar } from '$lib/components/ui/sidebar/index.js';
 
@@ -314,6 +315,9 @@
 					<Sidebar.MenuButton
 						class="h-11 gap-2.5 rounded-full p-1 pe-3 group-data-[collapsible=icon]:size-9! group-data-[collapsible=icon]:p-0! data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
 						{...props}
+						aria-label={sidebar.state === 'collapsed'
+							? (activeView?.profile.displayName ?? m.settings_add_profile())
+							: undefined}
 					>
 						{#if activeView}
 							<ProfileAvatar

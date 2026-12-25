@@ -68,7 +68,7 @@
 			<Select.Trigger>
 				{presetLabel(mcpKeyPreset === 'custom' ? undefined : mcpKeyPreset)}
 			</Select.Trigger>
-			<Select.Content>
+			<Select.Content aria-label={m.connect_access()}>
 				{#each ['read_only_planner', 'meal_planner', 'full_access'] as const as preset (preset)}
 					<Select.Item value={preset}>{presetLabel(preset)}</Select.Item>
 				{/each}

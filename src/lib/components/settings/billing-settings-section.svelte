@@ -256,7 +256,7 @@
 							{transferCandidates.find(({ workosUserId: id }) => id === selectedTransferUserId)
 								?.name ?? m.billing_choose_household_manager()}
 						</Select.Trigger>
-						<Select.Content>
+						<Select.Content aria-label={m.billing_transfer_ownership()}>
 							{#each transferCandidates as candidate (candidate.workosUserId)}
 								<Select.Item value={candidate.workosUserId}>{candidate.name}</Select.Item>
 							{/each}

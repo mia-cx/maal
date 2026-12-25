@@ -197,21 +197,24 @@
 						dismiss();
 					}}
 				/>
-				<Command.List>
-					{#if shown.length === 0 && !canAdd}
-						<p class="px-4 py-5 text-center text-sm text-muted-foreground">{emptyText}</p>
-					{/if}
-					{#each shown as option (option.value)}
-						<Command.Item value={option.value} onSelect={() => pick(option)}>
-							<span class="truncate">{labelOf(option)}</span>
-						</Command.Item>
-					{/each}
-					{#if canAdd}
-						<Command.Item value={`add ${typedName}`} onSelect={() => void add()}>
-							<span class="truncate">{addLabel?.(typedName) ?? typedName}</span>
-						</Command.Item>
-					{/if}
-				</Command.List>
+				{#if shown.length === 0 && !canAdd}
+					<p class="px-4 py-5 text-center text-sm text-muted-foreground" role="status">
+						{emptyText}
+					</p>
+				{:else}
+					<Command.List>
+						{#each shown as option (option.value)}
+							<Command.Item value={option.value} onSelect={() => pick(option)}>
+								<span class="truncate">{labelOf(option)}</span>
+							</Command.Item>
+						{/each}
+						{#if canAdd}
+							<Command.Item value={`add ${typedName}`} onSelect={() => void add()}>
+								<span class="truncate">{addLabel?.(typedName) ?? typedName}</span>
+							</Command.Item>
+						{/if}
+					</Command.List>
+				{/if}
 			</Command.Root>
 			{#if canAdd}{@render addOptions?.()}{/if}
 		{/if}

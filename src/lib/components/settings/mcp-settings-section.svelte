@@ -5,6 +5,7 @@
 	import McpKeyList from '$lib/components/settings/mcp-key-list.svelte';
 	import SettingsGroup from '$lib/components/settings-group.svelte';
 	import { Button } from '$lib/components/ui/button';
+	import { Input } from '$lib/components/ui/input';
 	import type {
 		McpKey,
 		McpKeyPreset,
@@ -126,10 +127,13 @@
 	<SettingsGroup title={m.settings_mcp_server_address()}>
 		<p class="max-w-prose text-pretty text-muted-foreground">{m.settings_mcp_address_hint()}</p>
 		<div class="flex items-center gap-2">
-			<code
-				class="flex h-11 min-w-0 flex-1 items-center overflow-x-auto rounded-control bg-field px-4 font-mono text-sm whitespace-nowrap"
-				>{mcpServerUrl}</code
-			>
+			<Input
+				readonly
+				value={mcpServerUrl}
+				aria-label={m.settings_mcp_server_address()}
+				class="min-w-0 flex-1 font-mono text-sm"
+				onfocus={(event) => event.currentTarget.select()}
+			/>
 			<Button variant="secondary" onclick={copyMcpServerUrl}>
 				{mcpServerCopied ? m.household_invite_copied() : m.settings_copy()}
 			</Button>

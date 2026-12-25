@@ -282,7 +282,7 @@
 					{m.household_role()}
 					<Select.Root type="single" bind:value={inviteRole}>
 						<Select.Trigger>{roleLabel(inviteRole)}</Select.Trigger>
-						<Select.Content>
+						<Select.Content aria-label={m.household_role()}>
 							{#each roleOptions as role (role.value)}
 								<Select.Item value={role.value}>{role.label}</Select.Item>
 							{/each}
@@ -306,7 +306,7 @@
 							<Select.Trigger>
 								{inviteExpiryOptions.find(({ value }) => value === inviteExpiresInDays)?.label}
 							</Select.Trigger>
-							<Select.Content>
+							<Select.Content aria-label={m.household_expires()}>
 								{#each inviteExpiryOptions as option (option.value)}
 									<Select.Item value={option.value}>{option.label}</Select.Item>
 								{/each}
