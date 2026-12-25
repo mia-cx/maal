@@ -93,9 +93,7 @@
 		<div class="flex items-start justify-between gap-3">
 			<div>
 				<p class="text-xs font-medium">{m.settings_mcp_server_address()}</p>
-				<p class="text-xs text-muted-foreground">
-					{m.settings_use_this_url_when_connecting_claude_desktop_()}
-				</p>
+				<p class="text-xs text-muted-foreground">{m.settings_mcp_address_hint()}</p>
 			</div>
 			<Button variant="outline" size="sm" onclick={copyMcpServerUrl}>{m.settings_copy()}</Button>
 		</div>

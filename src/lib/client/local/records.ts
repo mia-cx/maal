@@ -90,6 +90,8 @@ export interface McpKeySummaryRecord extends LocalStoreRecord {
 	expiresAt: UtcInstant | null;
 	revokedAt: UtcInstant | null;
 	lastUsedAt: UtcInstant | null;
+	/** Missing on records saved before agents could sign in. */
+	signedIn?: boolean;
 }
 
 export type OutboxStatus = 'pending' | 'sending' | 'quarantined' | 'acknowledged' | 'rejected';
