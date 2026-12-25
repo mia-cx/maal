@@ -90,8 +90,9 @@ export const currentBackfillRows = async (
 		if (row.operation === 'upsert' && isDeleted) {
 			await database.transaction('rw', database.outbox, table, async () => {
 				await database.outbox.delete(row.mutationId);
-				// The pull left the record alone while this row waited.
-				if (record?.deletedAt === null && row.authoritativeSnapshot !== undefined) {
+				// The pull left the record alone while this row waited. A change that still waits does too.
+				const isFree = !others.some(({ status }) => status === 'pending' || status === 'sending');
+				if (isFree && record?.deletedAt === null && row.authoritativeSnapshot !== undefined) {
 					await table.put(row.authoritativeSnapshot as Record<string, unknown>);
 				}
 			});
