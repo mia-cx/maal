@@ -643,6 +643,63 @@ describe('the 30 days before the purge', () => {
 		});
 	});
 
+	test('end remote access for someone whose plan is a personal grant', async () => {
+		await addHousehold(solo, [alice]);
+		const granted = [
+			{
+				membershipId: `membership_${solo}_${alice}`,
+				householdId: solo,
+				householdName: solo,
+				roleSlug: 'admin',
+				permissions: ['households:write', 'recipes:read', 'meals:read'] as const,
+				billingGrant: 'personal' as const
+			}
+		];
+		listActiveMemberships.mockResolvedValue(granted);
+		const { key } = await new McpKeyRepository(database).create({
+			ownerUserId: alice,
+			label: 'Assistant',
+			preset: null,
+			grantMode: 'all',
+			scopes: ['meals:read']
+		});
+		const sync = async () =>
+			(
+				await handleUserSyncRequest(
+					slotEvent({
+						protocolVersion: 1,
+						deviceId,
+						audience: { kind: 'user', id: alice },
+						after: 0,
+						limit: 10
+					}),
+					'pull'
+				)
+			).status;
+		const mcp = () =>
+			authorizeMcpRequest({
+				request: new Request('https://maal.test/mcp', {
+					headers: { authorization: `Bearer ${key}` }
+				}),
+				environment: { DB: database } as Env,
+				membershipProvider: { listActiveMemberships: async () => granted }
+			});
+		const billing = () => requireBillingActor(slotEvent(), solo, null);
+		try {
+			expect(await sync()).toBe(200);
+			await expect(mcp()).resolves.toMatchObject({ ownerUserId: alice });
+			await expect(billing()).resolves.toMatchObject({ billingGrant: 'personal' });
+
+			await requestAccountDeletion(database, alice, requestedAt);
+
+			expect(await sync()).toBe(401);
+			await expect(mcp()).rejects.toMatchObject({ code: 'account_deletion_pending' });
+			await expect(billing()).rejects.toMatchObject({ reason: 'account_deletion_pending' });
+		} finally {
+			listActiveMemberships.mockResolvedValue([]);
+		}
+	});
+
 	test('end for good at the deadline', async () => {
 		await requestAccountDeletion(database, alice, requestedAt);
 
