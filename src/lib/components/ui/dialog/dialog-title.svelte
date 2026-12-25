@@ -10,7 +10,9 @@
 		...restProps
 	}: DialogPrimitive.TitleProps = $props();
 
-	const titleClass = $derived(cn('font-heading text-sm font-medium', className));
+	const titleClass = $derived(
+		cn('pr-10 text-xl leading-tight tracking-tight text-balance', className)
+	);
 </script>
 
 <DialogPrimitive.Title bind:ref {level} data-slot="dialog-title" {...restProps}>

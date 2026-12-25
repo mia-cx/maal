@@ -1,8 +1,6 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
 @import 'shadcn-svelte/tailwind.css';
-@import '@fontsource-variable/noto-sans';
-@import '@fontsource-variable/nunito-sans';
 @import '@fontsource-variable/inter';
 @import '@fontsource/lexend/500.css';
 @import '@fontsource/lexend/700.css';
@@ -24,6 +22,12 @@
 	--ticket: #fff;
 	--lane: oklch(0.972 0.001 60);
 	--crumb: #b9743f;
+	/* Fields are filled, never outlined. */
+	--field: oklch(0.96 0.002 60);
+	--field-hover: oklch(0.935 0.003 60);
+	/* What lies behind a dialog stays recognisable. */
+	--scrim: oklch(0.2 0.01 40 / 48%);
+	--float: 0 1px 2px oklch(0.2 0.02 40 / 8%), 0 12px 36px oklch(0.2 0.02 40 / 16%);
 	/* Large Lexend. Any tighter and pairs such as "ea" touch. */
 	--tracking-display: -0.025em;
 	/* Motion, from the transitions.dev scale. */
@@ -43,10 +47,11 @@
 	--secondary: oklch(0.97 0 0);
 	--secondary-foreground: oklch(0.205 0 0);
 	--muted: oklch(0.97 0 0);
-	--muted-foreground: oklch(0.556 0 0);
+	/* Readable on --field and --muted too, not only on white. */
+	--muted-foreground: oklch(0.52 0 0);
 	--accent: oklch(0.97 0 0);
 	--accent-foreground: oklch(0.205 0 0);
-	--destructive: oklch(0.577 0.245 27.325);
+	--destructive: oklch(0.505 0.213 27.518);
 	--border: oklch(0.922 0 0);
 	--input: oklch(0.922 0 0);
 	--ring: oklch(0.708 0 0);
@@ -78,6 +83,10 @@
 	--place-setting: oklch(1 0 0 / 34%);
 	--ticket: oklch(0.17 0.004 40);
 	--lane: oklch(0.195 0.004 40);
+	--field: oklch(0.27 0.003 40);
+	--field-hover: oklch(0.32 0.003 40);
+	--scrim: oklch(0 0 0 / 62%);
+	--float: 0 1px 2px oklch(0 0 0 / 30%), 0 16px 40px oklch(0 0 0 / 50%);
 	--background: oklch(0.145 0 0);
 	--foreground: oklch(0.985 0 0);
 	--card: oklch(0.205 0 0);
@@ -116,7 +125,6 @@
 
 @theme inline {
 	--font-sans: 'Inter Variable', sans-serif;
-	--font-heading: 'Nunito Sans Variable', sans-serif;
 	--font-display: 'Lexend', sans-serif;
 	--color-sidebar-ring: var(--sidebar-ring);
 	--color-sidebar-border: var(--sidebar-border);
@@ -152,6 +160,13 @@
 	--color-card: var(--card);
 	--color-foreground: var(--foreground);
 	--color-background: var(--background);
+	/* Two corners: a control's is half its 44px height, and a floating surface has a wider one. */
+	--radius-control: 1.375rem;
+	--radius-surface: 1.75rem;
+	--shadow-float: var(--float);
+	--color-brand: var(--brand-salmon);
+	--color-field: var(--field);
+	--color-field-hover: var(--field-hover);
 	--radius-sm: calc(var(--radius) * 0.6);
 	--radius-md: calc(var(--radius) * 0.8);
 	--radius-lg: var(--radius);
@@ -188,6 +203,10 @@
 	[role='button']:not([aria-disabled='true']) {
 		cursor: pointer;
 	}
+	/* One column shares the width that is there. By default its longest word would push it wider. */
+	:where(.grid:not(.grid-flow-col)) {
+		grid-template-columns: minmax(0, 1fr);
+	}
 	/* Scrolling a focused control into view leaves room for its ring. */
 	a,
 	button,
@@ -199,7 +218,7 @@
 	/* The ring follows the control's own corners. Only controls without any get these. */
 	a:focus-visible,
 	button:focus-visible {
-		border-radius: var(--radius-md);
+		border-radius: 0.5rem;
 	}
 }
 
@@ -220,7 +239,7 @@ label:has(> input.sr-only:focus-visible) {
 	box-shadow: 0 0 0 1px var(--background);
 }
 
-/* Fields draw the ring over their own border, so a scrolling parent or the list below can't cover it. */
+/* Fields draw the ring inside their own edge, so a scrolling parent or the list below can't cover it. */
 :where(input:not([type='checkbox']), select, textarea):focus-visible,
 [data-slot='input-group']:has([data-slot='input-group-control']:focus-visible) {
 	outline: 2px solid var(--foreground);
@@ -228,13 +247,47 @@ label:has(> input.sr-only:focus-visible) {
 	box-shadow: none;
 }
 
+/* Numbers are typed, or stepped with the arrow keys. The browser's small arrows only show on hover. */
+input[type='number'] {
+	appearance: textfield;
+}
+input[type='number']::-webkit-inner-spin-button {
+	appearance: none;
+}
+
+/* The clock in a time field is a stop of its own for the Tab key. */
+input::-webkit-calendar-picker-indicator:focus-visible {
+	border-radius: 0.375rem;
+	outline: 2px solid var(--foreground);
+	outline-offset: 2px;
+}
+
+/* The window without the notice at its bottom, for whole screens. See notice-card.svelte. */
+@utility h-above-notice {
+	height: calc(100svh - var(--notice-height, 0px));
+}
+@utility min-h-above-notice {
+	min-height: calc(100svh - var(--notice-height, 0px));
+}
+/* A finger gets 44px, also where the control looks smaller. */
+@utility touch-target {
+	@media (pointer: coarse) {
+		position: relative;
+		&::after {
+			content: '';
+			position: absolute;
+			top: 50%;
+			left: 50%;
+			width: max(100%, 2.75rem);
+			height: max(100%, 2.75rem);
+			translate: -50% -50%;
+		}
+	}
+}
+
 /* An input inside a styled label is one control with it, so only the outer one shows the ring. */
 label > input.sr-only:focus-visible {
 	outline: none;
-}
-
-[data-meal-card-id]:focus-visible {
-	outline-color: var(--primary);
 }
 
 /* On the salmon tray the ring is white, with the control's own colour between them. */

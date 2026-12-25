@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { afterNavigate } from '$app/navigation';
+	import { page } from '$app/state';
 	import * as m from '$lib/paraglide/messages';
 	import CalendarDaysIcon from '@lucide/svelte/icons/calendar-days';
 	import HomeIcon from '@lucide/svelte/icons/house';
@@ -23,6 +25,25 @@
 		activeNav?: DashboardNavItem;
 		featureFlags?: readonly string[];
 	} = $props();
+
+	const sidebar = Sidebar.useSidebar();
+	let wentSomewhere = false;
+
+	// On a phone the drawer lies over the page someone just chose.
+	afterNavigate(() => {
+		if (!sidebar.openMobile) return;
+		wentSomewhere = true;
+		sidebar.setOpenMobile(false);
+	});
+
+	/** After a choice the focus goes to the page. The settings open over it and take it themselves. */
+	const focusPage = (event: Event) => {
+		if (!wentSomewhere) return;
+		wentSomewhere = false;
+		event.preventDefault();
+		if (page.url.searchParams.has('settings')) return;
+		document.querySelector<HTMLElement>('[data-dashboard-main]')?.focus();
+	};
 
 	const links = [
 		{ href: '/plan', label: m.app_meal_plan, nav: 'meal-plan', icon: CalendarDaysIcon },
@@ -50,6 +71,7 @@
 <!-- eslint-disable svelte/no-navigation-without-resolve -->
 <Sidebar.Root
 	collapsible="icon"
+	onMobileCloseAutoFocus={focusPage}
 	data-testid="app-sidebar"
 	data-sveltekit-preload-code="eager"
 	data-sveltekit-preload-data="hover"
@@ -69,9 +91,10 @@
 							<Sidebar.MenuButton
 								isActive={activeNav === link.nav}
 								aria-disabled={unavailable || undefined}
+								aria-label={unavailable ? undefined : link.label()}
 								tooltipContent={unavailable ? link.unavailable() : link.label()}
 								class={[
-									'h-11 gap-3 rounded-full px-4 text-[0.9375rem] font-medium group-data-[collapsible=icon]:size-9! group-data-[collapsible=icon]:p-2! data-active:font-semibold [&_svg]:size-[1.125rem] data-active:[&_svg]:text-[var(--brand-salmon)]',
+									'h-auto min-h-11 gap-3 rounded-control px-4 text-[0.9375rem] leading-tight font-medium group-data-[collapsible=icon]:size-9! group-data-[collapsible=icon]:p-2! data-active:font-semibold [&_svg]:size-[1.125rem] data-active:[&_svg]:text-[var(--brand-salmon)]',
 									unavailable && 'text-muted-foreground'
 								]}
 							>
@@ -89,7 +112,8 @@
 			</Sidebar.GroupContent>
 		</Sidebar.Group>
 	</Sidebar.Content>
-	<Sidebar.Footer class="gap-1 p-3 group-data-[collapsible=icon]:p-1.5">
+	<!-- Long names in large text leave room for the screens above. -->
+	<Sidebar.Footer class="max-h-3/5 gap-1 overflow-y-auto p-3 group-data-[collapsible=icon]:p-1.5">
 		<TeamSwitcher {database} label={m.settings_households()} />
 		<ProfileSwitcher {database} />
 	</Sidebar.Footer>

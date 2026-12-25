@@ -36,9 +36,9 @@
 				</ul>
 
 				<ul class="flex gap-4">
-					<li>
+					<li class="hidden lg:block">
 						<Anchor class="text-muted-foreground" href="mailto:maal@mia.cx">
-							<span class="hidden text-base lg:inline">maal@mia.cx</span>
+							<span class="text-base">maal@mia.cx</span>
 						</Anchor>
 					</li>
 				</ul>

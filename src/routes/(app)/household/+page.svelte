@@ -5,16 +5,17 @@
 	import { liveQuery } from 'dexie';
 	import { onMount } from 'svelte';
 
-	import { createAuthSlotId } from '$lib/auth-slots/contracts.js';
 	import { getBrowserDatabase } from '$lib/client/local/browser.js';
 	import { activeHouseholdKey } from '$lib/client/local/profiles.js';
 	import type { MaalDatabase } from '$lib/client/local/database.js';
 	import HouseholdOnboarding from '$lib/components/household/household-onboarding.svelte';
 	import HouseholdSettings from '$lib/components/household/household-settings.svelte';
+	import NoticeStrip from '$lib/components/notice-strip.svelte';
+	import OpeningPlace from '$lib/components/opening-place.svelte';
+	import PageHeader from '$lib/components/page-header.svelte';
 	import PortableDataDialog from '$lib/components/portable-data-dialog.svelte';
-	import TestProfile from '$lib/components/test-profile.svelte';
-	import { Button } from '$lib/components/ui/button/index.js';
-	import * as Sidebar from '$lib/components/ui/sidebar/index.js';
+	import SignInPlace from '$lib/components/sign-in-place.svelte';
+	import * as m from '$lib/paraglide/messages.js';
 
 	let database = $state<MaalDatabase | null>(null);
 	let activeProfileId = $state<string | null>(null);
@@ -29,9 +30,6 @@
 	// the profile already has a household.
 	const inviteCode = $derived(page.url.searchParams.get('join') ?? '');
 	const onboarding = $derived(page.url.searchParams.has('create') || inviteCode !== '');
-	const signInHref = $derived(
-		`/api/auth-slots/${reauthSlotId ?? createAuthSlotId()}/authorize?purpose=${reauthSlotId ? 'reauthenticate' : 'add-profile'}&returnTo=${encodeURIComponent(page.url.pathname + page.url.search)}`
-	);
 
 	onMount(() => {
 		let unsubscribe: (() => void) | null = null;
@@ -90,48 +88,30 @@
 <svelte:head><title>Household · Maal</title></svelte:head>
 
 {#if database}
-	<header
-		class="sticky top-0 z-40 flex h-[52px] shrink-0 items-center border-b border-border bg-background px-2"
-	>
-		<div class="flex w-9 shrink-0 items-center justify-center"><Sidebar.Trigger /></div>
-	</header>
-	<div class="h-[calc(100svh-52px)] min-h-0 overflow-y-auto">
-		{#if !canOnboard && (onboarding || !activeHouseholdId) && (activeProfileId || inviteCode)}
-			<div class="mx-auto grid min-h-[60svh] max-w-xl place-items-center px-6 text-center">
-				<div class="grid justify-items-center gap-3">
-					<h1 class="text-xl font-semibold tracking-tight">
-						{inviteCode ? 'Sign in to join this household' : 'Sign in to set up your household'}
-					</h1>
-					{#if inviteCode}
-						<p class="text-sm text-muted-foreground">
-							After you sign in, the invite code is filled in for you.
-						</p>
-					{/if}
-					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-					<Button href={signInHref}>Sign in</Button>
-				</div>
+	<section class="flex h-full flex-col">
+		{#if !canOnboard && (onboarding || !activeHouseholdId)}
+			<PageHeader title={m.app_household()} />
+			<div class="grid min-h-0 flex-1 place-items-center overflow-y-auto pb-20">
+				<SignInPlace
+					title={inviteCode ? m.household_sign_in_to_join() : m.household_sign_in_to_set_up()}
+					slotId={reauthSlotId}
+					{database}
+				/>
 			</div>
 		{:else if activeProfileId && (onboarding || !activeHouseholdId)}
-			{#key `${activeProfileId}:${inviteCode}`}
-				<HouseholdOnboarding
-					{database}
-					profileId={activeProfileId}
-					{inviteCode}
-					oncomplete={() => goto(resolve('/household'))}
-				/>
-			{/key}
+			<PageHeader title={m.app_household()} />
+			<div class="min-h-0 flex-1 overflow-y-auto">
+				{#key `${activeProfileId}:${inviteCode}`}
+					<HouseholdOnboarding
+						{database}
+						profileId={activeProfileId}
+						{inviteCode}
+						oncomplete={() => goto(resolve('/household'))}
+					/>
+				{/key}
+			</div>
 		{:else if activeProfileId && activeHouseholdId}
 			<PortableDataDialog {database} profileId={activeProfileId} bind:open={exportOpen} />
-			{#if mealsMissingFromCopy > 0}
-				<p
-					class="border-b border-border bg-secondary px-4 py-2 text-sm text-muted-foreground"
-					role="status"
-				>
-					{mealsMissingFromCopy === 1
-						? '1 meal is left out of the copy because of damage.'
-						: `${mealsMissingFromCopy} meals are left out of the copy because of damage.`}
-				</p>
-			{/if}
 			{#key `${activeProfileId}:${activeHouseholdId}`}
 				<HouseholdSettings
 					{database}
@@ -143,29 +123,22 @@
 					oncopy={(leftOutMealCount) => {
 						mealsMissingFromCopy = leftOutMealCount;
 					}}
-				/>
-			{/key}
-		{:else}
-			<div class="mx-auto grid min-h-[60svh] max-w-xl place-items-center px-6 text-center">
-				<div class="grid gap-2">
-					<h1 class="text-xl font-semibold tracking-tight">Add a profile</h1>
-					<p class="text-sm text-muted-foreground">
-						Use the profile menu to sign in a real user on this device.
-					</p>
-					<TestProfile {database} as="button" />
-				</div>
-			</div>
-		{/if}
-	</div>
-{:else}
-	<div class="grid min-h-svh place-items-center bg-background px-6 text-center text-foreground">
-		<div class="grid gap-2 text-sm text-muted-foreground">
-			<p>{error ?? 'Opening local Maal data…'}</p>
-			{#if error}
-				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-				<a class="text-primary underline underline-offset-4" href="/recovery">Open local recovery</a
 				>
-			{/if}
-		</div>
-	</div>
+					{#snippet notice()}
+						{#if mealsMissingFromCopy > 0}
+							<NoticeStrip>
+								<p>
+									{mealsMissingFromCopy === 1
+										? '1 meal is left out of the copy because of damage.'
+										: `${mealsMissingFromCopy} meals are left out of the copy because of damage.`}
+								</p>
+							</NoticeStrip>
+						{/if}
+					{/snippet}
+				</HouseholdSettings>
+			{/key}
+		{/if}
+	</section>
+{:else}
+	<OpeningPlace {error} />
 {/if}

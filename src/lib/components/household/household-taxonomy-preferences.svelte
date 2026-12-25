@@ -22,8 +22,7 @@
 		workosUserId,
 		householdId,
 		locale,
-		canManageHousehold,
-		onerror
+		canManageHousehold
 	}: {
 		database: MaalDatabase;
 		authSlotId: string;
@@ -32,12 +31,12 @@
 		householdId: string;
 		locale: string;
 		canManageHousehold: boolean;
-		onerror?: (error: unknown) => void;
 	} = $props();
 
 	let view = $state.raw<HouseholdTaxonomyEditorView>(emptyHouseholdTaxonomyEditorView());
 	let foods = $state.raw<FoodOptions>(emptyFoodOptions());
 	let saving = $state(false);
+	let saveFailed = $state(false);
 	/**
 	 * Every installed device has units to choose from. An earlier edit would save a list without the
 	 * household's own overrides, which deletes them, or add a name for a unit that already has it.
@@ -61,6 +60,7 @@
 
 	const save = async (input: SaveHouseholdDisplayOverridesInput) => {
 		saving = true;
+		saveFailed = false;
 		try {
 			await saveHouseholdDisplayOverrides(
 				{ database, authSlotId, originDeviceId },
@@ -68,7 +68,8 @@
 				input
 			);
 		} catch (error) {
-			onerror?.(error);
+			console.error('Failed to save units and names', error);
+			saveFailed = true;
 		} finally {
 			saving = false;
 		}
@@ -83,6 +84,7 @@
 		{locale}
 		{canManageHousehold}
 		busy={saving || !loaded}
+		{saveFailed}
 		onsave={save}
 		onaddname={(target, name, householdOnly) =>
 			addName(

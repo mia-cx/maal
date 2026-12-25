@@ -1,4 +1,5 @@
-The dish drawings in this folder are Fluent Emoji (Flat) by Microsoft, placed on a white canvas.
+The dish drawings in this folder are Fluent Emoji (Flat) by Microsoft, placed on a white canvas
+and repositioned and scaled to fit a round plate (scripts/fit-dishes.mjs).
 https://github.com/microsoft/fluentui-emoji
 
 MIT License

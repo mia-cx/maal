@@ -8,5 +8,7 @@
 
 <svelte:head><title>{heading} · Maal</title></svelte:head>
 
-<h1 class="text-2xl font-semibold tracking-tight text-balance">{heading}</h1>
-<p class="text-sm text-pretty wrap-anywhere">{page.error?.message}</p>
+<div class="grid gap-3">
+	<h1 class="text-3xl leading-tight tracking-tight text-balance">{heading}</h1>
+	<p class="text-pretty wrap-anywhere">{page.error?.message}</p>
+</div>
