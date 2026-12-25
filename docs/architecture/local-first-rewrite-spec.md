@@ -200,8 +200,10 @@ units, whatever their role there. Without a plan or grant, nothing syncs.
   the WorkOS organization while retaining only required financial/idempotency audit identifiers. A recipe, or
   another household's meal, that used its foods or units first gets an ordinary server change that takes them
   out and keeps the words, so its history, its devices, and its row agree. The change starts from the record as
-  it is, and when it can't be written the purge goes on the next night. It names its own origin device, which
-  tells a device to drop its link too, instead of keeping one the server may not have yet.
+  it is, and when it can't be written the purge goes on the next night. A recipe line that loses its food or
+  unit gets a new ID, so a device keeps its own links only on the other lines. The foods and units are deleted
+  only when nothing that syncs uses them any more, checked in the same batch. Otherwise that also waits for
+  the next night.
 - **Delete account:** someone who pays for a household cancels or transfers billing first, and the only admin
   of other members appoints another. The account then enters 30-day recoverable deletion. Only its
   `account_deletion_requests` row changes, so a restore brings back everything. Every authenticated route

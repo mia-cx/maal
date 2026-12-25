@@ -13,17 +13,29 @@ import {
 } from '$lib/server/sync/d1-snapshot.js';
 import { D1UserSyncRepository } from '$lib/server/sync/d1-repository.js';
 import { D1HouseholdSyncRepository } from '$lib/server/sync/household-d1-repository.js';
-import { HOUSEHOLD_PURGE_DEVICE_ID, type MutationReceipt } from '$lib/sync/contracts.js';
+import type { MutationReceipt } from '$lib/sync/contracts.js';
 
 /** How many recipes and meals one purge run rewrites. Each takes a sync commit of its own. */
 const REWRITES_PER_RUN = 25;
 
-const deviceId = HOUSEHOLD_PURGE_DEVICE_ID;
+/** The device these changes name as their origin, so `sync_devices` keeps one row per person. */
+const deviceId = '00000000-0000-7000-8000-000000000001';
 
-/** SQL that is true when `audienceId` holds the recipe or meal `a`, so a device can have it. */
-const isSynced = (kind: 'recipe' | 'meal', audience: AudienceKind, audienceId: string): string =>
-	`EXISTS (SELECT 1 FROM sync_entity_versions v WHERE v.audience_kind = '${audience}'
-	  AND v.audience_id = ${audienceId} AND v.entity_kind = '${kind}' AND v.entity_id = a.id)`;
+/** A member who can write the meal `a`. */
+const MEMBER_OF_MEAL = `SELECT m.workos_user_id FROM household_memberships m
+	WHERE m.household_id = a.household_id AND m.status = 'active' LIMIT 1`;
+
+/**
+ * SQL that is true when a device can have the recipe or meal `a`: it synced, and for a meal, its
+ * household still has a member.
+ */
+export const isSynced = (kind: 'recipe' | 'meal'): string => {
+	const [audience, audienceId] =
+		kind === 'recipe' ? ['user', 'a.owner_user_id'] : ['household', 'a.household_id'];
+	return `(EXISTS (SELECT 1 FROM sync_entity_versions v WHERE v.audience_kind = '${audience}'
+	  AND v.audience_id = ${audienceId} AND v.entity_kind = '${kind}' AND v.entity_id = a.id)
+	 ${kind === 'recipe' ? '' : `AND EXISTS (${MEMBER_OF_MEAL})`})`;
+};
 
 /** SQL that is true when the recipe or meal `a` uses a food or unit that household `?1` owns. */
 const usesOwned = (kind: 'recipe' | 'meal'): string => {
@@ -35,6 +47,18 @@ const usesOwned = (kind: 'recipe' | 'meal'): string => {
 	 OR EXISTS (SELECT 1 FROM ${kind}_instruction_events p JOIN ${kind}_instructions s
 	  ON s.id = p.${kind}_instruction_id WHERE s.${kind}_id = a.id AND p.unit_id IN (${units})))`;
 };
+
+const RECIPES_TO_RELEASE = `FROM recipes a
+	WHERE (a.saved_from_household_id = ?1 OR ${usesOwned('recipe')}) AND ${isSynced('recipe')}`;
+const MEALS_TO_RELEASE = `FROM meals a
+	WHERE a.household_id <> ?1 AND ${usesOwned('meal')} AND ${isSynced('meal')}`;
+
+/**
+ * SQL that is true while something that syncs still names household `?1`, or a food or unit of it.
+ * Deleting those rows then would change it behind the back of every device.
+ */
+export const STILL_REFERENCED_SQL = `(EXISTS (SELECT 1 ${RECIPES_TO_RELEASE})
+	OR EXISTS (SELECT 1 ${MEALS_TO_RELEASE}))`;
 
 const GROUP_OF = {
 	savedFromHouseholdId: 'header',
@@ -112,9 +136,7 @@ export const releasePurgedReferences = async (
 
 	const recipes = await queryAll<{ id: string; owner: string }>(
 		database,
-		`SELECT a.id, a.owner_user_id AS owner FROM recipes a
-		 WHERE (a.saved_from_household_id = ?1 OR ${usesOwned('recipe')})
-		 AND ${isSynced('recipe', 'user', 'a.owner_user_id')} ORDER BY a.id LIMIT ?2`,
+		`SELECT a.id, a.owner_user_id AS owner ${RECIPES_TO_RELEASE} ORDER BY a.id LIMIT ?2`,
 		householdId,
 		REWRITES_PER_RUN
 	);
@@ -128,8 +150,17 @@ export const releasePurgedReferences = async (
 			const recipe = stored?.aggregate as StoredRecipe | undefined;
 			if (!recipe || !isRecipeAggregate(recipe)) return null;
 			const wasSavedHere = recipe.savedFromHouseholdId === householdId;
+			const released = keepingCatalogRows(recipe, keeps);
 			const mutation = mutationTo('recipe', recipe, {
-				...keepingCatalogRows(recipe, keeps),
+				...released,
+				// A device keeps its own link on a line where the server has none, because the server may
+				// not have that food yet. A new line has no link here to keep.
+				ingredients: released.ingredients.map((line, index) => {
+					const { foodId, unitId } = recipe.ingredients[index]!;
+					return foodId === line.foodId && unitId === line.unitId
+						? line
+						: { ...line, id: uuidv7() };
+				}),
 				...(wasSavedHere && { savedFromHouseholdId: null })
 			});
 			if (mutation === null) return null;
@@ -142,11 +173,8 @@ export const releasePurgedReferences = async (
 
 	const meals = await queryAll<{ id: string; household: string; member: string }>(
 		database,
-		`SELECT a.id, a.household_id AS household, m.workos_user_id AS member FROM meals a
-		 JOIN household_memberships m ON m.membership_id = (SELECT membership_id
-		  FROM household_memberships WHERE household_id = a.household_id AND status = 'active' LIMIT 1)
-		 WHERE a.household_id <> ?1 AND ${usesOwned('meal')}
-		 AND ${isSynced('meal', 'household', 'a.household_id')} ORDER BY a.id LIMIT ?2`,
+		`SELECT a.id, a.household_id AS household, (${MEMBER_OF_MEAL}) AS member
+		 ${MEALS_TO_RELEASE} ORDER BY a.id LIMIT ?2`,
 		householdId,
 		REWRITES_PER_RUN
 	);
