@@ -3,6 +3,7 @@
 	import type { Component } from 'svelte';
 	import MarketingShell from '$lib/components/marketing/marketing-shell.svelte';
 	import type { LegalPolicyVersion } from '$lib/legal/types';
+	import { localizeHref } from '$lib/paraglide/runtime';
 
 	let {
 		document,
@@ -19,7 +20,7 @@
 	<article class="container mx-auto grid max-w-3xl gap-8 px-4 pt-28 pb-12 md:pt-32 md:pb-16">
 		<header class="grid gap-3">
 			<nav class="flex flex-wrap gap-x-4 gap-y-2 text-sm font-medium text-muted-foreground">
-				<a href={resolve('/')} class="hover:text-foreground">← Back home</a>
+				<a href={resolve(localizeHref('/') as '/')} class="hover:text-foreground">← Back home</a>
 				<a href={resolve('/legal')} class="hover:text-foreground">Legal index</a>
 				<a
 					href={resolve('/legal/[policy]/archive', { policy: document.policy })}

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import MarketingShell from '$lib/components/marketing/marketing-shell.svelte';
+	import { localizeHref } from '$lib/paraglide/runtime';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -15,7 +16,7 @@
 	<section class="container mx-auto grid max-w-3xl gap-8 px-4 pt-28 pb-12 md:pt-32 md:pb-16">
 		<header class="grid gap-3">
 			<nav class="flex flex-wrap gap-x-4 gap-y-2 text-sm font-medium text-muted-foreground">
-				<a href={resolve('/')} class="hover:text-foreground">← Back home</a>
+				<a href={resolve(localizeHref('/') as '/')} class="hover:text-foreground">← Back home</a>
 				<a href={resolve('/legal')} class="hover:text-foreground">Legal index</a>
 				<a
 					href={resolve('/legal/[policy]', { policy: data.policy.slug })}

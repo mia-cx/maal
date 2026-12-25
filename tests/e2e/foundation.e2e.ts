@@ -97,6 +97,21 @@ test('links from legal pages to the live pricing section', async ({ page }) => {
 	await expect(page.getByRole('heading', { name: 'Free on one device' })).toBeInViewport();
 });
 
+test('going back from a policy keeps the homepage language', async ({ page }) => {
+	await page.goto('/nl/');
+	await page.getByRole('link', { name: 'Privacybeleid' }).click();
+	await expect(page).toHaveURL(/\/legal\/privacy$/);
+	await page.getByRole('link', { name: 'Back home' }).click();
+	await expect(page).toHaveURL(/\/nl\/$/);
+	await page.reload();
+	await expect(page.getByRole('heading', { level: 1 })).toContainText('De maaltijdplanner voor');
+
+	// Someone who opens the policy directly has not picked a language.
+	await page.goto('/legal/privacy');
+	await page.getByRole('link', { name: 'Back home' }).click();
+	await expect(page).toHaveURL(new URL('/', page.url()).href);
+});
+
 test('keeps previews unavailable and opens signed-out onboarding', async ({ page }) => {
 	for (const path of ['/pantry', '/groceries']) {
 		await page.goto(path);
