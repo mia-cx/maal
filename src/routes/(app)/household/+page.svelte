@@ -12,6 +12,7 @@
 	import HouseholdOnboarding from '$lib/components/household/household-onboarding.svelte';
 	import HouseholdSettings from '$lib/components/household/household-settings.svelte';
 	import PortableDataDialog from '$lib/components/portable-data-dialog.svelte';
+	import TestProfile from '$lib/components/test-profile.svelte';
 	import { Button } from '$lib/components/ui/button/index.js';
 	import * as Sidebar from '$lib/components/ui/sidebar/index.js';
 
@@ -151,6 +152,7 @@
 					<p class="text-sm text-muted-foreground">
 						Use the profile menu to sign in a real user on this device.
 					</p>
+					<TestProfile {database} as="button" />
 				</div>
 			</div>
 		{/if}

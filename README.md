@@ -32,6 +32,25 @@ Open the local URL printed by Vite, usually http://localhost:5173.
 Migrations create a local D1 database under `.wrangler/state`; they do not need Cloudflare credentials.
 The development server starts without secrets. Configure WorkOS to sign in and create a profile.
 
+### Test profiles
+
+To look around without signing in, choose **Use a test profile** in the profile menu. It adds three people to this browser:
+
+- Alice manages a household with recipes, meals planned around today, and past check-ins.
+- Noor can only read that household.
+- Bob has an empty household.
+
+**Remove test profiles**, in the same menu, removes only them. Choose **Use a test profile** again to start over.
+Sync, billing, invites, and agent keys need a server and a real sign-in, so they fail for these people.
+
+`pnpm dev` always offers test profiles. A build has them only when you ask for them, for example to share a preview:
+
+```sh
+VITE_MAAL_TEST_PROFILE=true pnpm build
+```
+
+Never deploy such a build. `pnpm perf:budget`, which `pnpm validate` runs, fails when a build contains test profiles.
+
 ## Environment
 
 Set local Worker values in `.dev.vars` at the repository root, using the names below.
@@ -76,3 +95,4 @@ pnpm lint
 The unit suite includes headless Chromium tests. The end-to-end suite builds the app and starts a local Wrangler server.
 `pnpm test` runs both suites. `pnpm check` checks Svelte and TypeScript.
 `pnpm validate` runs lint, type checks, unit tests, the build, performance budgets, and end-to-end tests.
+Pull requests run the same checks in parallel jobs (`.github/workflows/ci.yml`).

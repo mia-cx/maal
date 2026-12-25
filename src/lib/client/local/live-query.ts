@@ -14,6 +14,23 @@ export interface DecodedLiveQueryOptions<A> {
 	onError?: (error: LocalDecodeError) => void;
 }
 
+/** Subscribes once `ready` resolves, for a query that must not show what is only half installed. */
+export const subscribeWhenReady = <A>(
+	ready: Promise<void>,
+	query: Readable<A>,
+	show: (value: A) => void
+): (() => void) => {
+	let stopped = false;
+	let stop = () => {};
+	void ready.then(() => {
+		if (!stopped) stop = query.subscribe(show);
+	});
+	return () => {
+		stopped = true;
+		stop();
+	};
+};
+
 export const createDecodedLiveQuery = <A>({
 	database,
 	schema,
