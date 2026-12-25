@@ -729,12 +729,22 @@ export const createHouseholdSyncCoordinator = (
 		});
 	};
 
-	const markTerminal = async (error: SyncUnauthenticated | SyncPermissionDenied): Promise<void> => {
-		terminalBlocked = true;
+	/** `false` when the session was renewed after the refused request, which is then worth a retry. */
+	const markTerminal = async (
+		error: SyncUnauthenticated | SyncPermissionDenied,
+		verifiedAt: string | null
+	): Promise<boolean> => {
 		if (error instanceof SyncUnauthenticated) {
+			const refused = await markProfileReauthRequired(
+				options.database,
+				options.authSlotId,
+				verifiedAt
+			);
+			if (!refused) return false;
+			terminalBlocked = true;
 			currentState = 'reauthRequired';
-			await markProfileReauthRequired(options.database, options.authSlotId);
 		} else {
+			terminalBlocked = true;
 			currentState = 'blocked';
 			if (error.code === 'membership_required' || error.code === 'workos_membership_missing') {
 				await markMembershipRevoked(error.code);
@@ -744,6 +754,7 @@ export const createHouseholdSyncCoordinator = (
 			state: 'blocked',
 			lastErrorCode: error.code
 		});
+		return true;
 	};
 
 	const perform = async (): Promise<HouseholdSyncRunState> => {
@@ -757,6 +768,8 @@ export const createHouseholdSyncCoordinator = (
 			now()
 		);
 		if (!capability.enabled) return (currentState = 'disabled');
+		const verifiedAt =
+			(await options.database.authSlots.get(options.authSlotId))?.lastVerifiedAt ?? null;
 		const acquired = await acquireSyncLease(options.database, {
 			scopeKind: 'household',
 			scopeId: options.householdId,
@@ -824,15 +837,17 @@ export const createHouseholdSyncCoordinator = (
 						await setPlanGrant(
 							options.database.authSlots.where('authSlotId').equals(options.authSlotId),
 							options.householdId,
-							false
+							undefined
 						);
 					}
 				);
 				currentState = 'disabled';
 				return currentState;
 			}
-			if (error instanceof SyncUnauthenticated || error instanceof SyncPermissionDenied) {
-				await markTerminal(error);
+			if (
+				(error instanceof SyncUnauthenticated || error instanceof SyncPermissionDenied) &&
+				(await markTerminal(error, verifiedAt))
+			) {
 				return currentState;
 			}
 			await options.database.syncScopes.update(['household', options.householdId], {

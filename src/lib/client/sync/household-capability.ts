@@ -29,7 +29,7 @@ export const resolveLocalHouseholdSyncCapability = async (
 	}
 	const capability = await database.billingCapabilities.get(householdId);
 	const paid = capability !== undefined && billingCapabilityIsEnabledAt(capability, now.getTime());
-	const granted = (await readPlanGrants(database, workosUserId)).includes(householdId);
+	const granted = (await readPlanGrants(database, workosUserId))[householdId] !== undefined;
 	return {
 		enabled: paid || granted,
 		stale: capability?.stale ?? false,

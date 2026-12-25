@@ -1481,7 +1481,7 @@ describe('client capability renewal tolerance', () => {
 				productId: 'prod_maal',
 				householdId,
 				workosUserId: 'user_alice',
-				billingGrant: false,
+				billingGrant: undefined,
 				now
 			});
 
@@ -1543,7 +1543,10 @@ describe('household sync gates', () => {
 
 describe('WorkOS billing grants', () => {
 	const now = '2026-10-01T00:00:00.000Z';
-	const granted = aliceLive.map((membership) => ({ ...membership, billingGrant: true }));
+	const granted = aliceLive.map((membership) => ({
+		...membership,
+		billingGrant: 'household' as const
+	}));
 	const gates = (memberships: LiveWorkOSMembership[]) => [
 		d1HouseholdSyncCapabilityAuthorizer.authorize({
 			database,

@@ -23,6 +23,7 @@
 		BillingPrice,
 		BillingProjectionEnvelope
 	} from '$lib/domain/billing/contracts.js';
+	import type { PlanGrant } from '$lib/domain/billing/grants.js';
 
 	type SubscribeView = {
 		profileId: string;
@@ -32,7 +33,7 @@
 		canManage: boolean;
 		ownsBilling: boolean;
 		capability: BillingCapability | null;
-		planGranted: boolean;
+		planGrant: PlanGrant | undefined;
 		prices: readonly BillingPrice[];
 		trialAvailable: boolean;
 	};
@@ -49,7 +50,7 @@
 		view = {
 			...view,
 			capability: projection.capability,
-			planGranted: projection.planGranted ?? false,
+			planGrant: projection.planGrant,
 			prices: projection.prices,
 			trialAvailable: projection.trialAvailable
 		};
@@ -91,7 +92,7 @@
 			// The Worker opens the portal only for the billing owner.
 			ownsBilling: canManage && capability?.subscriberUserId === profile.workosUserId,
 			capability: capability ?? null,
-			planGranted: grants.includes(householdId),
+			planGrant: grants[householdId],
 			prices:
 				typeof value === 'object' &&
 				value !== null &&
@@ -230,7 +231,7 @@
 			</div>
 		{:else if !view.canManage}
 			<p class="text-center text-sm text-muted-foreground">{m.billing_manager_required()}</p>
-		{:else if view.planGranted || view.capability?.state === 'enabled' || view.capability?.state === 'grace'}
+		{:else if view.planGrant === 'household' || view.capability?.state === 'enabled' || view.capability?.state === 'grace'}
 			<div class="grid justify-items-center gap-3 text-center">
 				<p class="text-sm text-muted-foreground">
 					{m.billing_household_has_service({ householdName: view.householdName })}

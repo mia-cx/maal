@@ -24,7 +24,7 @@ export const resolveLocalUserSyncCapability = async (
 		const capability = await database.billingCapabilities.get(membership.householdId);
 		const paid =
 			capability !== undefined && billingCapabilityIsEnabledAt(capability, now.getTime());
-		if (!paid && !grants.includes(membership.householdId)) continue;
+		if (!paid && !grants[membership.householdId]) continue;
 		return {
 			enabled: true,
 			stale: capability?.stale ?? false,

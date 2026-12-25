@@ -14,6 +14,7 @@
 		revokeMcpKey
 	} from '$lib/client/mcp-keys.js';
 	import type { MaalDatabase } from '$lib/client/local/database.js';
+	import { readPlanGrants } from '$lib/client/plan-grants.js';
 	import {
 		activeHouseholdKey,
 		clearProfilePin,
@@ -194,12 +195,11 @@
 		const capabilityByHousehold = new Map(
 			capabilities.map((capability) => [capability.householdId, capability] as const)
 		);
+		const grants = await readPlanGrants(database, activeProfile.workosUserId);
 		const mcpPaidAccess = mcpHouseholds.some(({ id }) => {
 			const capability: BillingCapability | undefined = capabilityByHousehold.get(id);
 			return (
-				capability?.state === 'enabled' ||
-				capability?.state === 'grace' ||
-				activeSlot?.grantedHouseholdIds?.includes(id) === true
+				capability?.state === 'enabled' || capability?.state === 'grace' || grants[id] !== undefined
 			);
 		});
 		const activeHouseholdMemberships = activeHouseholdId

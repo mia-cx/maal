@@ -647,7 +647,9 @@ describe('foreground household coordinator', () => {
 				authSlotId: `slot_${name}`,
 				paid: false
 			});
-			await database.authSlots.update(`slot_${name}`, { grantedHouseholdIds: [householdId] });
+			await database.authSlots.update(`slot_${name}`, {
+				planGrants: { [householdId]: 'personal' }
+			});
 		}
 		const coordinatorFor = (name: string, transport: HouseholdSyncTransport) =>
 			createHouseholdSyncCoordinator({
@@ -1535,8 +1537,7 @@ describe('foreground household coordinator', () => {
 								firstName: 'Bob',
 								lastName: null,
 								profilePictureUrl: null,
-								verifiedAt: timestamp,
-								households: []
+								verifiedAt: timestamp
 							})
 					}
 				);

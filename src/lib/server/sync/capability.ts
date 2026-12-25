@@ -111,11 +111,7 @@ export const d1UserSyncCapabilityAuthorizer: UserSyncCapabilityAuthorizer = {
 				(membership) => membership.householdId === row.household_id
 			);
 		const enabled = result.results.filter((row) =>
-			householdEnablesRemoteService(
-				remoteServiceState(row),
-				liveFor(row)?.billingGrant ?? false,
-				input.now
-			)
+			householdEnablesRemoteService(remoteServiceState(row), liveFor(row)?.billingGrant, input.now)
 		);
 		if (enabled.length === 0) {
 			throw new ServerSyncCapabilityDenied({
@@ -188,9 +184,7 @@ export const d1HouseholdSyncCapabilityAuthorizer: HouseholdSyncCapabilityAuthori
 				message: 'The current household membership lacks the required permission.'
 			});
 		}
-		if (
-			!householdEnablesRemoteService(remoteServiceState(row), live.billingGrant ?? false, input.now)
-		) {
+		if (!householdEnablesRemoteService(remoteServiceState(row), live.billingGrant, input.now)) {
 			throw new ServerSyncCapabilityDenied({
 				code: 'maal_plan_required',
 				message: 'An active or grace Maal plan is required.'

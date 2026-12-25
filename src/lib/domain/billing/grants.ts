@@ -1,3 +1,5 @@
+import { Schema } from 'effect';
+
 /**
  * WorkOS metadata grants: the Maal plan without a Stripe subscription, for comps, staff and beta.
  *
@@ -11,6 +13,10 @@
  *   Adding `household:<organizationId>` (or `maal:household:<organizationId>`) scopes the user's
  *   grant to the households it names. A user grant never covers the household's other members.
  */
+
+/** Who a grant covers: every member of the household, or only the person who has it. */
+export const PlanGrantSchema = Schema.Literal('household', 'personal');
+export type PlanGrant = typeof PlanGrantSchema.Type;
 
 const GRANT_TOKENS: ReadonlySet<string> = new Set(
 	['free', 'lifetime', 'employee', 'beta', 'reward'].flatMap((token) => [token, `maal:${token}`])
@@ -42,11 +48,13 @@ const readGrant = (metadata: WorkOSMetadata): Grant => {
 const userGrantCovers = (grant: Grant, householdId: string): boolean =>
 	grant.households.size > 0 ? grant.households.has(householdId) : grant.granted;
 
-/** Whether WorkOS metadata on the user or the household grants this member the Maal plan there. */
-export const workosMetadataGrantsHousehold = (input: {
+/** The grant WorkOS metadata on the household or the user gives this member there, if any. */
+export const workosPlanGrant = (input: {
 	readonly householdId: string;
 	readonly userMetadata: WorkOSMetadata;
 	readonly organizationMetadata: WorkOSMetadata;
-}): boolean =>
-	userGrantCovers(readGrant(input.userMetadata), input.householdId) ||
-	readGrant(input.organizationMetadata).granted;
+}): PlanGrant | undefined => {
+	if (readGrant(input.organizationMetadata).granted) return 'household';
+	if (userGrantCovers(readGrant(input.userMetadata), input.householdId)) return 'personal';
+	return undefined;
+};

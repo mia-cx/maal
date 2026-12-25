@@ -1,4 +1,5 @@
 import { STRIPE_RENEWAL_TOLERANCE_MILLISECONDS } from '$lib/domain/billing/capability.js';
+import type { PlanGrant } from '$lib/domain/billing/grants.js';
 
 /** The earliest projected period end that still enables an `active` or `trialing` row at `now`. */
 export const renewalCutoff = (now: string): string =>
@@ -16,9 +17,12 @@ export interface HouseholdRemoteServiceState extends ProjectedSubscriptionState 
 	readonly stripeCancellationId: string | null;
 }
 
-/** Whether a member's WorkOS grant counts here. A household being deleted has no remote service. */
-export const grantEnablesPlan = (billingGrant: boolean, deletionState: string | null): boolean =>
-	billingGrant && (deletionState === null || deletionState === 'recovered');
+/** The member's WorkOS grant while it counts. A household being deleted has no remote service. */
+export const effectiveGrant = (
+	billingGrant: PlanGrant | undefined,
+	deletionState: string | null
+): PlanGrant | undefined =>
+	deletionState === null || deletionState === 'recovered' ? billingGrant : undefined;
 
 /**
  * Whether a member gets remote service (sync, MCP, remote compute) in a household at `now`.
@@ -29,10 +33,10 @@ export const grantEnablesPlan = (billingGrant: boolean, deletionState: string | 
  */
 export const householdEnablesRemoteService = (
 	household: HouseholdRemoteServiceState,
-	billingGrant: boolean,
+	billingGrant: PlanGrant | undefined,
 	now: string
 ): boolean => {
-	if (grantEnablesPlan(billingGrant, household.deletionState)) return true;
+	if (effectiveGrant(billingGrant, household.deletionState)) return true;
 	const deletionAllows =
 		household.deletionState === null ||
 		(household.deletionState === 'recovered' &&

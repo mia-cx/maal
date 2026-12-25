@@ -1,7 +1,7 @@
 import { WorkOS } from '@workos-inc/node';
 import type { AuthSlotId, AuthSlotStatus } from '$lib/auth-slots';
 import type { HouseholdPermission } from '$lib/domain/household/contracts.js';
-import { workosMetadataGrantsHousehold } from '$lib/domain/billing/grants.js';
+import { workosPlanGrant, type PlanGrant } from '$lib/domain/billing/grants.js';
 import { expandWorkOSPermissions } from '$lib/domain/household/permissions.js';
 
 export interface AuthenticatedSlot {
@@ -34,8 +34,8 @@ export interface LiveWorkOSMembership {
 	readonly permissions: readonly HouseholdPermission[];
 	readonly directoryManaged?: boolean;
 	readonly workosCreatedAt?: string;
-	/** WorkOS user or organization metadata grants this member the Maal plan here; absent is false. */
-	readonly billingGrant?: boolean;
+	/** The Maal plan WorkOS user or organization metadata grants this member here, if any. */
+	readonly billingGrant?: PlanGrant | undefined;
 }
 
 export interface NewSlotSession extends AuthenticatedSlot {
@@ -162,7 +162,7 @@ export function createWorkOSAuthSlotAdapter(config: AuthSlotServerConfig): AuthS
 						workos.organizations.getOrganization(membership.organizationId)
 					]);
 					return {
-						billingGrant: workosMetadataGrantsHousehold({
+						billingGrant: workosPlanGrant({
 							householdId: membership.organizationId,
 							userMetadata: user.metadata,
 							organizationMetadata: organization.metadata

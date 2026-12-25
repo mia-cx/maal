@@ -79,6 +79,6 @@ describe('expandWorkOSPermissions', () => {
 			'meals:read',
 			'meals:write'
 		]);
-		expect(membership?.billingGrant).toBe(true);
+		expect(membership?.billingGrant).toBe('personal');
 	});
 });

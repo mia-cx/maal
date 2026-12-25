@@ -420,7 +420,7 @@ describe('local billing projection', () => {
 						Response.json({
 							...projection(),
 							capability: neverPaid('org_kitchen'),
-							planGranted: user === 'user_alice'
+							...(user === 'user_alice' ? { planGrant: 'personal' } : {})
 						})
 				);
 			}

@@ -128,7 +128,7 @@ describe('authenticated household discovery', () => {
 						householdName: 'Family kitchen',
 						roleSlug: 'admin',
 						permissions: ['households:write', 'meals:read'],
-						billingGrant: true
+						billingGrant: 'personal'
 					}
 				],
 				now
@@ -139,7 +139,7 @@ describe('authenticated household discovery', () => {
 		};
 
 		expect(await discover()).toMatchObject({
-			planGranted: true,
+			planGrant: 'personal',
 			capability: { state: 'disabled', stripeStatus: 'past_due', subscriberUserId: 'user_alice' }
 		});
 		await database
@@ -151,7 +151,7 @@ describe('authenticated household discovery', () => {
 			)
 			.bind(now, now)
 			.run();
-		expect(await discover()).toMatchObject({ planGranted: false });
+		expect(await discover()).not.toHaveProperty('planGrant');
 	});
 
 	test('requires a distinct post-recovery subscription before rediscovering paid capability', async () => {

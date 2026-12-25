@@ -11,7 +11,7 @@ import {
 	type AuthSlotStatus
 } from '$lib/auth-slots/index.js';
 import type { MaalDatabase } from '$lib/client/local/database.js';
-import { separateSnapshots } from '$lib/client/local/households.js';
+import { detachHouseholdSnapshot, separateSnapshots } from '$lib/client/local/households.js';
 import {
 	activeHouseholdKey,
 	pinResetKey,
@@ -166,6 +166,7 @@ const upsertAuthenticatedSlot = async (
 		}
 
 		const profileForSlot = slot ? await database.profiles.get(slot.profileId) : null;
+		if (purpose === 'refresh' && (!profileForSlot || slot?.sessionState === 'revoked')) return;
 		const existing = profileForSlot ?? profileForUser ?? null;
 		const slotByProfile = new Map(slots.map((record) => [record.profileId, record]));
 		const priorSlot = existing ? slotByProfile.get(existing.profileId) : undefined;
@@ -196,7 +197,7 @@ const upsertAuthenticatedSlot = async (
 			pinSalt: pinReset ? null : (existing?.pinSalt ?? null),
 			pinVerifier: pinReset ? null : (existing?.pinVerifier ?? null),
 			lockPolicy: pinReset ? 'none' : (existing?.lockPolicy ?? 'none'),
-			lastUsedAt: now,
+			lastUsedAt: purpose === 'refresh' && existing ? existing.lastUsedAt : now,
 			authState: 'authenticated'
 		}) satisfies Profile;
 
@@ -209,12 +210,18 @@ const upsertAuthenticatedSlot = async (
 			.filter((row) => queuedSlotIds.has(row.authSlotId) && row.status !== 'acknowledged')
 			.modify({ authSlotId: metadata.authSlotId });
 		await database.profiles.put(profile);
+		const discovered = metadata.households ?? [];
 		await database.authSlots.put({
 			authSlotId: metadata.authSlotId,
 			profileId,
 			workosUserId: metadata.workosUserId,
 			sessionState: 'authenticated',
 			featureFlags: metadata.featureFlags ?? [],
+			planGrants: Object.fromEntries(
+				discovered.flatMap(({ household, planGrant }) =>
+					planGrant ? [[household.householdId, planGrant]] : []
+				)
+			),
 			lastRefreshedAt: metadata.verifiedAt,
 			lastVerifiedAt: metadata.verifiedAt,
 			nextRetryAt: null,
@@ -225,7 +232,6 @@ const upsertAuthenticatedSlot = async (
 			displayName: profile.displayName,
 			profilePictureUrl: profile.profilePictureUrl
 		});
-		const discovered = metadata.households ?? [];
 		if (discovered.length > 0) {
 			await separateSnapshots(
 				database,
@@ -249,9 +255,31 @@ const upsertAuthenticatedSlot = async (
 			await database.memberships.bulkPut(discovered.map(({ membership }) => membership));
 			await database.billingCapabilities.bulkPut(discovered.map(({ capability }) => capability));
 		}
+		if (metadata.households) {
+			// The Worker lists every current membership, so one it left out has ended. A household
+			// created or joined on this device after the Worker answered is newer than its list.
+			const current = new Set(discovered.map(({ household }) => household.householdId));
+			const ended = await database.memberships
+				.where('[workosUserId+status]')
+				.equals([metadata.workosUserId, 'active'])
+				.filter(
+					(row) =>
+						row.source === 'workos' &&
+						!current.has(row.householdId) &&
+						row.lastVerifiedAt <= metadata.verifiedAt
+				)
+				.toArray();
+			for (const { householdId } of ended) {
+				await detachHouseholdSnapshot(database, {
+					profileId,
+					householdId,
+					denialCode: 'workos_membership_missing',
+					detachedAt: metadata.verifiedAt as `${string}Z`
+				});
+			}
+		}
 		if (pinReset) await database.uiState.delete(pinResetKey(profileId));
-		const uiState = [
-			{ key: 'activeProfileId', value: profileId },
+		const uiState: UiStateRecord[] = [
 			{
 				key: profileLockKey(profileId),
 				value:
@@ -259,6 +287,7 @@ const upsertAuthenticatedSlot = async (
 					(await database.uiState.get(profileLockKey(profileId)))?.value === true
 			}
 		];
+		if (purpose === 'signIn') uiState.push({ key: 'activeProfileId', value: profileId });
 		if (discovered.length > 0 && !(await database.uiState.get(activeHouseholdKey(profileId)))) {
 			uiState.push({
 				key: activeHouseholdKey(profileId),
@@ -299,8 +328,9 @@ export const projectAuthCallback = async (
 /**
  * Re-reads the active profile's slot once it opens (PIN entry, switching or launch), so household,
  * role and plan changes made elsewhere, such as a WorkOS grant, reach this device without a new
- * sign-in. Being offline or a server error leaves the profile as it is; a refused session still
- * marks it for sign-in. Returns `null` when there is nothing to refresh.
+ * sign-in. A profile marked for sign-in is asked too, because its session may still renew. Being
+ * offline or a server error leaves the profile as it is; a refused session marks it for sign-in.
+ * Returns `null` when there is nothing to refresh.
  */
 export const refreshActiveProfileSlot = async (
 	database: MaalDatabase,
@@ -308,9 +338,7 @@ export const refreshActiveProfileSlot = async (
 ): Promise<AuthProjectionOutcome | null> => {
 	if (await readLockedActiveProfile(database)) return null;
 	const profile = await readActiveProfile(database);
-	if (!profile || (profile.authState !== 'authenticated' && profile.authState !== 'stale')) {
-		return null;
-	}
+	if (!profile || profile.authState === 'signedOut') return null;
 	const slot = await database.authSlots.where('profileId').equals(profile.profileId).first();
 	if (!slot || slot.sessionState === 'revoked' || !isAuthSlotId(slot.authSlotId)) return null;
 	const { authSlotId } = slot;

@@ -1,6 +1,7 @@
 import type { RequestEvent } from '@sveltejs/kit';
 import { and, eq } from 'drizzle-orm';
 
+import type { PlanGrant } from '$lib/domain/billing/grants.js';
 import type { HouseholdPermission } from '$lib/domain/household/contracts.js';
 import { expandWorkOSPermissions } from '$lib/domain/household/permissions.js';
 import {
@@ -16,8 +17,8 @@ export interface BillingActor {
 	readonly workosUserId: string;
 	readonly email: string;
 	readonly organizationId: string | null;
-	/** WorkOS metadata grants this actor the Maal plan in the household; see `LiveWorkOSMembership`. */
-	readonly billingGrant: boolean;
+	/** The actor's WorkOS grant in the household; see `LiveWorkOSMembership`. */
+	readonly billingGrant: PlanGrant | undefined;
 }
 
 export const requireBillingActor = async (
@@ -80,7 +81,7 @@ export const requireBillingActor = async (
 		workosUserId: authentication.user.id,
 		email: authentication.user.email,
 		organizationId: authentication.organizationId,
-		billingGrant: liveMembership.billingGrant ?? false
+		billingGrant: liveMembership.billingGrant
 	};
 };
 

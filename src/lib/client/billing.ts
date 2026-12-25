@@ -60,7 +60,7 @@ export const applyBillingProjection = async (
 			await setPlanGrant(
 				database.authSlots.where('authSlotId').equals(authSlotId),
 				decoded.capability.householdId,
-				decoded.planGranted ?? false
+				decoded.planGrant
 			);
 			await database.remoteProjectionMeta.put({
 				key: `billing:${decoded.capability.householdId}`,
@@ -288,7 +288,7 @@ export const requestHouseholdDeletion = async (
 			await database.households.update(householdId, {
 				deletionState: state === 'recoverable' ? 'recoverable' : 'deletionPending'
 			});
-			await setPlanGrant(database.authSlots.toCollection(), householdId, false);
+			await setPlanGrant(database.authSlots.toCollection(), householdId, undefined);
 			const capability = await database.billingCapabilities.get(householdId);
 			if (capability) {
 				await database.billingCapabilities.put({

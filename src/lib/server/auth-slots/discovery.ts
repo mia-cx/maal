@@ -11,7 +11,7 @@ import {
 	type Membership
 } from '$lib/domain/household/contracts.js';
 import type { HouseholdDiscoveryEntry } from '$lib/domain/household/administration.js';
-import { grantEnablesPlan } from '$lib/server/billing/entitlement.js';
+import { effectiveGrant } from '$lib/server/billing/entitlement.js';
 import { deletionAllowsProjectedSubscription } from '$lib/server/billing/subscription-identity.js';
 import { newMemberCatalogStatements } from '$lib/server/sync/catalog.js';
 
@@ -202,7 +202,7 @@ export const discoverActiveHouseholds = async (input: {
 				household,
 				membership,
 				capability: capabilityFor(row, input.now),
-				planGranted: grantEnablesPlan(live.billingGrant ?? false, row.deletion_state)
+				planGrant: effectiveGrant(live.billingGrant, row.deletion_state)
 			};
 		})
 	);

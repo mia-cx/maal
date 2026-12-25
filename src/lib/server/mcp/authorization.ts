@@ -66,7 +66,7 @@ const remoteServiceEnabled = (
 			deletionState: row.deletion_state,
 			stripeCancellationId: row.stripe_cancellation_id
 		},
-		live.billingGrant ?? false,
+		live.billingGrant,
 		now
 	);
 
