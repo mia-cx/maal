@@ -8,6 +8,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 
 import { openMaalDatabase, type MaalDatabase } from '$lib/client/local/database.js';
 import {
+	addName,
 	addUnit,
 	createTaxonomyPreferencesLiveQuery,
 	createHouseholdTaxonomyEditorLiveQuery,
@@ -37,6 +38,7 @@ import {
 } from '$lib/domain/taxonomy/schema.js';
 import { displayIngredients } from '$lib/recipes/ingredient-display.js';
 import { createRecipeReader, SHIPPED_CATALOG } from '$lib/recipes/source-normalization.js';
+import { bindIngredientCatalog, ingredientCatalogStore } from '$lib/stores/ingredient-catalog.js';
 
 const databases: MaalDatabase[] = [];
 const databaseNames = new Set<string>();
@@ -583,6 +585,52 @@ describe('prototype display compatibility', () => {
 		).resolves.toBe(1);
 	});
 
+	test('choosing a name the household keeps never shares it, whatever language it is in', async () => {
+		const database = await openDatabase();
+		const context = commandContext(database);
+		const params = {
+			workosUserId: 'user_alice',
+			householdId: 'household_one',
+			locale: 'en-US'
+		};
+		await database.memberships.put({
+			membershipId: 'alice',
+			householdId: params.householdId,
+			workosUserId: params.workosUserId,
+			roleSlug: 'admin',
+			permissions: [],
+			status: 'active',
+			directoryManaged: false,
+			workosCreatedAt: timestamp,
+			lastVerifiedAt: timestamp,
+			updatedAt: timestamp,
+			source: 'workos',
+			detachedAt: null,
+			denialCode: null
+		});
+		await addName(context, {
+			target: { kind: 'unit', id: 'grams' },
+			name: 'oma-gram',
+			locale: 'nl-NL',
+			submittedByUserId: params.workosUserId,
+			keptBy: params.householdId
+		});
+
+		await saveHouseholdDisplayOverrides(context, params, {
+			preferredMassUnit: 'oma-gram',
+			preferredVolumeUnit: 'ml',
+			preferredTemperatureUnit: '°C',
+			unitOverrides: [],
+			ingredientOverrides: []
+		});
+
+		const named = await database.unitAliases.filter(({ alias }) => alias === 'oma-gram').toArray();
+		expect(named).toMatchObject([{ householdId: 'household_one', submittedByUserId: null }]);
+		await expect(
+			loadDisplayOverrideRows(database, params.householdId, params.locale)
+		).resolves.toMatchObject({ preferredMassUnit: 'oma-gram' });
+	});
+
 	test('changing the weight unit keeps every volume unit the household uses', async () => {
 		const database = await openDatabase();
 		const context = commandContext(database);
@@ -731,6 +779,69 @@ describe('prototype display compatibility', () => {
 			'user_alice',
 			'user_carol'
 		]);
+	});
+
+	test('only someone who may change the household’s meals can keep an entry in it', async () => {
+		const database = await openDatabase();
+		await database.profiles.put({
+			profileId: 'profile_alice',
+			workosUserId: 'user_alice',
+			displayName: 'Alice',
+			email: 'alice@example.test',
+			profilePictureUrl: null,
+			locale: 'en-US',
+			timezone: 'Europe/Amsterdam',
+			pinSalt: null,
+			pinVerifier: null,
+			lockPolicy: 'none',
+			lastUsedAt: timestamp,
+			authState: 'authenticated'
+		});
+		await database.households.put({
+			householdId: 'household_one',
+			name: 'One',
+			locale: 'en-US',
+			timezone: 'Europe/Amsterdam',
+			weekStartsOn: 1,
+			defaultPlannedYield: 4,
+			preferredDinnerTime: '18:00',
+			stalenessThresholdMinutes: 180,
+			createdByUserId: null,
+			deletionState: 'active',
+			localOnly: false,
+			schemaVersion: 1,
+			revision: 1,
+			createdAt: timestamp,
+			updatedAt: timestamp,
+			deletedAt: null,
+			conflictClocks: {}
+		});
+		await database.memberships.put({
+			membershipId: 'alice',
+			householdId: 'household_one',
+			workosUserId: 'user_alice',
+			roleSlug: 'member',
+			permissions: ['recipes:read', 'recipes:write', 'meals:read'],
+			status: 'active',
+			directoryManaged: false,
+			workosCreatedAt: timestamp,
+			lastVerifiedAt: timestamp,
+			updatedAt: timestamp,
+			source: 'workos',
+			detachedAt: null,
+			denialCode: null
+		});
+		await database.uiState.bulkPut([
+			{ key: 'activeProfileId', value: 'profile_alice' },
+			{ key: 'activeHouseholdId:profile_alice', value: 'household_one' }
+		]);
+		const unbind = bindIngredientCatalog(database);
+
+		await expect.poll(() => get(ingredientCatalogStore).addFood).not.toBeNull();
+		expect(get(ingredientCatalogStore).canKeep).toBe(false);
+		await database.memberships.update('alice', { permissions: ['meals:read', 'meals:write'] });
+		await expect.poll(() => get(ingredientCatalogStore).canKeep).toBe(true);
+		unbind();
 	});
 
 	test('a unit one household keeps converts there, and shows the recipe’s words elsewhere', async () => {

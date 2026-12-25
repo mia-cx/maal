@@ -586,14 +586,14 @@ const planCatalogRows = async (
 			row.id = id;
 			// A base unit converts to itself.
 			if (row.baseUnitId === originalId) row.baseUnitId = id;
-			const key = row.correctsId === null ? catalogKey(store, row) : null;
+			// A row a household keeps stays its own, so it never stands in for a shared one or the reverse.
+			const key = row.correctsId === null && !isKept ? catalogKey(store, row) : null;
 			const known = key === null ? undefined : idByKey.get(key);
 			if (known !== undefined) {
 				catalogIds.set(originalId, known);
 				continue;
 			}
-			// Only that household may use its row, so another archived row never becomes it.
-			if (key !== null && !isKept) idByKey.set(key, id);
+			if (key !== null) idByKey.set(key, id);
 			if (here && !isKept && (neededByArchive.has(originalId) || canPick(here))) {
 				optionalCopies.add(id);
 			}

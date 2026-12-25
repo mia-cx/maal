@@ -200,7 +200,11 @@ export const createHouseholdTaxonomyEditorLiveQuery = (
 		query: () => loadHouseholdTaxonomyEditorView(database, params)
 	});
 
-/** The usable catalog alias this text names, preferring one in production over one in review. */
+/**
+ * The usable catalog alias this text names, preferring the household's language, then one in
+ * production over one in review. The form also offers names in other languages. One of those must be
+ * found too, or saving would submit the text as a new name and share one the household keeps.
+ */
 const findAlias = <T extends UnitAlias | FoodAlias>(
 	rows: readonly T[],
 	alias: string,
@@ -208,16 +212,15 @@ const findAlias = <T extends UnitAlias | FoodAlias>(
 ): T | undefined => {
 	const localeSet = new Set(localeFallbacks(locale));
 	const matches = rows.filter(
-		(row) =>
-			row.sourceDomain === null &&
-			localeSet.has(row.locale) &&
-			normalizedAlias(row.alias) === normalizedAlias(alias)
+		(row) => row.sourceDomain === null && normalizedAlias(row.alias) === normalizedAlias(alias)
 	);
+	const spoken = matches.filter((row) => localeSet.has(row.locale));
+	const candidates = spoken.length > 0 ? spoken : matches;
 	return (
 		bestLocaleRow(
-			matches.filter(({ status }) => status === 'in_production'),
+			candidates.filter(({ status }) => status === 'in_production'),
 			locale
-		) ?? bestLocaleRow(matches, locale)
+		) ?? bestLocaleRow(candidates, locale)
 	);
 };
 

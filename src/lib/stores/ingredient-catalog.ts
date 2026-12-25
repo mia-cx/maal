@@ -8,6 +8,7 @@ import { addFood, addUnit, type UnitSize } from '$lib/client/taxonomy/add-entrie
 import type { TaxonomyCommandContext } from '$lib/client/taxonomy/commands.js';
 import { TaxonomyOptionsSchema } from '$lib/client/taxonomy/display-overrides.js';
 import { loadTaxonomyOptions, type TaxonomyOption } from '$lib/client/taxonomy/queries.js';
+import { hasCachedPermission } from '$lib/domain/household/permissions.js';
 
 interface NewEntry {
 	readonly name: string;
@@ -50,7 +51,7 @@ const ViewSchema = Schema.NullOr(
 	})
 );
 
-/** The active profile, the household it looks at when it is a member there, and what it can pick. */
+/** The active profile, the household it can keep entries in, if any, and what it can pick. */
 const readView = async (database: MaalDatabase): Promise<unknown> => {
 	const activeId = (await database.uiState.get('activeProfileId'))?.value;
 	const profile = typeof activeId === 'string' ? await database.profiles.get(activeId) : undefined;
@@ -69,7 +70,8 @@ const readView = async (database: MaalDatabase): Promise<unknown> => {
 	return {
 		profileId,
 		workosUserId,
-		householdId: membership?.status === 'active' ? membership.householdId : null,
+		// Keeping an entry changes the household. Sync stops for someone who sends what they may not.
+		householdId: hasCachedPermission(membership, 'meals:write') ? membership!.householdId : null,
 		locale,
 		options: await loadTaxonomyOptions(database, {
 			workosUserId,

@@ -662,6 +662,29 @@ describe('portable archives', () => {
 		).resolves.toMatchObject({ ingredients: [{ foodId: foods[0]!.id }] });
 	});
 
+	test('a restored household keeps its own name when the importer shares the same one', async () => {
+		const database = await openDatabase();
+		const { profileId, householdId } = await seedContent(database);
+		const name = scoop(uuidv7(), 'user_alice', 'scoops');
+		await database.unitAliases.put({ ...name, submittedByUserId: null, householdId });
+		const archive = await decodePortableArchive(
+			await exportPortableArchive(database, profileId, { createdAt: at(13) })
+		);
+		const restored = await openDatabase();
+		const importer = await seedIdentity(restored, { withHousehold: false });
+		await restored.unitAliases.put(name);
+
+		await commitPortableImport(
+			restored,
+			await planPortableImport(restored, archive, importer.profileId)
+		);
+
+		const home = (await restored.households.toArray())[0]!;
+		await expect(
+			restored.unitAliases.filter((row) => row.householdId === home.householdId).toArray()
+		).resolves.toMatchObject([{ alias: 'scoop', submittedByUserId: null }]);
+	});
+
 	test('someone who left keeps the household’s foods their meals use, and gets no new ones', async () => {
 		const database = await openDatabase();
 		const alice = await seedContent(database);
