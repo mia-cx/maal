@@ -18,7 +18,6 @@
 		updateHouseholdSettings
 	} from '$lib/client/local/households.js';
 	import type { HouseholdInviteRecord } from '$lib/client/local/records.js';
-	import { applianceLabels } from '$lib/domain/household/appliances.js';
 	import {
 		applianceValues,
 		type Appliance,
@@ -31,6 +30,7 @@
 	import DeleteConfirmDialog from '$lib/components/delete-confirm-dialog.svelte';
 	import { intoView } from '$lib/components/into-view.js';
 	import EmptyPlace from '$lib/components/empty-place.svelte';
+	import { applianceLabels } from '$lib/components/household/appliance-labels.js';
 	import HouseholdMembers, {
 		type MemberView
 	} from '$lib/components/household/household-members.svelte';
@@ -292,7 +292,7 @@
 					return {
 						id: stored?.id ?? uuidv7(),
 						appliance,
-						label: applianceLabels[appliance],
+						label: applianceLabels[appliance](),
 						available: stored?.available ?? false,
 						notes: stored?.notes ?? ''
 					};
