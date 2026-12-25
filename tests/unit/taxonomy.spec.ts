@@ -8,6 +8,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 
 import { openMaalDatabase, type MaalDatabase } from '$lib/client/local/database.js';
 import {
+	addUnit,
 	createTaxonomyPreferencesLiveQuery,
 	createHouseholdTaxonomyEditorLiveQuery,
 	decodeTaxonomyRecord,
@@ -730,6 +731,55 @@ describe('prototype display compatibility', () => {
 			'user_alice',
 			'user_carol'
 		]);
+	});
+
+	test('a unit one household keeps converts there, and shows the recipe’s words elsewhere', async () => {
+		const database = await openDatabase();
+		const member = (householdId: string) => ({
+			membershipId: `${householdId}:user_alice`,
+			householdId,
+			workosUserId: 'user_alice',
+			roleSlug: 'member' as const,
+			permissions: [],
+			status: 'active' as const,
+			directoryManaged: false,
+			workosCreatedAt: timestamp,
+			lastVerifiedAt: timestamp,
+			updatedAt: timestamp,
+			source: 'workos' as const,
+			detachedAt: null,
+			denialCode: null
+		});
+		await database.memberships.bulkPut([member('household_one'), member('household_two')]);
+		const added = { locale: 'en-NL', submittedByUserId: 'user_alice', keptBy: 'household_one' };
+		const context = commandContext(database);
+		const mug = await addUnit(context, {
+			...added,
+			name: 'mug',
+			size: { quantity: 300, unitId: 'milliliters' }
+		});
+		const glug = await addUnit(context, { ...added, name: 'glug', size: null });
+		const line = (unit: string, unitId: string) => ({
+			originalText: `2 ${unit} water`,
+			sourceUnitLabel: unit,
+			sourceFoodLabel: 'water',
+			foodId: null,
+			quantity: 2,
+			quantityMax: null,
+			unitId
+		});
+		const shown = async (householdId: string) =>
+			displayIngredients([line('mug', mug), line('glug', glug)], {
+				preferences: await loadEffectiveTaxonomyPreferences(database, {
+					workosUserId: 'user_alice',
+					householdId,
+					locale: 'en-NL'
+				}),
+				language: 'en'
+			});
+
+		expect(await shown('household_one')).toEqual(['600 ml water', '2 glug water']);
+		expect(await shown('household_two')).toEqual(['2 mug water', '2 glug water']);
 	});
 
 	test('offers a food in review to its submitter’s household only', async () => {

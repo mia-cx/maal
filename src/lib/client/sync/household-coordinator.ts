@@ -281,13 +281,7 @@ const hydrateMutation = async (
 		conflictGroups: conflictGroups as [string, ...string[]],
 		operation: row.operation,
 		occurredAt: row.occurredAt,
-		aggregate: await withoutUnsentRows(
-			database,
-			workosUserId,
-			decoded.aggregate,
-			row.attempts,
-			now
-		)
+		aggregate: await withoutUnsentRows(database, workosUserId, decoded.aggregate, row.attempts, now)
 	};
 };
 

@@ -683,9 +683,9 @@ describe('portable archives', () => {
 			await exportPortableArchive(database, alice.profileId, { createdAt: at(13) })
 		);
 
-		expect(
-			taxonomy.foodAliases.filter(({ householdId }) => householdId !== null)
-		).toMatchObject([{ alias: 'Sambal' }]);
+		expect(taxonomy.foodAliases.filter(({ householdId }) => householdId !== null)).toMatchObject([
+			{ alias: 'Sambal' }
+		]);
 		expect(JSON.stringify(taxonomy)).not.toContain(later.food.id);
 	});
 

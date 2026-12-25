@@ -304,9 +304,7 @@ const exportedCatalog = (
 		}
 	} while (available.size < before);
 	const held = new Set(
-		catalog
-			.filter((row) => row.status === 'in_review' && available.has(row.id))
-			.map(({ id }) => id)
+		catalog.filter((row) => row.status === 'in_review' && available.has(row.id)).map(({ id }) => id)
 	);
 	const shipped = new Set([
 		...SHIPPED_IDS,

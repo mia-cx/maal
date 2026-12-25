@@ -155,7 +155,6 @@
 				{m.catalog_unit_size({ unit: pending?.name ?? '' })}
 			</label>
 			<div class="flex gap-2">
-				<!-- svelte-ignore a11y_autofocus (the question takes the place of the search field) -->
 				<Input
 					id={`${id}-size`}
 					bind:value={quantity}

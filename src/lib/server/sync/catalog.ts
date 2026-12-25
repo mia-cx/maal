@@ -79,45 +79,32 @@ export const catalogRowFromD1 = (row: Record<string, unknown>): Record<string, u
 	return record;
 };
 
-/** The household each of these foods or units belongs to, or null for a shared one, by ID. */
-const readHouseholds = async (
-	database: D1Database,
-	table: 'foods' | 'units',
-	ids: ReadonlySet<string>
-): Promise<Map<string, string | null>> =>
-	new Map(
-		ids.size === 0
-			? []
-			: (
-					await queryAll<{ id: string; household_id: string | null }>(
-						database,
-						`SELECT id, household_id FROM ${table} WHERE id IN (${JSON_IDS})`,
-						JSON.stringify([...ids])
-					)
-				).map((row) => [row.id, row.household_id])
-	);
-
 /**
- * Reads who the foods and units a write uses belong to, and makes the device retry while D1 does
- * not hold one yet. User and household scopes sync independently, so a meal can arrive before the
- * food it uses.
+ * Reads the household that each food and unit a write uses belongs to, or null for a shared one.
+ * Makes the device retry while D1 does not hold one yet: user and household scopes sync
+ * independently, so a meal can arrive before the food it uses.
  */
 const readUsedRows = async (
 	database: D1Database,
 	foodIds: ReadonlySet<string>,
 	unitIds: ReadonlySet<string>
 ): Promise<(string | null)[]> => {
-	const [foods, units] = await Promise.all([
-		readHouseholds(database, 'foods', foodIds),
-		readHouseholds(database, 'units', unitIds)
-	]);
-	if (foods.size !== foodIds.size || units.size !== unitIds.size) {
+	const count = foodIds.size + unitIds.size;
+	if (count === 0) return [];
+	const held = await queryAll<{ household_id: string | null }>(
+		database,
+		`SELECT household_id FROM foods WHERE id IN (${JSON_IDS})
+		 UNION ALL SELECT household_id FROM units WHERE id IN (${JSON_IDS})`,
+		JSON.stringify([...foodIds]),
+		JSON.stringify([...unitIds])
+	);
+	if (held.length !== count) {
 		throw new ServerSyncUnavailable({
 			code: 'catalog_row_pending',
 			message: 'This uses a food or unit that has not been uploaded yet.'
 		});
 	}
-	return [...foods.values(), ...units.values()];
+	return held.map(({ household_id }) => household_id);
 };
 
 /** The foods and units a catalog row says something about, or is based on. */

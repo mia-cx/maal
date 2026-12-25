@@ -1226,9 +1226,11 @@ export const commitPortableImport = async (
 		await runTrackedLocalCommit(database.name, 'commit archive import', () =>
 			database.transaction('rw', database.tables, async () => {
 				const writes = [...plan.writes].flatMap(([store, all]) =>
-					[...Map.groupBy(all, (row) => descriptorFor(store, row))].map(
-						([descriptor, rows]) => ({ store, descriptor, rows })
-					)
+					[...Map.groupBy(all, (row) => descriptorFor(store, row))].map(([descriptor, rows]) => ({
+						store,
+						descriptor,
+						rows
+					}))
 				);
 				for (const { store, descriptor, rows } of writes) {
 					if (!descriptor) {
