@@ -6,6 +6,7 @@ motion she keeps both paws on the table and watches the dish.
 <script lang="ts">
 	import { quadInOut } from 'svelte/easing';
 	import { prefersReducedMotion } from 'svelte/motion';
+	import { devicePixelRatio } from 'svelte/reactivity/window';
 	import { createPlay, paws, reach, table } from './hero-cat-motion';
 
 	const eyes = { x: 119, y: 73 };
@@ -15,6 +16,8 @@ motion she keeps both paws on the table and watches the dish.
 	const clip = $props.id();
 	let play = createPlay();
 	let drawing: SVGSVGElement;
+	let pointer = $state.raw({ x: 0, y: 0, scale: 1 });
+	const unit = $derived(pointer.scale);
 	let look = $state(rest);
 	let strike = $state.raw(play.step(0));
 	let caught = $state(false);
@@ -86,9 +89,12 @@ motion she keeps both paws on the table and watches the dish.
 	// Work on the right, then mirror the whole pose for the left paw.
 	function pose(t: number) {
 		const { over } = strike;
-		const x = paws[1] + strike.x;
-		const y = table + strike.y;
 		const degrees = 180 / Math.PI;
+		// The paw scales and turns with the cat. Cover about 13 CSS pixels along the arrow.
+		const radius = 14 + 7 * Math.sin(0.42 + (side * strike.wrist) / degrees) ** 2;
+		const offset = unit ? Math.max(0, radius - 13 * unit) * strike.pressure : 0;
+		const x = paws[1] + strike.x - side * 0.4 * offset;
+		const y = table + strike.y - 0.92 * offset;
 		// Keep the elbow at the lip of the table. The upper arm pivots at
 		// the shoulder and the forearm foreshortens as it turns towards us.
 		const shoulderX = over ? 159 : paws[1];
@@ -120,6 +126,7 @@ motion she keeps both paws on the table and watches the dish.
 		const scale = drawing.viewBox.baseVal.width / box.width;
 		const x = (clientX - box.left) * scale;
 		const y = (clientY - box.top) * scale;
+		pointer = { x, y, scale: touch ? 0 : scale };
 		const dx = x - eyes.x;
 		const dy = y - eyes.y;
 		const distance = Math.max(144, Math.hypot(dx, dy));
@@ -286,6 +293,18 @@ motion she keeps both paws on the table and watches the dish.
 			/>
 		</g>
 	</g>
+	{#if caught}
+		<!-- Match the CSS cursor's hotspot and size, independently of the size of the cat. -->
+		<image
+			class="arrow"
+			href={(devicePixelRatio.current ?? 1) > 1 ? '/cursors/arrow@2x.svg' : '/cursors/arrow.svg'}
+			transform="translate({pointer.x} {pointer.y}) scale({pointer.scale})"
+			x="-3"
+			y="-2"
+			width="28"
+			height="28"
+		/>
+	{/if}
 	{#each paws as paw (paw)}
 		{@const t = strike.paw === paw ? extension : 0}
 		<g transform={paw === paws[0] ? mirror : undefined}>
@@ -318,6 +337,9 @@ motion she keeps both paws on the table and watches the dish.
 	}
 	.whiskers {
 		stroke: var(--foreground);
+	}
+	.arrow {
+		display: var(--caught-arrow, none);
 	}
 	.pupils {
 		transform: translate(var(--x), var(--y));

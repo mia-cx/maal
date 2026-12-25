@@ -207,9 +207,6 @@
 		background-size: var(--check) var(--check);
 		background-position: center top;
 	}
-	.table:has(.cat :global([data-caught])):not(:has(:hover)) {
-		cursor: none;
-	}
 	.cat,
 	.sparkles,
 	.dish {
