@@ -1,5 +1,6 @@
 <script lang="ts">
 	import * as m from '$lib/paraglide/messages';
+	import SnowflakeIcon from '@lucide/svelte/icons/snowflake';
 	import DayNumeral from './day-numeral.svelte';
 	import { dateKey, isToday } from './schedule-date';
 	import { getScheduleContext } from './schedule-context';
@@ -63,7 +64,8 @@
 	class={[
 		'flex min-h-full min-w-0 flex-col border-border',
 		weekStart && 'border-l',
-		today && 'bg-[var(--lane)]'
+		today && 'bg-[var(--lane)] [--pot-ground:var(--lane)]',
+		schedule.isClosed?.(dayKey) && 'opacity-30'
 	]}
 	ondblclick={(event) => handleBlankScheduleTarget(event, dayKey, onaddmeal)}
 >
@@ -97,5 +99,11 @@
 			{onselect}
 			{oncheckin}
 		/>
+		{#each schedule.takeOut?.(dayKey) ?? [] as title (title)}
+			<p class="flex gap-1.5 text-[0.8125rem] leading-snug font-medium">
+				<SnowflakeIcon class="mt-0.5 size-3.5 shrink-0" />
+				Take {title} out of the freezer
+			</p>
+		{/each}
 	</div>
 </section>

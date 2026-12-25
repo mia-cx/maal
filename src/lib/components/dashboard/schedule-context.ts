@@ -8,6 +8,10 @@ export type ScheduleContext = {
 	inPage: boolean;
 	/** The meal that was dropped last, so its plate can settle on the table. */
 	readonly landedMealId: string | null;
+	/** PROTOTYPE: whether the meal being carried can't go on this day. */
+	isClosed?: (date: string) => boolean;
+	/** PROTOTYPE: dishes to take out of the freezer on this day. */
+	takeOut?: (date: string) => string[];
 };
 
 const contextKey = Symbol('schedule');

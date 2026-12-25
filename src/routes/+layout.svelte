@@ -10,7 +10,11 @@
 	let { children }: { children: Snippet } = $props();
 
 	let faviconHref = $state('/favicon.svg');
-	const showAppServices = $derived(page.route.id !== '/recovery' && !isPublicRoute(page.route.id));
+	const showAppServices = $derived(
+		page.route.id !== '/recovery' &&
+			!page.route.id?.startsWith('/prototype') &&
+			!isPublicRoute(page.route.id)
+	);
 
 	$effect(() => {
 		const colorScheme = window.matchMedia('(prefers-color-scheme: dark)');

@@ -2,6 +2,7 @@
 	import { cn } from '$lib/utils.js';
 	import type { MealFeedbackVerdict } from '$lib/domain/meal-feedback';
 	import { recipeImageSrc } from '$lib/menu/recipe-image';
+	import SnowflakeIcon from '@lucide/svelte/icons/snowflake';
 	import { chinaFor } from './china';
 	import ChinaArt from './china-art.svelte';
 
@@ -19,6 +20,9 @@
 		cookMinutes = 0,
 		state: plateState = 'served',
 		verdict,
+		vessel = 'plate',
+		stacked = false,
+		frozen = false,
 		class: className
 	}: {
 		title?: string;
@@ -26,6 +30,10 @@
 		cookMinutes?: number;
 		state?: 'served' | 'eaten' | 'skipped' | 'setting' | 'target';
 		verdict?: MealFeedbackVerdict;
+		/** PROTOTYPE: a pot cooks for more days, a box holds portions that are ready. */
+		vessel?: 'plate' | 'pot' | 'box';
+		stacked?: boolean;
+		frozen?: boolean;
 		class?: string;
 	} = $props();
 
@@ -34,6 +42,8 @@
 	const firstHour = $derived(Math.min(60, cookMinutes));
 	const secondHour = $derived(Math.min(60, Math.max(0, cookMinutes - 60)));
 	const showMeal = $derived(plateState === 'served' || plateState === 'skipped');
+	const isPot = $derived(vessel === 'pot' && showMeal);
+	const isBox = $derived(vessel === 'box' && plateState !== 'eaten');
 	const showRing = $derived(plateState === 'served' && cookMinutes > 0);
 </script>
 
@@ -42,14 +52,28 @@
 	data-plate={plateState}
 	aria-hidden="true"
 >
-	<svg viewBox="0 0 120 120" class="block size-full overflow-visible">
+	{#if isPot}
+		<svg viewBox="0 0 120 120" class="handles absolute inset-0">
+			<rect y="43" width="30" height="34" rx="9" />
+			<rect x="90" y="43" width="30" height="34" rx="9" />
+		</svg>
+	{/if}
+	<svg
+		viewBox="0 0 120 120"
+		class={['relative block size-full overflow-visible', isPot && 'in-pot']}
+	>
 		{#if plateState === 'setting' || plateState === 'target'}
-			<circle class="place" cx="60" cy="60" r="36" />
-			<g class="cutlery">
+			{#if vessel === 'box'}
+				<rect class="place" x="14" y="14" width="92" height="92" rx="24" />
+			{:else}
+				<circle class="place" cx="60" cy="60" r="36" />
+			{/if}
+			<g class="cutlery" class:hidden={vessel === 'box'}>
 				<path d="M13 38v13a5 5 0 0 0 10 0V38M18 38v46" />
 				<path d="M102 84V38c6 3 8 13 5 24h-5" />
 			</g>
 		{:else}
+			{#if isPot}<circle class="cover" cx="60" cy="60" r="63" />{/if}
 			{#if showRing}
 				<g class="ring" transform="rotate(-90 60 60)">
 					<circle class="track" cx="60" cy="60" r="57" />
@@ -73,10 +97,23 @@
 					{/if}
 				</g>
 			{/if}
-			<circle class="shade" cx="60" cy="62.5" r="50" />
-			<circle class="base" cx="60" cy="60" r="50" />
+			{#if isBox}
+				{#if stacked}
+					<rect class="box" x="22" y="3" width="76" height="40" rx="18" />
+					<rect class="box" x="15" y="9" width="90" height="50" rx="21" />
+				{/if}
+				<rect class="shade" x="9" y="19" width="102" height="96" rx="25" />
+				<rect class="box" x="9" y="16" width="102" height="96" rx="25" />
+				<rect class="clip" x="3" y="50" width="11" height="28" rx="5.5" />
+				<rect class="clip" x="106" y="50" width="11" height="28" rx="5.5" />
+			{:else}
+				<circle class="shade" cx="60" cy="62.5" r="50" />
+				<circle class="base" cx="60" cy="60" r="50" />
+			{/if}
 			{#if showMeal}
-				<g transform="translate(60 60)" class="face"><ChinaArt china={chinaFor(title)} /></g>
+				<g transform="translate(60 {isBox ? 64 : 60}) scale({isBox ? 0.92 : 1})" class="face">
+					<ChinaArt china={chinaFor(title)} />
+				</g>
 			{:else}
 				<circle class="well" cx="60" cy="60" r="40" />
 				<g class="crumbs">
@@ -109,9 +146,22 @@
 			decoding="async"
 			draggable="false"
 			data-meal-card-thumbnail=""
-			class="pointer-events-none absolute inset-[11.66%] size-[76.68%] rounded-full object-cover select-none [-webkit-user-drag:none]"
+			class={cn(
+				'pointer-events-none absolute object-cover select-none [-webkit-user-drag:none]',
+				isBox
+					? 'top-[18.5%] left-[12.5%] h-[69.5%] w-[75%] rounded-[24%]'
+					: 'inset-[11.66%] size-[76.68%] rounded-full',
+				isPot && 'in-pot'
+			)}
 			onerror={() => (failedSrc = src)}
 		/>
+	{/if}
+	{#if isBox && frozen && plateState === 'served'}
+		<span
+			class="absolute top-0 right-0 grid size-[28%] min-h-3.5 min-w-3.5 place-items-center rounded-full bg-foreground text-background ring-2 ring-background"
+		>
+			<SnowflakeIcon class="size-[62%]" strokeWidth={2.5} />
+		</span>
 	{/if}
 </div>
 
@@ -122,6 +172,23 @@
 	.base {
 		fill: var(--plate);
 		stroke: var(--plate-edge);
+	}
+	.in-pot {
+		scale: 0.84;
+	}
+	.handles rect {
+		fill: var(--foreground);
+	}
+	/* The pot covers its own handles, in whatever the day behind it is painted. */
+	.in-pot .cover {
+		fill: var(--pot-ground, var(--background));
+	}
+	.clip {
+		fill: var(--cutlery);
+	}
+	.box {
+		fill: var(--box);
+		stroke: var(--box-edge);
 	}
 	.well {
 		fill: none;

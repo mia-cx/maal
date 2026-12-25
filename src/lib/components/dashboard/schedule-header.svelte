@@ -10,6 +10,7 @@
 		mode,
 		heading,
 		showStepControls = true,
+		menu = true,
 		onmodechange,
 		onprevious,
 		onnext,
@@ -18,6 +19,8 @@
 		mode: ScheduleMode;
 		heading: ScheduleHeading;
 		showStepControls?: boolean;
+		/** The sidebar button. */
+		menu?: boolean;
 		onmodechange?: (mode: ScheduleMode) => void;
 		onprevious?: () => void;
 		onnext?: () => void;
@@ -34,7 +37,7 @@
 <header
 	class="z-40 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 bg-background px-3 pt-3 pb-2 @min-[52rem]/dashboard-main:h-20 @min-[52rem]/dashboard-main:flex-nowrap @min-[52rem]/dashboard-main:px-5 @min-[52rem]/dashboard-main:py-0"
 >
-	<Sidebar.Trigger class="size-10 shrink-0" />
+	{#if menu}<Sidebar.Trigger class="size-10 shrink-0" />{/if}
 	<h1 class="flex min-w-0 flex-1 items-baseline gap-2.5 whitespace-nowrap">
 		<span
 			class="truncate text-2xl leading-tight tracking-tight @min-[52rem]/dashboard-main:text-[1.75rem]"

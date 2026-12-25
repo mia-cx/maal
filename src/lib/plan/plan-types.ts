@@ -17,7 +17,24 @@ export type HouseholdMember = {
 	role: string;
 };
 
+/** PROTOTYPE: ties a meal to one cooking session that makes several portions. */
+export type MealBatch = {
+	id: string;
+	/** The cooking itself, or portions of it on a later day. */
+	role: 'cook' | 'leftover';
+	/** On the cooking: how many portions it makes. */
+	made?: number;
+	/** On portions: the day they were cooked. */
+	cookedOn?: string;
+	/** On portions: the cooking has happened. */
+	isCooked?: boolean;
+	frozen?: boolean;
+	/** All portions of a batch that have no day yet, shown as one ticket. */
+	stack?: boolean;
+};
+
 export type Meal = {
+	batch?: MealBatch;
 	id: string;
 	userRecipeId?: string;
 	title: string;

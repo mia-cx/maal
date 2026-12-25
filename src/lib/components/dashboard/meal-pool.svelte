@@ -1,5 +1,6 @@
 <script lang="ts">
 	import * as m from '$lib/paraglide/messages';
+	import type { Snippet } from 'svelte';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import MealDropSkeleton from './meal-drop-skeleton.svelte';
 	import MealPlanCard from './meal-plan-card.svelte';
@@ -19,7 +20,8 @@
 		dropTarget,
 		onaddmeal,
 		onpick,
-		onselect
+		onselect,
+		action
 	}: {
 		meals: Meal[];
 		draggingMealId?: string;
@@ -28,11 +30,13 @@
 		onaddmeal?: MealAddHandler;
 		onpick?: MealPickHandler;
 		onselect?: MealSelectHandler;
+		/** PROTOTYPE: one more button beside Add meal. */
+		action?: Snippet;
 	} = $props();
 
 	const headingId = $props.id();
 	const ticketClass =
-		'h-[4.5rem] max-w-[15rem] shrink-0 rounded-full bg-[var(--ticket)] text-foreground';
+		'h-[4.5rem] max-w-[15rem] shrink-0 rounded-full bg-[var(--ticket)] text-foreground [--pot-ground:var(--ticket)]';
 	const previewIndex = $derived(dropTarget?.kind === 'pool' ? dropTarget.index : -1);
 	const previewMeals = $derived(
 		previewIndex >= 0 ? meals.filter((meal) => meal.id !== draggingMealId) : meals
@@ -51,6 +55,7 @@
 			class="flex shrink-0 items-center justify-between gap-x-4 px-4 pb-1.5 @min-[40rem]/tray:p-0"
 		>
 			<h2 id={headingId} class="text-lg leading-none whitespace-nowrap">{m.plan_no_day_yet()}</h2>
+			{#if action}<div class="ml-auto">{@render action()}</div>{/if}
 			<button
 				type="button"
 				aria-label={m.plan_add_meal()}

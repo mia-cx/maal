@@ -5,6 +5,8 @@
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import { familiarityLabels } from './meal-labels';
 	import MealPlate from './meal-plate.svelte';
+	import { dateFromKey, dateKey } from './schedule-date';
+	import SnowflakeIcon from '@lucide/svelte/icons/snowflake';
 	import { cookMinutes, formatMinutes, mealCanCheckIn, startCookingTime } from './meal-time';
 	import { getScheduleContext } from './schedule-context';
 	import type {
@@ -15,6 +17,8 @@
 		MealSelectHandler
 	} from './schedule-types';
 
+	/** PROTOTYPE: more boxes than one dinner needs show as a stack. */
+	const stackAbove = 2;
 	const dragStartThresholdPx = 6;
 	const touchLongPressDelayMs = 420;
 	const touchLongPressMoveTolerancePx = 16;
@@ -49,7 +53,11 @@
 
 	const schedule = getScheduleContext();
 
-	let currentDate = $state(schedule.now());
+	let minute = $state(0);
+	const currentDate = $derived.by(() => {
+		void minute;
+		return schedule.now();
+	});
 	let pendingPointerId: number | null = null;
 	let dragStarted = false;
 	let suppressClick = false;
@@ -63,7 +71,37 @@
 	let longPressTimeout: ReturnType<typeof setTimeout> | undefined;
 
 	const hasCheckIn = $derived(Boolean(meal.latestCheckIn));
-	const showCheckIn = $derived(Boolean(oncheckin && mealCanCheckIn(meal, currentDate)));
+	const portions = $derived(meal.servingsPlanned ?? 0);
+	const isLeftover = $derived(meal.batch?.role === 'leftover');
+	const isBatch = $derived(meal.batch?.role === 'cook');
+	const isCookOnly = $derived(isBatch && portions === 0);
+	const vessel = $derived(isLeftover ? 'box' : isBatch ? 'pot' : 'plate');
+	/** A portion nobody checked in on asks for nothing once its day is over. */
+	const isPast = $derived(Boolean(meal.date && meal.date < dateKey(currentDate)));
+	const cookedOn = $derived(
+		meal.batch?.cookedOn
+			? new Intl.DateTimeFormat('en', { weekday: 'long' }).format(dateFromKey(meal.batch.cookedOn))
+			: ''
+	);
+	const cookedLabel = $derived(`${meal.batch?.isCooked ? 'Cooked' : 'From'} ${cookedOn}`);
+	const portionLabel = $derived(`${portions} ${portions === 1 ? 'portion' : 'portions'}`);
+	const batchLabel = $derived(
+		isCookOnly
+			? `Makes ${meal.batch?.made}, cook only`
+			: `Makes ${meal.batch?.made}, eat ${portions}`
+	);
+	const cardLabel = $derived(
+		isLeftover
+			? `Open ${meal.title}, ${portionLabel}, no cooking${meal.batch?.frozen ? ', from the freezer' : ''}`
+			: isBatch
+				? `Open ${meal.title}, ${batchLabel}`
+				: `Open ${meal.title}`
+	);
+	const showCheckIn = $derived(
+		Boolean(
+			oncheckin && mealCanCheckIn(meal, currentDate) && !(isLeftover && isPast && !hasCheckIn)
+		)
+	);
 	const checkInLabel = $derived(hasCheckIn ? 'Edit check-in' : 'Check in');
 	const cooking = $derived(cookMinutes(meal));
 	const prep = $derived(meal.prepTimeMinutes ?? 0);
@@ -71,7 +109,7 @@
 	const plateState = $derived(
 		ghost
 			? 'target'
-			: hasCheckIn && meal.status === 'cooked'
+			: hasCheckIn && meal.status === 'cooked' && !isCookOnly
 				? 'eaten'
 				: hasCheckIn && meal.status === 'skipped'
 					? 'skipped'
@@ -230,7 +268,7 @@
 	);
 
 	$effect(() => {
-		const interval = setInterval(() => (currentDate = schedule.now()), 60_000);
+		const interval = setInterval(() => (minute += 1), 60_000);
 		return () => {
 			clearInterval(interval);
 			clearLongPress();
@@ -242,9 +280,12 @@
 	<MealPlate
 		title={meal.title}
 		image={meal.image}
-		cookMinutes={cooking}
+		cookMinutes={hasCheckIn ? 0 : cooking}
 		state={plateState}
 		verdict={meal.latestVerdict}
+		{vessel}
+		stacked={meal.batch?.stack && portions > stackAbove}
+		frozen={meal.batch?.frozen}
 		class={cn('shrink-0', size)}
 	/>
 {/snippet}
@@ -254,7 +295,7 @@
 		type="button"
 		class={cn(
 			'inline-flex h-8 w-fit items-center rounded-full px-3.5 text-[0.8125rem] font-semibold transition-colors',
-			hasCheckIn
+			hasCheckIn || isLeftover
 				? '-ml-3.5 text-muted-foreground hover:bg-muted hover:text-foreground'
 				: 'bg-[var(--brand-salmon)] text-white hover:bg-[var(--brand-salmon)]/90'
 		)}
@@ -279,7 +320,7 @@
 						title={checkInLabel}
 						class={cn(
 							'absolute -right-1 bottom-0 size-6 place-items-center rounded-full border-2 border-background transition-colors',
-							hasCheckIn
+							hasCheckIn || isLeftover
 								? 'hidden bg-muted @min-[7rem]/day:grid text-muted-foreground hover:text-foreground'
 								: 'grid bg-[var(--brand-salmon)] text-white'
 						)}
@@ -292,11 +333,16 @@
 			</div>
 			<p
 				class={cn(
-					'meal-title hidden min-w-0 flex-1 text-xs leading-[1.2] font-medium @min-[7rem]/day:line-clamp-2',
+					'meal-title hidden min-w-0 flex-1 text-xs leading-[1.2] font-medium @min-[7rem]/day:line-clamp-3',
 					hasCheckIn && 'text-muted-foreground'
 				)}
 			>
 				{meal.title}
+				{#if isLeftover || isBatch}
+					<span class="block font-sans font-normal text-muted-foreground">
+						{isLeftover ? 'No cooking' : `Makes ${meal.batch?.made}`}
+					</span>
+				{/if}
 			</p>
 		</div>
 	{:else if layout === 'ticket'}
@@ -306,8 +352,14 @@
 				<p class="meal-title line-clamp-2 text-sm leading-[1.2] font-medium">{meal.title}</p>
 				{#if meal.reinstated}
 					<ReinstatedBadge class="mt-0.5 h-4" />
+				{:else if isLeftover}
+					<p class="mt-0.5 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+						{portionLabel}, {cookedLabel.replace(/^\w/, (letter) => letter.toLowerCase())}
+					</p>
 				{:else if cooking}
-					<p class="mt-0.5 text-xs text-muted-foreground tabular-nums">{formatMinutes(cooking)}</p>
+					<p class="mt-0.5 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+						{formatMinutes(cooking)}{isBatch ? `, makes ${meal.batch?.made}` : ''}
+					</p>
 				{/if}
 			</div>
 		</div>
@@ -322,6 +374,13 @@
 				<dl
 					class="mt-1.5 flex flex-wrap gap-x-4 gap-y-0.5 text-sm text-muted-foreground tabular-nums [&_dd]:font-semibold [&_dd]:text-foreground [&>div]:flex [&>div]:gap-1.5"
 				>
+					{#if isLeftover}
+						<div><dd>No cooking</dd></div>
+						<div><dd>{portionLabel}</dd></div>
+						<div><dt>{meal.batch?.frozen ? 'From the freezer' : cookedLabel}</dt></div>
+					{:else if isBatch}
+						<div><dd>{batchLabel}</dd></div>
+					{/if}
 					{#if startTime}
 						<div>
 							<dt>{m.plan_start_cooking()}</dt>
@@ -365,6 +424,17 @@
 		<div
 			class="mt-1 flex flex-wrap items-baseline gap-x-1.5 text-[0.8125rem] leading-snug whitespace-nowrap text-muted-foreground tabular-nums"
 		>
+			{#if isLeftover}
+				<span class="font-semibold text-foreground">No cooking</span>
+				<span>{portionLabel}</span>
+				{#if meal.batch?.frozen && !isPast}
+					<span class="flex w-full items-center gap-1">
+						<SnowflakeIcon class="size-3.5" /> From the freezer
+					</span>
+				{:else}
+					<span class="w-full">{cookedLabel}</span>
+				{/if}
+			{/if}
 			{#if startTime}
 				<time
 					class="font-semibold text-foreground"
@@ -376,6 +446,7 @@
 			{/if}
 			{#if cooking}<span title={m.plan_cook_time_2()}>{formatMinutes(cooking)}</span>{/if}
 			{#if prep}<span title={m.plan_prep_time()}>+{formatMinutes(prep)}</span>{/if}
+			{#if isBatch}<span class="w-full font-semibold text-foreground">{batchLabel}</span>{/if}
 		</div>
 		{#if meal.reinstated}<ReinstatedBadge class="mt-1" />{/if}
 		{#if showCheckIn}<div class="mt-2">{@render checkInButton()}</div>{/if}
@@ -388,7 +459,7 @@
 	<div
 		role="button"
 		tabindex="0"
-		aria-label={`Open ${meal.title}`}
+		aria-label={cardLabel}
 		data-meal-card-id={meal.id}
 		data-layout={layout}
 		onpointerdown={startPickupCandidate}

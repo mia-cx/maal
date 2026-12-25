@@ -1,6 +1,7 @@
 <script lang="ts">
 	import * as m from '$lib/paraglide/messages';
 	import { cn } from '$lib/utils.js';
+	import SnowflakeIcon from '@lucide/svelte/icons/snowflake';
 	import { getScheduleContext } from './schedule-context';
 	import { onMount, tick, untrack } from 'svelte';
 	import { dateKey, isSameMonth, isToday } from './schedule-date';
@@ -52,6 +53,7 @@
 	const monthName = new Intl.DateTimeFormat('en', { month: 'short' });
 	const dayKey = $derived(dateKey(day));
 	const today = $derived(isToday(day, schedule.now()));
+	const takeOut = $derived((schedule.takeOut?.(dayKey) ?? []).join(' and '));
 	const isInMonth = $derived(isSameMonth(day, anchorDate));
 	const previewIndex = $derived(
 		dropTarget?.kind === 'date' && dropTarget.date === dayKey ? dropTarget.index : -1
@@ -110,8 +112,9 @@
 	data-meal-drop-kind="date"
 	data-meal-drop-date={dayKey}
 	class={cn(
-		'@container/day flex min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl p-0.5 @min-[40rem]/month:p-2',
-		today && 'bg-[var(--lane)]',
+		'@container/day relative flex min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl p-0.5 @min-[40rem]/month:p-2',
+		today && 'bg-[var(--lane)] [--pot-ground:var(--lane)]',
+		schedule.isClosed?.(dayKey) && 'opacity-30',
 		outlineDropCell && 'ring-2 ring-[var(--brand-salmon)] ring-inset'
 	)}
 	ondblclick={addMealOnBlankTarget}
@@ -134,6 +137,15 @@
 			<span class="hidden @min-[7rem]/day:inline">{monthName.format(day)}</span>
 		{/if}
 	</button>
+	{#if takeOut}
+		<span
+			class="absolute top-1.5 right-0.5 @min-[7rem]/day:top-3.5 @min-[7rem]/day:right-3"
+			title="Take {takeOut} out of the freezer"
+		>
+			<SnowflakeIcon class="size-3 @min-[7rem]/day:size-4" />
+			<span class="sr-only">Take {takeOut} out of the freezer</span>
+		</span>
+	{/if}
 
 	<div
 		bind:this={contentElement}

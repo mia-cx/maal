@@ -37,6 +37,10 @@
 		oncheckin?: MealCheckInHandler;
 	} = $props();
 
+	/** PROTOTYPE: a day with only cooking on it still has room for a dinner. */
+	const nothingToEat = $derived(
+		meals.every((meal) => meal.batch?.role === 'cook' && !meal.servingsPlanned)
+	);
 	const solo = $derived(meals.length + (previewIndex >= 0 ? 1 : 0) === 1);
 </script>
 
@@ -57,6 +61,6 @@
 {/each}
 {#if previewIndex >= meals.length}
 	<MealDropSkeleton meal={draggedMeal} {layout} {solo} />
-{:else if showEmpty && meals.length === 0}
+{:else if showEmpty && nothingToEat}
 	<EmptyScheduleSlot {date} {layout} {onaddmeal} />
 {/if}

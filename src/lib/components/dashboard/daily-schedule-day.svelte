@@ -1,5 +1,6 @@
 <script lang="ts">
 	import * as m from '$lib/paraglide/messages';
+	import SnowflakeIcon from '@lucide/svelte/icons/snowflake';
 	import DayNumeral from './day-numeral.svelte';
 	import { dateKey, formatDayHeading, isToday } from './schedule-date';
 	import { getScheduleContext } from './schedule-context';
@@ -83,6 +84,11 @@
 				{onselect}
 				{oncheckin}
 			/>
+			{#each schedule.takeOut?.(dayKey) ?? [] as title (title)}
+				<p class="flex items-center gap-2 text-base font-medium">
+					<SnowflakeIcon class="size-4 shrink-0" /> Take {title} out of the freezer
+				</p>
+			{/each}
 		</div>
 	</div>
 </section>

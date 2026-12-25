@@ -16,6 +16,7 @@
 				title={drag.meal.title}
 				image={drag.meal.image}
 				cookMinutes={cookMinutes(drag.meal)}
+				vessel={drag.meal.batch?.role === 'leftover' ? 'box' : drag.meal.batch ? 'pot' : 'plate'}
 				class="w-full"
 			/>
 		</div>

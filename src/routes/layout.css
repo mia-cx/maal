@@ -21,6 +21,8 @@
 	--plate-lift: oklch(0.3 0.03 35 / 28%);
 	--place-setting: oklch(0.78 0.008 40);
 	--cutlery: oklch(0.62 0.008 40);
+	--box: oklch(0.9 0.006 40);
+	--box-edge: oklch(0.83 0.006 40);
 	--ticket: #fff;
 	--lane: oklch(0.972 0.001 60);
 	--crumb: #b9743f;
