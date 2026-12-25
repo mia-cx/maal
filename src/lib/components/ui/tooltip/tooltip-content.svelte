@@ -9,6 +9,7 @@
 		ref = $bindable(null),
 		class: className,
 		sideOffset = 0,
+		collisionPadding = 8,
 		side = 'top',
 		children,
 		arrowClasses,
@@ -25,6 +26,7 @@
 		bind:ref
 		data-slot="tooltip-content"
 		{sideOffset}
+		{collisionPadding}
 		{side}
 		class={cn(
 			'z-50 w-fit max-w-xs origin-(--bits-tooltip-content-transform-origin) rounded-control bg-foreground px-4 py-2 text-sm text-background data-[state=delayed-open]:animate-in data-[state=delayed-open]:fade-in-0 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0',

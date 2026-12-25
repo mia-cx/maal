@@ -23,7 +23,7 @@
 >
 	{@render children()}
 	{#if recovery}
-		<a class="font-semibold underline underline-offset-4" href={resolve('/recovery')}
+		<a class="touch-target font-semibold underline underline-offset-4" href={resolve('/recovery')}
 			>{m.unreadable_open_recovery()}</a
 		>
 	{/if}

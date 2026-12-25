@@ -35,6 +35,7 @@
 	const totalWrites = $derived(
 		plan ? Object.values(plan.summary).reduce((total, count) => total + count, 0) : 0
 	);
+	const records = $derived(totalWrites === 1 ? '1 record' : `${totalWrites} records`);
 	const canCopyAny = $derived(
 		plan?.collisions.some(({ allowedResolutions }) =>
 			allowedResolutions.includes('import-as-copy')
@@ -148,7 +149,7 @@
 		failed = false;
 		try {
 			await commitPortableImport(database, plan);
-			message = `Imported ${totalWrites} records from ${fileName}.`;
+			message = `Imported ${records} from ${fileName}.`;
 			archive = null;
 			plan = null;
 			resolutions = {};
@@ -204,7 +205,7 @@
 			{#if plan}
 				<div class="grid gap-1 text-sm leading-relaxed">
 					<p class="break-words">
-						<span class="font-semibold">{fileName}</span> · {totalWrites} records ready
+						<span class="font-semibold">{fileName}</span> · {records} ready
 					</p>
 					{#each plan.warnings as warning, warningIndex (warningIndex)}
 						<p class="text-muted-foreground">{warning}</p>
@@ -279,7 +280,7 @@
 					disabled={pending || plan.unresolvedCollisionIds.length > 0}
 					onclick={() => void importData()}
 				>
-					Import {totalWrites} records
+					Import {records}
 				</Button>
 			{/if}
 		</section>

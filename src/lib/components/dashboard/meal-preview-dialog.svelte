@@ -1,5 +1,6 @@
 <script lang="ts">
 	import * as m from '$lib/paraglide/messages';
+	import { getLocale } from '$lib/paraglide/runtime';
 	import * as Button from '$lib/components/ui/button';
 	import * as Calendar from '$lib/components/ui/calendar';
 	import * as Dialog from '$lib/components/ui/dialog';
@@ -96,11 +97,10 @@
 		Math.max(previewViewportGutter, (previewViewportHeight - heroHeight) / 2)
 	);
 	const previewLeadIn = $derived(Math.max(0, previewTopOffset - previewViewportGutter));
-	const dateFormatter = new Intl.DateTimeFormat('en-GB', {
-		weekday: 'short',
+	const dateFormatter = new Intl.DateTimeFormat(getLocale(), {
+		weekday: 'long',
 		day: 'numeric',
-		month: 'short',
-		year: 'numeric'
+		month: 'long'
 	});
 
 	const scheduleButtonClass =
@@ -173,9 +173,9 @@
 
 		const formattedDate = dateFormatter.format(date);
 		if (!isMinuteTime(startCookingTime) || !isMinuteTime(startEatingTime)) return formattedDate;
-		return `${formattedDate}, ${startCookingTime}-${startEatingTime}`;
+		return `${formattedDate}, ${startCookingTime}–${startEatingTime}`;
 	});
-	const cookSummary = $derived(`Cook: ${plannedCookName}`);
+	const cookSummary = $derived(`${m.plan_cook()}: ${plannedCookName}`);
 
 	const mealSignature = $derived(
 		`${meal?.id ?? ''}|${meal?.date ?? ''}|${meal?.time ?? ''}|${meal?.title ?? ''}|${meal?.description ?? ''}|${meal?.cookTimeMinutes ?? ''}|${meal?.servingsPlanned ?? ''}|${meal?.plannedCookWorkosUserId ?? ''}`
@@ -288,7 +288,8 @@
 
 {#snippet scheduleEditorControls()}
 	<Calendar.Calendar type="single" bind:value={scheduledDateValue} class="mx-auto p-0" />
-	<div class="grid grid-cols-2 gap-3">
+	<!-- Beside the calendar in the popover, so it fits under the button on a low screen. -->
+	<div class="grid grid-cols-2 gap-3 sm:w-44 sm:grid-cols-1 sm:gap-4">
 		<label class="grid gap-1.5">
 			<span class="text-sm font-semibold">{m.plan_start_cooking()}</span>
 			<Input
@@ -317,7 +318,7 @@
 				class="tabular-nums"
 			/>
 		</label>
-		<label class="col-span-2 grid gap-1.5">
+		<label class="col-span-2 grid gap-1.5 sm:col-span-1">
 			<span class="text-sm font-semibold">{m.plan_cook()}</span>
 			<SearchCombobox
 				bind:value={plannedCookDraft}
@@ -422,7 +423,14 @@
 
 								{#snippet scheduled()}
 									<CalendarDaysIcon class="size-5 shrink-0" />
-									<span>{scheduleSummary} · {cookSummary}</span>
+									<span class="min-w-0">
+										{scheduleSummary}
+										{#if plannedCookDraft}
+											<span class="block truncate font-normal text-muted-foreground"
+												>{cookSummary}</span
+											>
+										{/if}
+									</span>
 								{/snippet}
 								{#if onmealchange}
 									<!-- A panel at the bottom of a phone, and a popover where there is room for one. -->
@@ -442,7 +450,7 @@
 											align="center"
 											side="bottom"
 											sideOffset={8}
-											class="hidden w-fit max-w-[calc(100vw-2rem)] p-5 sm:flex"
+											class="hidden max-h-(--bits-popover-content-available-height) w-fit max-w-[calc(100vw-2rem)] items-start gap-6 overflow-y-auto p-5 sm:flex sm:flex-row"
 										>
 											{@render scheduleEditorControls()}
 										</Popover.Content>

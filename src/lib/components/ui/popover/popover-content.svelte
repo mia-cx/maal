@@ -8,6 +8,7 @@
 		ref = $bindable(null),
 		class: className,
 		sideOffset = 4,
+		collisionPadding = 8,
 		align = 'center',
 		portalProps,
 		...restProps
@@ -21,6 +22,7 @@
 		bind:ref
 		data-slot="popover-content"
 		{sideOffset}
+		{collisionPadding}
 		{align}
 		class={cn(
 			'flex w-72 origin-(--transform-origin) flex-col gap-4 p-4 text-[0.9375rem] outline-hidden z-50 rounded-surface bg-popover text-popover-foreground shadow-float dark:ring-1 dark:ring-border data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 duration-150',

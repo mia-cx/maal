@@ -146,65 +146,69 @@
 		/>
 
 		<!-- One height for every search, so the dialog stays where it is while someone types. -->
-		<div
-			class="-mx-3 h-[min(22rem,48svh)] overflow-y-auto"
-			role="listbox"
-			aria-label={m.app_recipe_options()}
-		>
-			{#each options as option, index (option.id)}
-				<button
-					type="button"
-					role="option"
-					aria-selected={activeIndex === index}
-					class={[
-						'flex min-h-16 w-full items-center gap-3 rounded-control px-3 py-1.5 text-left -outline-offset-2! disabled:text-muted-foreground',
-						activeIndex === index && 'bg-field'
-					]}
-					disabled={busy}
-					onpointerenter={() => (activeIndex = index)}
-					onclick={() => chooseOption(option)}
-				>
-					{#if option.type === 'existing'}
-						{@const minutes = option.recipe.cookTimeMinutes}
-						<MealPlate
-							title={option.recipe.title}
-							image={option.recipe.image}
-							cookMinutes={minutes}
-							class="w-12 shrink-0"
-						/>
-						<span class="grid min-w-0 leading-tight">
-							<span class="truncate font-display font-medium">{option.recipe.title}</span>
-							{#if minutes}
-								<span class="mt-0.5 text-sm text-muted-foreground tabular-nums">
-									{formatMinutes(minutes)}
-								</span>
-							{/if}
-						</span>
-					{:else}
-						<span class="grid size-12 shrink-0 place-items-center">
-							{#if option.type === 'new'}
-								<PlusIcon class="size-5" />
-							{:else}
-								<LinkIcon class="size-5" />
-							{/if}
-						</span>
-						<span class="min-w-0 truncate font-medium">
-							{option.type === 'new'
-								? m.app_new_recipe_title({ title: option.title })
-								: m.app_import_recipe_from_url()}
-						</span>
-					{/if}
-				</button>
-			{:else}
-				<p class="px-3 py-2 text-muted-foreground">{m.app_no_saved_recipes_match()}</p>
-			{/each}
+		<div class="-mx-3 -mb-6 flex h-[min(25rem,55svh)] flex-col">
+			<p
+				class={[
+					'shrink-0 px-3 pb-3 text-sm empty:hidden',
+					error ? 'text-destructive' : 'text-muted-foreground'
+				]}
+				role={error ? 'alert' : 'status'}
+			>
+				{error ?? (busy ? m.app_working() : '')}
+			</p>
+			<div
+				class="min-h-0 flex-1 overflow-y-auto pb-3"
+				role="listbox"
+				aria-label={m.app_recipe_options()}
+			>
+				{#each options as option, index (option.id)}
+					<button
+						type="button"
+						role="option"
+						aria-selected={activeIndex === index}
+						class={[
+							'flex min-h-16 w-full items-center gap-3 rounded-control px-3 py-1.5 text-left -outline-offset-2! disabled:text-muted-foreground',
+							activeIndex === index && 'bg-field'
+						]}
+						disabled={busy}
+						onpointerenter={() => (activeIndex = index)}
+						onclick={() => chooseOption(option)}
+					>
+						{#if option.type === 'existing'}
+							{@const minutes = option.recipe.cookTimeMinutes}
+							<MealPlate
+								title={option.recipe.title}
+								image={option.recipe.image}
+								cookMinutes={minutes}
+								class="w-12 shrink-0"
+							/>
+							<span class="grid min-w-0 leading-tight">
+								<span class="truncate font-display font-medium">{option.recipe.title}</span>
+								{#if minutes}
+									<span class="mt-0.5 text-sm text-muted-foreground tabular-nums">
+										{formatMinutes(minutes)}
+									</span>
+								{/if}
+							</span>
+						{:else}
+							<span class="grid size-12 shrink-0 place-items-center">
+								{#if option.type === 'new'}
+									<PlusIcon class="size-5" />
+								{:else}
+									<LinkIcon class="size-5" />
+								{/if}
+							</span>
+							<span class="min-w-0 truncate font-medium">
+								{option.type === 'new'
+									? m.app_new_recipe_title({ title: option.title })
+									: m.app_import_recipe_from_url()}
+							</span>
+						{/if}
+					</button>
+				{:else}
+					<p class="px-3 py-2 text-muted-foreground">{m.app_no_saved_recipes_match()}</p>
+				{/each}
+			</div>
 		</div>
-
-		<p
-			class={['min-h-5 text-sm', error ? 'text-destructive' : 'text-muted-foreground']}
-			role={error ? 'alert' : 'status'}
-		>
-			{error ?? (busy ? m.app_working() : '')}
-		</p>
 	</Dialog.Content>
 </Dialog.Root>

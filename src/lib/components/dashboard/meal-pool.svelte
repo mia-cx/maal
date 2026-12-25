@@ -56,7 +56,7 @@
 					type="button"
 					aria-label={m.plan_add_meal()}
 					title={m.plan_add_meal()}
-					class="on-salmon grid size-10 shrink-0 place-items-center rounded-full bg-white text-[var(--brand-salmon)] transition-transform hover:scale-105 active:scale-95 @min-[40rem]/tray:size-12"
+					class="on-salmon grid size-11 shrink-0 place-items-center rounded-full bg-white text-[var(--brand-salmon)] transition-transform hover:scale-105 active:scale-95 @min-[40rem]/tray:size-12"
 					onclick={() => onaddmeal()}
 				>
 					<PlusIcon class="size-5" strokeWidth={3} />
