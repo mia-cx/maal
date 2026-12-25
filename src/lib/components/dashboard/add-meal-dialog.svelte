@@ -30,6 +30,7 @@
 		showExistingRecipes?: boolean;
 		busy?: boolean;
 		error?: string | null;
+		/** The parent closes the dialog once the meal is saved. After a failure it stays, with `error`. */
 		onexisting?: (recipe: RecipeMenuItem) => void;
 		onnewrecipe?: (title: string) => void;
 		onurl?: (url: string) => void;
@@ -70,12 +71,6 @@
 		activeQuery = '';
 	};
 
-	const chooseExisting = (recipe: RecipeMenuItem) => {
-		onexisting?.(recipe);
-		open = false;
-		reset();
-	};
-
 	const createNewRecipe = (title = normalizedQuery) => {
 		if (!title || isUrl) return;
 		onnewrecipe?.(title);
@@ -89,7 +84,7 @@
 	const chooseOption = (option: PickerOption | undefined) => {
 		if (!option || busy) return;
 		if (option.type === 'existing') {
-			chooseExisting(option.recipe);
+			onexisting?.(option.recipe);
 			return;
 		}
 		if (option.type === 'new') {
@@ -150,7 +145,8 @@
 			type={isUrl ? 'url' : 'text'}
 			autocomplete="off"
 			placeholder={m.app_recipe_name_or_https()}
-			disabled={busy}
+			class={busy ? 'opacity-60' : undefined}
+			readonly={busy}
 			role="combobox"
 			aria-autocomplete="list"
 			aria-expanded={options.length > 0}

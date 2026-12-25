@@ -102,8 +102,18 @@
 			?.focus();
 	};
 	const close = () => {
-		// Leaving the question open is the same as skipping it.
-		if (pending) void saveUnit(null);
+		// Leaving the question open is the same as skipping it. If that can't be saved, the word someone
+		// typed still stays in the field.
+		const asked = pending;
+		if (asked) {
+			void saveUnit(null).then((saved) => {
+				if (saved) return;
+				pending = null;
+				failed = false;
+				value = asked.text;
+				onchange?.(asked.text);
+			});
+		}
 		householdOnly = false;
 		failed = false;
 	};

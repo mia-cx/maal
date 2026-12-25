@@ -295,22 +295,14 @@
 		addMealOpen = false;
 		recipeEditorOpen = true;
 	};
+	/** Rejects when it could not be saved, so the recipe editor stays open and says why. */
 	const saveDraftRecipe = async (recipe: RecipeMenuItem) => {
 		if (!oncreaterecipe) return;
-		addMealBusy = true;
-		addMealError = null;
-		try {
-			const meal = await oncreaterecipe(recipe, addMealDate);
-			scheduleMeals = [...scheduleMeals, meal];
-			selectedMealId = meal.id;
-			previewOpen = true;
-			draftRecipe = null;
-		} catch (error) {
-			addMealError = error instanceof Error ? error.message : m.menu_could_not_add_that_recipe();
-			addMealOpen = true;
-		} finally {
-			addMealBusy = false;
-		}
+		const meal = await oncreaterecipe(recipe, addMealDate);
+		scheduleMeals = [...scheduleMeals.filter(({ id }) => id !== meal.id), meal];
+		selectedMealId = meal.id;
+		previewOpen = true;
+		draftRecipe = null;
 	};
 	const importRecipeFromUrl = async (url: string) => {
 		if (!onimporturl) {
@@ -381,25 +373,25 @@
 		}
 	});
 
+	/**
+	 * The editor waits for these two and shows a failure itself. Nothing changes on screen before the
+	 * write worked: a new or restored meal would replace what someone typed.
+	 */
 	const saveMealChange = async (meal: Meal) => {
-		const previous = scheduleMeals.find(({ id }) => id === meal.id);
-		replaceMeal(meal);
-		try {
-			await onmealchange?.(meal, previous);
-			mealWriteError = null;
-		} catch (error) {
-			rollBackMealWrite(error);
-		}
+		const stored = incomingMeals;
+		await onmealchange?.(
+			meal,
+			scheduleMeals.find(({ id }) => id === meal.id)
+		);
+		// The stored meals may already hold the change, and then they are newer than this one.
+		if (stored === incomingMeals) replaceMeal(meal);
+		mealWriteError = null;
 	};
 	const removeMeal = async (meal: Meal) => {
+		await onmealdelete?.(meal);
 		scheduleMeals = scheduleMeals.filter(({ id }) => id !== meal.id);
 		selectedMealId = null;
-		try {
-			await onmealdelete?.(meal);
-			mealWriteError = null;
-		} catch (error) {
-			rollBackMealWrite(error);
-		}
+		mealWriteError = null;
 	};
 
 	$effect(() => {
@@ -522,8 +514,8 @@
 		meal={selectedMeal}
 		{householdMembers}
 		{unitPreferences}
-		onmealchange={readOnly ? undefined : (meal) => void saveMealChange(meal)}
-		onmealdelete={readOnly ? undefined : (meal) => void removeMeal(meal)}
+		onmealchange={readOnly ? undefined : saveMealChange}
+		onmealdelete={readOnly ? undefined : removeMeal}
 	/>
 	<MealCheckInDialog
 		bind:open={checkInOpen}

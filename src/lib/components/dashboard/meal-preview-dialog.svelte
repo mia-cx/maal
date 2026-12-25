@@ -39,9 +39,12 @@
 		meal: Meal | null;
 		open?: boolean;
 		householdMembers?: HouseholdMember[];
-		/** Without it, the meal can be read and scaled, but not changed. */
-		onmealchange?: (meal: Meal) => void;
-		onmealdelete?: (meal: Meal) => void;
+		/**
+		 * Without it, the meal can be read and scaled, but not changed. When it rejects, the editor
+		 * stays open with what was typed, and says why.
+		 */
+		onmealchange?: (meal: Meal) => unknown;
+		onmealdelete?: (meal: Meal) => unknown;
 		unitPreferences?: MeasurePreferences;
 	} = $props();
 
@@ -62,6 +65,8 @@
 	/** Below the `sm` breakpoint. */
 	const narrow = new IsMobile(640);
 	let deleteConfirmOpen = $state(false);
+	let saving = false;
+	let saveError = $state<string | null>(null);
 	let heroElement = $state<HTMLElement>();
 	let previewViewportHeight = $state(0);
 	let heroHeight = $state(0);
@@ -211,11 +216,19 @@
 		};
 	};
 
-	const saveMealDraft = () => {
+	const saveMealDraft = async () => {
 		const nextMeal = mealDraft();
-		if (!nextMeal) return;
-		onmealchange?.(nextMeal);
-		open = false;
+		if (!nextMeal || saving) return;
+		saving = true;
+		saveError = null;
+		try {
+			await onmealchange?.(nextMeal);
+			open = false;
+		} catch (error) {
+			saveError = error instanceof Error ? error.message : m.notice_change_not_saved();
+		} finally {
+			saving = false;
+		}
 	};
 
 	const openDeleteConfirm = () => {
@@ -223,9 +236,10 @@
 		deleteConfirmOpen = true;
 	};
 
-	const deleteMeal = () => {
+	/** The question stays open and shows the error when this rejects. */
+	const deleteMeal = async () => {
 		if (!meal) return;
-		onmealdelete?.(meal);
+		await onmealdelete?.(meal);
 		deleteConfirmOpen = false;
 		open = false;
 	};
@@ -252,7 +266,9 @@
 	});
 
 	$effect(() => {
-		if (!open) deleteConfirmOpen = false;
+		if (open) return;
+		deleteConfirmOpen = false;
+		saveError = null;
 	});
 
 	$effect(() => {
@@ -338,6 +354,9 @@
 
 {#snippet editFooter()}
 	<div class="flex flex-wrap items-center justify-between gap-x-3 px-4 py-3 sm:px-6 sm:py-4">
+		{#if saveError}
+			<p role="alert" class="w-full pb-2 text-sm text-destructive">{saveError}</p>
+		{/if}
 		<Button.Root variant="ghost" class="-ml-3" onclick={openDeleteConfirm}
 			>{m.plan_delete_meal()}</Button.Root
 		>
@@ -372,9 +391,11 @@
 						onclose={() => (open = false)}
 						footer={onmealchange ? editFooter : undefined}
 					>
+						<!-- With large text on a phone, the words need the width beside the close button. -->
+						<div class="sticky top-0 z-20 hidden h-19 bg-popover @max-[16rem]/sheet:block"></div>
 						<div
 							bind:this={heroElement}
-							class="grid items-center gap-x-8 gap-y-6 px-4 pt-8 pb-8 sm:grid-cols-[13rem_minmax(0,1fr)] sm:px-6 sm:pt-7"
+							class="grid items-center gap-x-8 gap-y-6 px-4 pt-8 pb-8 @max-[16rem]/sheet:pt-0 sm:grid-cols-[13rem_minmax(0,1fr)] sm:px-6 sm:pt-7"
 						>
 							<MealPlate
 								title={meal.title}
