@@ -53,32 +53,26 @@
 	} = $props();
 </script>
 
-<div class="grid gap-3">
-	<div>
-		<p class="text-xs font-medium">{m.settings_create_mcp_key()}</p>
-		<p class="text-xs text-muted-foreground">
-			{m.settings_choose_permissions_and_household_access()}
-		</p>
-	</div>
-	<label class="grid gap-1 text-xs font-medium">
+<div class="grid gap-6">
+	<label class="grid gap-1.5 text-sm font-semibold">
 		{m.settings_label()}
-		<Input bind:value={mcpKeyLabel} placeholder={m.settings_claude_on_my_laptop()} class="h-8" />
+		<Input bind:value={mcpKeyLabel} placeholder={m.settings_claude_on_my_laptop()} autofocus />
 	</label>
-	<label class="grid gap-1 text-xs font-medium">
-		Permission preset
+	<label class="grid gap-1.5 text-sm font-semibold">
+		{m.connect_access()}
 		<Select.Root
 			type="single"
 			value={mcpKeyPreset}
 			onValueChange={(value) => setMcpPreset((value ?? 'custom') as 'custom' | McpKeyPreset)}
 		>
-			<Select.Trigger class="!h-8 w-full text-xs">
-				{mcpKeyPreset === 'custom' ? 'Custom' : presetLabel(mcpKeyPreset)}
+			<Select.Trigger>
+				{presetLabel(mcpKeyPreset === 'custom' ? undefined : mcpKeyPreset)}
 			</Select.Trigger>
 			<Select.Content>
-				<Select.Item value="read_only_planner">Read-only planner</Select.Item>
-				<Select.Item value="meal_planner">Meal planner</Select.Item>
-				<Select.Item value="full_access">Full access</Select.Item>
-				<Select.Item value="custom">Custom</Select.Item>
+				{#each ['read_only_planner', 'meal_planner', 'full_access'] as const as preset (preset)}
+					<Select.Item value={preset}>{presetLabel(preset)}</Select.Item>
+				{/each}
+				<Select.Item value="custom">{presetLabel()}</Select.Item>
 			</Select.Content>
 		</Select.Root>
 	</label>
@@ -92,9 +86,7 @@
 		{mcpKeyHouseholdIds}
 		{toggleMcpHousehold}
 	/>
-	<div class="flex justify-end gap-2">
-		<Button variant="ghost" disabled={mcpKeyCreating} onclick={cancel}>{m.settings_cancel()}</Button
-		>
+	<div class="flex flex-wrap gap-2">
 		<Button
 			disabled={mcpKeyCreating ||
 				!mcpKeyLabel.trim() ||
@@ -102,7 +94,10 @@
 				(mcpKeyHouseholdKind === 'households' && !mcpKeyHouseholdIds.length)}
 			onclick={createMcpAccessKey}
 		>
-			{mcpKeyCreating ? 'Creating…' : 'Create MCP key'}
+			{mcpKeyCreating ? 'Creating…' : m.settings_create_mcp_key()}
+		</Button>
+		<Button variant="ghost" disabled={mcpKeyCreating} onclick={cancel}>
+			{m.settings_cancel()}
 		</Button>
 	</div>
 </div>

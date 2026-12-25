@@ -472,19 +472,24 @@
 
 	const revokeMcpAccessKey = async () => {
 		if (!view.activeProfile || !mcpKeyToRevoke) return;
-		const keyId = mcpKeyToRevoke.id;
+		const { id: keyId, label, signedIn } = mcpKeyToRevoke;
 		revokingMcpKeyId = keyId;
 		mcpError = null;
 		try {
 			await revokeMcpKey(database, view.activeProfile.profileId, keyId);
-			mcpKeys = mcpKeys.map((key) =>
-				key.id === keyId ? { ...key, revokedAt: new Date().toISOString() } : key
-			);
+			mcpKeys = signedIn
+				? mcpKeys.filter((key) => key.id !== keyId)
+				: mcpKeys.map((key) =>
+						key.id === keyId ? { ...key, revokedAt: new Date().toISOString() } : key
+					);
 			mcpRevokeOpen = false;
 			mcpKeyToRevoke = null;
-			mcpMessage = 'MCP key revoked.';
+			mcpMessage = signedIn ? m.settings_agent_disconnected({ label }) : 'MCP key revoked.';
 		} catch (cause) {
-			mcpError = mcpKeyErrorMessage(cause, m.settings_mcp_key_could_not_revoke);
+			mcpError = mcpKeyErrorMessage(
+				cause,
+				signedIn ? m.settings_agent_could_not_disconnect : m.settings_mcp_key_could_not_revoke
+			);
 		} finally {
 			revokingMcpKeyId = null;
 		}
@@ -517,7 +522,7 @@
 				{activeCategoryDetails.label()}
 			</h2>
 			<div
-				class="grid min-h-0 flex-1 content-start gap-12 overflow-y-auto px-5 pt-5 pb-10 md:px-6 md:pt-2"
+				class="grid min-h-0 flex-1 grid-cols-1 content-start gap-12 overflow-y-auto px-5 pt-5 pb-10 md:px-6 md:pt-2"
 			>
 				{#if navigationError}
 					<p class="text-sm text-destructive" role="alert">{navigationError}</p>
@@ -621,13 +626,23 @@
 
 <DeleteConfirmDialog
 	bind:open={mcpRevokeOpen}
-	title="Revoke MCP key?"
-	description={mcpKeyToRevoke
-		? `Clients using “${mcpKeyToRevoke.label}” will lose access immediately.`
-		: 'Clients using this MCP key will lose access immediately.'}
-	confirmLabel="Revoke key"
-	confirmingLabel="Revoking…"
-	cancelLabel="Keep key"
+	{...mcpKeyToRevoke?.signedIn
+		? {
+				title: m.settings_disconnect_agent_title({ label: mcpKeyToRevoke.label }),
+				description: m.settings_disconnect_agent_description({ label: mcpKeyToRevoke.label }),
+				confirmLabel: m.settings_disconnect(),
+				confirmingLabel: m.settings_disconnecting(),
+				cancelLabel: m.settings_keep_connected()
+			}
+		: {
+				title: 'Revoke MCP key?',
+				description: mcpKeyToRevoke
+					? `Clients using “${mcpKeyToRevoke.label}” will lose access immediately.`
+					: 'Clients using this MCP key will lose access immediately.',
+				confirmLabel: 'Revoke key',
+				confirmingLabel: 'Revoking…',
+				cancelLabel: 'Keep key'
+			}}
 	busy={Boolean(revokingMcpKeyId)}
 	error={mcpError}
 	onconfirm={revokeMcpAccessKey}

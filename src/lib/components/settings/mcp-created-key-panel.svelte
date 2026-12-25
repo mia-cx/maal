@@ -2,16 +2,25 @@
 	import * as m from '$lib/paraglide/messages';
 	import { Button } from '$lib/components/ui/button';
 
+	/** A new key, shown this once. `message` says how it got here, and then that it was copied. */
 	let {
 		createdMcpKey,
+		message,
+		error,
 		copyCreatedMcpKey
-	}: { createdMcpKey: string; copyCreatedMcpKey: () => void } = $props();
+	}: {
+		createdMcpKey: string;
+		message: string | null;
+		error: string | null;
+		copyCreatedMcpKey: () => void;
+	} = $props();
 </script>
 
-<div class="grid gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs">
-	<p class="font-medium">{m.settings_copy_this_mcp_key_now_it_will_not_be_shown_a()}</p>
-	<code class="rounded bg-background p-2 break-all">{createdMcpKey}</code>
-	<Button variant="secondary" size="sm" onclick={copyCreatedMcpKey}
-		>{m.settings_copy_mcp_key()}</Button
-	>
+<div class="grid justify-items-start gap-4 rounded-surface bg-field p-5">
+	<p class="font-medium text-pretty" role="status">
+		{message ?? m.settings_copy_this_mcp_key_now_it_will_not_be_shown_a()}
+	</p>
+	<code class="font-mono text-sm break-all">{createdMcpKey}</code>
+	{#if error}<p class="text-sm text-destructive" role="alert">{error}</p>{/if}
+	<Button onclick={copyCreatedMcpKey}>{m.settings_copy_mcp_key()}</Button>
 </div>

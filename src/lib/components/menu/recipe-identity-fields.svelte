@@ -13,7 +13,8 @@
 		image = $bindable(''),
 		prepTimeMinutes = $bindable(''),
 		cookTimeMinutes = $bindable(''),
-		recipeYield = $bindable('')
+		recipeYield = $bindable(''),
+		onupload
 	}: {
 		title: string;
 		description: string;
@@ -21,6 +22,8 @@
 		prepTimeMinutes: string;
 		cookTimeMinutes: string;
 		recipeYield: string;
+		/** Stores a photo and returns the value a recipe keeps for it. */
+		onupload?: (file: File) => Promise<string>;
 	} = $props();
 
 	const pickerId = $props.id();
@@ -62,9 +65,10 @@
 		</div>
 	</div>
 
-	{#if pickingPicture}
-		<div id={pickerId} class="sm:col-span-2"><RecipeImageField bind:image /></div>
-	{/if}
+	<!-- Hidden, not gone, so an upload finishes after someone closes it. -->
+	<div id={pickerId} hidden={!pickingPicture} class="sm:col-span-2">
+		<RecipeImageField bind:image {onupload} />
+	</div>
 
 	<label class="grid gap-1.5 text-sm font-semibold sm:col-span-2">
 		{m.menu_description()}

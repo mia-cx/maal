@@ -3,7 +3,7 @@
 	import UploadIcon from '@lucide/svelte/icons/upload';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
-	import { drawings, isDrawingImage, recipeImageSrc } from '$lib/menu/recipe-image';
+	import { drawings, isLinkImage, recipeImageSrc } from '$lib/menu/recipe-image';
 
 	/** Chooses a recipe's picture: a drawing from the library, a link, or an upload. The recipe's plate shows it live. */
 	let {
@@ -64,14 +64,14 @@
 			<Input
 				type="url"
 				placeholder="https://"
-				value={isDrawingImage(image) ? '' : image}
+				value={isLinkImage(image) ? image : ''}
 				oninput={(event) => (image = event.currentTarget.value)}
 			/>
 		</label>
 		{#if onupload}
 			<Button variant="secondary" disabled={uploading} onclick={() => fileInput.click()}>
 				<UploadIcon />
-				{m.menu_upload_photo()}
+				{uploading ? m.menu_uploading() : m.menu_upload_photo()}
 			</Button>
 		{/if}
 		<input

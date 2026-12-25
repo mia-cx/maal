@@ -1,5 +1,6 @@
 <script lang="ts">
 	import * as m from '$lib/paraglide/messages';
+	import { getLocale } from '$lib/paraglide/runtime';
 	import { Button } from '$lib/components/ui/button';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import { presetLabel, type McpKey } from '$lib/settings/mcp-key-model';
@@ -18,19 +19,52 @@
 		rerollMcpAccessKey: (key: McpKey) => void | Promise<void>;
 		confirmRevokeMcpKey: (key: McpKey) => void | Promise<void>;
 	} = $props();
+
+	const dateFormat = new Intl.DateTimeFormat(getLocale(), { dateStyle: 'medium' });
+	// An agent that signed in has one of the two levels its connect page offered.
+	const accessLabel = $derived(
+		keyRecord.signedIn && keyRecord.preset !== 'full_access'
+			? m.connect_read_only()
+			: presetLabel(keyRecord.preset)
+	);
 </script>
 
-<li class="flex items-center justify-between gap-3 px-3 py-2">
-	<div class="min-w-0">
-		<p class="truncate text-xs font-medium">{keyRecord.label}</p>
-		<p class="truncate text-xs text-muted-foreground">
-			{presetLabel(keyRecord.preset)} · {keyRecord.householdScope.kind === 'all'
+<li class="flex min-w-0 items-center gap-3">
+	<div class="min-w-0 flex-1 text-sm leading-snug text-muted-foreground">
+		<p class={['truncate text-[0.9375rem] font-medium', !keyRecord.revokedAt && 'text-foreground']}>
+			{keyRecord.label}
+		</p>
+		<p>
+			{accessLabel} · {keyRecord.householdScope.kind === 'all'
 				? 'All households'
-				: `${keyRecord.householdScope.householdIds.length} households`}
-			{#if keyRecord.revokedAt}
-				{m.settings_revoked()}{/if}
+				: keyRecord.householdScope.householdIds.length === 1
+					? '1 household'
+					: `${keyRecord.householdScope.householdIds.length} households`}
+		</p>
+		<p>
+			{keyRecord.signedIn ? m.settings_agent_signed_in() : m.settings_agent_uses_key()} · {keyRecord.revokedAt
+				? m.household_revoked()
+				: keyRecord.lastUsedAt
+					? m.settings_last_used({ date: dateFormat.format(new Date(keyRecord.lastUsedAt)) })
+					: m.settings_not_used_yet()}
 		</p>
 	</div>
+	{#if keyRecord.signedIn}
+		<Button
+			variant="secondary"
+			size="sm"
+			disabled={revokingMcpKeyId === keyRecord.id}
+			aria-label={m.settings_disconnect_agent({ label: keyRecord.label })}
+			onclick={() => confirmRevokeMcpKey(keyRecord)}
+		>
+			{m.settings_disconnect()}
+		</Button>
+	{:else if !keyRecord.revokedAt}
+		{@render keyActions()}
+	{/if}
+</li>
+
+{#snippet keyActions()}
 	<DropdownMenu.Root>
 		<DropdownMenu.Trigger>
 			{#snippet child({ props })}
@@ -39,12 +73,11 @@
 					type="button"
 					variant="ghost"
 					size="icon-sm"
-					disabled={Boolean(keyRecord.revokedAt) ||
-						rerollingMcpKeyId === keyRecord.id ||
-						revokingMcpKeyId === keyRecord.id}
+					class="text-muted-foreground"
+					disabled={rerollingMcpKeyId === keyRecord.id || revokingMcpKeyId === keyRecord.id}
 					aria-label={`Open actions for ${keyRecord.label}`}
 				>
-					<EllipsisIcon class="size-4" />
+					<EllipsisIcon />
 				</Button>
 			{/snippet}
 		</DropdownMenu.Trigger>
@@ -52,10 +85,9 @@
 			<DropdownMenu.Item onclick={() => rerollMcpAccessKey(keyRecord)}>
 				{rerollingMcpKeyId === keyRecord.id ? 'Rerolling…' : 'Reroll key'}
 			</DropdownMenu.Item>
-			<DropdownMenu.Separator />
 			<DropdownMenu.Item variant="destructive" onclick={() => confirmRevokeMcpKey(keyRecord)}>
 				{revokingMcpKeyId === keyRecord.id ? 'Revoking…' : 'Revoke key'}
 			</DropdownMenu.Item>
 		</DropdownMenu.Content>
 	</DropdownMenu.Root>
-</li>
+{/snippet}

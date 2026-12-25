@@ -45,12 +45,13 @@ export type DrawingId = keyof typeof drawingNames;
 const isDrawingId = (id: string): id is DrawingId => Object.hasOwn(drawingNames, id);
 
 export const drawingImage = (id: DrawingId): string => `${drawingScheme}${id}`;
-export const isDrawingImage = (image: string): boolean => image.startsWith(drawingScheme);
+/** Whether the stored value is a web address, and not one of Maal's own names for a picture. */
+export const isLinkImage = (image: string): boolean => !/^maal-\w+:/.test(image);
 
 /** Where to load a stored image from. An unknown drawing has no picture, so the plate shows its china. */
 export const recipeImageSrc = (image: string | null | undefined): string | undefined => {
 	if (!image) return;
-	if (!isDrawingImage(image)) return image;
+	if (isLinkImage(image)) return image;
 	const id = image.slice(drawingScheme.length);
 	return isDrawingId(id) ? `/dishes/${id}.svg` : undefined;
 };

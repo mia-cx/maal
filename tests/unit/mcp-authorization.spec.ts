@@ -213,10 +213,12 @@ describe('MCP request authorization', () => {
 		} catch (error) {
 			cause = error;
 		}
-		const response = mcpAuthorizationResponse(cause);
+		const response = mcpAuthorizationResponse(cause, 'https://maal.test');
 		expect(response.status).toBe(401);
 		expect(response.headers.get('cache-control')).toBe('no-store');
-		expect(response.headers.get('www-authenticate')).toContain('invalid_token');
+		expect(response.headers.get('www-authenticate')).toBe(
+			'Bearer realm="Maal MCP", error="invalid_token", resource_metadata="https://maal.test/.well-known/oauth-protected-resource/mcp"'
+		);
 		expect(await response.text()).not.toContain(querySecret);
 	});
 
@@ -227,7 +229,8 @@ describe('MCP request authorization', () => {
 				environment: environment(),
 				now: MCP_TEST_NOW,
 				membershipProvider: { listActiveMemberships: async () => [membership()] }
-			}).catch((cause: unknown) => cause)
+			}).catch((cause: unknown) => cause),
+			'https://maal.test'
 		);
 		expect(response.status).toBe(401);
 		expect(await response.json()).toEqual({

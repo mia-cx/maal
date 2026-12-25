@@ -3,6 +3,7 @@
 	import McpCreatedKeyPanel from '$lib/components/settings/mcp-created-key-panel.svelte';
 	import McpKeyForm from '$lib/components/settings/mcp-key-form.svelte';
 	import McpKeyList from '$lib/components/settings/mcp-key-list.svelte';
+	import SettingsGroup from '$lib/components/settings-group.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import type {
 		McpKey,
@@ -76,11 +77,13 @@
 	} = $props();
 
 	let mcpServerCopyError = $state<string | null>(null);
+	let mcpServerCopied = $state(false);
 
 	const copyMcpServerUrl = async () => {
 		mcpServerCopyError = null;
 		try {
 			await navigator.clipboard.writeText(mcpServerUrl);
+			mcpServerCopied = true;
 		} catch (cause) {
 			console.error('Failed to copy MCP server URL', cause);
 			mcpServerCopyError = 'Could not copy the MCP server address.';
@@ -88,35 +91,13 @@
 	};
 </script>
 
-<div class="grid max-w-lg gap-5 text-sm">
-	<div class="grid gap-2 rounded-md border border-border bg-muted/30 p-3">
-		<div class="flex items-start justify-between gap-3">
-			<div>
-				<p class="text-xs font-medium">{m.settings_mcp_server_address()}</p>
-				<p class="text-xs text-muted-foreground">
-					{m.settings_use_this_url_when_connecting_claude_desktop_()}
-				</p>
-			</div>
-			<Button variant="secondary" size="sm" onclick={copyMcpServerUrl}>{m.settings_copy()}</Button>
-		</div>
-		<code class="overflow-x-auto rounded bg-background px-2 py-1.5 text-xs">{mcpServerUrl}</code>
-		{#if mcpServerCopyError}<p class="text-xs text-destructive">{mcpServerCopyError}</p>{/if}
-	</div>
+{#snippet problem()}
+	{#if mcpError}<p class="text-sm text-destructive" role="alert">{mcpError}</p>{/if}
+{/snippet}
 
-	<McpKeyList
-		{mcpKeys}
-		{mcpKeysBusy}
-		{rerollingMcpKeyId}
-		{revokingMcpKeyId}
-		{loadMcpKeys}
-		{rerollMcpAccessKey}
-		{confirmRevokeMcpKey}
-		openCreateForm={() => (mcpKeyFormOpen = true)}
-	/>
-	{#if createdMcpKey}
-		<McpCreatedKeyPanel {createdMcpKey} {copyCreatedMcpKey} />
-	{/if}
-	{#if mcpKeyFormOpen}
+{#if mcpKeyFormOpen}
+	<!-- In place of the list, so there is one thing to do. -->
+	<SettingsGroup title={m.settings_create_mcp_key()}>
 		<McpKeyForm
 			bind:mcpKeyLabel
 			bind:mcpKeyPreset
@@ -136,7 +117,43 @@
 			cancel={() => (mcpKeyFormOpen = false)}
 			{createMcpAccessKey}
 		/>
+		{@render problem()}
+	</SettingsGroup>
+{:else}
+	{#if createdMcpKey}
+		<McpCreatedKeyPanel {createdMcpKey} message={mcpMessage} error={mcpError} {copyCreatedMcpKey} />
 	{/if}
-	{#if mcpMessage}<p class="text-xs text-muted-foreground">{mcpMessage}</p>{/if}
-	{#if mcpError}<p class="text-xs text-destructive">{mcpError}</p>{/if}
-</div>
+	<SettingsGroup title={m.settings_mcp_server_address()}>
+		<p class="max-w-prose text-pretty text-muted-foreground">{m.settings_mcp_address_hint()}</p>
+		<div class="flex items-center gap-2">
+			<code
+				class="flex h-11 min-w-0 flex-1 items-center overflow-x-auto rounded-control bg-field px-4 font-mono text-sm whitespace-nowrap"
+				>{mcpServerUrl}</code
+			>
+			<Button variant="secondary" onclick={copyMcpServerUrl}>
+				{mcpServerCopied ? m.household_invite_copied() : m.settings_copy()}
+			</Button>
+		</div>
+		{#if mcpServerCopyError}
+			<p class="text-sm text-destructive" role="alert">{mcpServerCopyError}</p>
+		{/if}
+	</SettingsGroup>
+	<SettingsGroup title={m.settings_connected_agents()}>
+		<McpKeyList
+			{mcpKeys}
+			{mcpKeysBusy}
+			{rerollingMcpKeyId}
+			{revokingMcpKeyId}
+			{loadMcpKeys}
+			{rerollMcpAccessKey}
+			{confirmRevokeMcpKey}
+			openCreateForm={() => (mcpKeyFormOpen = true)}
+		/>
+		{#if !createdMcpKey}
+			{#if mcpMessage}
+				<p class="text-sm text-muted-foreground" role="status">{mcpMessage}</p>
+			{/if}
+			{@render problem()}
+		{/if}
+	</SettingsGroup>
+{/if}

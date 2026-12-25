@@ -24,6 +24,8 @@ const PublicMcpKeySchema = Schema.Struct({
 	expiresAt: NullableString,
 	revokedAt: NullableString,
 	lastUsedAt: NullableString,
+	// Missing from a Worker that is older than this page, during a deploy. It only knew pasted keys.
+	signedIn: Schema.optionalWith(Schema.Boolean, { default: () => false }),
 	householdScope: Schema.Union(
 		Schema.Struct({ kind: Schema.Literal('all') }),
 		Schema.Struct({ kind: Schema.Literal('households'), householdIds: Schema.Array(Schema.String) })
@@ -73,7 +75,8 @@ const toUiKey = (record: PublicMcpKey): McpKey => ({
 	createdAt: record.createdAt,
 	expiresAt: record.expiresAt,
 	revokedAt: record.revokedAt,
-	lastUsedAt: record.lastUsedAt
+	lastUsedAt: record.lastUsedAt,
+	signedIn: record.signedIn
 });
 
 const summaryToUiKey = (record: McpKeySummaryRecord): McpKey => ({
@@ -90,7 +93,8 @@ const summaryToUiKey = (record: McpKeySummaryRecord): McpKey => ({
 	createdAt: record.createdAt,
 	expiresAt: record.expiresAt,
 	revokedAt: record.revokedAt,
-	lastUsedAt: record.lastUsedAt
+	lastUsedAt: record.lastUsedAt,
+	signedIn: record.signedIn ?? false
 });
 
 const toLocalSummary = (ownerUserId: string, record: PublicMcpKey): McpKeySummaryRecord => ({
@@ -108,7 +112,8 @@ const toLocalSummary = (ownerUserId: string, record: PublicMcpKey): McpKeySummar
 	createdAt: record.createdAt as `${string}Z`,
 	expiresAt: record.expiresAt as `${string}Z` | null,
 	revokedAt: record.revokedAt as `${string}Z` | null,
-	lastUsedAt: record.lastUsedAt as `${string}Z` | null
+	lastUsedAt: record.lastUsedAt as `${string}Z` | null,
+	signedIn: record.signedIn
 });
 
 const request = async (
@@ -153,6 +158,7 @@ export const listCachedMcpKeys = async (
 	return (
 		await database.mcpKeySummaries.where('ownerUserId').equals(profile.workosUserId).toArray()
 	)
+		.filter(({ signedIn, revokedAt }) => !signedIn || revokedAt === null)
 		.toSorted((left, right) => right.createdAt.localeCompare(left.createdAt))
 		.map(summaryToUiKey);
 };

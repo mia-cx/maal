@@ -26,6 +26,7 @@ interface McpKeyRow {
 	expires_at: string | null;
 	revoked_at: string | null;
 	last_used_at: string | null;
+	oauth_client_id: string | null;
 }
 
 const scopeSet = new Set<string>(MAAL_API_SCOPES);
@@ -64,13 +65,16 @@ const bufferToHex = (buffer: ArrayBuffer): string =>
 export const hashMcpKey = async (rawKey: string): Promise<string> =>
 	bufferToHex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(rawKey)));
 
-const randomKey = (): string => {
+/** A secret with 256 random bits. The prefix says what it is, also to tools that scan for leaks. */
+export const randomMcpSecret = (prefix: string): string => {
 	const bytes = new Uint8Array(32);
 	crypto.getRandomValues(bytes);
-	return `${MCP_KEY_PREFIX}${bytesToBase64Url(bytes)}`;
+	return `${prefix}${bytesToBase64Url(bytes)}`;
 };
 
-const decodeScopes = (encoded: string): readonly MaalApiScope[] => {
+const randomKey = (): string => randomMcpSecret(MCP_KEY_PREFIX);
+
+export const decodeScopes = (encoded: string): readonly MaalApiScope[] => {
 	const decoded = Effect.runSync(decodeMcpScopes(encoded));
 	if (!decoded.every((scope) => scopeSet.has(scope))) throw new TypeError('Invalid MCP scope row.');
 	return Schema.decodeUnknownSync(Schema.Array(Schema.Literal(...MAAL_API_SCOPES)))(decoded);
@@ -97,7 +101,8 @@ const recordFromRow = async (database: D1Database, row: McpKeyRow): Promise<McpK
 	createdAt: row.created_at,
 	expiresAt: row.expires_at,
 	revokedAt: row.revoked_at,
-	lastUsedAt: row.last_used_at
+	lastUsedAt: row.last_used_at,
+	signedIn: row.oauth_client_id !== null
 });
 
 const publicRecord = (record: McpKeyRecord): PublicMcpKey => ({
@@ -111,6 +116,7 @@ const publicRecord = (record: McpKeyRecord): PublicMcpKey => ({
 	expiresAt: record.expiresAt,
 	revokedAt: record.revokedAt,
 	lastUsedAt: record.lastUsedAt,
+	signedIn: record.signedIn,
 	householdScope:
 		record.grantMode === 'all'
 			? { kind: 'all' }
@@ -154,10 +160,10 @@ export class McpKeyRepository {
 					  expires_at, revoked_at, last_used_at)
 					 SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL
 					 WHERE (SELECT COUNT(*) FROM mcp_keys
-					        WHERE owner_user_id = ? AND revoked_at IS NULL
+					        WHERE owner_user_id = ? AND oauth_client_id IS NULL AND revoked_at IS NULL
 					        AND (expires_at IS NULL OR expires_at > ?)) < ?
 					   AND (SELECT COUNT(*) FROM mcp_keys
-					        WHERE owner_user_id = ? AND created_at >= ?) < ?`
+					        WHERE owner_user_id = ? AND oauth_client_id IS NULL AND created_at >= ?) < ?`
 				)
 				.bind(
 					id,
@@ -195,6 +201,75 @@ export class McpKeyRepository {
 		return { key: rawKey, record: publicRecord(record) };
 	}
 
+	/**
+	 * The writes that store a connection for an agent that signed in. They do nothing unless the
+	 * request's one answer names this connection. The person approves each one after a fresh sign-in,
+	 * so the key limits don't apply.
+	 */
+	async connectStatements(input: {
+		connectionId: string;
+		ownerUserId: string;
+		clientId: string;
+		clientName: string;
+		preset: McpKeyPreset | null;
+		scopes: readonly MaalApiScope[];
+		householdIds: readonly string[];
+		expiresAt: string;
+		now: string;
+	}): Promise<D1PreparedStatement[]> {
+		if (input.scopes.length === 0 || input.householdIds.length === 0) {
+			throw new TypeError('A connection needs a scope and a household.');
+		}
+		return [
+			this.database
+				.prepare(
+					`INSERT INTO mcp_keys
+					 (id, owner_user_id, key_hash, label, preset, grant_mode, scopes, created_at, expires_at,
+					  oauth_client_id)
+					 SELECT ?1, ?2, ?3, ?4, ?5, 'selected', ?6, ?7, ?8, ?9
+					 WHERE EXISTS (SELECT 1 FROM mcp_oauth_answers WHERE connection_id = ?1)`
+				)
+				.bind(
+					input.connectionId,
+					input.ownerUserId,
+					// The hash of a key nobody ever sees, so no pasted key opens this connection.
+					await hashMcpKey(randomKey()),
+					input.clientName,
+					input.preset,
+					Effect.runSync(encodeMcpScopes(input.scopes)),
+					input.now,
+					input.expiresAt,
+					input.clientId
+				),
+			...input.householdIds.map((householdId) =>
+				this.database
+					.prepare(
+						`INSERT INTO mcp_key_households (key_id, household_id)
+						 SELECT ?1, ?2 WHERE EXISTS (SELECT 1 FROM mcp_keys WHERE id = ?1)`
+					)
+					.bind(input.connectionId, householdId)
+			)
+		];
+	}
+
+	/** The connection behind an access token, if the token is current and was issued for `resource`. */
+	async byAccessToken(
+		rawToken: string,
+		resource: string,
+		now: string
+	): Promise<McpKeyRecord | null> {
+		const row = await this.database
+			.prepare(
+				`SELECT connection.* FROM mcp_oauth_tokens token
+				 JOIN mcp_keys connection ON connection.id = token.connection_id
+				 WHERE token.token_hash = ? AND token.kind = 'access'
+				 AND token.resource = ? AND token.expires_at > ?`
+			)
+			.bind(await hashMcpKey(rawToken), resource, now)
+			.first<McpKeyRow>();
+		return row ? recordFromRow(this.database, row) : null;
+	}
+
 	async byRawKey(rawKey: string): Promise<McpKeyRecord | null> {
 		const row = await this.database
 			.prepare('SELECT * FROM mcp_keys WHERE key_hash = ?')
@@ -211,11 +286,19 @@ export class McpKeyRepository {
 		return row ? recordFromRow(this.database, row) : null;
 	}
 
-	async list(ownerUserId: string): Promise<readonly PublicMcpKey[]> {
+	/** Every key, and every agent that signed in and still has access. */
+	async list(
+		ownerUserId: string,
+		now = new Date().toISOString()
+	): Promise<readonly PublicMcpKey[]> {
 		const rows = (
 			await this.database
-				.prepare('SELECT * FROM mcp_keys WHERE owner_user_id = ? ORDER BY created_at DESC')
-				.bind(ownerUserId)
+				.prepare(
+					`SELECT * FROM mcp_keys WHERE owner_user_id = ?
+					 AND (oauth_client_id IS NULL OR (revoked_at IS NULL AND expires_at > ?))
+					 ORDER BY created_at DESC`
+				)
+				.bind(ownerUserId, now)
 				.all<McpKeyRow>()
 		).results;
 		return Promise.all(
@@ -257,9 +340,9 @@ export class McpKeyRepository {
 					 SELECT ?, owner_user_id, ?, label, preset, grant_mode, scopes, ?,
 					        expires_at, NULL, NULL
 					 FROM mcp_keys
-					 WHERE id = ? AND owner_user_id = ? AND revoked_at IS NULL
+					 WHERE id = ? AND owner_user_id = ? AND oauth_client_id IS NULL AND revoked_at IS NULL
 					 AND (SELECT COUNT(*) FROM mcp_keys
-					      WHERE owner_user_id = ? AND created_at >= ?) < ?`
+					      WHERE owner_user_id = ? AND oauth_client_id IS NULL AND created_at >= ?) < ?`
 				)
 				.bind(
 					nextId,
@@ -289,7 +372,8 @@ export class McpKeyRepository {
 		const record = await this.byId(ownerUserId, nextId);
 		if (!record) {
 			const source = await this.byId(ownerUserId, id);
-			if (source?.revokedAt === null) throw new McpKeyLimitError('key_creation_rate_limit');
+			if (source?.signedIn === false && source.revokedAt === null)
+				throw new McpKeyLimitError('key_creation_rate_limit');
 			return null;
 		}
 		return { key: rawKey, record: publicRecord(record) };
@@ -307,9 +391,10 @@ export class McpKeyRepository {
 			(await this.database
 				.prepare(
 					`SELECT
-					 (SELECT COUNT(*) FROM mcp_keys WHERE owner_user_id = ? AND revoked_at IS NULL
-					  AND (expires_at IS NULL OR expires_at > ?)) AS active,
-					 (SELECT COUNT(*) FROM mcp_keys WHERE owner_user_id = ? AND created_at >= ?) AS recent`
+					 (SELECT COUNT(*) FROM mcp_keys WHERE owner_user_id = ? AND oauth_client_id IS NULL
+					  AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)) AS active,
+					 (SELECT COUNT(*) FROM mcp_keys WHERE owner_user_id = ? AND oauth_client_id IS NULL
+					  AND created_at >= ?) AS recent`
 				)
 				.bind(ownerUserId, now, ownerUserId, creationCutoff)
 				.first<{ active: number; recent: number }>()) ?? { active: 0, recent: 0 }
