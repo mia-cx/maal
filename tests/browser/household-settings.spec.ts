@@ -1,7 +1,7 @@
 import Dexie from 'dexie';
 import { uuidv7 } from 'uuidv7';
 import { afterEach, expect, test, vi } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 
 import { openMaalDatabase, type MaalDatabase } from '$lib/client/local/database.js';
@@ -150,13 +150,13 @@ test('saves the prototype locale and timezone choices and preserves household se
 		});
 
 	const appliances = screen.getByRole('heading', { name: 'Appliances', exact: true });
-	const aliases = screen.getByRole('heading', { name: 'Aliases & overrides' });
+	const names = screen.getByRole('heading', { name: 'Units and names' });
 	const members = screen.getByRole('heading', { name: 'Members' });
-	await expect.element(aliases).toBeVisible();
-	expect(appliances.element().compareDocumentPosition(aliases.element())).toBe(
+	await expect.element(names).toBeVisible();
+	expect(members.element().compareDocumentPosition(appliances.element())).toBe(
 		Node.DOCUMENT_POSITION_FOLLOWING
 	);
-	expect(aliases.element().compareDocumentPosition(members.element())).toBe(
+	expect(appliances.element().compareDocumentPosition(names.element())).toBe(
 		Node.DOCUMENT_POSITION_FOLLOWING
 	);
 	await expect.element(screen.getByRole('heading', { name: 'Billing' })).not.toBeInTheDocument();
@@ -295,7 +295,7 @@ test('copies a shareable invite URL', async () => {
 	const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
 
 	const screen = await render(HouseholdSettings, { database, profileId, householdId });
-	await screen.getByRole('button', { name: 'Invite people to your household' }).click();
+	await screen.getByRole('button', { name: 'Invite people' }).click();
 	await page.getByRole('button', { name: 'Create invite link' }).click();
 	await page.getByRole('button', { name: 'Copy URL' }).click();
 
@@ -326,4 +326,44 @@ test('deletes a local-only household on this device without contacting the serve
 
 	await expect.poll(() => database.households.get(localHousehold.householdId)).toBeUndefined();
 	expect(fetch).not.toHaveBeenCalled();
+});
+
+test('a role that could not be saved goes back, and says so in that row', async () => {
+	const { database, profileId } = await seed({
+		members: [membership('user_alice', 'admin'), membership('user_noor', 'child')]
+	});
+	vi.spyOn(window, 'fetch').mockResolvedValue(new Response(null, { status: 503 }));
+	const screen = await render(HouseholdSettings, { database, profileId, householdId });
+	const role = screen.getByRole('combobox', { name: /^Role for/ });
+	await expect.element(role).toHaveValue('child');
+
+	await role.selectOptions('admin');
+
+	const row = screen.getByRole('listitem').nth(1);
+	await expect.element(row.getByRole('alert')).toBeVisible();
+	await expect.element(role).toHaveValue('child');
+	await expect.element(role).toBeEnabled();
+});
+
+test('holding Enter on Delete household only opens the question, on Cancel', async () => {
+	const localHousehold = household({ householdId: uuidv7(), localOnly: true });
+	const { database, profileId } = await seed({
+		household: localHousehold,
+		members: [membership('user_alice', 'admin', { source: 'localFork' })]
+	});
+	const screen = await render(HouseholdSettings, {
+		database,
+		profileId,
+		householdId: localHousehold.householdId
+	});
+	const trigger = screen.getByRole('button', { name: 'Delete household' });
+	await expect.element(trigger).toBeVisible();
+	(trigger.element() as HTMLElement).focus();
+
+	// The key repeats 40 times before it is let go.
+	await userEvent.keyboard('{Enter>40/}');
+
+	const dialog = page.getByRole('dialog', { name: 'Delete household?' });
+	await expect.element(dialog.getByRole('button', { name: 'Cancel' })).toHaveFocus();
+	await expect(database.households.get(localHousehold.householdId)).resolves.toBeDefined();
 });

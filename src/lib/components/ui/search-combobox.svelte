@@ -21,6 +21,7 @@
 
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 
 	import { Button } from '$lib/components/ui/button';
 	import * as Command from '$lib/components/ui/command';
@@ -160,11 +161,13 @@
 			<Button
 				{...props}
 				type="button"
-				variant="outline"
-				size="lg"
+				variant="secondary"
 				{disabled}
 				aria-label={label && (value ? `${label}: ${displayValue}` : label)}
-				class={cn('h-8 w-full justify-between px-2 font-normal', className)}
+				class={cn(
+					'w-full min-w-0 justify-between px-[min(1rem,4.5vw)] text-left text-base leading-tight font-normal',
+					className
+				)}
 				onkeydown={(event: KeyboardEvent) => {
 					if (event.key.length !== 1 || event.ctrlKey || event.metaKey || event.altKey) return;
 					// A space opens the closed field, like any button.
@@ -175,18 +178,26 @@
 					startedTyping = true;
 				}}
 			>
-				<span class={cn('truncate', !value && 'text-muted-foreground')}>{displayValue}</span>
-				<span aria-hidden="true" class="ml-2 text-muted-foreground">⌄</span>
+				<span class={cn('min-w-0', !value && 'text-muted-foreground')}>{displayValue}</span>
+				<!-- A field for text looks like the ones beside it. -->
+				{#if !freeText}<ChevronDownIcon class="text-muted-foreground" />{/if}
 			</Button>
 		{/snippet}
 	</Popover.Trigger>
 	<Popover.Content
 		align="start"
-		class="w-[var(--bits-popover-anchor-width)] min-w-56 gap-0 p-0"
+		class="w-[var(--bits-popover-anchor-width)] min-w-[min(18rem,calc(100vw-1rem))] gap-0 p-0"
 		onOpenAutoFocus={(event) => {
 			event.preventDefault();
 			input?.focus();
 			if (!startedTyping) input?.select();
+			// The list gets its height a moment after it opens. Then the current option can come into view.
+			requestAnimationFrame(() =>
+				input
+					?.closest('[data-slot="command"]')
+					?.querySelector('[aria-selected="true"]')
+					?.scrollIntoView({ block: 'nearest' })
+			);
 		}}
 	>
 		{#if step}
@@ -204,21 +215,24 @@
 						dismiss();
 					}}
 				/>
-				<Command.List>
-					{#if shown.length === 0 && !canAdd}
-						<p class="py-6 text-center text-sm">{emptyText}</p>
-					{/if}
-					{#each shown as option (option.value)}
-						<Command.Item value={option.value} onSelect={() => pick(option)}>
-							<span class="truncate">{labelOf(option)}</span>
-						</Command.Item>
-					{/each}
-					{#if canAdd}
-						<Command.Item value={`add ${typedName}`} onSelect={() => void add()}>
-							<span class="truncate">{addLabel?.(typedName) ?? typedName}</span>
-						</Command.Item>
-					{/if}
-				</Command.List>
+				{#if shown.length === 0 && !canAdd}
+					<p class="px-4 py-5 text-center text-sm text-muted-foreground" role="status">
+						{emptyText}
+					</p>
+				{:else}
+					<Command.List>
+						{#each shown as option (option.value)}
+							<Command.Item value={option.value} onSelect={() => pick(option)}>
+								<span class="min-w-0 wrap-anywhere">{labelOf(option)}</span>
+							</Command.Item>
+						{/each}
+						{#if canAdd}
+							<Command.Item value={`add ${typedName}`} onSelect={() => void add()}>
+								<span class="min-w-0 wrap-anywhere">{addLabel?.(typedName) ?? typedName}</span>
+							</Command.Item>
+						{/if}
+					</Command.List>
+				{/if}
 			</Command.Root>
 			{#if canAdd}{@render addOptions?.()}{/if}
 		{/if}

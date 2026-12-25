@@ -16,17 +16,19 @@
 </script>
 
 <section class="min-w-0" aria-labelledby={headingId}>
-	<div class="flex items-center justify-between gap-3">
+	<div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
 		<h3 id={headingId} class="text-lg">{m.menu_ingredients()}</h3>
 		<div class="flex items-center gap-1">
 			<button
 				type="button"
 				aria-label={m.plan_fewer_servings()}
 				disabled={servings <= 1}
-				class="grid size-10 place-items-center rounded-full bg-muted hover:bg-accent disabled:opacity-40"
+				class="grid size-[min(2.75rem,16vw)] shrink-0 place-items-center rounded-full bg-field transition-colors hover:bg-field-hover disabled:opacity-40"
 				onclick={() => setServings(servings - 1)}><MinusIcon class="size-4" /></button
 			>
-			<label class="flex items-baseline gap-1.5 pl-2 text-sm font-medium text-muted-foreground">
+			<label
+				class="flex items-baseline gap-1.5 pl-[min(0.5rem,2vw)] text-sm font-medium text-muted-foreground"
+			>
 				{m.plan_serves()}
 				<input
 					type="number"
@@ -35,21 +37,21 @@
 					inputmode="numeric"
 					value={servings}
 					oninput={(event) => setServings(event.currentTarget.valueAsNumber)}
-					class="w-9 [appearance:textfield] border-0 bg-transparent p-0 text-center text-xl font-bold text-foreground tabular-nums [&::-webkit-inner-spin-button]:appearance-none"
+					class="w-[min(2.25rem,14vw)] border-0 bg-transparent p-0 text-center text-xl font-bold text-foreground tabular-nums"
 				/>
 			</label>
 			<button
 				type="button"
 				aria-label={m.plan_more_servings()}
-				class="grid size-10 place-items-center rounded-full bg-muted hover:bg-accent"
+				class="grid size-[min(2.75rem,16vw)] shrink-0 place-items-center rounded-full bg-field transition-colors hover:bg-field-hover"
 				onclick={() => setServings(servings + 1)}><PlusIcon class="size-4" /></button
 			>
 		</div>
 	</div>
 	{#if ingredients.length > 0}
-		<ul class="mt-2 divide-y divide-border text-base leading-snug tabular-nums">
+		<ul class="mt-3 grid gap-3 text-base leading-snug tabular-nums">
 			{#each ingredients as ingredient, index (index)}
-				<li class="py-2.5">{ingredient}</li>
+				<li>{ingredient}</li>
 			{/each}
 		</ul>
 	{:else}

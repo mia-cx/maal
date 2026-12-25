@@ -60,14 +60,9 @@ trace.
 The first 10,000-recipe run exposed a real 4.78-second all-card DOM replacement. The menu now keeps an accessible
 120-card window and uses a bounded top-result heap. The final measured search is 25 ms with no observed long task.
 
-## Prototype UI and interaction preservation
+## UI and interaction preservation
 
-`pnpm proof:prototype-ui`
-
-- 10 core files match the prototype authority byte-for-byte, including the custom scroll SDK, schedule header,
-  multi-day schedule, meal pool, drag/drop behavior, keyboard navigation, meal preview, and focused check-in.
-- 10 local-first rewrite surfaces required for the same product composition are present.
-- Scroll SDK and schedule keyboard unit coverage passes 11/11.
+Scroll SDK and schedule keyboard unit coverage passes 11/11.
 
 `tests/product-proof/ui-preservation.proof.ts` stores 33 deterministic Chromium screenshots:
 

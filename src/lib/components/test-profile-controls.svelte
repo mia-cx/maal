@@ -35,7 +35,7 @@
 </script>
 
 {#if as === 'button'}
-	<Button class="justify-self-center" disabled={pending} onclick={() => void run(openTestProfile)}
+	<Button variant="secondary" disabled={pending} onclick={() => void run(openTestProfile)}
 		>Use a test profile</Button
 	>
 {:else if present === false}

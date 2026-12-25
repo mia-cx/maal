@@ -22,8 +22,8 @@
 	data-sidebar="trigger"
 	data-slot="sidebar-trigger"
 	variant="ghost"
-	size="icon-sm"
-	class={cn('cn-sidebar-trigger size-9 [&_svg]:size-4', className)}
+	size="icon"
+	class={cn('cn-sidebar-trigger', className)}
 	type="button"
 	onclick={(e) => {
 		onclick?.(e);

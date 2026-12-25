@@ -146,7 +146,7 @@ const foodsInstalled = (page: Page) => whenStored(page, 'meta', 'taxonomySeedVer
 
 test('adds a missing food and unit while editing a recipe offline', async ({ context, page }) => {
 	await page.goto('/menu');
-	await expect(page.getByRole('button', { name: 'Add recipe' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Sign in to save your recipes' })).toBeVisible();
 	await page.evaluate(seed, databaseName);
 	await page.reload();
 	await foodsInstalled(page);
@@ -231,7 +231,7 @@ test('an ingredient typed before the foods arrive is saved, and finds its food l
 		};
 	});
 	await page.goto('/menu');
-	await expect(page.getByRole('button', { name: 'Add recipe' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Sign in to save your recipes' })).toBeVisible();
 	await page.evaluate(seed, databaseName);
 	await page.reload();
 	await page.getByRole('button', { name: 'Add recipe' }).click();

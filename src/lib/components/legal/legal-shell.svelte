@@ -1,9 +1,8 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import type { Component } from 'svelte';
-	import MarketingShell from '$lib/components/marketing/marketing-shell.svelte';
+	import LegalPage from '$lib/components/legal/legal-page.svelte';
 	import type { LegalPolicyVersion } from '$lib/legal/types';
-	import { localizeHref } from '$lib/paraglide/runtime';
 
 	let {
 		document,
@@ -16,37 +15,27 @@
 	let Content = $derived(content);
 </script>
 
-<MarketingShell>
-	<article class="container mx-auto grid max-w-3xl gap-8 px-4 pt-28 pb-12 md:pt-32 md:pb-16">
-		<header class="grid gap-3">
-			<nav class="flex flex-wrap gap-x-4 gap-y-2 text-sm font-medium text-muted-foreground">
-				<a href={resolve(localizeHref('/') as '/')} class="hover:text-foreground">← Back home</a>
-				<a href={resolve('/legal')} class="hover:text-foreground">Legal index</a>
-				<a
-					href={resolve('/legal/[policy]/archive', { policy: document.policy })}
-					class="hover:text-foreground">Archive</a
+<LegalPage
+	title={document.title}
+	links={[
+		{ label: 'Legal index', href: resolve('/legal') },
+		{ label: 'Archive', href: resolve('/legal/[policy]/archive', { policy: document.policy }) }
+	]}
+>
+	<div class="grid gap-6">
+		{#if document.archived}
+			<p class="rounded-control bg-field px-5 py-3 text-base">
+				This is an archived version. <a
+					class="font-semibold underline underline-offset-4"
+					href={resolve('/legal/[policy]', { policy: document.policy })}
+					>View the current version.</a
 				>
-			</nav>
-
-			{#if document.archived}
-				<p class="rounded-md border border-border bg-muted px-3 py-2 text-sm text-muted-foreground">
-					This is an archived version. <a
-						class="font-medium text-foreground underline"
-						href={resolve('/legal/[policy]', { policy: document.policy })}
-						>View the current version.</a
-					>
-				</p>
-			{/if}
-
-			<h1 class="text-4xl font-bold tracking-tight">{document.title}</h1>
-			<p class="text-sm text-muted-foreground">Effective {document.effectiveDate}</p>
-		</header>
-
-		<div class="legal-content">
-			<Content />
-		</div>
-	</article>
-</MarketingShell>
+			</p>
+		{/if}
+		<p class="text-base text-muted-foreground">Effective {document.effectiveDate}</p>
+		<div class="legal-content"><Content /></div>
+	</div>
+</LegalPage>
 
 <style>
 	.legal-content :global(*) {
@@ -54,9 +43,8 @@
 	}
 
 	.legal-content :global(h2) {
-		margin-top: 2rem;
-		font-size: 1.25rem;
-		font-weight: 700;
+		margin-top: 2.5rem;
+		font-size: 1.375rem;
 		letter-spacing: -0.01em;
 	}
 
@@ -64,18 +52,15 @@
 		margin-top: 0;
 	}
 
-	.legal-content :global(p) {
+	.legal-content :global(p),
+	.legal-content :global(ul) {
 		margin-top: 0.75rem;
 		line-height: 1.75;
-		color: hsl(var(--muted-foreground));
 	}
 
 	.legal-content :global(ul) {
-		margin-top: 0.75rem;
 		list-style: disc;
 		padding-left: 1.25rem;
-		line-height: 1.75;
-		color: hsl(var(--muted-foreground));
 	}
 
 	.legal-content :global(li + li) {
@@ -83,8 +68,9 @@
 	}
 
 	.legal-content :global(a) {
-		font-weight: 500;
-		color: hsl(var(--foreground));
+		font-weight: 600;
 		text-decoration: underline;
+		text-underline-offset: 4px;
+		overflow-wrap: anywhere;
 	}
 </style>

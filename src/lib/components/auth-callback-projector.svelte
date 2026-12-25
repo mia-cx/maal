@@ -11,6 +11,10 @@
 	import { getBrowserDatabase } from '$lib/client/local/browser.js';
 	import { readActiveProfile, readLockedActiveProfile } from '$lib/client/local/profiles.js';
 
+	import NoticeCard from '$lib/components/notice-card.svelte';
+	import { Button } from '$lib/components/ui/button/index.js';
+	import * as m from '$lib/paraglide/messages.js';
+
 	let message = $state<string | null>(null);
 
 	onMount(() => {
@@ -82,10 +86,11 @@
 </script>
 
 {#if message}
-	<div
-		class="fixed right-4 bottom-4 z-100 max-w-sm rounded-lg border border-border bg-background px-4 py-3 text-sm text-foreground shadow-lg"
-		role="alert"
-	>
-		{message}
-	</div>
+	<NoticeCard title={message} role="alert">
+		{#snippet actions()}
+			<Button variant="secondary" size="sm" onclick={() => (message = null)}
+				>{m.notice_dismiss()}</Button
+			>
+		{/snippet}
+	</NoticeCard>
 {/if}

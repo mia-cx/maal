@@ -19,7 +19,7 @@ test('creates and reloads a recipe without content API requests', async ({
 	});
 
 	await page.goto('/menu');
-	await expect(page.getByRole('button', { name: 'Add recipe' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Sign in to save your recipes' })).toBeVisible();
 	await page.waitForFunction(async () =>
 		(await indexedDB.databases()).some((candidate) => candidate.name?.startsWith('maal-v2:'))
 	);

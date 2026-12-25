@@ -1,10 +1,12 @@
 import Dexie from 'dexie';
+import { createRawSnippet } from 'svelte';
 import { uuidv7 } from 'uuidv7';
 import { afterEach, expect, test } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 
 import { openMaalDatabase, type MaalDatabase } from '$lib/client/local/database.js';
+import NoticeCard from '$lib/components/notice-card.svelte';
 import SyncRejectionNotice from '$lib/components/sync-rejection-notice.svelte';
 import '../../src/routes/layout.css';
 
@@ -86,20 +88,46 @@ test('a rejected write stays on screen until the person dismisses it', async () 
 	await expect.element(page.getByText('Change not saved')).not.toBeInTheDocument();
 });
 
-test('dismissing shows the rejected writes that did not fit', async () => {
+test('rejected writes show one at a time, or go together', async () => {
 	const database = await openActiveProfile();
-	const titles = ['Soup', 'Stew', 'Curry', 'Pasta'];
-	for (const [minute, title] of titles.entries()) {
+	for (const [minute, title] of ['Soup', 'Stew', 'Curry'].entries()) {
 		await rejectMealEdit(database, title, `2026-08-21T12:0${minute}:00.000Z`);
 	}
 
 	render(SyncRejectionNotice, { database });
 
-	await expect.element(page.getByText('4 changes not saved')).toBeVisible();
-	await expect.element(page.getByText('1 more change wasn’t saved.')).toBeVisible();
-	await expect.element(page.getByText(deletedMessage('Pasta'))).not.toBeInTheDocument();
-	await page.getByRole('button', { name: 'Dismiss' }).click();
+	await expect.element(page.getByText(deletedMessage('Soup'))).toBeVisible();
+	await expect.element(page.getByText('1 of 3')).toBeVisible();
+	await expect.element(page.getByText(deletedMessage('Stew'))).not.toBeInTheDocument();
+	await page.getByRole('button', { name: 'Dismiss', exact: true }).click();
+	await expect.element(page.getByText(deletedMessage('Stew'))).toBeVisible();
+	await expect.element(page.getByText('1 of 2')).toBeVisible();
+	await page.getByRole('button', { name: 'Dismiss all' }).click();
+	await expect.element(page.getByText('Change not saved')).not.toBeInTheDocument();
+});
+
+test('an app update waits behind a refused change, and an urgent notice goes first', async () => {
+	const database = await openActiveProfile();
+	const notice = (title: string, urgency: 'high' | 'low') =>
+		render(NoticeCard, {
+			title,
+			urgency,
+			children: createRawSnippet(() => ({ render: () => '<p></p>' }))
+		});
+	await notice('Maal update ready', 'low');
+	await expect.element(page.getByText('Maal update ready')).toBeVisible();
+
+	await rejectMealEdit(database, 'Soup', timestamp);
+	render(SyncRejectionNotice, { database });
 	await expect.element(page.getByText('Change not saved')).toBeVisible();
-	await expect.element(page.getByText(deletedMessage('Pasta'))).toBeVisible();
-	await expect.element(page.getByText(deletedMessage('Soup'))).not.toBeInTheDocument();
+	await expect.element(page.getByText('Maal update ready')).not.toBeInTheDocument();
+
+	const urgent = await notice('Reload required', 'high');
+	await expect.element(page.getByText('Reload required')).toBeVisible();
+	await expect.element(page.getByText('1 of 3')).toBeVisible();
+	await expect.element(page.getByText('Change not saved')).not.toBeInTheDocument();
+
+	await urgent.unmount();
+	await page.getByRole('button', { name: 'Dismiss' }).click();
+	await expect.element(page.getByText('Maal update ready')).toBeVisible();
 });

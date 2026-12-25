@@ -20,6 +20,10 @@
 	import { DomainIdSchema } from '$lib/domain/contracts/primitives.js';
 	import type { RecipeAggregate } from '$lib/domain/recipes/schema.js';
 	import { MyMenuDashboard, type RecipeMenuItem } from '$lib/components/menu/index.js';
+	import OpeningPlace from '$lib/components/opening-place.svelte';
+	import PageHeader from '$lib/components/page-header.svelte';
+	import SignInPlace from '$lib/components/sign-in-place.svelte';
+	import * as m from '$lib/paraglide/messages.js';
 	import {
 		importedCandidateToMenuItem,
 		recipeAggregateToMenuItem,
@@ -44,6 +48,8 @@
 		byRecipeId: new Map(),
 		unreadable: { meals: [], checkIns: [], recipes: [] }
 	});
+	/** Set by the first read, so an empty menu never shows while the recipes still open. */
+	let libraryWasRead = $state(false);
 	let activeOwnerUserId = $state<string | null>(null);
 	let loadError = $state<string | null>(null);
 	// Only a successful statistics emission may clear its error, not library updates.
@@ -152,6 +158,7 @@
 					next: (next) => {
 						activeOwnerUserId = next.ownerUserId;
 						library = next;
+						libraryWasRead = true;
 						loadError = null;
 					},
 					error: () => {
@@ -181,24 +188,30 @@
 	});
 </script>
 
-{#if visibleError}
-	<div role="alert" class="grid gap-1 p-4 text-sm text-destructive">
-		<p>{visibleError}</p>
-		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-		<a class="underline underline-offset-4" href="/recovery">Open local recovery</a>
-	</div>
-{/if}
+<svelte:head><title>{m.menu_my_menu_maal()}</title></svelte:head>
 
-<MyMenuDashboard
-	{recipes}
-	{archivedRecipes}
-	{unreadable}
-	onsave={saveRecipe}
-	onimporturl={importRecipeFromUrl}
-	ondelete={deleteLocalRecipe}
-	onrestore={restoreLocalRecipe}
-	onpermanentdelete={permanentlyDeleteLocalRecipes}
-	onopen={(recipe) => {
-		if (database && recipe.reinstated) void dismissReinstatement(database, 'recipe', recipe.id);
-	}}
-/>
+{#if !libraryWasRead}
+	<OpeningPlace error={visibleError} />
+{:else if !activeOwnerUserId}
+	<section class="flex h-full flex-col">
+		<PageHeader title={m.app_my_menu()} />
+		<div class="grid min-h-0 flex-1 place-items-center overflow-y-auto pb-20">
+			<SignInPlace title={m.menu_sign_in_to_save()} database={database ?? undefined} />
+		</div>
+	</section>
+{:else}
+	<MyMenuDashboard
+		error={visibleError}
+		{recipes}
+		{archivedRecipes}
+		{unreadable}
+		onsave={saveRecipe}
+		onimporturl={importRecipeFromUrl}
+		ondelete={deleteLocalRecipe}
+		onrestore={restoreLocalRecipe}
+		onpermanentdelete={permanentlyDeleteLocalRecipes}
+		onopen={(recipe) => {
+			if (database && recipe.reinstated) void dismissReinstatement(database, 'recipe', recipe.id);
+		}}
+	/>
+{/if}

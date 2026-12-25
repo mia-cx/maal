@@ -1,19 +1,18 @@
 <script lang="ts">
 	import * as m from '$lib/paraglide/messages';
 	import UploadIcon from '@lucide/svelte/icons/upload';
-	import MealPlate from '$lib/components/dashboard/meal-plate.svelte';
+	import { intoView } from '$lib/components/into-view.js';
+	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
-	import { drawings, isDrawingImage, recipeImageSrc } from '$lib/menu/recipe-image';
+	import { drawings, isLinkImage, recipeImageSrc } from '$lib/menu/recipe-image';
 
-	/** A recipe's picture: a drawing from the library, a link, or an upload. The plate shows it live. */
+	/** Chooses a recipe's picture: a drawing from the library, a link, or an upload. The recipe's plate shows it live. */
 	let {
 		image = $bindable(''),
-		title = '',
 		onupload
 	}: {
 		image: string;
-		title?: string;
-		/** Stores a photo and returns the value for `image`. Upload stays disabled until this exists. */
+		/** Stores a photo and returns the value for `image`. There is no upload button until this exists. */
 		onupload?: (file: File) => Promise<string>;
 	} = $props();
 
@@ -37,74 +36,59 @@
 	};
 </script>
 
-<div role="group" aria-label={m.menu_picture()} class="grid gap-3 sm:grid-cols-[9rem_1fr] sm:gap-5">
-	<div class="grid justify-items-center gap-2 self-start">
-		<MealPlate {title} {image} class="w-32" />
-		<button
-			type="button"
-			class="h-8 rounded-full px-3 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground"
-			class:invisible={!image}
-			onclick={() => (image = '')}
-		>
-			{m.menu_remove_picture()}
-		</button>
-	</div>
-	<div class="grid content-start gap-3">
-		<div class="flex items-end gap-2">
-			<label class="grid min-w-0 flex-1 gap-1 text-xs font-medium">
-				{m.menu_image_url()}
-				<Input
-					type="url"
-					value={isDrawingImage(image) ? '' : image}
-					oninput={(event) => (image = event.currentTarget.value)}
-				/>
-			</label>
+<div role="group" aria-label={m.menu_picture()} class="grid gap-4">
+	<div class="grid grid-cols-[repeat(auto-fill,minmax(3.25rem,1fr))] gap-2">
+		{#each drawings as drawing (drawing.image)}
 			<button
 				type="button"
-				disabled={!onupload || uploading}
-				class="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-border px-2.5 text-xs font-medium hover:bg-muted disabled:opacity-50"
-				onclick={() => fileInput.click()}
+				aria-label={drawing.name}
+				aria-pressed={image === drawing.image}
+				title={drawing.name}
+				class={[
+					'aspect-square rounded-full bg-white p-1 ring-inset transition-shadow',
+					image === drawing.image ? 'ring-4 ring-brand' : 'ring-1 ring-border hover:ring-foreground'
+				]}
+				onclick={() => (image = drawing.image)}
 			>
-				<UploadIcon class="size-3.5" />
-				{m.menu_upload_photo()}
+				<img
+					src={recipeImageSrc(drawing.image)}
+					alt=""
+					loading="lazy"
+					class="size-full rounded-full object-cover"
+				/>
 			</button>
-			<input
-				bind:this={fileInput}
-				type="file"
-				accept="image/*"
-				class="hidden"
-				aria-hidden="true"
-				tabindex="-1"
-				onchange={upload}
-			/>
-		</div>
-		{#if uploadError}<p role="alert" class="text-xs text-destructive">{uploadError}</p>{/if}
-		<div class="grid gap-1">
-			<p class="text-xs font-medium">{m.menu_pick_a_drawing()}</p>
-			<div class="grid grid-cols-7 gap-1.5">
-				{#each drawings as drawing (drawing.image)}
-					<button
-						type="button"
-						aria-label={drawing.name}
-						aria-pressed={image === drawing.image}
-						title={drawing.name}
-						class={[
-							'aspect-square rounded-full border-2 bg-white transition-colors',
-							image === drawing.image
-								? 'border-[var(--brand-salmon)]'
-								: 'border-border hover:border-muted-foreground'
-						]}
-						onclick={() => (image = drawing.image)}
-					>
-						<img
-							src={recipeImageSrc(drawing.image)}
-							alt=""
-							loading="lazy"
-							class="size-full rounded-full object-cover"
-						/>
-					</button>
-				{/each}
-			</div>
-		</div>
+		{/each}
 	</div>
+	<div class="flex flex-wrap items-end gap-2">
+		<label class="grid min-w-0 flex-[1_1_12rem] gap-1.5 text-sm font-semibold">
+			{m.menu_image_url()}
+			<Input
+				type="url"
+				placeholder="https://"
+				value={isLinkImage(image) ? image : ''}
+				oninput={(event) => (image = event.currentTarget.value)}
+			/>
+		</label>
+		{#if onupload}
+			<Button variant="secondary" disabled={uploading} onclick={() => fileInput.click()}>
+				<UploadIcon />
+				{uploading ? m.menu_uploading() : m.menu_upload_photo()}
+			</Button>
+		{/if}
+		<input
+			bind:this={fileInput}
+			type="file"
+			accept="image/*"
+			class="hidden"
+			aria-hidden="true"
+			tabindex="-1"
+			onchange={upload}
+		/>
+		<Button variant="ghost" class={image ? undefined : 'invisible'} onclick={() => (image = '')}>
+			{m.menu_remove_picture()}
+		</Button>
+	</div>
+	{#if uploadError}
+		<p role="alert" class="text-sm text-destructive" {@attach intoView}>{uploadError}</p>
+	{/if}
 </div>
