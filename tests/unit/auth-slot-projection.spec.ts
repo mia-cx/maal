@@ -18,6 +18,7 @@ import {
 } from '$lib/client/auth-slot-projection.js';
 import { readActiveFeatureFlags } from '$lib/client/feature-previews.js';
 import { openMaalDatabase, type MaalDatabase } from '$lib/client/local/database.js';
+import { detachHouseholdSnapshot, listHouseholdsForProfile } from '$lib/client/local/households.js';
 import {
 	finalizeProfileSignOut,
 	lockProfile,
@@ -26,7 +27,7 @@ import {
 	switchActiveProfile
 } from '$lib/client/local/profiles.js';
 import type { AuthSlotRecord, OutboxRecord } from '$lib/client/local/records.js';
-import { ProfileSchema, type Profile } from '$lib/domain/household/contracts.js';
+import { ProfileSchema, type Membership, type Profile } from '$lib/domain/household/contracts.js';
 
 const ALICE_SLOT = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' as AuthSlotId;
 const BOB_SLOT = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' as AuthSlotId;
@@ -675,6 +676,100 @@ describe('auth callback projection', () => {
 			revision: 3
 		});
 		await expect(database.memberships.get('membership_org_canal')).resolves.toBeDefined();
+	});
+
+	test('a sign-in reply from before a removal does not undo it', async () => {
+		const database = await openDatabase();
+		const alice = profile('user_alice', 'Alice');
+		const bob = profile('user_bob', 'Bob');
+		await database.profiles.bulkAdd([alice, bob]);
+		await addSlot(database, bob, BOB_SLOT);
+		const home = {
+			schemaVersion: 1,
+			revision: 1,
+			createdAt: timestamp,
+			updatedAt: timestamp,
+			deletedAt: null,
+			conflictClocks: {},
+			householdId: 'org_canal',
+			name: 'Canal kitchen',
+			locale: 'en-NL',
+			timezone: 'Europe/Amsterdam',
+			weekStartsOn: 1,
+			defaultPlannedYield: 4,
+			preferredDinnerTime: null,
+			stalenessThresholdMinutes: 180,
+			createdByUserId: 'user_alice',
+			deletionState: 'active',
+			localOnly: false
+		} as const;
+		const membership = (workosUserId: string): Membership => ({
+			membershipId: `membership_${workosUserId}`,
+			householdId: home.householdId,
+			workosUserId,
+			roleSlug: 'member',
+			permissions: ['meals:read', 'meals:write'],
+			status: 'active',
+			directoryManaged: false,
+			workosCreatedAt: timestamp,
+			lastVerifiedAt: timestamp,
+			updatedAt: timestamp,
+			detachedAt: null,
+			denialCode: null,
+			source: 'workos'
+		});
+		await database.households.add(home);
+		await database.memberships.bulkAdd([membership('user_alice'), membership('user_bob')]);
+		const capability = {
+			householdId: home.householdId,
+			state: 'disabled',
+			stripeStatus: null,
+			subscriberUserId: null,
+			stripePriceId: null,
+			currentPeriodEnd: null,
+			interruptionStartedAt: null,
+			graceUntil: null,
+			validUntil: null,
+			cancelAtPeriodEnd: false,
+			stale: false,
+			source: 'stripe-d1'
+		};
+		const signIn = (whileWaiting: () => Promise<void>) =>
+			projectAuthCallback(
+				database,
+				{ authSlotId: BOB_SLOT, authStatus: 'authenticated' },
+				{
+					fetcher: async () => {
+						const reply = (await authenticatedResponse(
+							BOB_SLOT,
+							'user_bob',
+							'Bob'
+						).json()) as Record<string, unknown>;
+						const households = [
+							{ household: home, membership: membership('user_bob'), capability }
+						];
+						await whileWaiting();
+						return Response.json({ ...reply, households });
+					},
+					now: timestamp
+				}
+			);
+
+		await signIn(() =>
+			detachHouseholdSnapshot(database, {
+				profileId: bob.profileId,
+				householdId: home.householdId,
+				denialCode: 'workos_membership_missing'
+			})
+		);
+		const kept = await listHouseholdsForProfile(database, bob.profileId);
+		expect(kept).toMatchObject([{ detached: true, household: { localOnly: true } }]);
+
+		// A later sign-in that still finds the membership means he is a member again.
+		await signIn(async () => undefined);
+		await expect(listHouseholdsForProfile(database, bob.profileId)).resolves.toMatchObject([
+			{ detached: false, household: { householdId: home.householdId } }
+		]);
 	});
 
 	test('rolls back every projected store when the atomic write fails', async () => {
