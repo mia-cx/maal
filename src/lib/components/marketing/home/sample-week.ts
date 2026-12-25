@@ -9,6 +9,7 @@ import soupPhoto from '$lib/assets/demo-photos/soup.webp';
 import tacosPhoto from '$lib/assets/demo-photos/tacos.webp';
 import { drawingImage } from '$lib/menu/recipe-image';
 import type { RecipeMenuItem } from '$lib/components/menu/index.js';
+import type { IngredientLine } from '$lib/recipes/ingredient-display';
 
 /** The person using the demos. They cook, so the check-in asks how long it took. */
 export const demoUserId = 'demo-visitor';
@@ -29,34 +30,57 @@ type SampleDish = Pick<
 	| 'instructions'
 >;
 
-export const tomatoPasta: SampleDish = {
+/** An amount, its unit if it has one, and the food. */
+type SampleLine = readonly [quantity: number, unit: string | null, food: string];
+
+/** The line an imported recipe stores. The demos have no catalog, so units keep their written name. */
+const ingredient = ([quantity, unit, food]: SampleLine): IngredientLine => ({
+	originalText: [quantity, unit, food].filter(Boolean).join(' '),
+	sourceUnitLabel: unit,
+	sourceFoodLabel: food,
+	foodId: null,
+	quantity,
+	quantityMax: null,
+	unitId: null
+});
+
+export const tomatoPasta = {
 	title: 'Tomato pasta',
 	image: pastaPhoto,
 	description: 'Garlic, a tin of tomatoes, and whatever pasta is open.',
 	prepTimeMinutes: 5,
 	cookTimeMinutes: 20,
-	ingredients: [
-		'200 g pasta',
-		'400 g tinned tomatoes',
-		'3 cloves garlic',
-		'2 tbsp olive oil',
-		'40 g parmesan'
-	],
+	ingredients: (
+		[
+			[200, 'g', 'pasta'],
+			[400, 'g', 'tinned tomatoes'],
+			[3, 'cloves', 'garlic'],
+			[2, 'tbsp', 'olive oil'],
+			[40, 'g', 'parmesan']
+		] as const
+	).map(ingredient),
 	instructions: [
 		'Boil the pasta in salted water.',
 		'Warm the garlic in the oil, add the tomatoes, and let them bubble.',
 		'Toss everything together with the parmesan.'
 	]
-};
+} satisfies SampleDish;
 
 const dish = (
 	title: string,
 	cookTimeMinutes: number,
 	prepTimeMinutes: number,
 	description: string,
-	ingredients: string[],
+	lines: readonly SampleLine[],
 	image?: string
-): SampleDish => ({ title, cookTimeMinutes, prepTimeMinutes, description, ingredients, image });
+): SampleDish => ({
+	title,
+	cookTimeMinutes,
+	prepTimeMinutes,
+	description,
+	ingredients: lines.map(ingredient),
+	image
+});
 
 /** Photos, drawings someone picked, and recipes with no picture, as in a real collection. */
 const dishes = {
@@ -66,21 +90,31 @@ const dishes = {
 		30,
 		5,
 		'Blended smooth, with toast on the side.',
-		['800 g tinned tomatoes', '1 onion', '500 ml stock', '4 slices bread'],
+		[
+			[800, 'g', 'tinned tomatoes'],
+			[1, null, 'onion'],
+			[500, 'ml', 'stock'],
+			[4, 'slices', 'bread']
+		],
 		soupPhoto
 	),
 	bowls: dish('Ginger chicken rice bowls', 25, 15, 'Crunchy cucumber and sesame sauce.', [
-		'300 g chicken thighs',
-		'150 g rice',
-		'1 cucumber',
-		'2 tbsp soy sauce'
+		[300, 'g', 'chicken thighs'],
+		[150, 'g', 'rice'],
+		[1, null, 'cucumber'],
+		[2, 'tbsp', 'soy sauce']
 	]),
 	tacos: dish(
 		'Pulled chicken tacos',
 		20,
 		10,
 		'Lime, coriander and crumbled cheese.',
-		['250 g cooked chicken', '6 tortillas', '1 lime', '60 g feta'],
+		[
+			[250, 'g', 'cooked chicken'],
+			[6, null, 'tortillas'],
+			[1, null, 'lime'],
+			[60, 'g', 'feta']
+		],
 		tacosPhoto
 	),
 	salmon: dish(
@@ -88,30 +122,44 @@ const dishes = {
 		20,
 		5,
 		'One tray, then done.',
-		['2 salmon fillets', '200 g green beans', '1 lemon'],
+		[
+			[2, null, 'salmon fillets'],
+			[200, 'g', 'green beans'],
+			[1, null, 'lemon']
+		],
 		drawingImage('fish')
 	),
 	curry: dish('Chickpea curry', 35, 10, 'Tins and spices. Better the day after.', [
-		'400 g chickpeas',
-		'400 ml coconut milk',
-		'2 tbsp curry paste',
-		'150 g rice'
+		[400, 'g', 'chickpeas'],
+		[400, 'ml', 'coconut milk'],
+		[2, 'tbsp', 'curry paste'],
+		[150, 'g', 'rice']
 	]),
 	noodles: dish(
 		'Curry noodle soup',
 		15,
 		10,
 		'Whatever vegetables are left, in coconut broth.',
-		['160 g rice noodles', '400 ml coconut milk', '2 tbsp curry paste', '2 carrots'],
+		[
+			[160, 'g', 'rice noodles'],
+			[400, 'ml', 'coconut milk'],
+			[2, 'tbsp', 'curry paste'],
+			[2, null, 'carrots']
+		],
 		noodlesPhoto
 	),
-	pizza: dish('Freezer pizza', 12, 0, '', ['1 frozen pizza'], pizzaPhoto),
+	pizza: dish('Freezer pizza', 12, 0, '', [[1, null, 'frozen pizza']], pizzaPhoto),
 	roast: dish(
 		'Slow roast vegetables',
 		75,
 		15,
 		'',
-		['600 g root vegetables', '1 red onion', '3 tbsp olive oil', '100 g feta'],
+		[
+			[600, 'g', 'root vegetables'],
+			[1, null, 'red onion'],
+			[3, 'tbsp', 'olive oil'],
+			[100, 'g', 'feta']
+		],
 		drawingImage('roast')
 	),
 	salad: dish(
@@ -119,7 +167,11 @@ const dishes = {
 		0,
 		15,
 		'For the end of the vegetable drawer.',
-		['1 lettuce', '1 avocado', '2 slices sourdough'],
+		[
+			[1, null, 'lettuce'],
+			[1, null, 'avocado'],
+			[2, 'slices', 'sourdough']
+		],
 		saladPhoto
 	),
 	burgers: dish(
@@ -127,7 +179,10 @@ const dishes = {
 		25,
 		15,
 		'With oven fries.',
-		['400 g black beans', '4 buns'],
+		[
+			[400, 'g', 'black beans'],
+			[4, null, 'buns']
+		],
 		drawingImage('burger')
 	),
 	eggs: dish(
@@ -135,7 +190,10 @@ const dishes = {
 		25,
 		5,
 		'Eggs in tomato, straight from the pan.',
-		['4 eggs', '400 g tinned tomatoes'],
+		[
+			[4, null, 'eggs'],
+			[400, 'g', 'tinned tomatoes']
+		],
 		shakshukaPhoto
 	)
 } as const satisfies Record<string, SampleDish>;

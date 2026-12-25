@@ -5,9 +5,7 @@ test('enters the local-first meal plan through the shared shell', async ({ page 
 	await expect(page.getByRole('heading', { level: 1 })).toContainText('Meal planning built for');
 	await expect(page.getByTestId('shared-app-shell')).toHaveCount(0);
 	await page.getByRole('link', { name: 'Pricing' }).click();
-	await expect(
-		page.getByRole('heading', { name: 'Free on one device. Pay to share.' })
-	).toBeInViewport();
+	await expect(page.getByRole('heading', { name: 'Free on one device' })).toBeInViewport();
 	await page.getByRole('main').getByRole('link', { name: 'Open the planner' }).first().click();
 
 	await expect(page).toHaveURL(/\/plan$/);
@@ -49,9 +47,7 @@ test('links from legal pages to the live pricing section', async ({ page }) => {
 	await expect(page.locator('a[href$="#features"], a[href$="#how-it-works"]')).toHaveCount(0);
 	await page.getByRole('contentinfo').getByRole('link', { name: 'Pricing' }).click();
 	await expect(page).toHaveURL(new URL('/#pricing', page.url()).href);
-	await expect(
-		page.getByRole('heading', { name: 'Free on one device. Pay to share.' })
-	).toBeInViewport();
+	await expect(page.getByRole('heading', { name: 'Free on one device' })).toBeInViewport();
 });
 
 test('keeps previews unavailable and opens signed-out onboarding', async ({ page }) => {

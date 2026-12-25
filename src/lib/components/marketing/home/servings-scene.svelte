@@ -1,10 +1,20 @@
 <script lang="ts">
 	import MealIngredients from '$lib/components/dashboard/meal-ingredients.svelte';
 	import MealPlate from '$lib/components/dashboard/meal-plate.svelte';
+	import { displayIngredients } from '$lib/recipes/ingredient-display';
+	import { emptyTaxonomyPreferences } from '$lib/taxonomy/preferences';
 	import { tomatoPasta } from './sample-week';
 
 	const seats = 12;
-	let servings = $state(2);
+	const recipeServings = 2;
+	let servings = $state(recipeServings);
+	const ingredients = $derived(
+		displayIngredients(tomatoPasta.ingredients, {
+			preferences: emptyTaxonomyPreferences(),
+			language: 'en',
+			scale: servings / recipeServings
+		})
+	);
 </script>
 
 <section class="servings">
@@ -21,7 +31,7 @@
 	<div class="copy">
 		<h2>How many are eating?</h2>
 		<div class="list">
-			<MealIngredients ingredients={tomatoPasta.ingredients} baseServings={2} bind:servings />
+			<MealIngredients {ingredients} bind:servings />
 		</div>
 	</div>
 </section>
