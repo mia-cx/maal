@@ -1844,6 +1844,54 @@ describe('device backfill budget', () => {
 		expect(backfills.map(({ audience }) => audience.id)).toEqual([userId]);
 	});
 
+	test('a recipe uploads with the foods its lines were linked to after the save', async () => {
+		const database = await openDatabase();
+		await seedPaidProfile(database);
+		await createRecipeFromEditor(
+			database,
+			{ authSlotId, ownerUserId: userId, originDeviceId: await deviceIdOf(database) },
+			{
+				title: 'Bread',
+				description: null,
+				imageUrl: null,
+				sourceUrl: null,
+				sourceSiteName: null,
+				sourceAuthorName: null,
+				sourcePublisherName: null,
+				sourceIsBasedOnUrl: null,
+				prepTimeMinutes: null,
+				cookTimeMinutes: null,
+				yield: null,
+				ingredients: [{ id: null, amount: '2', unit: 'cups', item: 'flour' }],
+				instructions: []
+			}
+		);
+		const pushes: PushRequest[] = [];
+		const coordinator = createUserSyncCoordinator({
+			database,
+			authSlotId,
+			workosUserId: userId,
+			transport: {
+				...noOpTransport(),
+				push: async (_slot, request) => {
+					pushes.push(request);
+					return { protocolVersion: 1, receipts: [], committedThrough: 0 };
+				}
+			},
+			environment: environment()
+		});
+
+		await expect(coordinator.syncNow()).resolves.toBe('complete');
+
+		const sent = pushes.flatMap(({ mutations }) => mutations);
+		expect(sent.find(({ entityKind }) => entityKind === 'recipe')?.aggregate).toMatchObject({
+			ingredients: [{ foodId: 'flour' }]
+		});
+		expect(sent.find(({ entityKind }) => entityKind === 'recipeVersion')?.aggregate).toMatchObject({
+			recipe: { ingredients: [{ foodId: 'flour' }] }
+		});
+	});
+
 	test('backfills recipes cooked by upcoming meals first', async () => {
 		const database = await openDatabase();
 		await seedPaidProfile(database);

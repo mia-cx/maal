@@ -1,4 +1,4 @@
-import type { MaalDatabase } from '$lib/client/local/database.js';
+import { catalogReady, unitsReady, type MaalDatabase } from '$lib/client/local/database.js';
 import { regionalUnitsFor } from '$lib/domain/taxonomy/regional-units.js';
 import type { FoodWeight, UnitAlias } from '$lib/domain/taxonomy/schema.js';
 import type { RecipeCatalog } from '$lib/recipes/source-normalization.js';
@@ -151,9 +151,13 @@ export const loadEffectiveTaxonomyPreferences = async (
 			}
 		)
 	);
-	const foodAliases = await database.foodAliases.bulkGet(
-		[...chosenFoods.values()].map(({ preferredFoodAliasId }) => preferredFoodAliasId ?? '')
-	);
+	// Even an empty read of the food names waits for the batch that is installing.
+	const foodAliases =
+		chosenFoods.size === 0
+			? []
+			: await database.foodAliases.bulkGet(
+					[...chosenFoods.values()].map(({ preferredFoodAliasId }) => preferredFoodAliasId ?? '')
+				);
 	const foodNameById = new Map(
 		foodAliases.flatMap((row) => (row && row.deletedAt === null ? [[row.id, row.alias]] : []))
 	);
@@ -210,11 +214,33 @@ export const loadEffectiveTaxonomyPreferences = async (
 	};
 };
 
-/** The catalog that someone's recipes are read with: also what their households have in review. */
+/**
+ * The part of the catalog a save reads: amounts, units and temperatures, but no foods. Those come
+ * after the save, with `linkRecipeFoods`, so nobody waits for thousands of names.
+ */
+export const loadUnitCatalog = async (
+	database: MaalDatabase,
+	workosUserId: string
+): Promise<RecipeCatalog> => {
+	await unitsReady(database);
+	const [memberships, units, unitAliases] = await Promise.all([
+		database.memberships.toArray(),
+		database.units.toArray(),
+		database.unitAliases.toArray()
+	]);
+	const usable = usableRows(workosUserId, memberships);
+	return { units: usable(units), unitAliases: usable(unitAliases), foods: [], foodAliases: [] };
+};
+
+/**
+ * The whole catalog that someone's recipes are read with: also what their households have in review.
+ * It waits until the foods are installed, so never call it while a person waits.
+ */
 export const loadRecipeCatalog = async (
 	database: MaalDatabase,
 	workosUserId: string
 ): Promise<RecipeCatalog> => {
+	await catalogReady(database);
 	const [memberships, units, unitAliases, foods, foodAliases] = await Promise.all([
 		database.memberships.toArray(),
 		database.units.toArray(),

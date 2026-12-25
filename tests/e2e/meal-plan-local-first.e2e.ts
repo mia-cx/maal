@@ -258,6 +258,10 @@ const planRecipeOn = async (page: Page, date: string) => {
 	const targetDay = page.locator(`[data-meal-drop-date="${date}"]`).first();
 	await dragTo(page, recipeCard, targetDay);
 	await expect(targetDay).toContainText('Gingery chicken rice bowls');
+	// The day shows the meal before it is saved, and a reload in between would lose it.
+	await expect
+		.poll(async () => (await readStore(page, 'meals')).some((meal) => meal.date === date))
+		.toBe(true);
 	return { targetDay };
 };
 

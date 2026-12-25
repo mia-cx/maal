@@ -3,7 +3,11 @@ import { uuidv7 } from 'uuidv7';
 
 import { catalogIdsInUse } from '$lib/client/local/catalog-usage.js';
 import { runTrackedLocalCommit } from '$lib/client/local/commit-activity.js';
-import type { LocalStoreName, MaalDatabase } from '$lib/client/local/database.js';
+import {
+	catalogReady,
+	type LocalStoreName,
+	type MaalDatabase
+} from '$lib/client/local/database.js';
 import { activeHouseholdKey } from '$lib/client/local/profiles.js';
 import { readRecipeVersions } from '$lib/client/recipes/versions.js';
 import { requestLocalSync, type SyncRequestedScope } from '$lib/client/sync/requests.js';
@@ -23,6 +27,7 @@ import {
 	type HouseholdSyncEntityDescriptor
 } from '$lib/sync/household-entities.js';
 import type { HouseholdSyncEntityKind } from '$lib/sync/household-contracts.js';
+import { localeRank } from '$lib/taxonomy/aliases.js';
 import {
 	USER_SYNC_ENTITY_DESCRIPTORS,
 	type UserSyncEntityDescriptor
@@ -364,13 +369,22 @@ const recordNames = async (
 ): Promise<Map<string, string>> => {
 	const names = new Map<string, string>();
 	const { taxonomy } = archive;
+	// Shipped foods have a name in every language, so use the one the household speaks.
+	const ranks = localeRank(archive.households.households[0]?.locale ?? 'en-US');
+	const rankOf = ({ locale }: { locale: string }) => ranks.get(locale) ?? ranks.size;
 	const shipped = [
 		...(await database.foodAliases.toArray()),
 		...(await database.unitAliases.toArray())
-	].filter(({ status, deletedAt }) => status === 'in_production' && deletedAt === null);
-	for (const alias of [...taxonomy.foodAliases, ...taxonomy.unitAliases, ...shipped]) {
+	]
+		.filter(({ status, deletedAt }) => status === 'in_production' && deletedAt === null)
+		.toSorted(
+			(left, right) =>
+				rankOf(left) - rankOf(right) ||
+				Number(right.defaultForLocale) - Number(left.defaultForLocale)
+		);
+	for (const alias of [...shipped, ...taxonomy.foodAliases, ...taxonomy.unitAliases]) {
 		const targetId = 'foodId' in alias ? alias.foodId : alias.unitId;
-		if (alias.defaultForLocale || !names.has(targetId)) names.set(targetId, alias.alias);
+		if (!names.has(targetId)) names.set(targetId, alias.alias);
 	}
 	const recipeTitles = new Map(
 		[...archive.recipes.recipes, ...(archive.deletedRecipes?.recipes ?? [])].map(
@@ -877,6 +891,8 @@ export const planPortableImport = async (
 	profileId: string,
 	resolutions: Readonly<Record<string, ImportResolution>> = {}
 ): Promise<PortableImportPlan> => {
+	// An archive refers to shipped foods without holding them, so a new device needs them first.
+	await catalogReady(database);
 	const profile = await database.profiles.get(profileId);
 	if (!profile)
 		throw archiveError(

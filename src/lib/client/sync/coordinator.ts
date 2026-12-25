@@ -12,6 +12,7 @@ import { decodedOrNull } from '$lib/client/local/decode-rows.js';
 import { markProfileReauthRequired } from '$lib/client/local/profiles.js';
 import type { OutboxRecord } from '$lib/client/local/records.js';
 import { readPlanGrants, setPlanGrant } from '$lib/client/plan-grants.js';
+import { linkRecipeFoods } from '$lib/client/recipes/food-links.js';
 import {
 	CURRENT_PROTOCOL_VERSION,
 	CURRENT_SCHEMA_VERSION
@@ -756,6 +757,8 @@ export const createUserSyncCoordinator = (
 		try {
 			const id = await deviceId();
 			await pullAll(id);
+			// A recipe uploads as it is stored, so its foods go first.
+			await linkRecipeFoods(options.database);
 			lease = await renew(lease);
 			// Drain: every batch moves its rows out of the due set, so this ends.
 			let pushed = false;

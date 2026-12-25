@@ -45,7 +45,9 @@ export const clearBrowserRecoveryRequired = (): void => {
 
 export const getBrowserDatabase = (): Promise<MaalDatabase> => {
 	if (!browser) throw new TypeError('The local Maal database is available only in the browser.');
-	databasePromise ??= openMaalDatabase(browserDatabaseEnvironment()).catch((error) => {
+	databasePromise ??= openMaalDatabase(browserDatabaseEnvironment(), {
+		waitForCatalog: false
+	}).catch((error) => {
 		databasePromise = null;
 		throw error;
 	});

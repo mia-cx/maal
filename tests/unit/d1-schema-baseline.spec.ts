@@ -4,6 +4,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 import {
 	GLOBAL_FOOD_ALIAS_SEED,
 	GLOBAL_FOOD_SEED,
+	GLOBAL_FOOD_WEIGHT_SEED,
 	GLOBAL_UNIT_ALIAS_SEED,
 	GLOBAL_UNIT_SEED
 } from '$lib/domain/taxonomy/global-seed.js';
@@ -41,7 +42,8 @@ describe('rewrite D1 migration baseline', () => {
 		expect(migrations.map(({ name }) => name)).toEqual([
 			'0000_rewrite_baseline.sql',
 			'0001_global_taxonomy_seed.sql',
-			'0002_account_deletion.sql'
+			'0002_account_deletion.sql',
+			'0003_starter_foods.sql'
 		]);
 
 		const database = await createDatabase();
@@ -56,11 +58,6 @@ describe('rewrite D1 migration baseline', () => {
 	});
 
 	test('installs the canonical global taxonomy seeds without drift', async () => {
-		expect(GLOBAL_UNIT_SEED).toHaveLength(40);
-		expect(GLOBAL_UNIT_ALIAS_SEED).toHaveLength(184);
-		expect(GLOBAL_FOOD_SEED).toHaveLength(0);
-		expect(GLOBAL_FOOD_ALIAS_SEED).toHaveLength(0);
-
 		const database = await createDatabase();
 		await applyD1Migrations(database, await readD1MigrationFiles());
 		const units = await database
@@ -113,6 +110,45 @@ describe('rewrite D1 migration baseline', () => {
 				plural_alias: 'teentjes',
 				locale: 'nl-NL'
 			})
+		);
+
+		const byId = (left: { id: string }, right: { id: string }) => (left.id < right.id ? -1 : 1);
+		const foods = await database
+			.prepare('SELECT id, default_measure_unit_id AS unitId, source, status FROM foods')
+			.all<{ id: string }>();
+		expect(foods.results.toSorted(byId)).toEqual(
+			[...GLOBAL_FOOD_SEED]
+				.map(({ id, defaultMeasureUnitId: unitId, source, status }) => ({
+					id,
+					unitId,
+					source,
+					status
+				}))
+				.toSorted(byId)
+		);
+		const names = await database
+			.prepare(
+				'SELECT id, food_id AS foodId, alias, plural_alias AS pluralAlias, locale FROM food_aliases'
+			)
+			.all<{ id: string }>();
+		expect(names.results.toSorted(byId)).toEqual(
+			[...GLOBAL_FOOD_ALIAS_SEED]
+				.map(({ id, foodId, alias, pluralAlias, locale }) => ({
+					id,
+					foodId,
+					alias,
+					pluralAlias,
+					locale
+				}))
+				.toSorted(byId)
+		);
+		const weights = await database
+			.prepare('SELECT id, food_id AS foodId, unit_id AS unitId, grams, source FROM food_weights')
+			.all<{ id: string }>();
+		expect(weights.results.toSorted(byId)).toEqual(
+			[...GLOBAL_FOOD_WEIGHT_SEED]
+				.map(({ id, foodId, unitId, grams, source }) => ({ id, foodId, unitId, grams, source }))
+				.toSorted(byId)
 		);
 	});
 

@@ -8,6 +8,7 @@ import {
 	markBrowserRecoveryRequired
 } from './local/browser.js';
 import { readRecoveryState } from './local/recovery.js';
+import { linkRecipeFoods } from './recipes/food-links.js';
 import { startForegroundRecipeRetention } from './recipes/retention.js';
 import { startDeviceSync } from './sync/device-coordinator.js';
 
@@ -26,6 +27,7 @@ export const startPlanner = async (): Promise<void> => {
 			throw new TypeError('Local recovery is required.');
 		}
 		startForegroundRecipeRetention(database);
+		void linkRecipeFoods(database);
 		void refreshBillingOnLoad(database, new URL(window.location.href));
 		startDeviceSync(database);
 	} catch {

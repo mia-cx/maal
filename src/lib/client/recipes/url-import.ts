@@ -12,7 +12,7 @@ import type { RecipeMenuItem } from '$lib/menu/menu-types.js';
 import { mergeEditorIntoImportedCandidate } from '$lib/menu/recipe-local-adapter.js';
 import * as m from '$lib/paraglide/messages';
 import { createRecipeReader } from '$lib/recipes/source-normalization.js';
-import { loadRecipeCatalog } from '$lib/client/taxonomy/effective-preferences.js';
+import { loadUnitCatalog } from '$lib/client/taxonomy/effective-preferences.js';
 
 import {
 	commitImportedRecipeCandidate,
@@ -108,8 +108,8 @@ export const fetchRecipeUrlCandidate = async (
 };
 
 /**
- * Reads the lines the Worker found no food or unit in again, because this device also knows the names
- * the person's households have in review. A line changes only when that finds more.
+ * Reads the lines the Worker found no unit in again, because this device also knows the names the
+ * person's households have in review. Their foods are linked after the save, like those of any recipe.
  */
 const readWithDeviceCatalog = async (
 	database: MaalDatabase,
@@ -117,18 +117,19 @@ const readWithDeviceCatalog = async (
 	workosUserId: string
 ): Promise<RecipeImportedCandidate> => {
 	const { ingredients, sourceLanguage: language } = candidate;
-	const found = ({ foodId, unitId }: { foodId: string | null; unitId: string | null }) =>
-		Number(foodId !== null) + Number(unitId !== null);
-	if (ingredients.every((ingredient) => found(ingredient) === 2)) return candidate;
-	const reader = createRecipeReader(await loadRecipeCatalog(database, workosUserId), {
+	if (ingredients.every(({ unitId }) => unitId !== null)) return candidate;
+	const reader = createRecipeReader(await loadUnitCatalog(database, workosUserId), {
 		language,
 		lines: ingredients.map(({ originalText }) => originalText)
 	});
 	return {
 		...candidate,
 		ingredients: ingredients.map((ingredient) => {
+			if (ingredient.unitId !== null) return ingredient;
 			const read = reader.readLine(ingredient.originalText);
-			return found(read) > found(ingredient) ? { ...ingredient, ...read } : ingredient;
+			return read.unitId === null
+				? ingredient
+				: { ...ingredient, ...read, foodId: ingredient.foodId };
 		})
 	};
 };
@@ -146,7 +147,7 @@ export const confirmUrlImport = async (
 	const edited = mergeEditorIntoImportedCandidate(
 		candidate,
 		recipe,
-		await loadRecipeCatalog(database, context.ownerUserId)
+		await loadUnitCatalog(database, context.ownerUserId)
 	);
 	return recipe.id.startsWith('draft-recipe-')
 		? commitImportedRecipeCandidate(database, context, edited)
