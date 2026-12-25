@@ -20,6 +20,10 @@ import {
 } from '$lib/domain/contracts/primitives.js';
 import { CURRENT_SCHEMA_VERSION } from '$lib/domain/contracts/versions.js';
 import {
+	hasCachedPermission,
+	householdWritePermission
+} from '$lib/domain/household/permissions.js';
+import {
 	copyRecipeIntoMeal,
 	planRecipeFollowingMeal,
 	type PlanMealOptions
@@ -722,13 +726,14 @@ export const recipeProvenanceDetachCommands = async (
 	context: Omit<MealCommandContext, 'householdId'>,
 	recipeId: string
 ): Promise<LocalCommand[]> => {
-	// Detached snapshots are read-only and never upload, so only active memberships are touched.
+	// Purging your own recipe is yours to do, but not every household is yours to change. A meal copy
+	// holds its content, so where you may only read, it just keeps the purged recipe's ID.
 	const households = new Set(
 		(
 			await database.memberships
 				.where('workosUserId')
 				.equals(context.reporterUserId)
-				.filter(({ status }) => status === 'active')
+				.filter((membership) => hasCachedPermission(membership, householdWritePermission('meal')))
 				.toArray()
 		).map(({ householdId }) => householdId)
 	);

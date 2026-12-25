@@ -38,6 +38,8 @@ import type { SyncMutation } from '$lib/sync/contracts.js';
 import type { HouseholdSyncMutation } from '$lib/sync/household-contracts.js';
 import { HOUSEHOLD_SYNC_ENTITY_DESCRIPTORS } from '$lib/sync/household-entities.js';
 
+import { joinHousehold, signIn } from '../fixtures/local-member.js';
+
 const databases: MaalDatabase[] = [];
 const at = (hour: number): `${string}Z` => `2026-08-21T${String(hour).padStart(2, '0')}:00:00.000Z`;
 const importedAt = at(16);
@@ -348,6 +350,8 @@ describe('portable replacements', () => {
 		const otherMeal = await planRecipeAsMeal(database, mealContext(), recipe.id, {
 			date: '2026-08-23'
 		});
+		await signIn(database, 'slot-bob', 'user_bob');
+		await joinHousehold(database, householdId, 'user_bob');
 		const { checkIn: bob } = await saveMealCheckIn(database, mealContext('user_bob'), meal.id, {
 			status: 'cooked',
 			verdict: 'repeat',

@@ -5,6 +5,7 @@ import {
 	householdEnablesRemoteService,
 	type HouseholdRemoteServiceState
 } from '$lib/server/billing/entitlement.js';
+import { HOUSEHOLD_ROLE_REFUSED } from '$lib/sync/household-contracts.js';
 
 export type UserSyncPermission = 'recipes:read' | 'recipes:write';
 export type HouseholdSyncPermission = 'meals:read' | 'meals:write' | 'households:write';
@@ -180,7 +181,7 @@ export const d1HouseholdSyncCapabilityAuthorizer: HouseholdSyncCapabilityAuthori
 			!permissionsFor(row.permissions).includes(input.permission)
 		) {
 			throw new ServerSyncPermissionDenied({
-				code: 'household_permission_required',
+				code: HOUSEHOLD_ROLE_REFUSED,
 				message: 'The current household membership lacks the required permission.'
 			});
 		}

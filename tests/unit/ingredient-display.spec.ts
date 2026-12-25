@@ -14,6 +14,8 @@ import { displayIngredients } from '$lib/recipes/ingredient-display.js';
 import { convertInstructionTemperatures } from '$lib/recipes/instruction-temperatures.js';
 import { createRecipeReader } from '$lib/recipes/source-normalization.js';
 
+import { joinHousehold, signIn } from '../fixtures/local-member.js';
+
 const timestamp = '2026-08-21T12:00:00.000Z';
 const inProduction = {
 	status: 'in_production',
@@ -103,6 +105,8 @@ const reader = async (
 	const workosUserId = `user_${uuidv7()}`;
 	const householdId = `household_${uuidv7()}`;
 	const context = { database, authSlotId: 'slot', originDeviceId: uuidv7(), occurredAt: timestamp };
+	await signIn(database, context.authSlotId, workosUserId);
+	await joinHousehold(database, householdId, workosUserId);
 	for (const { by, unitId } of choices) {
 		const row = {
 			id: uuidv7(),

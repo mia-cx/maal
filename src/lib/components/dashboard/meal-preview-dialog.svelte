@@ -37,6 +37,7 @@
 		meal: Meal | null;
 		open?: boolean;
 		householdMembers?: HouseholdMember[];
+		/** Without it, the meal can be read and scaled, but not changed. */
 		onmealchange?: (meal: Meal) => void;
 		onmealdelete?: (meal: Meal) => void;
 		unitPreferences?: MeasurePreferences;
@@ -168,7 +169,7 @@
 
 	const scheduleSummary = $derived.by(() => {
 		const date = dateFromInput(scheduledDate);
-		if (!date) return 'Choose a date and time';
+		if (!date) return onmealchange ? 'Choose a date and time' : m.plan_no_day_yet();
 
 		const formattedDate = dateFormatter.format(date);
 		if (!isMinuteTime(startCookingTime) || !isMinuteTime(startEatingTime)) return formattedDate;
@@ -329,6 +330,15 @@
 	</div>
 {/snippet}
 
+{#snippet editFooter()}
+	<div class="flex items-center justify-between gap-3 px-4 py-3 sm:px-6 sm:py-4">
+		<Button.Root variant="ghost" class="-ml-3" onclick={openDeleteConfirm}
+			>{m.plan_delete_meal()}</Button.Root
+		>
+		<Button.Root onclick={saveMealDraft}>{m.plan_save_meal()}</Button.Root>
+	</div>
+{/snippet}
+
 <Dialog.Root bind:open>
 	<Dialog.Portal>
 		<Dialog.Overlay />
@@ -354,6 +364,7 @@
 						leadIn={previewLeadIn}
 						closeLabel="Close meal preview"
 						onclose={() => (open = false)}
+						footer={onmealchange ? editFooter : undefined}
 					>
 						<div
 							bind:this={heroElement}
@@ -390,7 +401,7 @@
 										{meal.description}
 									</Dialog.Description>
 								{/if}
-								{#if customMeal}
+								{#if customMeal && onmealchange}
 									<div class="grid grid-cols-[minmax(0,1fr)_8.5rem] items-end gap-3">
 										<label class="grid gap-1.5 text-sm font-semibold">
 											{m.plan_meal_name()}
@@ -409,30 +420,38 @@
 									</div>
 								{/if}
 
-								<!-- A panel at the bottom of a phone, and a popover where there is room for one. -->
-								<button
-									type="button"
-									aria-expanded={scheduleEditorOpen}
-									class={[scheduleButtonClass, 'sm:hidden']}
-									onclick={() => (scheduleEditorOpen = true)}
-								>
+								{#snippet scheduled()}
 									<CalendarDaysIcon class="size-5 shrink-0" />
 									<span>{scheduleSummary} · {cookSummary}</span>
-								</button>
-								<Popover.Root bind:open={scheduleEditorOpen}>
-									<Popover.Trigger class={[scheduleButtonClass, 'max-sm:hidden']}>
-										<CalendarDaysIcon class="size-5 shrink-0" />
-										<span>{scheduleSummary} · {cookSummary}</span>
-									</Popover.Trigger>
-									<Popover.Content
-										align="center"
-										side="bottom"
-										sideOffset={8}
-										class="hidden w-fit max-w-[calc(100vw-2rem)] p-5 sm:flex"
+								{/snippet}
+								{#if onmealchange}
+									<!-- A panel at the bottom of a phone, and a popover where there is room for one. -->
+									<button
+										type="button"
+										aria-expanded={scheduleEditorOpen}
+										class={[scheduleButtonClass, 'sm:hidden']}
+										onclick={() => (scheduleEditorOpen = true)}
 									>
-										{@render scheduleEditorControls()}
-									</Popover.Content>
-								</Popover.Root>
+										{@render scheduled()}
+									</button>
+									<Popover.Root bind:open={scheduleEditorOpen}>
+										<Popover.Trigger class={[scheduleButtonClass, 'max-sm:hidden']}>
+											{@render scheduled()}
+										</Popover.Trigger>
+										<Popover.Content
+											align="center"
+											side="bottom"
+											sideOffset={8}
+											class="hidden w-fit max-w-[calc(100vw-2rem)] p-5 sm:flex"
+										>
+											{@render scheduleEditorControls()}
+										</Popover.Content>
+									</Popover.Root>
+								{:else}
+									<p class="flex items-center gap-3 leading-snug font-medium tabular-nums">
+										{@render scheduled()}
+									</p>
+								{/if}
 							</div>
 						</div>
 
@@ -454,15 +473,6 @@
 								</section>
 							{/if}
 						</div>
-
-						{#snippet footer()}
-							<div class="flex items-center justify-between gap-3 px-4 py-3 sm:px-6 sm:py-4">
-								<Button.Root variant="ghost" class="-ml-3" onclick={openDeleteConfirm}
-									>{m.plan_delete_meal()}</Button.Root
-								>
-								<Button.Root onclick={saveMealDraft}>{m.plan_save_meal()}</Button.Root>
-							</div>
-						{/snippet}
 					</Sheet.Frame>
 					{#if scheduleEditorOpen}
 						<button

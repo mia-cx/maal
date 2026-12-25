@@ -46,6 +46,8 @@ import {
 	type IngredientCatalog
 } from '$lib/stores/ingredient-catalog.js';
 
+import { joinHousehold, signIn } from '../fixtures/local-member.js';
+
 const databases: MaalDatabase[] = [];
 const databaseNames = new Set<string>();
 
@@ -53,6 +55,8 @@ const openDatabase = async (): Promise<MaalDatabase> => {
 	const database = await openMaalDatabase(`taxonomy-${crypto.randomUUID()}`);
 	databases.push(database);
 	databaseNames.add(database.name);
+	await signIn(database);
+	await joinHousehold(database, 'household_one');
 	return database;
 };
 
@@ -630,21 +634,6 @@ describe('prototype display compatibility', () => {
 			householdId: 'household_one',
 			locale: 'en-US'
 		};
-		await database.memberships.put({
-			membershipId: 'alice',
-			householdId: params.householdId,
-			workosUserId: params.workosUserId,
-			roleSlug: 'admin',
-			permissions: [],
-			status: 'active',
-			directoryManaged: false,
-			workosCreatedAt: timestamp,
-			lastVerifiedAt: timestamp,
-			updatedAt: timestamp,
-			source: 'workos',
-			detachedAt: null,
-			denialCode: null
-		});
 		await addName(context, {
 			target: { kind: 'unit', id: 'grams' },
 			name: 'oma-gram',
@@ -809,6 +798,8 @@ describe('prototype display compatibility', () => {
 				}
 			);
 		await save('user_alice', 'household_one');
+		await signIn(database, 'slot-alice', 'user_carol');
+		await joinHousehold(database, 'household_two', 'user_carol');
 		await save('user_carol', 'household_two');
 
 		const names = await database.unitAliases.filter((row) => row.alias === 'house gram').toArray();
@@ -853,20 +844,8 @@ describe('prototype display compatibility', () => {
 			deletedAt: null,
 			conflictClocks: {}
 		});
-		await database.memberships.put({
-			membershipId: 'alice',
-			householdId: 'household_one',
-			workosUserId: 'user_alice',
-			roleSlug: 'member',
-			permissions: ['recipes:read', 'recipes:write', 'meals:read'],
-			status: 'active',
-			directoryManaged: false,
-			workosCreatedAt: timestamp,
-			lastVerifiedAt: timestamp,
-			updatedAt: timestamp,
-			source: 'workos',
-			detachedAt: null,
-			denialCode: null
+		await database.memberships.update('household_one:user_alice', {
+			permissions: ['recipes:read', 'recipes:write', 'meals:read']
 		});
 		await database.uiState.bulkPut([
 			{ key: 'activeProfileId', value: 'profile_alice' },
@@ -877,7 +856,9 @@ describe('prototype display compatibility', () => {
 
 		await expect.poll(() => get(ingredientCatalogStore).addFood).not.toBeNull();
 		expect(get(ingredientCatalogStore).canKeep).toBe(false);
-		await database.memberships.update('alice', { permissions: ['meals:read', 'meals:write'] });
+		await database.memberships.update('household_one:user_alice', {
+			permissions: ['meals:read', 'meals:write']
+		});
 		await expect.poll(() => get(ingredientCatalogStore).canKeep).toBe(true);
 		closeEditor();
 		unbind();
@@ -945,22 +926,7 @@ describe('prototype display compatibility', () => {
 
 	test('a unit one household keeps converts there, and shows the recipe’s words elsewhere', async () => {
 		const database = await openDatabase();
-		const member = (householdId: string) => ({
-			membershipId: `${householdId}:user_alice`,
-			householdId,
-			workosUserId: 'user_alice',
-			roleSlug: 'member' as const,
-			permissions: [],
-			status: 'active' as const,
-			directoryManaged: false,
-			workosCreatedAt: timestamp,
-			lastVerifiedAt: timestamp,
-			updatedAt: timestamp,
-			source: 'workos' as const,
-			detachedAt: null,
-			denialCode: null
-		});
-		await database.memberships.bulkPut([member('household_one'), member('household_two')]);
+		await joinHousehold(database, 'household_two');
 		const added = { locale: 'en-NL', submittedByUserId: 'user_alice', keptBy: 'household_one' };
 		const context = commandContext(database);
 		const mug = await addUnit(context, {
@@ -1006,21 +972,7 @@ describe('prototype display compatibility', () => {
 			['user_bob', 'household_one'],
 			['user_carol', 'household_two']
 		] as const) {
-			await database.memberships.put({
-				membershipId: `${householdId}:${workosUserId}`,
-				householdId,
-				workosUserId,
-				roleSlug: 'member',
-				permissions: [],
-				status: 'active',
-				directoryManaged: false,
-				workosCreatedAt: timestamp,
-				lastVerifiedAt: timestamp,
-				updatedAt: timestamp,
-				source: 'workos',
-				detachedAt: null,
-				denialCode: null
-			});
+			await joinHousehold(database, householdId, workosUserId);
 		}
 		const offered = async (workosUserId: string, householdId: string) =>
 			(

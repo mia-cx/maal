@@ -6,7 +6,7 @@ import { readActiveProfile } from '$lib/client/local/profiles.js';
 import { readRecipeVersions } from '$lib/client/recipes/versions.js';
 import { newestContentVersion } from '$lib/domain/recipes/versions.js';
 import { RECIPE_NOT_OWNED } from '$lib/sync/contracts.js';
-import { RECIPE_NOT_SHARED } from '$lib/sync/household-contracts.js';
+import { HOUSEHOLD_ROLE_REFUSED, RECIPE_NOT_SHARED } from '$lib/sync/household-contracts.js';
 
 /** One rejected write the person has not dismissed yet (spec §8.6). */
 export interface RejectionNotice {
@@ -75,6 +75,8 @@ const messageFor = (code: string | undefined, name: string): string => {
 			return `Your change to ${name} wasn’t saved because its recipe belongs to someone else.`;
 		case 'planned_cook_not_member':
 			return `Your change to ${name} wasn’t saved because the cook you chose left the household.`;
+		case HOUSEHOLD_ROLE_REFUSED:
+			return `Your change to ${name} wasn’t saved because your role doesn’t allow it.`;
 		case 'backfill_payload_too_large':
 			return `Your copy of ${name} is too large to sync.`;
 		default:

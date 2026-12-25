@@ -7,6 +7,7 @@ import { render } from 'vitest-browser-svelte';
 import { openMaalDatabase, type MaalDatabase } from '$lib/client/local/database.js';
 import HouseholdTaxonomyPreferences from '$lib/components/household/household-taxonomy-preferences.svelte';
 import '../../src/routes/layout.css';
+import { joinHousehold, signIn } from '../fixtures/local-member.js';
 
 const databases: MaalDatabase[] = [];
 
@@ -21,6 +22,8 @@ const openSettings = async ({ foodsArrive = true } = {}) => {
 		waitForCatalog: foodsArrive
 	});
 	databases.push(database);
+	await signIn(database);
+	await joinHousehold(database, 'household_one');
 	if (!foodsArrive) {
 		vi.spyOn(database.foods, 'bulkPut').mockReturnValue(
 			Dexie.Promise.resolve(new Promise(() => {}))

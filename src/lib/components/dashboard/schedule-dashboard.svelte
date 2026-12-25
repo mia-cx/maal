@@ -35,8 +35,11 @@
 		DailyScrollState,
 		HouseholdMember,
 		Meal,
+		MealAddHandler,
+		MealCheckInHandler,
 		MealCheckInPayload,
 		MealDropTarget,
+		MealPickHandler,
 		ScheduleMode
 	} from './schedule-types.js';
 
@@ -55,6 +58,7 @@
 		householdMembers = [],
 		unitPreferences,
 		initialUiState,
+		readOnly = false,
 		error: loadError = null,
 		unreadable = {},
 		onplanrecipe,
@@ -76,6 +80,8 @@
 		householdMembers?: HouseholdMember[];
 		unitPreferences?: MeasurePreferences;
 		initialUiState: ScheduleUiSnapshot;
+		/** The person may look at the plan and open its meals, and change nothing. */
+		readOnly?: boolean;
 		/** A local read or write failure owned by the route, shown in the schedule notice bar. */
 		error?: string | null;
 		/** How many damaged records the route left out of `meals` and `recipes`. */
@@ -361,6 +367,12 @@
 		() => scheduleMeals,
 		(meal, target) => void dropMeal(meal, target)
 	);
+	/** The controls that change the plan show only where they get a handler. */
+	const edits = $derived<{
+		onaddmeal?: MealAddHandler;
+		onpick?: MealPickHandler;
+		oncheckin?: MealCheckInHandler;
+	}>(readOnly ? {} : { onaddmeal: createMeal, onpick: drag.start, oncheckin: openMealCheckIn });
 	setScheduleContext({
 		now: () => new Date(),
 		inPage: false,
@@ -448,10 +460,8 @@
 				draggingMealId={drag.meal?.id}
 				draggedMeal={drag.meal}
 				dropTarget={drag.target}
-				onaddmeal={createMeal}
-				onpick={drag.start}
+				{...edits}
 				onselect={previewMeal}
-				oncheckin={openMealCheckIn}
 				onscrollstatechange={updateDailyScroll}
 				onloadedrangechange={updateRenderedMealRange}
 			/>
@@ -465,10 +475,8 @@
 				draggingMealId={drag.meal?.id}
 				draggedMeal={drag.meal}
 				dropTarget={drag.target}
-				onaddmeal={createMeal}
-				onpick={drag.start}
+				{...edits}
 				onselect={previewMeal}
-				oncheckin={openMealCheckIn}
 				onanchordatechange={updateVisibleAnchor}
 				onloadedrangechange={updateRenderedMealRange}
 			/>
@@ -480,10 +488,8 @@
 				draggingMealId={drag.meal?.id}
 				draggedMeal={drag.meal}
 				dropTarget={drag.target}
-				onaddmeal={createMeal}
-				onpick={drag.start}
+				{...edits}
 				onselect={previewMeal}
-				oncheckin={openMealCheckIn}
 				onselectdate={openDay}
 				onanchordatechange={updateVisibleAnchor}
 				onloadedrangechange={updateRenderedMealRange}
@@ -496,8 +502,8 @@
 		draggingMealId={drag.meal?.id}
 		draggedMeal={drag.meal}
 		dropTarget={drag.target}
-		onaddmeal={createMeal}
-		onpick={drag.start}
+		onaddmeal={edits.onaddmeal}
+		onpick={edits.onpick}
 		onselect={previewMeal}
 	/>
 	<MealDragOverlay {drag} />
@@ -516,8 +522,8 @@
 		meal={selectedMeal}
 		{householdMembers}
 		{unitPreferences}
-		onmealchange={(meal) => void saveMealChange(meal)}
-		onmealdelete={(meal) => void removeMeal(meal)}
+		onmealchange={readOnly ? undefined : (meal) => void saveMealChange(meal)}
+		onmealdelete={readOnly ? undefined : (meal) => void removeMeal(meal)}
 	/>
 	<MealCheckInDialog
 		bind:open={checkInOpen}
