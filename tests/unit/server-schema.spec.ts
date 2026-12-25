@@ -13,6 +13,7 @@ import {
 import * as schema from '$lib/server/db/schema/index.js';
 
 const expectedTableNames = [
+	'account_deletion_requests',
 	'billing_audit_events',
 	'billing_subscriptions',
 	'billing_trial_claims',

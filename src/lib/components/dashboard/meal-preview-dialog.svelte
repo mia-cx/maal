@@ -14,11 +14,10 @@
 	} from '$lib/components/ui/search-combobox.svelte';
 	import { parseDate, type DateValue } from '@internationalized/date';
 	import { Dialog as DialogPrimitive } from 'bits-ui';
-	import {
-		convertInstructionTemperatures,
-		type UnitPreferences
-	} from '$lib/recipes/ingredient-text';
 	import { createRecipePicture } from '$lib/components/recipe-picture.svelte';
+	import { displayIngredients } from '$lib/recipes/ingredient-display';
+	import { convertInstructionTemperatures } from '$lib/recipes/instruction-temperatures';
+	import { emptyTaxonomyPreferences, type MeasurePreferences } from '$lib/taxonomy/preferences';
 	import MealIngredients from './meal-ingredients.svelte';
 	import MealPlate from './meal-plate.svelte';
 	import { familiarityLabels } from './meal-labels';
@@ -38,14 +37,14 @@
 		householdMembers = [],
 		onmealchange,
 		onmealdelete,
-		unitPreferences = {}
+		unitPreferences = emptyTaxonomyPreferences()
 	}: {
 		meal: Meal | null;
 		open?: boolean;
 		householdMembers?: HouseholdMember[];
 		onmealchange?: (meal: Meal) => void;
 		onmealdelete?: (meal: Meal) => void;
-		unitPreferences?: UnitPreferences;
+		unitPreferences?: MeasurePreferences;
 	} = $props();
 
 	let lastMealId = $state<string | null>(null);
@@ -69,6 +68,14 @@
 	let heroHeight = $state(0);
 
 	const customMeal = $derived(Boolean(meal && !meal.userRecipeId));
+	const recipeServings = $derived(meal?.baseServings ?? meal?.servingsPlanned ?? 1);
+	const ingredients = $derived(
+		displayIngredients(meal?.ingredients ?? [], {
+			preferences: unitPreferences,
+			language: meal?.recipeLanguage ?? null,
+			scale: recipeServings > 0 ? servings / recipeServings : 1
+		})
+	);
 	const instructions = $derived(
 		(meal?.instructions ?? []).map((instruction) =>
 			convertInstructionTemperatures(instruction, unitPreferences)
@@ -474,11 +481,7 @@
 						<div class="space-y-4 px-5 pb-5">
 							<Separator />
 
-							<MealIngredients
-								ingredients={meal.ingredients}
-								baseServings={meal.baseServings ?? meal.servingsPlanned ?? 1}
-								bind:servings
-							/>
+							<MealIngredients {ingredients} bind:servings />
 							<section class="min-w-0">
 								<h3 class="text-lg">
 									{m.menu_instructions()}

@@ -673,6 +673,34 @@ describe('PWA update coordination', () => {
 		}
 	});
 
+	test('another tab finishes a critical update whose tab closed, after its own saves', async () => {
+		vi.useFakeTimers();
+		try {
+			const tabs = new UpdateTabs();
+			const update = { type: 'UPDATE_WAITING', version: 'build-2', critical: true };
+			const activation = { type: 'SKIP_WAITING', version: 'build-2' };
+			const saving = deferred();
+			const first = tabs.open();
+			const peer = tabs.open(() => saving.promise);
+			await Promise.all([first.coordinator.start(), peer.coordinator.start()]);
+			first.serviceWorkers.emitMessage(update);
+			await vi.advanceTimersByTimeAsync(1_000);
+			first.coordinator.dispose();
+
+			await vi.advanceTimersByTimeAsync(30_000);
+			peer.serviceWorkers.emitMessage(update);
+			await vi.advanceTimersByTimeAsync(1_000);
+			expect(tabs.waiting.messages).not.toContainEqual(activation);
+
+			saving.resolve();
+			await vi.advanceTimersByTimeAsync(1_000);
+			expect(tabs.waiting.messages).toContainEqual(activation);
+			expect(peer.status()).toBe('activating');
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	test('retries activation once the announced worker finishes installing', async () => {
 		vi.useFakeTimers();
 		try {

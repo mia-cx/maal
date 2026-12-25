@@ -8,6 +8,7 @@ import shakshukaPhoto from '$lib/assets/demo-photos/shakshuka.webp';
 import soupPhoto from '$lib/assets/demo-photos/soup.webp';
 import tacosPhoto from '$lib/assets/demo-photos/tacos.webp';
 import { drawingImage } from '$lib/menu/recipe-image';
+import type { IngredientLine } from '$lib/recipes/ingredient-display';
 import type { RecipeMenuItem } from '$lib/components/menu/index.js';
 
 /** The person using the demos. They cook, so the check-in asks how long it took. */
@@ -29,19 +30,36 @@ type SampleDish = Pick<
 	| 'instructions'
 >;
 
+/** Sample lines as a saved recipe holds them: an amount, the recipe's own word for a unit, a food. */
+const ingredientLines = (lines: readonly string[]): IngredientLine[] =>
+	lines.map((originalText) => {
+		const [, amount, unit, food] = /^(\d+) (?:(g|ml|tbsp|cloves|slices) )?(.+)$/.exec(
+			originalText
+		)!;
+		return {
+			originalText,
+			sourceUnitLabel: unit ?? null,
+			sourceFoodLabel: food!,
+			foodId: null,
+			quantity: Number(amount),
+			quantityMax: null,
+			unitId: null
+		};
+	});
+
 export const tomatoPasta: SampleDish = {
 	title: 'Tomato pasta',
 	image: pastaPhoto,
 	description: 'Garlic, a tin of tomatoes, and whatever pasta is open.',
 	prepTimeMinutes: 5,
 	cookTimeMinutes: 20,
-	ingredients: [
+	ingredients: ingredientLines([
 		'200 g pasta',
 		'400 g tinned tomatoes',
 		'3 cloves garlic',
 		'2 tbsp olive oil',
 		'40 g parmesan'
-	],
+	]),
 	instructions: [
 		'Boil the pasta in salted water.',
 		'Warm the garlic in the oil, add the tomatoes, and let them bubble.',
@@ -56,7 +74,14 @@ const dish = (
 	description: string,
 	ingredients: string[],
 	image?: string
-): SampleDish => ({ title, cookTimeMinutes, prepTimeMinutes, description, ingredients, image });
+): SampleDish => ({
+	title,
+	cookTimeMinutes,
+	prepTimeMinutes,
+	description,
+	ingredients: ingredientLines(ingredients),
+	image
+});
 
 /** Photos, drawings someone picked, and recipes with no picture, as in a real collection. */
 const dishes = {

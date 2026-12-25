@@ -17,7 +17,7 @@ import {
 	type RemoteHouseholdSummary,
 	type RemoteMeal
 } from '$lib/server/domain/remote-port.js';
-import { candidateFromToolRecipe, patchRecipe } from '$lib/server/mcp/builders.js';
+import { candidateFromToolRecipe, patchMeal, patchRecipe } from '$lib/server/mcp/builders.js';
 import { MAAL_API_SCOPES, tools, type McpContext } from '$lib/server/mcp/index.js';
 import { toolResult } from '$lib/server/mcp/results.js';
 
@@ -289,6 +289,19 @@ describe('MCP tool adapters', () => {
 		});
 		expect(JSON.stringify(result)).not.toContain('maal-image');
 		expect(() => patchRecipe(existingRecipe, { imageUrl: upload })).toThrow();
+	});
+
+	test('replaced ingredients are read in the language of the recipe or meal', () => {
+		const sourceLanguage = 'nl-NL';
+		// "Cup" is English, so guessing from these lines alone would read 1.5 g.
+		const patch = { ingredients: ['1.500 g bloem', '1 cup melk'] };
+		const expected = { ingredients: [{ quantity: 1500 }, { quantity: 1 }] };
+		expect(patchRecipe({ ...existingRecipe, sourceLanguage }, patch)).toMatchObject(expected);
+		const meal = copyRecipeIntoMeal(
+			followRecipeAsMeal({ recipe: existingRecipe, householdId, date: '2026-08-23' }),
+			existingRecipe
+		);
+		expect(patchMeal({ ...meal, sourceLanguage }, patch)).toMatchObject(expected);
 	});
 
 	test.each(adapterCases)(

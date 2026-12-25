@@ -5,10 +5,8 @@ import {
 	RecipeImportedCandidateSchema,
 	type RecipeImportedCandidate
 } from '$lib/domain/recipes/schema.js';
-import {
-	parseIngredientSource,
-	parseInstructionEvents
-} from '$lib/recipes/source-normalization.js';
+import { createRecipeReader, SHIPPED_CATALOG } from '$lib/recipes/source-normalization.js';
+import { languageTag } from '$lib/taxonomy/reading.js';
 
 import { fetchRecipePage } from './fetch.js';
 
@@ -123,6 +121,12 @@ const sha256 = async (value: string): Promise<string> =>
 		.map((byte) => byte.toString(16).padStart(2, '0'))
 		.join('');
 
+/** The language of the recipe. Most recipe data leaves it out, so the page's own language counts too. */
+const recipeLanguageTag = (declared: unknown, html: string): string | null =>
+	languageTag(firstText(declared)) ??
+	(record(declared) ? languageTag(text(declared.alternateName)) : null) ??
+	languageTag(/<html\b[^>]*?\slang\s*=\s*["']?([\w-]+)/i.exec(html)?.[1] ?? null);
+
 const siteName = (url: string): string => new URL(url).hostname.replace(/^www\./, '');
 
 export const parseRecipeCandidate = async (input: {
@@ -138,6 +142,11 @@ export const parseRecipeCandidate = async (input: {
 	const ingredientLines = values(recipe.recipeIngredient)
 		.map((value) => firstText(value))
 		.filter((value): value is string => value !== null);
+	const sourceLanguage = recipeLanguageTag(recipe.inLanguage, input.html);
+	const reader = createRecipeReader(SHIPPED_CATALOG, {
+		language: sourceLanguage,
+		lines: ingredientLines
+	});
 	const instructionLines = instructions(recipe.recipeInstructions);
 	const parsedInstructions = instructionLines.map((line, stepIndex) => ({
 		id: uuidv7(),
@@ -170,7 +179,7 @@ export const parseRecipeCandidate = async (input: {
 		sourceClaimedMinutes: duration(recipe.cookTime) ?? duration(recipe.totalTime),
 		sourceDatePublished: text(recipe.datePublished),
 		sourceDateModified: text(recipe.dateModified),
-		sourceLanguage: firstText(recipe.inLanguage),
+		sourceLanguage,
 		sourceUrl: input.finalUrl,
 		sourceSiteName: siteName(input.finalUrl),
 		sourceAuthorName: firstText(recipe.author),
@@ -195,14 +204,14 @@ export const parseRecipeCandidate = async (input: {
 		ingredients: ingredientLines.map((line, lineIndex) => ({
 			id: uuidv7(),
 			lineIndex,
-			...parseIngredientSource(line),
+			...reader.readLine(line),
 			optional: /\boptional\b/i.test(line),
 			confidence: 1,
 			createdAt: now
 		})),
 		instructions: parsedInstructions,
 		instructionEvents: parsedInstructions.flatMap((instruction) =>
-			parseInstructionEvents(instruction, now)
+			reader.readTemperatures(instruction, now)
 		),
 		applianceRequirements: [],
 		classifications: categories

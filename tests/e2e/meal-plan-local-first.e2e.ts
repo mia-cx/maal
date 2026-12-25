@@ -181,7 +181,7 @@ const seed = async (page: Page) => {
 			page.evaluate(async () => {
 				const databases = await indexedDB.databases();
 				return databases.some(
-					({ name, version }) => name === 'maal-v2:production' && version === 10
+					({ name, version }) => name === 'maal-v2:production' && version === 20
 				);
 			})
 		)
@@ -279,7 +279,7 @@ test('renders the first-visit plan with an error when the saved schedule state c
 			page.evaluate(async () => {
 				const databases = await indexedDB.databases();
 				return databases.some(
-					({ name, version }) => name === 'maal-v2:production' && version === 10
+					({ name, version }) => name === 'maal-v2:production' && version === 20
 				);
 			})
 		)
@@ -710,6 +710,40 @@ test.describe('meal sheet', () => {
 		await mealPool(page).getByRole('button', { name: 'Open Gingery chicken rice bowls' }).click();
 		await expect(page.getByText(/Roast the chicken at 39\d°F/)).toBeVisible();
 		await otherTab.close();
+	});
+
+	test('shows ingredients in the household’s unit, and the recipe’s own in the editor', async ({
+		page
+	}) => {
+		await seed(page);
+		await mealPool(page).getByRole('button', { name: 'Open Gingery chicken rice bowls' }).click();
+		await expect(page.getByText('400 g boneless chicken thighs')).toBeVisible();
+		await closeMealPreview(page);
+
+		await page.goto('/household');
+		await page.getByTestId('weight-unit').getByRole('button').click();
+		await page.getByRole('option', { name: 'oz', exact: true }).click();
+		await page.getByRole('button', { name: 'Save overrides' }).click();
+		await expect
+			.poll(async () =>
+				(await readStore(page, 'householdUnitDisplayPreferences')).some(
+					(row) => row.preferredUnitId === 'ounces'
+				)
+			)
+			.toBe(true);
+
+		await page.goto('/plan');
+		await mealPool(page).getByRole('button', { name: 'Open Gingery chicken rice bowls' }).click();
+		await page.getByRole('spinbutton', { name: 'Serves' }).fill('4');
+		await expect(page.getByText('14 oz boneless chicken thighs')).toBeVisible();
+		await page.getByRole('spinbutton', { name: 'Serves' }).fill('8');
+		await expect(page.getByText('1¾ lb boneless chicken thighs')).toBeVisible();
+		await closeMealPreview(page);
+
+		await page.goto('/menu');
+		await page.getByRole('button', { name: 'Open Gingery chicken rice bowls' }).click();
+		await expect(page.getByLabel('Ingredient 1 amount')).toHaveValue('400');
+		await expect(page.getByLabel('Ingredient 1 unit')).toHaveValue('g');
 	});
 
 	test('shows meal sheet temperatures in the household’s preferred unit', async ({ page }) => {

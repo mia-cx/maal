@@ -4,7 +4,7 @@
 	import UploadIcon from '@lucide/svelte/icons/upload';
 
 	import { decodePortableArchive } from '$lib/client/portability/archive.js';
-	import { downloadPortableArchive } from '$lib/client/portability/download.js';
+	import { downloadPortableArchive, exportedMessage } from '$lib/client/portability/download.js';
 	import {
 		bulkResolutions,
 		commitPortableImport,
@@ -75,19 +75,7 @@
 		message = '';
 		failed = false;
 		try {
-			let pictures = 0;
-			const leftOut = await downloadPortableArchive(database, profileId, {
-				onPicturesLeftOut: (count) => (pictures = count)
-			});
-			message = [
-				'Your local archive is ready.',
-				leftOut === 1 ? '1 record is left out because of damage.' : '',
-				leftOut > 1 ? `${leftOut} records are left out because of damage.` : '',
-				pictures === 1 ? '1 picture did not fit or is not on this device yet.' : '',
-				pictures > 1 ? `${pictures} pictures did not fit or are not on this device yet.` : ''
-			]
-				.filter(Boolean)
-				.join(' ');
+			message = exportedMessage(await downloadPortableArchive(database, profileId));
 		} catch (error) {
 			failed = true;
 			message = errorMessage(error);

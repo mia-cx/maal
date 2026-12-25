@@ -335,7 +335,7 @@ export const seedProduct = async (
 		.poll(() =>
 			page.evaluate(async (name) => {
 				const candidate = (await indexedDB.databases()).find((entry) => entry.name === name);
-				if (candidate?.version !== 10) return candidate?.version ?? 0;
+				if (candidate?.version !== 20) return candidate?.version ?? 0;
 				const database = await new Promise<IDBDatabase>((resolve, reject) => {
 					const request = indexedDB.open(name);
 					request.onerror = () => reject(request.error);
@@ -343,10 +343,10 @@ export const seedProduct = async (
 				});
 				const ready = database.objectStoreNames.contains('recipes');
 				database.close();
-				return ready ? 10 : 0;
+				return ready ? 20 : 0;
 			}, databaseName)
 		)
-		.toBe(10);
+		.toBe(20);
 	await page.goto('/manifest.webmanifest');
 	await page.evaluate(seedProductDatabase, {
 		name: databaseName,

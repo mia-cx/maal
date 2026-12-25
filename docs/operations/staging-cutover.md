@@ -161,10 +161,21 @@ per-unit, licensed recurring Prices on it, using the desired currency and amount
 | month    | `maal_monthly_v1` |
 | year     | `maal_yearly_v1`  |
 
-All three prices grant the same Maal capability. Trial length is application configuration
-(`MAAL_TRIAL_DAYS`, default `30`), not another product or tier. D1's Stripe webhook projection is canonical;
-do not make a WorkOS entitlement a v1 correctness dependency. Stripe documents multiple prices and stable
-lookup keys in [Manage products and prices](https://docs.stripe.com/products-prices/manage-prices).
+All three prices grant the same Maal capability. Set the default trial on each Stripe price used for
+trials (`recurring.trial_period_days` on creation, or `trial_period_days` via the
+[Update Plan API](https://docs.stripe.com/api/plans/update)). Maal starts a trial of the monthly price at
+onboarding, and offers one in the plan picker on every price that has a default trial, to households
+that can still start one. Other prices open paid Checkout. Without a default trial on the monthly
+price, new households start without a Maal plan.
+
+Create a coupon and promotion code in the Stripe Dashboard for special offers. For a free first year
+on the yearly plan, create a 100%-off coupon with duration **Once**, then share its promotion code
+with instructions to select the yearly plan in Checkout. Codes apply to new Checkout subscriptions;
+existing subscriptions are managed in Stripe.
+
+D1's Stripe webhook projection is canonical; do not make a WorkOS entitlement a v1 correctness dependency.
+Stripe documents multiple prices and stable lookup keys in
+[Manage products and prices](https://docs.stripe.com/products-prices/manage-prices).
 
 Create one **test-mode** webhook endpoint at:
 
@@ -172,7 +183,12 @@ Create one **test-mode** webhook endpoint at:
 https://<staging-origin>/api/billing/webhook
 ```
 
-Subscribe only to the events the Worker handles:
+Subscribe only to the events below.
+
+### Stripe webhook events
+
+The staging and production endpoints both subscribe to exactly the events the Worker handles
+(`supportedEventTypes` in `src/lib/server/billing/webhook.ts`):
 
 ```text
 checkout.session.completed
@@ -182,10 +198,17 @@ customer.subscription.deleted
 invoice.paid
 invoice.payment_succeeded
 invoice.payment_failed
+refund.created
+refund.updated
+refund.failed
 ```
 
-Retain the endpoint's test `whsec_` secret. Stripe can duplicate events and does not guarantee delivery order;
-the D1 projection uses event IDs for idempotency and event creation time to reject stale projections. See
+Household deletion waits on the refund events. Without them, a refund that settles later stays `refunding`
+until the nightly maintenance.
+
+Retain the staging endpoint's test `whsec_` secret. Stripe can duplicate events and does not guarantee
+delivery order; the D1 projection uses event IDs for idempotency and event creation time to reject stale
+projections. See
 [Stripe webhooks](https://docs.stripe.com/webhooks?lang=node) and
 [Stripe Billing testing](https://docs.stripe.com/billing/testing).
 
@@ -202,7 +225,6 @@ WORKOS_COOKIE_PASSWORD
 STRIPE_SECRET_KEY
 STRIPE_WEBHOOK_SECRET
 STRIPE_PRODUCT_ID
-MAAL_TRIAL_DAYS
 BILLING_MAINTENANCE_SECRET
 ```
 
@@ -404,7 +426,8 @@ Production keeps separate provider objects from staging and uses the existing `m
 
 4. Confirm the WorkOS application redirects, roles/permissions, branding, production API key, and Client ID.
 5. Confirm one live Stripe `Maal` Product, its three live Prices with the exact lookup keys, and a live webhook
-   endpoint subscribed only to the seven events above. Keep its independent live signing secret.
+   endpoint subscribed only to the [Stripe webhook events](#stripe-webhook-events). Keep its independent live
+   signing secret.
 6. Generate independent production cookie and maintenance secrets. Never reuse staging values.
 7. Build, dry-run, deploy, observe, and run non-mutating smoke checks. The staging harness intentionally refuses
    production provider keys and must not be weakened or pointed at production.

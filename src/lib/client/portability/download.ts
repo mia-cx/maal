@@ -1,6 +1,6 @@
 import type { MaalDatabase } from '$lib/client/local/database.js';
 
-import { exportPortableArchive, type PortableExportOptions } from './archive.js';
+import { exportPortableArchive } from './archive.js';
 
 const safeFilePart = (value: string): string =>
 	value
@@ -24,21 +24,37 @@ export const downloadBlob = (blob: Blob, fileName: string): void => {
 	setTimeout(() => URL.revokeObjectURL(url), 0);
 };
 
-/** Saves the profile's archive. Returns how many damaged records it had to leave out. */
+/** What an archive is missing: damaged records, and pictures that did not fit or are not here yet. */
+export interface LeftOut {
+	readonly records: number;
+	readonly pictures: number;
+}
+
+/** Saves the profile's archive. Returns what it had to leave out. */
 export const downloadPortableArchive = async (
 	database: MaalDatabase,
-	profileId: string,
-	options: Pick<PortableExportOptions, 'onPicturesLeftOut'> = {}
-): Promise<number> => {
+	profileId: string
+): Promise<LeftOut> => {
 	const profile = await database.profiles.get(profileId);
 	if (!profile) throw new TypeError('The export profile is no longer available.');
-	let leftOut = 0;
+	let records = 0;
+	let pictures = 0;
 	const blob = await exportPortableArchive(database, profileId, {
-		...options,
-		onLeftOut: (count) => {
-			leftOut = count;
-		}
+		onLeftOut: (count) => (records = count),
+		onPicturesLeftOut: (count) => (pictures = count)
 	});
 	downloadBlob(blob, portableArchiveFileName(profile.displayName));
-	return leftOut;
+	return { records, pictures };
 };
+
+/** What the person reads after an export, including what it left out. */
+export const exportedMessage = ({ records, pictures }: LeftOut): string =>
+	[
+		'Your local archive is ready.',
+		records === 1 ? '1 record is left out because of damage.' : '',
+		records > 1 ? `${records} records are left out because of damage.` : '',
+		pictures === 1 ? '1 picture did not fit or is not on this device yet.' : '',
+		pictures > 1 ? `${pictures} pictures did not fit or are not on this device yet.` : ''
+	]
+		.filter(Boolean)
+		.join(' ');

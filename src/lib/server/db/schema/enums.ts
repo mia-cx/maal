@@ -51,6 +51,7 @@ export const deletionRequestStateValues = [
 	'purged',
 	'failed'
 ] as const;
+export const accountDeletionStateValues = ['recoverable', 'purging'] as const;
 export const mcpPresetValues = ['read_only_planner', 'meal_planner', 'full_access'] as const;
 export const mcpGrantModeValues = ['all', 'selected'] as const;
 export const maalApiScopeValues = [

@@ -6,7 +6,12 @@ import {
 	readD1ServerNow,
 	runScheduledSyncRetention
 } from '$lib/server/maintenance/index.js';
-import { D1UserSyncRepository, pullUserSync } from '$lib/server/sync/index.js';
+import {
+	D1HouseholdSyncRepository,
+	D1UserSyncRepository,
+	pullHouseholdSync,
+	pullUserSync
+} from '$lib/server/sync/index.js';
 import { applyD1Migrations, readD1MigrationFiles } from './d1-test-migrations.js';
 
 let miniflare: Miniflare;
@@ -213,5 +218,134 @@ describe('scheduled D1 sync retention', () => {
 		await expect(
 			database.prepare('SELECT COUNT(*) AS count FROM sync_changes').first<{ count: number }>()
 		).resolves.toEqual({ count: 0 });
+	});
+
+	test('sends a device to bootstrap when an edit was pruned behind a kept deletion', async () => {
+		const insertAliceChange = (
+			mutationId: string,
+			fields: { receivedAt?: string; tombstoneExpiresAt?: string } = {}
+		): Promise<number> =>
+			insertChange({ audienceKind: 'user', audienceId: 'user_alice', mutationId, ...fields });
+		const pullAsAlice = (after: number) =>
+			pullUserSync(new D1UserSyncRepository(database), 'user_alice', {
+				protocolVersion: 1,
+				deviceId: '01990c69-7f00-7000-8000-000000000001',
+				audience: { kind: 'user', id: 'user_alice' },
+				after,
+				limit: 10
+			});
+		await insertAliceChange('deletion_1', { tombstoneExpiresAt: '2026-09-01T00:00:00.000Z' });
+		const lastSeen = await insertAliceChange('deletion_2', {
+			tombstoneExpiresAt: '2026-12-01T00:00:00.000Z'
+		});
+		await insertAliceChange('pruned_edit');
+		const latest = await insertAliceChange('recent_edit', {
+			receivedAt: '2026-08-21T00:00:00.000Z'
+		});
+		await insertScope('user', 'user_alice', latest);
+
+		await pruneSyncRetentionBatch(database, {
+			audienceKind: 'user',
+			now: '2026-08-22T00:00:00.000Z',
+			changeCutoff: '2026-05-24T00:00:00.000Z'
+		});
+		await expect(pullAsAlice(lastSeen)).rejects.toMatchObject({
+			_tag: 'SyncBootstrapRequired',
+			retainedFloor: latest
+		});
+
+		// The first deletion expires while the second is still kept: the floor must not move back.
+		await pruneSyncRetentionBatch(database, {
+			audienceKind: 'user',
+			now: '2026-09-02T00:00:00.000Z',
+			changeCutoff: '2026-06-04T00:00:00.000Z'
+		});
+		await expect(pullAsAlice(lastSeen)).rejects.toMatchObject({
+			_tag: 'SyncBootstrapRequired',
+			retainedFloor: latest
+		});
+	});
+
+	test('sends a device to bootstrap when the cleanup runs in the middle of its pull', async () => {
+		const seed = async (audienceKind: 'user' | 'household', audienceId: string) => {
+			const insert = (mutationId: string, receivedAt?: string) =>
+				insertChange({
+					audienceKind,
+					audienceId,
+					mutationId: `${audienceKind}_${mutationId}`,
+					receivedAt
+				});
+			const lastSeen = await insert('last_seen');
+			await insert('missed_edit');
+			const latest = await insert('recent_edit', '2026-08-21T00:00:00.000Z');
+			await insertScope(audienceKind, audienceId, latest);
+			return { lastSeen, latest };
+		};
+		/** The database, with the cleanup finishing right before a pull reads its changes. */
+		const cleaningUp = (audienceKind: 'user' | 'household') =>
+			({
+				prepare: (sql: string) =>
+					!sql.includes('SELECT * FROM sync_changes')
+						? database.prepare(sql)
+						: {
+								bind: (...values: unknown[]) => ({
+									all: async () => {
+										await pruneSyncRetentionBatch(database, {
+											audienceKind,
+											now: '2026-08-22T00:00:00.000Z',
+											changeCutoff: '2026-05-24T00:00:00.000Z'
+										});
+										return database
+											.prepare(sql)
+											.bind(...values)
+											.all();
+									}
+								})
+							}
+			}) as unknown as D1Database;
+		const request = {
+			protocolVersion: 1,
+			deviceId: '01990c69-7f00-7000-8000-000000000001',
+			limit: 10
+		} as const;
+
+		const user = await seed('user', 'user_alice');
+		await expect(
+			pullUserSync(new D1UserSyncRepository(cleaningUp('user')), 'user_alice', {
+				...request,
+				audience: { kind: 'user', id: 'user_alice' },
+				after: user.lastSeen
+			})
+		).rejects.toMatchObject({ _tag: 'SyncBootstrapRequired', retainedFloor: user.latest });
+
+		const household = await seed('household', 'org_family');
+		await expect(
+			pullHouseholdSync(new D1HouseholdSyncRepository(cleaningUp('household')), 'org_family', {
+				...request,
+				audience: { kind: 'household', id: 'org_family' },
+				after: household.lastSeen
+			})
+		).rejects.toMatchObject({ _tag: 'SyncBootstrapRequired', retainedFloor: household.latest });
+	});
+
+	test('prunes a full scheduled batch within the D1 limit of 100 bound parameters', async () => {
+		let sequence = 0;
+		for (let index = 0; index < 101; index += 1) {
+			sequence = await insertChange({
+				audienceKind: 'user',
+				audienceId: 'user_alice',
+				mutationId: `mutation_${index}`
+			});
+			await insertExpiringMetadata('user', 'user_alice', sequence, String(index));
+		}
+		await insertScope('user', 'user_alice', sequence);
+
+		const [userResult] = await runScheduledSyncRetention(database);
+
+		expect(userResult).toMatchObject({
+			changesDeleted: 101,
+			receiptsDeleted: 101,
+			tombstonesDeleted: 101
+		});
 	});
 });

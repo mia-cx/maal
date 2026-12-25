@@ -23,7 +23,8 @@ export const createMcpTestDatabase = async (): Promise<{
 		script: 'export default { fetch() { return new Response("ok") } }',
 		compatibilityDate: '2026-07-15',
 		compatibilityFlags: ['nodejs_compat'],
-		d1Databases: ['DB']
+		d1Databases: ['DB'],
+		r2Buckets: ['IMAGES']
 	});
 	const database = await miniflare.getD1Database('DB');
 	await applyD1Migrations(database, await readD1MigrationFiles());

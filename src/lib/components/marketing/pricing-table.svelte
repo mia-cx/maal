@@ -1,9 +1,11 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import type { BillingPrice } from '$lib/domain/billing/contracts.js';
+	import * as m from '$lib/paraglide/messages';
 
 	/** The household prices from Stripe, one row each, with a link to subscribe. */
-	let { pricing }: { pricing: BillingPrice[] } = $props();
+	let { pricing, signedIn = false }: { pricing: readonly BillingPrice[]; signedIn?: boolean } =
+		$props();
 
 	const money = ({ amountMinor, currency }: BillingPrice): string =>
 		new Intl.NumberFormat('en', {
@@ -12,11 +14,11 @@
 			minimumFractionDigits: amountMinor % 100 === 0 ? 0 : 2
 		}).format(amountMinor / 100);
 	const period = ({ interval, intervalCount }: BillingPrice): string =>
-		intervalCount === 1 ? `a ${interval}` : `every ${intervalCount} ${interval}s`;
+		intervalCount === 1 ? `per ${interval}` : `every ${intervalCount} ${interval}s`;
 
-	const subscribeHref = resolve(
-		`/auth/login?returnTo=${encodeURIComponent('/subscribe')}` as '/auth/login'
-	);
+	const subscribeHref = resolve('/subscribe');
+	// Not `subscribeHref`: on the server that is a relative path, which sign-in does not accept.
+	const loginHref = resolve('/auth/login?returnTo=%2Fsubscribe');
 </script>
 
 {#if pricing.length}
@@ -33,8 +35,8 @@
 {/if}
 <a
 	class="mt-6 inline-flex min-h-13 items-center rounded-full bg-[var(--brand-salmon)] px-7 font-bold text-white"
-	href={subscribeHref}
-	data-sveltekit-reload>Start a subscription</a
+	href={signedIn ? subscribeHref : loginHref}
+	data-sveltekit-reload>{m.landing_subscribe()}</a
 >
 
 <style>

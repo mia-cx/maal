@@ -1,5 +1,8 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
+	import { getBrowserDatabase } from '$lib/client/local/browser.js';
+	import { readActiveProfile } from '$lib/client/local/profiles.js';
 	import AgentScene from '$lib/components/marketing/home/agent-scene.svelte';
 	import CheckInScene from '$lib/components/marketing/home/check-in-scene.svelte';
 	import ClosingScene from '$lib/components/marketing/home/closing-scene.svelte';
@@ -15,9 +18,20 @@
 	import * as m from '$lib/paraglide/messages';
 	import { getLocale } from '$lib/paraglide/runtime';
 	import { alternatesFor, canonicalOrigin } from '$lib/public-site';
-	import type { PageProps } from './$types';
+	import type { PageData } from './$types';
 
-	let { data }: PageProps = $props();
+	let { data }: { data: PageData } = $props();
+	let signedIn = $state(false);
+
+	onMount(() => {
+		void getBrowserDatabase()
+			.then(readActiveProfile)
+			.then((profile) => {
+				signedIn = profile?.authState === 'authenticated';
+			})
+			// Without local data the subscribe link goes through sign-in, which is right for a new visitor.
+			.catch(() => {});
+	});
 
 	const languages = {
 		en: 'English',
@@ -37,7 +51,9 @@
 	const title = m.landing_title();
 	const description = m.landing_description();
 	const organization = `${canonicalOrigin}/#organization`;
-	const structuredData = {
+	/** The UN/CEFACT codes schema.org expects for a billing period. */
+	const unitCodes = { week: 'WEE', month: 'MON', year: 'ANN' } as const;
+	const structuredData = $derived({
 		'@context': 'https://schema.org',
 		'@graph': [
 			{
@@ -56,10 +72,33 @@
 				applicationCategory: 'LifestyleApplication',
 				operatingSystem: 'Web',
 				publisher: { '@id': organization },
-				offers: { '@type': 'Offer', name: m.landing_local_title(), price: 0, url: canonical }
+				offers: [
+					{ '@type': 'Offer', name: m.landing_local_title(), price: 0, url: canonical },
+					...data.prices.map(({ amountMinor, currency, interval }) => {
+						const price = amountMinor / 100;
+						const priceCurrency = currency.toUpperCase();
+						return {
+							'@type': 'Offer',
+							name: m.landing_sync_title(),
+							price,
+							priceCurrency,
+							priceSpecification: {
+								'@type': 'UnitPriceSpecification',
+								price,
+								priceCurrency,
+								referenceQuantity: {
+									'@type': 'QuantitativeValue',
+									value: 1,
+									unitCode: unitCodes[interval]
+								}
+							},
+							url: canonical
+						};
+					})
+				]
 			}
 		]
-	};
+	});
 </script>
 
 <PublicHead {title} {description} {canonical} {alternates} {structuredData} />
@@ -114,7 +153,7 @@
 				</div>
 				<div>
 					<h3>For the household</h3>
-					<PricingTable pricing={data.pricing} />
+					<PricingTable pricing={data.prices} {signedIn} />
 					<ul>
 						<li>30 days free on the monthly plan, if you and your household never had a trial</li>
 						<li>One price for the whole household</li>

@@ -91,7 +91,7 @@ test('serves localized landing pages and reciprocal search metadata without Java
 		expect.objectContaining({ '@type': 'Organization' }),
 		expect.objectContaining({
 			'@type': 'SoftwareApplication',
-			offers: expect.objectContaining({ price: 0 })
+			offers: [expect.objectContaining({ price: 0 })]
 		})
 	]);
 	await expect(page.locator('link[rel="alternate"][hreflang]')).toHaveCount(11);

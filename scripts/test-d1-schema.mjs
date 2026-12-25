@@ -11,7 +11,8 @@ const databaseName = 'maal-local';
 const expectedMigrations = [
 	'0000_rewrite_baseline.sql',
 	'0001_global_taxonomy_seed.sql',
-	'0002_pictures.sql'
+	'0002_account_deletion.sql',
+	'0003_pictures.sql'
 ];
 
 const run = (persistenceDirectory, args, expectedSuccess = true) => {

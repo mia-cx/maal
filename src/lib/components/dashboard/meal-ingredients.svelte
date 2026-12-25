@@ -2,19 +2,14 @@
 	import * as m from '$lib/paraglide/messages';
 	import MinusIcon from '@lucide/svelte/icons/minus';
 	import PlusIcon from '@lucide/svelte/icons/plus';
-	import { scaleIngredientText } from '$lib/recipes/ingredient-text';
 
-	/** A meal's ingredients, scaled from the recipe's own yield to the people eating. */
+	/** A meal's ingredients, already scaled to `servings`, and the control that sets how many eat. */
 	let {
 		ingredients = [],
-		baseServings,
 		servings = $bindable(1)
-	}: { ingredients?: string[]; baseServings: number; servings?: number } = $props();
+	}: { ingredients?: readonly string[]; servings?: number } = $props();
 
 	const headingId = $props.id();
-	const scaled = $derived(
-		ingredients.map((ingredient) => scaleIngredientText(ingredient, baseServings, servings))
-	);
 	const setServings = (value: number) => {
 		if (Number.isFinite(value)) servings = Math.max(1, Math.round(value));
 	};
@@ -51,9 +46,9 @@
 			>
 		</div>
 	</div>
-	{#if scaled.length > 0}
+	{#if ingredients.length > 0}
 		<ul class="mt-2 divide-y divide-border text-base leading-snug tabular-nums">
-			{#each scaled as ingredient, index (index)}
+			{#each ingredients as ingredient, index (index)}
 				<li class="py-2.5">{ingredient}</li>
 			{/each}
 		</ul>

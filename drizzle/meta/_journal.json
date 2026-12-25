@@ -19,8 +19,15 @@
     {
       "idx": 2,
       "version": "6",
-      "when": 1798159402745,
-      "tag": "0002_pictures",
+      "when": 1798156541568,
+      "tag": "0002_account_deletion",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1798161760340,
+      "tag": "0003_pictures",
       "breakpoints": true
     }
   ]
