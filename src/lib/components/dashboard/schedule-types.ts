@@ -1,3 +1,4 @@
+import type { MealFeedbackVerdict } from '$lib/domain/meal-feedback';
 import type { Meal } from '$lib/plan/plan-types';
 
 export type ScheduleMode = 'daily' | 'multi-day' | 'monthly';
@@ -15,7 +16,15 @@ export type {
 	MealStatus
 } from '$lib/plan/plan-types';
 
-export type MealCardDensity = 'title' | 'summary' | 'detail';
+export type MealCheckInPayload = {
+	meal: Meal;
+	cooked: boolean;
+	verdict: MealFeedbackVerdict;
+	cookTime?: number;
+	reason?: string;
+};
+
+export type MealCardLayout = 'column' | 'feature' | 'mini' | 'ticket';
 
 export type MealPickHandler = (meal: Meal, event: PointerEvent) => void;
 export type MealSelectHandler = (meal: Meal) => void;

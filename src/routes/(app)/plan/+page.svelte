@@ -35,11 +35,15 @@
 	} from '$lib/client/recipes/index.js';
 	import { fetchRecipeUrlCandidate } from '$lib/client/recipes/url-import.js';
 	import ScheduleDashboard from '$lib/components/dashboard/schedule-dashboard.svelte';
-	import type { HouseholdMember, Meal } from '$lib/components/dashboard/schedule-types.js';
-	import type { MealCheckInPayload } from '$lib/components/dashboard/meal-check-in-dialog.svelte';
+	import type {
+		HouseholdMember,
+		Meal,
+		MealCheckInPayload
+	} from '$lib/components/dashboard/schedule-types.js';
 	import type { RecipeMenuItem } from '$lib/components/menu/index.js';
 	import { DomainIdSchema } from '$lib/domain/contracts/primitives.js';
 	import { recipeMenuItemToEditorPatch } from '$lib/menu/recipe-local-adapter.js';
+	import { bindIngredientCatalog } from '$lib/stores/ingredient-catalog.js';
 	import {
 		bindTaxonomyPreferences,
 		taxonomyPreferencesStore
@@ -349,6 +353,8 @@
 			flushUiState();
 		};
 	});
+
+	$effect(() => (database ? bindIngredientCatalog(database) : undefined));
 
 	// Unit and temperature preferences for the meal sheet, live for this profile and household.
 	$effect(() => {

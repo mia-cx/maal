@@ -172,15 +172,15 @@
 		);
 	};
 
-	const updateIngredientUnit = (draftId: string, unit: string) => {
+	const updateIngredientUnit = (draftId: string, unit: string, unitId?: string) => {
 		ingredients = ingredients.map((ingredient) =>
-			ingredient.draftId === draftId ? { ...ingredient, unit } : ingredient
+			ingredient.draftId === draftId ? { ...ingredient, unit, unitId } : ingredient
 		);
 	};
 
-	const updateIngredientItem = (draftId: string, item: string) => {
+	const updateIngredientItem = (draftId: string, item: string, foodId?: string) => {
 		ingredients = ingredients.map((ingredient) =>
-			ingredient.draftId === draftId ? { ...ingredient, item } : ingredient
+			ingredient.draftId === draftId ? { ...ingredient, item, foodId } : ingredient
 		);
 	};
 
@@ -366,11 +366,13 @@
 		if (!recipe || saveBusy) return;
 
 		const savedIngredients = ingredients
-			.map(({ id, amount, unit, item }) => ({
+			.map(({ id, amount, unit, item, unitId, foodId }) => ({
 				id,
 				amount: amount.trim(),
 				unit: unit?.trim() || undefined,
-				item: item.trim()
+				item: item.trim(),
+				unitId,
+				foodId
 			}))
 			.filter((ingredient) => ingredient.amount || ingredient.unit || ingredient.item);
 		saveBusy = true;
@@ -453,10 +455,6 @@
 					>
 						<form class="contents" onsubmit={saveRecipe}>
 							<div bind:this={sheetHeroElement} class="relative overflow-hidden rounded-t-xl">
-								{#if image}
-									<img src={image} alt="" class="aspect-[2/1] w-full object-cover" />
-								{/if}
-
 								<section class="px-5 py-5">
 									<Dialog.Header class="pr-10">
 										<Dialog.Title

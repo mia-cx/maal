@@ -77,10 +77,10 @@
 				{#snippet child({ props })}
 					<Sidebar.MenuButton
 						{...props}
-						class="h-9 gap-2 p-0 pe-3 group-data-[collapsible=icon]:size-9! group-data-[collapsible=icon]:p-0! data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
+						class="h-11 gap-2.5 rounded-full p-1 pe-3 group-data-[collapsible=icon]:size-9! group-data-[collapsible=icon]:p-0! data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
 					>
 						<span
-							class="flex size-9 shrink-0 items-center justify-center bg-[var(--brand-salmon)] text-white"
+							class="flex size-9 shrink-0 items-center justify-center rounded-full bg-[var(--brand-salmon)] text-white"
 						>
 							<HomeIcon class="size-4" />
 						</span>

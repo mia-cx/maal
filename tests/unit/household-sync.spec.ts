@@ -34,7 +34,7 @@ import {
 import { commitImportedRecipeCandidate } from '$lib/client/recipes/commands.js';
 import { readReinstatedIds } from '$lib/client/sync/reinstatements.js';
 import { candidateFromToolRecipe } from '$lib/server/mcp/builders.js';
-import { readTaxonomySnapshot, usableCatalog } from '$lib/client/taxonomy/queries.js';
+import { usableInHousehold } from '$lib/client/taxonomy/queries.js';
 import { FoodSchema } from '$lib/domain/taxonomy/schema.js';
 import {
 	SyncBootstrapRequired,
@@ -1399,13 +1399,11 @@ describe('foreground household coordinator', () => {
 			mergedIntoId: null
 		});
 		await database.foods.put(food);
-		const bobsFoods = async () =>
-			(
-				await usableCatalog(database, await readTaxonomySnapshot(database), {
-					workosUserId: 'user_bob',
-					householdId
-				})
-			).foods.map(({ id }) => id);
+		const bobsFoods = async () => {
+			const usable = await usableInHousehold(database, { workosUserId: 'user_bob', householdId });
+			const inReview = database.foods.filter(({ status }) => status === 'in_review');
+			return usable(await inReview.toArray()).map(({ id }) => id);
+		};
 		expect(await bobsFoods()).toEqual([food.id]);
 		const transport = new MemoryHouseholdServer().transport('user_bob');
 		transport.pull = async (_slot, { after }) => {

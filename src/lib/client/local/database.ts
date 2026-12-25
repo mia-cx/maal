@@ -2,15 +2,7 @@ import Dexie, { type Table } from 'dexie';
 import { uuidv7 } from 'uuidv7';
 
 import { LocalMigrationError } from '$lib/domain/contracts/errors.js';
-import {
-	GLOBAL_FOOD_ALIAS_SEED,
-	GLOBAL_FOOD_SEED,
-	GLOBAL_FOOD_WEIGHT_SEED,
-	GLOBAL_TAXONOMY_SEED_VERSION,
-	GLOBAL_UNIT_ALIAS_SEED,
-	GLOBAL_UNIT_SEED,
-	validateGlobalTaxonomySeed
-} from '$lib/domain/taxonomy/global-seed.js';
+import { GLOBAL_TAXONOMY_SEED_VERSION } from '$lib/domain/taxonomy/seed/version.js';
 import type {
 	Food,
 	FoodAlias,
@@ -178,7 +170,14 @@ const readExistingNativeDatabaseVersion = async (name: string): Promise<number |
 	});
 };
 
-export const openMaalDatabase = async (environment: string): Promise<MaalDatabase> => {
+/**
+ * Opens this device's database. A new app version may bring thousands of foods and units. Pass
+ * `waitForCatalog: false` to get the database at once and let them follow.
+ */
+export const openMaalDatabase = async (
+	environment: string,
+	{ waitForCatalog = true }: { waitForCatalog?: boolean } = {}
+): Promise<MaalDatabase> => {
 	const name = getMaalDatabaseName(environment);
 	const existingNativeVersion = await readExistingNativeDatabaseVersion(name);
 	if (existingNativeVersion !== null && existingNativeVersion > CURRENT_DATABASE_VERSION * 10) {
@@ -212,7 +211,8 @@ export const openMaalDatabase = async (environment: string): Promise<MaalDatabas
 			}
 			if (records.length > 0) await database.meta.bulkPut(records);
 		});
-		await installGlobalTaxonomySeed(database);
+		if (waitForCatalog) await installGlobalTaxonomySeed(database);
+		else void catalogReady(database);
 		return database;
 	} catch {
 		database.close();
@@ -223,31 +223,78 @@ export const openMaalDatabase = async (environment: string): Promise<MaalDatabas
 	}
 };
 
-export const installGlobalTaxonomySeed = async (database: MaalDatabase): Promise<void> => {
-	validateGlobalTaxonomySeed();
-	await database.transaction(
-		'rw',
-		[
-			database.meta,
-			database.units,
-			database.unitAliases,
-			database.foods,
-			database.foodAliases,
-			database.foodWeights
-		],
-		async () => {
-			const current = await database.meta.get('taxonomySeedVersion');
-			if (current?.value === GLOBAL_TAXONOMY_SEED_VERSION) return;
-			await database.units.bulkPut([...GLOBAL_UNIT_SEED]);
-			await database.unitAliases.bulkPut([...GLOBAL_UNIT_ALIAS_SEED]);
-			await database.foods.bulkPut([...GLOBAL_FOOD_SEED]);
-			await database.foodAliases.bulkPut([...GLOBAL_FOOD_ALIAS_SEED]);
-			await database.foodWeights.bulkPut([...GLOBAL_FOOD_WEIGHT_SEED]);
-			await database.meta.put({
-				key: 'taxonomySeedVersion',
-				value: GLOBAL_TAXONOMY_SEED_VERSION,
-				updatedAt: nowUtc()
-			});
-		}
-	);
+/** Everything someone saves during the install waits for the batch before it, several times over. */
+const SEED_BATCH_ROWS = 100;
+
+/** Writes in batches, so the page stays responsive. */
+const installRows = async <T>(table: Table<T, string>, rows: readonly T[]): Promise<void> => {
+	for (let start = 0; start < rows.length; start += SEED_BATCH_ROWS) {
+		await table.bulkPut(rows.slice(start, start + SEED_BATCH_ROWS));
+	}
 };
+
+/** Whether every food and unit this version of the app ships is on the device. */
+export const hasCurrentCatalog = async (database: MaalDatabase): Promise<boolean> =>
+	(await database.meta.get('taxonomySeedVersion'))?.value === GLOBAL_TAXONOMY_SEED_VERSION;
+
+const installUnits = async (database: MaalDatabase): Promise<void> => {
+	if (await hasCurrentCatalog(database)) return;
+	const seed = await import('$lib/domain/taxonomy/seed/units.js');
+	await installRows(database.units, seed.GLOBAL_UNIT_SEED);
+	await installRows(database.unitAliases, seed.GLOBAL_UNIT_ALIAS_SEED);
+};
+
+/** Call it after the units. It records the version last, so an interrupted install starts over. */
+const installFoods = async (database: MaalDatabase): Promise<void> => {
+	if (await hasCurrentCatalog(database)) return;
+	// The seed holds thousands of names, so a device downloads it only to install it.
+	const seed = await import('$lib/domain/taxonomy/global-seed.js');
+	await installRows(database.foods, seed.GLOBAL_FOOD_SEED);
+	await installRows(database.foodWeights, seed.GLOBAL_FOOD_WEIGHT_SEED);
+	await installRows(database.foodAliases, seed.GLOBAL_FOOD_ALIAS_SEED);
+	await database.meta.put({
+		key: 'taxonomySeedVersion',
+		value: GLOBAL_TAXONOMY_SEED_VERSION,
+		updatedAt: nowUtc()
+	});
+};
+
+/** Brings this device's catalog up to the one this version of the app ships. */
+export const installGlobalTaxonomySeed = async (database: MaalDatabase): Promise<void> => {
+	await installUnits(database);
+	await installFoods(database);
+};
+
+type Install = { readonly units: Promise<void>; readonly catalog: Promise<void> };
+const runningInstalls = new WeakMap<MaalDatabase, Install>();
+
+/** Joins an install that is running, and retries one that failed. */
+const installInBackground = (database: MaalDatabase): Install => {
+	const running = runningInstalls.get(database);
+	if (running) return running;
+	const units = installUnits(database);
+	const install: Install = {
+		// `catalog` reports this failure too.
+		units: units.catch(() => undefined),
+		catalog: units
+			.then(() => installFoods(database))
+			.catch((error: unknown) => {
+				console.warn('The foods and units are not installed yet.', error);
+			})
+			.finally(() => runningInstalls.delete(database))
+	};
+	runningInstalls.set(database, install);
+	return install;
+};
+
+/**
+ * Waits until the foods and units are on this device, which takes seconds on a new one. Never let a
+ * person wait for it: a recipe save uses `linkRecipeFoods` for its foods. Offline, it goes on with
+ * what is there.
+ */
+export const catalogReady = (database: MaalDatabase): Promise<void> =>
+	installInBackground(database).catalog;
+
+/** Like `catalogReady`, but does not wait for the foods, which take seconds on a slow phone. */
+export const unitsReady = (database: MaalDatabase): Promise<void> =>
+	installInBackground(database).units;

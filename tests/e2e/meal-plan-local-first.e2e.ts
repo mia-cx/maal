@@ -258,6 +258,10 @@ const planRecipeOn = async (page: Page, date: string) => {
 	const targetDay = page.locator(`[data-meal-drop-date="${date}"]`).first();
 	await dragTo(page, recipeCard, targetDay);
 	await expect(targetDay).toContainText('Gingery chicken rice bowls');
+	// The day shows the meal before it is saved, and a reload in between would lose it.
+	await expect
+		.poll(async () => (await readStore(page, 'meals')).some((meal) => meal.date === date))
+		.toBe(true);
 	return { targetDay };
 };
 
@@ -423,6 +427,17 @@ test('preserves the schedule composition at desktop and phone widths', async ({ 
 		animations: 'disabled',
 		maxDiffPixelRatio: 0.01
 	});
+});
+
+test('the month shows the only dinner of a day on a short screen', async ({ page }) => {
+	await page.clock.setFixedTime(new Date('2026-08-24T12:00:00.000Z'));
+	await page.setViewportSize({ width: 1280, height: 720 });
+	await seed(page);
+	await planRecipeOn(page, '2026-08-23');
+	await page.getByRole('button', { name: 'Month' }).click();
+	const day = page.locator('[data-meal-drop-date="2026-08-23"]').first();
+	await expect(day.locator('[data-meal-card-id]')).toBeVisible();
+	await expect(day.getByText('+1')).toHaveCount(0);
 });
 
 test.describe('meal pool', () => {
@@ -747,7 +762,9 @@ test.describe('meal sheet', () => {
 		await page.goto('/menu');
 		await page.getByRole('button', { name: 'Open Gingery chicken rice bowls' }).click();
 		await expect(page.getByLabel('Ingredient 1 amount')).toHaveValue('400');
-		await expect(page.getByLabel('Ingredient 1 unit')).toHaveValue('g');
+		await expect(
+			page.getByRole('button', { name: 'Ingredient 1 unit: g', exact: true })
+		).toBeVisible();
 	});
 
 	test('shows meal sheet temperatures in the household’s preferred unit', async ({ page }) => {

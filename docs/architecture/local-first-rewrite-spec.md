@@ -397,14 +397,16 @@ decodes to null.
 
 ### 5.5 Catalog and preferences
 
-The **catalog** is one global set of foods, units, their aliases, and food weights. No catalog row belongs to a
-person or a household: they only store preferences for which catalog rows they see.
+The **catalog** is one global set of foods, units, their aliases, and food weights. People and households store
+preferences for which catalog rows they see. A household can also keep a row to itself, outside the global set.
 
 Every catalog row carries the common fields and:
 
 - `status`: `in_review` or `in_production`;
 - `source`: `ai`, `reference`, or `community`;
 - nullable `submittedByUserId`, which account deletion nulls;
+- nullable `householdId`, set on a row that a household keeps to itself. Such a row is `in_review` and
+  `community`, has no submitter and no `correctsId`, and nobody reviews it. Deleting the household deletes it;
 - nullable `correctsId`: the row a correction changes. A correction is always `in_review`; approving it
   updates the corrected row in place, so ingredients and preferences keep their references.
 
@@ -425,11 +427,18 @@ The catalog stores are:
 
 **Who sees a row.** Rows in production are seed data that ships with the PWA and is mirrored in D1. A row in
 review is visible to the person who submitted it and to the members of their households, at once and
-offline. A row that corrects another is not offered as a choice of its own.
+offline. A row that corrects another is not offered as a choice of its own. A row a household keeps is visible
+to its active members, and only while they look at that household. A recipe that uses one shows its own words
+in every other household.
 
 **Who changes a row.** A device writes only rows its own user submitted, and only while they are
-`in_review` and `community`. The Worker rejects any other catalog write with `catalog_row_not_editable`, so
-pushing can never approve a row or change someone else's.
+`in_review` and `community`. Any active member changes what their household keeps. The Worker rejects any other
+catalog write with `catalog_row_not_editable`, so pushing can never approve a row or change someone else's. A
+row about a food or unit that a household keeps must be kept by that household too.
+
+**Adding a row.** The recipe editor and the household settings offer to add a name the catalog lacks. It is
+shared for review unless the person keeps it in the household. A new unit asks how much one of it is; without
+an answer it is its own family and never converts.
 
 Preferences are personal or household records:
 
@@ -831,11 +840,16 @@ receives them, read-only, so a meal shows the same food to every member.
 - **On the device.** Several people can share one device, so the picker and exports check too: someone's rows
   show only to people who are active members of a household with them now. A detached member (§4.3) shares
   nothing new in either direction. Both sides keep the rows their retained records use.
-- **Wire.** Household pulls and bootstrap pages carry catalog changes. They are pull-only: a household push of
-  one is malformed.
+- **Wire.** Household pulls and bootstrap pages carry shared catalog rows. They are pull-only: a household push
+  of a row without its `householdId` is malformed.
+- **Rows a household keeps.** They sync in the household's own audience under the same entity kinds, like its
+  meals: any member pushes them, and they stay when the person who added them leaves. They never enter a user
+  audience, another household's bootstrap, or the rows a joining person brings.
 - **Order.** User and household scopes sync independently, so a recipe or meal can reach D1 before a food or
   unit it uses. It then gets `catalog_row_pending`, a retryable unavailable error, and the device retries
-  after its catalog sync.
+  after its catalog sync. After three failed pushes, the device leaves out links that cannot arrive: a row it
+  does not hold, or one kept by a household that does not sync. The line keeps its words, and the device that
+  has the row keeps its own link.
 - **Device apply.** A device stores shared rows beside its own. It keeps its own copy when that is newer or
   has not uploaded yet.
 
@@ -870,6 +884,11 @@ the importer or from someone in every household of the importer. A local record 
 archived one stays untouched. Otherwise the archived row comes in under a new ID and the local one stays as it is. Credentials, PIN verifiers, billing capability,
 sync clocks/cursors/outbox, leases, and MCP secrets are excluded. URL media/provenance is included;
 third-party bytes are not fetched.
+
+What a household keeps to itself is in the archive only when the archive holds that household. After the
+exporter left, only the rows their retained records use are. It restores into the same household, or into the
+local copy that takes its place. Any other link to a row the archive does not hold is cleared, so the line
+restores with its own words.
 
 Empty restore preserves IDs. Merge no-ops identical IDs and asks `keep local`, `replace`, or `import as copy`
 for divergent collisions, with a bulk choice. Copy remaps the complete reference graph. An importing user owns

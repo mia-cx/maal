@@ -54,14 +54,15 @@
 	data-sveltekit-preload-code="eager"
 	data-sveltekit-preload-data="hover"
 >
-	<Sidebar.Header><TeamSwitcher {database} label={m.settings_households()} /></Sidebar.Header>
+	<Sidebar.Header class="h-20 justify-center px-5 group-data-[collapsible=icon]:px-1.5">
+		<WordmarkLogo
+			class="h-8 w-26 text-[var(--brand-salmon)] group-data-[collapsible=icon]:h-3 group-data-[collapsible=icon]:w-9"
+		/>
+	</Sidebar.Header>
 	<Sidebar.Content>
-		<Sidebar.Group>
-			<Sidebar.GroupLabel class="h-10 px-2 text-sidebar-foreground">
-				<WordmarkLogo class="h-5 w-16" />
-			</Sidebar.GroupLabel>
+		<Sidebar.Group class="px-3 group-data-[collapsible=icon]:px-1.5">
 			<Sidebar.GroupContent>
-				<Sidebar.Menu>
+				<Sidebar.Menu class="gap-1">
 					{#each links as link (link.href)}
 						{@const unavailable = 'flag' in link && !featureFlags.includes(link.flag)}
 						<Sidebar.MenuItem>
@@ -70,7 +71,7 @@
 								aria-disabled={unavailable || undefined}
 								tooltipContent={unavailable ? link.unavailable() : link.label()}
 								class={[
-									'h-9 group-data-[collapsible=icon]:size-9! group-data-[collapsible=icon]:p-2!',
+									'h-11 gap-3 rounded-full px-4 text-[0.9375rem] font-medium group-data-[collapsible=icon]:size-9! group-data-[collapsible=icon]:p-2! data-active:font-semibold [&_svg]:size-[1.125rem] data-active:[&_svg]:text-[var(--brand-salmon)]',
 									unavailable && 'text-muted-foreground'
 								]}
 							>
@@ -88,6 +89,9 @@
 			</Sidebar.GroupContent>
 		</Sidebar.Group>
 	</Sidebar.Content>
-	<Sidebar.Footer><ProfileSwitcher {database} /></Sidebar.Footer>
+	<Sidebar.Footer class="gap-1 p-3 group-data-[collapsible=icon]:p-1.5">
+		<TeamSwitcher {database} label={m.settings_households()} />
+		<ProfileSwitcher {database} />
+	</Sidebar.Footer>
 </Sidebar.Root>
 <!-- eslint-enable svelte/no-navigation-without-resolve -->
