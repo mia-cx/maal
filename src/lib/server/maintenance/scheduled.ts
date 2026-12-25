@@ -9,6 +9,7 @@ import {
 	reconcilePendingPayerCleanups,
 	reconcileStaleTrialClaims
 } from '$lib/server/billing/index.js';
+import { deleteUnusedPictures } from '$lib/server/pictures/store.js';
 
 import { runScheduledSyncRetention } from './sync-retention.js';
 
@@ -110,11 +111,17 @@ export const handleScheduledMaintenance = async (env: MaintenanceEnvironment): P
 			},
 			createStripeClient(env)
 		);
+		// Last, because the purges above decide which pictures nothing uses any more.
+		const picturesDeleted = await deleteUnusedPictures(
+			{ database: env.DB, bucket: env.IMAGES },
+			new Date().toISOString()
+		);
 		console.log(
 			JSON.stringify({
 				event: 'maintenance_completed',
 				durationMs: Date.now() - startedAt,
-				...result
+				...result,
+				picturesDeleted
 			})
 		);
 	} catch (cause) {

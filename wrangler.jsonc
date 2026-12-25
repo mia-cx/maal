@@ -24,6 +24,7 @@
 			"migrations_dir": "drizzle"
 		}
 	],
+	"r2_buckets": [{ "binding": "IMAGES", "bucket_name": "maal-local-images" }],
 	"ratelimits": [
 		{
 			"name": "RECIPE_URL_RATE_LIMIT",
@@ -45,6 +46,7 @@
 					"migrations_dir": "drizzle"
 				}
 			],
+			"r2_buckets": [{ "binding": "IMAGES", "bucket_name": "maal-staging-images" }],
 			"ratelimits": [
 				{
 					"name": "RECIPE_URL_RATE_LIMIT",
@@ -68,6 +70,7 @@
 					"migrations_dir": "drizzle"
 				}
 			],
+			"r2_buckets": [{ "binding": "IMAGES", "bucket_name": "maal-images" }],
 			"ratelimits": [
 				{
 					"name": "RECIPE_URL_RATE_LIMIT",

@@ -95,6 +95,9 @@ export const meals = sqliteTable(
 		index('meals_source_recipe_idx').on(table.sourceRecipeId),
 		index('meals_followed_recipe_idx').on(table.followedRecipeId),
 		index('meals_planned_cook_idx').on(table.plannedCookUserId),
+		index('meals_image_idx')
+			.on(table.imageUrl)
+			.where(sql`${table.imageUrl} IS NOT NULL`),
 		enumCheck('meals_status_check', table.status, mealStatusValues),
 		check(
 			'meals_title_unless_following',

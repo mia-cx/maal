@@ -9,6 +9,7 @@ import type { CreateRemoteHouseholdRequest } from '$lib/domain/household/adminis
 import { expandWorkOSPermissions } from '$lib/domain/household/permissions.js';
 import { BillingRepository } from '$lib/server/billing/repository.js';
 import { billingOwnerMayLeave } from '$lib/server/billing/transfer.js';
+import { keepLeaverPicturesStatement } from '$lib/server/pictures/store.js';
 import { newMemberCatalogStatements } from '$lib/server/sync/catalog.js';
 import {
 	MAX_COMMIT_ATTEMPTS,
@@ -413,8 +414,9 @@ export class HouseholdAdministrationRepository {
 
 	/**
 	 * Ends the leavers' memberships with `revocation` and, in the same batch, turns the household's
-	 * meals that follow their recipes into meal copies (spec §4.3). The batch holds only while no
-	 * household write landed since those meals were read; otherwise it reads them again.
+	 * meals that follow their recipes into meal copies, with their pictures (spec §4.3). The batch
+	 * holds only while no household write landed since those meals were read; otherwise it reads them
+	 * again.
 	 */
 	private async revokeCopyingMeals(
 		householdId: string,
@@ -429,7 +431,11 @@ export class HouseholdAdministrationRepository {
 				receivedAt: now
 			});
 			try {
-				await this.database.batch([...revocation(copies.guard), ...copies.statements]);
+				await this.database.batch([
+					...revocation(copies.guard),
+					...copies.statements,
+					keepLeaverPicturesStatement(this.database, householdId, leaverUserIds)
+				]);
 				return;
 			} catch (cause) {
 				const { guard } = copies;

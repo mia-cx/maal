@@ -19,6 +19,7 @@ import {
 } from '$lib/server/domain/remote-port.js';
 import { candidateFromToolRecipe, patchRecipe } from '$lib/server/mcp/builders.js';
 import { MAAL_API_SCOPES, tools, type McpContext } from '$lib/server/mcp/index.js';
+import { toolResult } from '$lib/server/mcp/results.js';
 
 const householdId = 'org_family';
 const ownerUserId = 'user_alice';
@@ -271,6 +272,23 @@ describe('MCP tool adapters', () => {
 		});
 		expect(patched.ingredients).toEqual(imported.ingredients);
 		expect(patched.instructions).toEqual(imported.instructions);
+	});
+
+	test('a result says a recipe has a picture without giving away an uploaded one', () => {
+		const upload = 'maal-image:0198d3bc-e600-7000-8000-0000000000c1';
+		const link = 'https://example.test/soup.jpg';
+		const result = toolResult({
+			recipes: [upload, link, null].map((imageUrl) => ({ ...existingRecipe, imageUrl }))
+		});
+		expect(result.structuredContent).toMatchObject({
+			recipes: [
+				{ hasPicture: true, imageUrl: null },
+				{ hasPicture: true, imageUrl: link },
+				{ hasPicture: false, imageUrl: null }
+			]
+		});
+		expect(JSON.stringify(result)).not.toContain('maal-image');
+		expect(() => patchRecipe(existingRecipe, { imageUrl: upload })).toThrow();
 	});
 
 	test.each(adapterCases)(

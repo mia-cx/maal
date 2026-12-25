@@ -35,6 +35,7 @@ export const nutrientValues = [
 	'unsaturated_fat',
 	'other'
 ] as const;
+export const pictureTypeValues = ['image/webp', 'image/jpeg'] as const;
 export const mealStatusValues = ['planned', 'cooked', 'skipped'] as const;
 export const mealVerdictValues = ['repeat', 'neutral', 'avoid'] as const;
 export const foodPreferenceValues = ['favourite', 'like', 'dislike', 'disallowed'] as const;
