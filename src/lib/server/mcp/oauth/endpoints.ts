@@ -18,7 +18,7 @@ export const MCP_KEY_CLIENT_ID = 'maal-mcp-key';
 
 /**
  * These endpoints use no cookies: a caller proves itself with what it sends. So any website may call
- * them, which clients that run in a browser need.
+ * them, which a client that signs in from its own web page needs.
  */
 const openHeaders = {
 	'access-control-allow-origin': '*',

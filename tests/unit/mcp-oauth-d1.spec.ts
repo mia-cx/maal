@@ -48,7 +48,9 @@ vi.mock('$lib/server/auth-slots/index.js', async (importOriginal) => ({
 }));
 
 const { answerOAuthClient } = await import('$lib/server/mcp/oauth/endpoints.js');
+const { isRegisteredRedirect } = await import('$lib/server/mcp/oauth/redirects.js');
 const { purgeEndedMcpSignIns } = await import('$lib/server/mcp/oauth/tokens.js');
+const { handle } = await import('../../src/hooks.server.js');
 const { handleMcpPost, McpKeyRepository, MAAL_API_SCOPES } =
 	await import('$lib/server/mcp/index.js');
 const { requestAccountDeletion } = await import('$lib/server/account-deletion/index.js');
@@ -107,7 +109,6 @@ const openBrowser = () => {
 			params,
 			request: new Request(url, form ? { method: 'POST', body: form } : {}),
 			platform: { env: environment() },
-			setHeaders: () => undefined,
 			getClientAddress: () => '203.0.113.9',
 			cookies: {
 				get: (name: string) => jar.get(name),
@@ -621,7 +622,7 @@ describe('codes and tokens', () => {
 			{ code_verifier: 'w'.repeat(64) },
 			{ client_id: 'https://evil.example/client.json' },
 			{ redirect_uri: 'http://127.0.0.1/callback' }
-		]) {
+		] as Record<string, string>[]) {
 			const refused = await tradeCode(code, overrides);
 			expect(refused.status).toBe(400);
 			await expect(refused.json()).resolves.toMatchObject({ error: 'invalid_grant' });
@@ -769,6 +770,72 @@ describe('ending access', () => {
 		expect((await refresh(tokens.refresh_token)).status).toBe(400);
 		await purgeEndedMcpSignIns(database, new Date().toISOString());
 		expect(JSON.parse(await databaseText())).toEqual([[], [], []]);
+	});
+});
+
+/** The addresses each client publishes, and the one it uses, as read on 2026-12-25. */
+test.each<[string, string[], string, boolean]>([
+	[
+		'Claude',
+		['https://claude.ai/api/mcp/auth_callback'],
+		'https://claude.ai/api/mcp/auth_callback',
+		true
+	],
+	[
+		'Claude Code',
+		['http://localhost/callback', 'http://127.0.0.1/callback'],
+		'http://localhost:3118/callback',
+		true
+	],
+	[
+		'ChatGPT',
+		['https://chatgpt.com/connector_platform_oauth_redirect'],
+		'https://chatgpt.com/connector_platform_oauth_redirect',
+		true
+	],
+	[
+		'VS Code',
+		['http://127.0.0.1:33418/', 'https://vscode.dev/redirect'],
+		'http://127.0.0.1:41000/',
+		true
+	],
+	[
+		'Cursor',
+		['cursor://anysphere.cursor-mcp/oauth/callback', 'http://localhost:8787/callback'],
+		'cursor://anysphere.cursor-mcp/oauth/callback',
+		true
+	],
+	['another path on the computer', ['http://localhost/callback'], 'http://localhost:1/x', false],
+	[
+		'another name for the computer',
+		['http://localhost/callback'],
+		'http://127.0.0.1/callback',
+		false
+	],
+	['another port on a website', ['https://a.example/cb'], 'https://a.example:8443/cb', false],
+	['a website without encryption', ['http://a.example/cb'], 'http://a.example/cb', false],
+	['a script', ['javascript:alert(1)'], 'javascript:alert(1)', false],
+	[
+		'a host that only starts alike',
+		['http://localhost/cb'],
+		'http://localhost.evil.example/cb',
+		false
+	]
+])('%s can be sent back only where it registered', (_name, registered, requested, expected) => {
+	expect(isRegisteredRedirect(registered, requested)).toBe(expected);
+});
+
+test('no other site can show the connect pages in a frame, or keep a copy', async () => {
+	const url = new URL('/authorize/x', ORIGIN);
+	const response = await handle({
+		event: { url, request: new Request(url), route: { id: '/authorize/[request]' } } as never,
+		resolve: async () => new Response('page')
+	});
+	expect(Object.fromEntries(response.headers)).toMatchObject({
+		'cache-control': 'no-store',
+		'content-security-policy': "frame-ancestors 'none'",
+		'x-frame-options': 'DENY',
+		'referrer-policy': 'same-origin'
 	});
 });
 

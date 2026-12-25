@@ -63,7 +63,7 @@ evidence. The committed `wrangler.jsonc` must keep these contracts:
   active `maal.is` zone
 - D1 binding/name: `DB` / `maal-staging`
 - migration directory: `drizzle`
-- rate-limit binding: `RECIPE_URL_RATE_LIMIT`
+- rate-limit bindings: `RECIPE_URL_RATE_LIMIT`, `MCP_CONNECT_RATE_LIMIT`, `MCP_TOKEN_RATE_LIMIT`
 - cron: `17 3 * * *` (03:17 UTC)
 - assets directory: `.svelte-kit/cloudflare`
 - observability enabled, logs at `1`, traces at `0.01`
