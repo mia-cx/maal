@@ -3,6 +3,7 @@ import { Schema } from 'effect';
 
 import { CURRENT_PROTOCOL_VERSION } from '$lib/domain/contracts/versions.js';
 import { householdWritePermission } from '$lib/domain/household/permissions.js';
+import { reportError } from '$lib/server/observability/report-error.js';
 import {
 	BackfillRequestSchema,
 	BootstrapRequestSchema,
@@ -160,6 +161,8 @@ export const syncErrorResponse = (error: unknown): Response => {
 		tagged && 'recoverableUntil' in error && typeof error.recoverableUntil === 'string'
 			? error.recoverableUntil
 			: undefined;
+	const status = statusFor(tag);
+	if (status >= 500) reportError(error);
 	return json(
 		{
 			protocolVersion: CURRENT_PROTOCOL_VERSION,
@@ -171,7 +174,7 @@ export const syncErrorResponse = (error: unknown): Response => {
 				...(recoverableUntil === undefined ? {} : { recoverableUntil })
 			}
 		},
-		{ status: statusFor(tag) }
+		{ status }
 	);
 };
 

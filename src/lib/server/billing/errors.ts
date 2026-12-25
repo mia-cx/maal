@@ -1,5 +1,7 @@
 import { json } from '@sveltejs/kit';
 
+import { reportError } from '$lib/server/observability/report-error.js';
+
 export const billingErrorResponse = (cause: unknown): Response => {
 	const tag =
 		typeof cause === 'object' && cause !== null && '_tag' in cause && typeof cause._tag === 'string'
@@ -28,6 +30,7 @@ export const billingErrorResponse = (cause: unknown): Response => {
 					: tag === 'BillingConfigurationError' || tag === 'TrialConfigurationError'
 						? 503
 						: 502;
+	if (status >= 500) reportError(cause);
 	return json({ error: { _tag: tag, ...(reason ? { reason } : {}) } }, { status });
 };
 

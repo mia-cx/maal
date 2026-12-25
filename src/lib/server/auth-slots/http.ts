@@ -1,5 +1,7 @@
 import { json } from '@sveltejs/kit';
 
+import { reportError } from '$lib/server/observability/report-error.js';
+
 export function taggedErrorResponse(error: unknown) {
 	const tag =
 		typeof error === 'object' && error !== null && '_tag' in error && typeof error._tag === 'string'
@@ -17,5 +19,6 @@ export function taggedErrorResponse(error: unknown) {
 						: tag === 'AuthSlotConfigurationError' || tag === 'AuthSlotUnavailable'
 							? 503
 							: 400;
+	if (status >= 500) reportError(error);
 	return json({ error: { _tag: tag } }, { status });
 }

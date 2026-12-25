@@ -1625,6 +1625,7 @@ describe('WorkOS billing grants', () => {
 		...membership,
 		billingGrant: 'household' as const
 	}));
+	/** Starts every gate at once, so expect something of all of them before awaiting any. */
 	const gates = (memberships: LiveWorkOSMembership[]) => [
 		d1HouseholdSyncCapabilityAuthorizer.authorize({
 			database,
@@ -1649,8 +1650,10 @@ describe('WorkOS billing grants', () => {
 	];
 
 	test('a grant opens sync and MCP for a household without a subscription', async () => {
-		for (const gate of gates(aliceLive)) await expect(gate).rejects.toBeTruthy();
-		for (const gate of gates(granted)) await expect(gate).resolves.not.toBeInstanceOf(Error);
+		await Promise.all(gates(aliceLive).map((gate) => expect(gate).rejects.toBeTruthy()));
+		await Promise.all(
+			gates(granted).map((gate) => expect(gate).resolves.not.toBeInstanceOf(Error))
+		);
 	});
 
 	test('a grant does not reopen a household while its deletion is pending', async () => {
@@ -1663,6 +1666,6 @@ describe('WorkOS billing grants', () => {
 			)
 			.bind(householdId, now, '2026-11-01T00:00:00.000Z', now)
 			.run();
-		for (const gate of gates(granted)) await expect(gate).rejects.toBeTruthy();
+		await Promise.all(gates(granted).map((gate) => expect(gate).rejects.toBeTruthy()));
 	});
 });

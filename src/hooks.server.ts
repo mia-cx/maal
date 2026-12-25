@@ -1,4 +1,4 @@
-import type { Handle } from '@sveltejs/kit';
+import type { Handle, HandleServerError } from '@sveltejs/kit';
 import {
 	followsPerson,
 	languageFor,
@@ -8,6 +8,17 @@ import {
 import { deLocalizeUrl, getTextDirection, serverAsyncLocalStorage } from '$lib/paraglide/runtime';
 import { paraglideMiddleware } from '$lib/paraglide/server';
 import { canonicalOrigin, isPublicRoute } from '$lib/public-site';
+import { reportError } from '$lib/server/observability/report-error.js';
+
+export const handleError: HandleServerError = ({ error, event, status }) => {
+	const request = `[${status}] ${event.request.method} ${event.url.pathname}`;
+	if (status < 500) {
+		console.error(request);
+		return;
+	}
+	console.error(request, error);
+	reportError(error);
+};
 
 /**
  * For the pages where a person gives an agent access: no other site may show them in a frame and

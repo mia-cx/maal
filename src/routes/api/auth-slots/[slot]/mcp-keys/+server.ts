@@ -10,6 +10,7 @@ import {
 	type MaalApiScope,
 	type McpKeyPreset
 } from '$lib/server/mcp/index.js';
+import { reportError } from '$lib/server/observability/report-error.js';
 import { authenticateSyncSlot } from '$lib/server/sync/auth.js';
 
 const CreateKeySchema = Schema.Struct({
@@ -78,6 +79,7 @@ const keyErrorResponse = (cause: unknown): Response => {
 						: cause instanceof TypeError || tag === 'ParseError'
 							? 400
 							: 503;
+	if (status >= 500) reportError(cause);
 	return Response.json(
 		{ error: status === 503 ? 'mcp_key_storage_unavailable' : (code ?? 'invalid_request') },
 		{ status, headers: noStore }
