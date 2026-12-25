@@ -27,6 +27,11 @@ import {
 	type MealCommandContext
 } from '$lib/client/meals/index.js';
 import { MaalDatabase, openMaalDatabase } from '$lib/client/local/database.js';
+import {
+	detachHouseholdSnapshot,
+	forkDetachedHouseholdSnapshot
+} from '$lib/client/local/households.js';
+import { removeProfileFromDevice } from '$lib/client/local/profiles.js';
 import type { MembershipRecord } from '$lib/client/local/records.js';
 import { executeLocalCommands } from '$lib/client/local/commands.js';
 import {
@@ -646,8 +651,133 @@ describe('indexed calendar ranges', () => {
 			start: '2026-08-20',
 			end: '2026-08-21'
 		});
-		expect(result).toEqual({ meals: [], checkIns: [] });
+		expect(result).toMatchObject({ meals: [], checkIns: [] });
 		expect(checkInWhere).not.toHaveBeenCalled();
+	});
+});
+
+describe('damaged records on the plan', () => {
+	test('shows every readable meal and names what it could not read', async () => {
+		const database = await openDatabase();
+		const recipe = await commitImportedRecipeCandidate(database, recipeContext(), completeRecipe());
+		const plan = (date: string | null) =>
+			planRecipeAsMeal(database, mealContext(), recipe.id, { date });
+		const [shown, damaged, pooled, misdated] = [
+			await plan('2026-08-23'),
+			await plan('2026-08-23'),
+			await plan(null),
+			await plan('2026-08-24')
+		];
+		const { checkIn } = await saveMealCheckIn(database, mealContext(at(23)), shown.id, {
+			status: 'cooked',
+			verdict: 'repeat'
+		});
+		await database.meals.update(damaged.id, { status: 'burnt' });
+		await database.meals.update(misdated.id, { date: 20260824 });
+		await database.mealCheckIns.update(checkIn.id, { verdict: 'delicious' });
+		const before = [await database.meals.toArray(), await database.mealCheckIns.toArray()];
+
+		const range = await readMealCalendarRange(database, 'org_family', {
+			start: '2026-08-20',
+			end: '2026-08-30'
+		});
+		expect(range.meals.map(({ id }) => id)).toEqual([shown.id]);
+		expect(range.checkIns).toEqual([]);
+		expect(range.unreadable.meals).toEqual([damaged.id]);
+		expect(new Set(range.unreadable.checkIns)).toEqual(new Set([checkIn.id]));
+
+		// A meal whose date is damaged is on no day, so the pool reports it.
+		const pool = await readMealPool(database, 'org_family');
+		expect(pool.meals.map(({ id }) => id)).toEqual([pooled.id]);
+		expect(pool.unreadable.meals).toEqual([misdated.id]);
+		expect([await database.meals.toArray(), await database.mealCheckIns.toArray()]).toEqual(before);
+	});
+
+	test('a damaged recipe version keeps its meals planned but never decides a check-in', async () => {
+		const database = await openDatabase();
+		const recipe = await commitImportedRecipeCandidate(database, recipeContext(), completeRecipe());
+		const meal = await planRecipeAsMeal(database, mealContext(), recipe.id, { date: '2026-08-23' });
+		await editRecipe(database, recipe.id, at(22));
+		const newest = (await database.recipeVersions.toArray()).find(
+			({ effectiveAt }) => effectiveAt === at(22)
+		)!;
+		await database.recipeVersions.update(newest.id, { effectiveAt: 'yesterday' });
+
+		const range = await readMealCalendarRange(database, 'org_family', {
+			start: '2026-08-20',
+			end: '2026-08-30'
+		});
+		expect(range.meals.map(({ title }) => title)).toEqual(['Sunday soup']);
+		expect(range.unreadable.recipes).toEqual([recipe.id]);
+
+		// Pinning the older version would record that they cooked something they did not.
+		await expect(
+			saveMealCheckIn(database, mealContext(at(23)), meal.id, {
+				status: 'cooked',
+				verdict: 'repeat'
+			})
+		).rejects.toThrow('could not be read');
+		expect(await database.mealCheckIns.count()).toBe(0);
+	});
+
+	test('a damaged version or meal survives leaving, forking, and removing the recipe owner', async () => {
+		const database = await openDatabase();
+		await joinHousehold(database);
+		const profile = {
+			email: null,
+			profilePictureUrl: null,
+			locale: 'en-NL',
+			timezone: null,
+			pinSalt: null,
+			pinVerifier: null,
+			lockPolicy: 'none' as const,
+			lastUsedAt: at(20),
+			authState: 'authenticated' as const
+		};
+		const [alice, bob] = [uuidv7(), uuidv7()];
+		await database.profiles.bulkPut([
+			{ ...profile, profileId: alice, workosUserId: 'user_alice', displayName: 'Alice' },
+			{ ...profile, profileId: bob, workosUserId: 'user_bob', displayName: 'Bob' }
+		]);
+		await database.memberships.put({
+			...aliceMembership,
+			membershipId: 'membership_bob',
+			workosUserId: 'user_bob'
+		});
+		const soup = await commitImportedRecipeCandidate(database, recipeContext(), completeRecipe());
+		const stew = await commitImportedRecipeCandidate(database, recipeContext(), completeRecipe());
+		const uncertain = await planRecipeAsMeal(database, mealContext(), soup.id, {
+			date: '2026-08-23'
+		});
+		const damaged = await planRecipeAsMeal(database, mealContext(), stew.id, {
+			date: '2026-08-23'
+		});
+		await editRecipe(database, soup.id, at(22));
+		await database.recipeVersions
+			.filter(({ recipeId, effectiveAt }) => recipeId === soup.id && effectiveAt === at(22))
+			.modify({ effectiveAt: 'yesterday' });
+		await database.meals.update(damaged.id, { deletedAt: '' as `${string}Z` });
+		const leave = (profileId: string) =>
+			detachHouseholdSnapshot(database, {
+				profileId,
+				householdId: 'org_family',
+				denialCode: 'membership_revoked',
+				detachedAt: at(24)
+			});
+		const versions = await database.recipeVersions.toArray();
+
+		await leave(alice);
+		await leave(bob);
+		expect((await database.meals.get(uncertain.id))?.followsRecipe).toBe(true);
+		const fork = await forkDetachedHouseholdSnapshot(database, {
+			profileId: bob,
+			householdId: 'org_family',
+			occurredAt: at(25)
+		});
+		expect(fork).toMatchObject({ mealCount: 0, leftOutMealCount: 2 });
+
+		await removeProfileFromDevice(database, alice);
+		expect(await database.recipeVersions.toArray()).toEqual(versions);
 	});
 });
 

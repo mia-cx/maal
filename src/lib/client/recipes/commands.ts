@@ -3,6 +3,7 @@ import { uuidv7 } from 'uuidv7';
 
 import type { LocalCommand } from '$lib/client/local/commands.js';
 import type { MaalDatabase } from '$lib/client/local/database.js';
+import { decodeRows } from '$lib/client/local/decode-rows.js';
 import {
 	planMealCommand,
 	recipeProvenanceDetachCommands,
@@ -690,6 +691,7 @@ export const permanentlyDeleteRecipe = (
 	recipeId: string
 ): Promise<RecipePurgeTombstone> => purgeRecipe(database, context, recipeId, 'permanent_delete');
 
+/** Purges recipes past recovery and drops expired tombstones. Damaged recipes stay as they are. */
 export const runRecipeRetention = async (
 	database: MaalDatabase,
 	context: RecipeCommandContext,
@@ -700,9 +702,9 @@ export const runRecipeRetention = async (
 		throw new TypeError('Recipe retention batch size must be between 1 and 100.');
 	}
 	const cutoff = Date.parse(now) - 30 * 86_400_000;
-	const records = await database.recipes.where('ownerUserId').equals(context.ownerUserId).toArray();
-	const stored = records.map((record) =>
-		decode(StoredRecipeSchema, record, 'decode recipe retention row')
+	const { decoded: stored } = decodeRows(
+		StoredRecipeSchema,
+		await database.recipes.where('ownerUserId').equals(context.ownerUserId).toArray()
 	);
 	const recoverableExpired = stored
 		.filter(

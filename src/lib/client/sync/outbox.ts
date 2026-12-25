@@ -86,11 +86,12 @@ const ownedGroups = (row: OutboxRecord, aggregate: Record<string, unknown>): str
  * `load` receives each aggregate's newest row. Stop hydrating once later groups cannot enter the
  * outgoing batch; earlier folded candidates must still be inspected to preserve occurrence order.
  * Keep the cache for one drain so unsent candidates are not rehydrated in every batch. A newer local
- * mutation changes the cache key and reloads the aggregate.
+ * mutation changes the cache key and reloads the aggregate. `load` returns null for a damaged record:
+ * its rows are left out and stay pending, so they upload once an app version can read the record.
  */
 export const coalesceOutbox = async (
 	rows: readonly OutboxRecord[],
-	load: (newest: OutboxRecord) => Promise<OutboxAggregate>,
+	load: (newest: OutboxRecord) => Promise<OutboxAggregate | null>,
 	aggregates: Map<string, OutboxAggregate>,
 	limit = PUSH_BATCH_SIZE
 ): Promise<CoalescedMutation[]> => {
@@ -101,6 +102,7 @@ export const coalesceOutbox = async (
 		if (planned.length >= limit && byOccurrence(group[0]!, planned.at(-1)!.host) > 0) break;
 		const newest = group.at(-1)!;
 		const loaded = aggregates.get(newest.mutationId) ?? (await load(newest));
+		if (loaded === null) continue;
 		aggregates.set(newest.mutationId, loaded);
 		const { aggregate, deletionGroup } = loaded;
 		const purged = 'purgedAt' in aggregate;

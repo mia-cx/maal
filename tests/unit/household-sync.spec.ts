@@ -23,7 +23,12 @@ import {
 } from '$lib/client/sync/index.js';
 import { CURRENT_SCHEMA_VERSION } from '$lib/domain/contracts/versions.js';
 import { MealAggregateSchema, type MealAggregate } from '$lib/domain/meals/schema.js';
-import { deleteMeal, setMealStatus, updateMealSchedule } from '$lib/client/meals/commands.js';
+import {
+	deleteMeal,
+	saveMealCheckIn,
+	setMealStatus,
+	updateMealSchedule
+} from '$lib/client/meals/commands.js';
 import { commitImportedRecipeCandidate } from '$lib/client/recipes/commands.js';
 import { readReinstatedIds } from '$lib/client/sync/reinstatements.js';
 import { candidateFromToolRecipe } from '$lib/server/mcp/builders.js';
@@ -1125,6 +1130,81 @@ describe('foreground household coordinator', () => {
 		await expect(
 			database.backfillCheckpoints.get(['household', householdId, 'meal'])
 		).resolves.toMatchObject({ lastAggregateId: laterId, processedCount: 2 });
+	});
+
+	test('skips a damaged meal, and uploads it once it can be read again', async () => {
+		const database = await openDatabase('damaged-meal');
+		await seedProfile(database, {
+			userId: 'user_alice',
+			profileId: 'profile_alice',
+			authSlotId: 'slot_alice',
+			paid: true
+		});
+		const originDeviceId = String((await database.meta.get('deviceId'))!.value);
+		const [damagedId, laterId, editedId, damagedEditId] = Array.from({ length: 4 }, () =>
+			uuidv7()
+		) as [string, string, string, string];
+		await database.meals.bulkPut([
+			meal(damagedId, uuidv7(), originDeviceId, { date: '2026-08-22' }),
+			meal(laterId, uuidv7(), originDeviceId, { date: '2026-08-23' })
+		]);
+		for (const mealId of [damagedEditId, editedId]) {
+			await addLocalMealIntent(database, {
+				mealId,
+				mutationId: uuidv7(),
+				authSlotId: 'slot_alice',
+				originDeviceId,
+				date: '2026-08-25'
+			});
+		}
+		// A check-in on the damaged unsent meal: the server would reject it for good without its meal.
+		const { checkIn } = await saveMealCheckIn(
+			database,
+			{
+				authSlotId: 'slot_alice',
+				householdId,
+				reporterUserId: 'user_alice',
+				originDeviceId,
+				occurredAt: timestamp
+			},
+			damagedEditId,
+			{ status: 'cooked', verdict: 'repeat' }
+		);
+		for (const id of [damagedId, damagedEditId]) await database.meals.update(id, { title: 42 });
+		const transport = new MemoryHouseholdServer().transport('user_alice');
+		const push = vi.spyOn(transport, 'push');
+		const backfill = vi.spyOn(transport, 'backfill');
+		let now = Date.parse(timestamp);
+		const coordinator = createHouseholdSyncCoordinator({
+			database,
+			authSlotId: 'slot_alice',
+			workosUserId: 'user_alice',
+			householdId,
+			transport,
+			environment: environment({ saveData: false }),
+			now: () => new Date(now)
+		});
+		const sentIds = (spy: typeof push | typeof backfill) =>
+			spy.mock.calls.flatMap(([, { mutations }]) => mutations.map(({ entityId }) => entityId));
+
+		await expect(coordinator.syncNow()).resolves.toBe('complete');
+		expect(sentIds(push)).toEqual([editedId]);
+		expect(sentIds(backfill)).toEqual([laterId]);
+		expect((await database.meals.get(damagedId))?.title).toBe(42);
+		expect(
+			(await buildHouseholdSnapshotManifest(database, householdId)).map(({ entityId }) => entityId)
+		).not.toContain(damagedId);
+
+		now += 2 * HOUSEHOLD_BACKFILL_INTERVAL_MS;
+		await coordinator.syncNow();
+		expect(sentIds(push)).toEqual([editedId]);
+		for (const id of [damagedId, damagedEditId]) {
+			await database.meals.update(id, { title: 'Family soup' });
+		}
+		now += 2 * HOUSEHOLD_BACKFILL_INTERVAL_MS;
+		await coordinator.syncNow();
+		expect(sentIds(backfill)).toEqual([laterId, damagedId]);
+		expect(new Set(sentIds(push))).toEqual(new Set([editedId, damagedEditId, checkIn.id]));
 	});
 
 	test('continues a started backfill after the 30-second interval', async () => {

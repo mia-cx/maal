@@ -7,6 +7,7 @@ import {
 	type LocalCommand
 } from '$lib/client/local/commands.js';
 import type { MaalDatabase } from '$lib/client/local/database.js';
+import { decodeRows } from '$lib/client/local/decode-rows.js';
 import { firstVersionCommands } from '$lib/client/recipes/versions.js';
 import { resolveLocalHouseholdSyncCapability } from '$lib/client/sync/household-capability.js';
 import { LocalDecodeError } from '$lib/domain/contracts/errors.js';
@@ -49,7 +50,7 @@ import {
 } from '$lib/domain/recipes/schema.js';
 import type { ContentVersion } from '$lib/domain/recipes/versions.js';
 
-import { resolveLocalMealVersion } from './resolution.js';
+import { loadMealResolution, resolveLocalMeal, resolveLocalMealVersion } from './resolution.js';
 import { mealTombstone } from './retention.js';
 const NullableDateSchema = Schema.NullOr(LocalDateSchema);
 const NullableTimeSchema = Schema.NullOr(LocalTimeSchema);
@@ -143,8 +144,11 @@ const decodeResolvedMeal = async (
 	operation: string
 ): Promise<MealAggregate> => {
 	const meal = requireLiveMeal(decode(StoredMealSchema, aggregate, operation), operation);
-	if (!isRecipeFollowingMeal(meal)) return meal;
-	return copyRecipeIntoMeal(meal, (await requireResolvedVersion(database, meal, operation)).recipe);
+	const resolved = resolveLocalMeal(meal, await loadMealResolution(database, [meal]));
+	if (resolved === null) {
+		throw new LocalDecodeError({ operation, message: 'The recipe of this meal is not available.' });
+	}
+	return resolved;
 };
 
 const requireLiveMeal = (stored: StoredMeal, operation: string): LiveMeal => {
@@ -614,12 +618,14 @@ export const deleteMeal = async (
 	);
 	// Only a check-in's reporter may upload it, so only those get a clock and an outbox row. Other
 	// reporters' check-ins are detached locally; the server nulls their meal reference on delete.
-	const checkIns = (await database.mealCheckIns.where('mealId').equals(mealId).toArray()).map(
-		(row) => ({
-			id: row.id,
-			mutationId: row.reporterUserId === context.reporterUserId ? uuidv7() : undefined
-		})
-	);
+	// A damaged check-in stays as it is, so it cannot keep its meal from being deleted.
+	const checkIns = decodeRows(
+		MealCheckInSchema,
+		await database.mealCheckIns.where('mealId').equals(mealId).toArray()
+	).decoded.map(({ id, reporterUserId }) => ({
+		id,
+		mutationId: reporterUserId === context.reporterUserId ? uuidv7() : undefined
+	}));
 	const result = await executeLocalCommand(database, {
 		authSlotId: context.authSlotId,
 		scopeKind: 'household',
@@ -709,7 +715,7 @@ const provenanceDetachCommand = (
  * Builds the commands that null `sourceRecipeId` on every live meal copy of a purged recipe, across
  * the households the recipe owner (`reporterUserId`) belongs to. Recipe-following meals keep their
  * recipe and its versions (spec §5.2). Deleted meals are skipped: their content is on its way out
- * and they cannot be edited. Commit these with the purge in one transaction.
+ * and they cannot be edited. So are damaged ones. Commit these with the purge in one transaction.
  */
 export const recipeProvenanceDetachCommands = async (
 	database: MaalDatabase,
@@ -726,9 +732,11 @@ export const recipeProvenanceDetachCommands = async (
 				.toArray()
 		).map(({ householdId }) => householdId)
 	);
-	return (await database.meals.where('sourceRecipeId').equals(recipeId).toArray())
-		.map((row) => decode(StoredMealSchema, row, 'decode meal provenance'))
-		.filter(
+	return decodeRows(
+		StoredMealSchema,
+		await database.meals.where('sourceRecipeId').equals(recipeId).toArray()
+	)
+		.decoded.filter(
 			(meal): meal is MealAggregate =>
 				isMealAggregate(meal) && meal.deletedAt === null && households.has(meal.householdId)
 		)

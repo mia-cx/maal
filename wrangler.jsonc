@@ -55,6 +55,10 @@
 		},
 		"production": {
 			"name": "maal",
+			"routes": [
+				{ "pattern": "maal.is", "custom_domain": true },
+				{ "pattern": "www.maal.is", "custom_domain": true }
+			],
 			"triggers": { "crons": ["17 3 * * *"] },
 			"d1_databases": [
 				{
