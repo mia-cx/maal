@@ -188,6 +188,32 @@ describe('recipe URL candidate boundary', () => {
 			expected: 'https://cdn.example/graph.jpg'
 		},
 		{
+			page: 'shortens the reference to that photo',
+			image: { '@id': '#photo' },
+			expected: 'https://cdn.example/graph.jpg'
+		},
+		{
+			page: 'refers to a photo it never describes',
+			image: { '@id': '#missing' },
+			expected: null
+		},
+		{
+			page: 'identifies the photo by its address',
+			image: { '@id': 'https://cdn.example/soup.jpg' },
+			expected: 'https://cdn.example/soup.jpg'
+		},
+		{
+			page: 'wraps the address in a reference',
+			image: { url: { '@id': 'https://cdn.example/soup.jpg' } },
+			expected: 'https://cdn.example/soup.jpg'
+		},
+		{
+			page: 'sets a base for its relative addresses',
+			head: '<base href="/assets/">',
+			image: 'soup.jpg',
+			expected: 'https://recipes.example/assets/soup.jpg'
+		},
+		{
 			page: 'embeds the photo before linking it',
 			image: ['data:image/gif;base64,R0lGODlhAQABAAAAACw=', 'https://cdn.example/soup.jpg'],
 			expected: 'https://cdn.example/soup.jpg'
@@ -197,7 +223,7 @@ describe('recipe URL candidate boundary', () => {
 			image: { name: 'Lentil soup', url: 'javascript:alert(1)' },
 			expected: null
 		}
-	])('imports the photo address when the page $page', async ({ image, expected }) => {
+	])('imports the photo address when the page $page', async ({ image, expected, head = '' }) => {
 		const data = {
 			'@graph': [
 				{ '@type': 'Recipe', name: 'Lentil soup', image },
@@ -209,7 +235,7 @@ describe('recipe URL candidate boundary', () => {
 			]
 		};
 		const candidate = await parseRecipeCandidate({
-			html: `<script type="application/ld+json">${JSON.stringify(data)}</script>`,
+			html: `${head}<script type="application/ld+json">${JSON.stringify(data)}</script>`,
 			finalUrl: 'https://recipes.example/soups/lentil',
 			now: MCP_TEST_NOW
 		});

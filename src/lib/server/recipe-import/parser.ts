@@ -105,10 +105,17 @@ const number = (...candidates: unknown[]): number | null => {
 	return null;
 };
 
-const webAddress = (value: unknown, pageUrl: string): string | null => {
-	const source = text(value);
-	if (!source || !URL.canParse(source, pageUrl)) return null;
-	const url = new URL(source, pageUrl);
+/** What the page's relative addresses start from: its `<base href>`, or its own address. */
+const baseAddress = (html: string, pageUrl: string): string => {
+	const href = text(/<base\b[^>]*?\shref\s*=\s*["']?([^"'\s>]+)/i.exec(html)?.[1]);
+	return href && URL.canParse(href, pageUrl) ? new URL(href, pageUrl).href : pageUrl;
+};
+
+/** A web address, written out or as a reference (`{ "@id": … }`). */
+const webAddress = (value: unknown, base: string): string | null => {
+	const source = text(record(value) ? value['@id'] : value);
+	if (!source || !URL.canParse(source, base)) return null;
+	const url = new URL(source, base);
 	return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null;
 };
 
@@ -116,25 +123,34 @@ const pixels = (value: unknown): number => number(record(value) ? value.value : 
 
 /**
  * The address of the largest picture in a schema.org `image` value, or of the first one when the page
- * gives no sizes. An `@id` names another node of the page's data, so it is looked up, never used as an address.
+ * gives no sizes. An `@id` can name a picture that the page's data describes elsewhere. Without that
+ * description it is the picture's own address, unless it names a part of a page (`#photo`).
  */
 const imageAddress = (
 	image: unknown,
 	nodes: readonly JsonObject[],
-	pageUrl: string
+	base: string
 ): string | null => {
-	const pictures = values(image).flatMap((item) => {
-		if (!record(item)) return [{ address: webAddress(item, pageUrl), area: 0 }];
-		const id = item['@id'];
+	const pictures = values(image).map((item) => {
+		if (!record(item)) return { address: webAddress(item, base), area: 0 };
+		const isDescribed = (node: JsonObject) => Boolean(node.url || node.contentUrl);
+		const id = item['@id'] ? webAddress(item, base) : null;
 		const described =
-			item.url || item.contentUrl || !id
+			isDescribed(item) || !item['@id']
 				? undefined
-				: nodes.find((node) => node['@id'] === id && (node.url || node.contentUrl));
+				: nodes.find(
+						(node) =>
+							isDescribed(node) &&
+							(node['@id'] === item['@id'] || (id !== null && webAddress(node, base) === id))
+					);
 		const picture = described ?? item;
 		const address = [...values(picture.contentUrl), ...values(picture.url)]
-			.map((value) => webAddress(value, pageUrl))
+			.map((value) => webAddress(value, base))
 			.find((value) => value !== null);
-		return [{ address: address ?? null, area: pixels(picture.width) * pixels(picture.height) }];
+		return {
+			address: address ?? (id && !new URL(id).hash ? id : null),
+			area: pixels(picture.width) * pixels(picture.height)
+		};
 	});
 	return pictures
 		.filter(({ address }) => address !== null)
@@ -197,7 +213,7 @@ export const parseRecipeCandidate = async (input: {
 		createdAt: now,
 		updatedAt: now
 	}));
-	const imageUrl = imageAddress(recipe.image, nodes, input.finalUrl);
+	const imageUrl = imageAddress(recipe.image, nodes, baseAddress(input.html, input.finalUrl));
 	const categories = [
 		...values(recipe.recipeCategory).map((value) => ['category', value] as const),
 		...values(recipe.recipeCuisine).map((value) => ['cuisine', value] as const),
