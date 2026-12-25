@@ -5,6 +5,7 @@
 	import UnreadableRecordsNotice from '$lib/components/unreadable-records-notice.svelte';
 	import { createDraftRecipe } from '$lib/menu/recipe-draft.js';
 	import type { MeasurePreferences } from '$lib/taxonomy/preferences.js';
+	import NoticeStrip from '$lib/components/notice-strip.svelte';
 	import AddMealDialog from './add-meal-dialog.svelte';
 	import ContinuousSchedule from './continuous-schedule.svelte';
 	import { RecipeEditSheet, type RecipeMenuItem } from '$lib/components/menu/index.js';
@@ -432,9 +433,7 @@
 	/>
 
 	{#if notice}
-		<div class="bg-secondary px-5 py-2.5 text-sm">
-			{notice}
-		</div>
+		<NoticeStrip><p>{notice}</p></NoticeStrip>
 	{/if}
 	<UnreadableRecordsNotice {...unreadable} />
 
@@ -504,7 +503,6 @@
 	<MealDragOverlay {drag} />
 	<AddMealDialog
 		bind:open={addMealOpen}
-		date={addMealDate}
 		{recipes}
 		busy={addMealBusy}
 		error={addMealError}

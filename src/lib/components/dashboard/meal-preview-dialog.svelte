@@ -8,28 +8,23 @@
 	import { keyboardShortcut } from '$lib/actions/keyboard-shortcut';
 	import { Input } from '$lib/components/ui/input';
 	import * as Popover from '$lib/components/ui/popover';
-	import { Separator } from '$lib/components/ui/separator';
+	import { Badge } from '$lib/components/ui/badge';
+	import CalendarDaysIcon from '@lucide/svelte/icons/calendar-days';
 	import SearchCombobox, {
 		type SearchComboboxOption
 	} from '$lib/components/ui/search-combobox.svelte';
 	import { parseDate, type DateValue } from '@internationalized/date';
 	import { Dialog as DialogPrimitive } from 'bits-ui';
-	import { recipeImageSrc } from '$lib/menu/recipe-image';
 	import MealIngredients from './meal-ingredients.svelte';
 	import MealPlate from './meal-plate.svelte';
+	import { formatMinutes } from './meal-time';
 	import { displayIngredients } from '$lib/recipes/ingredient-display';
 	import { convertInstructionTemperatures } from '$lib/recipes/instruction-temperatures';
 	import { emptyTaxonomyPreferences, type MeasurePreferences } from '$lib/taxonomy/preferences';
 	import { familiarityLabels } from './meal-labels';
-	import type { HouseholdMember, Meal, MealFamiliarity } from './schedule-types';
+	import type { HouseholdMember, Meal } from './schedule-types';
 
 	const fallbackDurationMinutes = 30;
-
-	const familiarityTone: Record<MealFamiliarity, string> = {
-		exploration: 'border-meal-load-medium/40 bg-meal-load-medium/10 text-foreground',
-		safe: 'border-meal-load-low/40 bg-meal-load-low/10 text-foreground',
-		wildcard: 'border-meal-load-high/40 bg-meal-load-high/10 text-foreground'
-	};
 
 	let {
 		meal,
@@ -59,8 +54,6 @@
 	let cookTimeDraft = $state('30');
 	let cookTimeEdited = $state(false);
 	let servings = $state(1);
-	let failedHeroSrc = $state<string>();
-	const heroSrc = $derived(recipeImageSrc(meal?.image));
 	let plannedCookDraft = $state('');
 	let scheduleEditorOpen = $state(false);
 	let deleteConfirmOpen = $state(false);
@@ -84,14 +77,6 @@
 	);
 	const cookTimeMinutes = $derived(meal?.cookTimeMinutes ?? fallbackDurationMinutes);
 	const adjustedCookTimeMinutes = $derived(meal?.adjustedCookTimeMinutes ?? cookTimeMinutes);
-	const familiarityLabel = $derived(
-		meal?.familiarity ? familiarityLabels[meal.familiarity] : 'Option'
-	);
-	const familiarityClass = $derived(
-		meal?.familiarity
-			? familiarityTone[meal.familiarity]
-			: 'border-border bg-muted/40 text-foreground'
-	);
 	const plannedCookName = $derived(
 		householdMembers.find((member) => member.userId === plannedCookDraft)?.name ??
 			(plannedCookDraft ? 'Unknown cook' : 'Unassigned')
@@ -117,12 +102,8 @@
 		year: 'numeric'
 	});
 
-	const formatDuration = (minutes: number): string => {
-		if (minutes < 60) return `${minutes} min`;
-		const hours = Math.floor(minutes / 60);
-		const remainder = minutes % 60;
-		return remainder ? `${hours} hr ${remainder} min` : `${hours} hr`;
-	};
+	const scheduleButtonClass =
+		'flex min-h-11 w-full items-center gap-3 rounded-control bg-field px-4 py-2.5 text-left leading-snug font-medium tabular-nums transition-colors hover:bg-field-hover';
 
 	const normalizeTimeToMinute = (time: string): string => {
 		const match = /^(\d{2}):(\d{2})(?::\d{2})?$/.exec(time);
@@ -306,10 +287,9 @@
 
 {#snippet scheduleEditorControls()}
 	<Calendar.Calendar type="single" bind:value={scheduledDateValue} class="mx-auto p-0" />
-	<Separator class="my-2" />
-	<div class="grid gap-2 sm:grid-cols-2">
-		<label class="grid gap-1">
-			<span class="text-xs font-medium text-muted-foreground">{m.plan_start_cooking()}</span>
+	<div class="grid grid-cols-2 gap-3">
+		<label class="grid gap-1.5">
+			<span class="text-sm font-semibold">{m.plan_start_cooking()}</span>
 			<Input
 				type="text"
 				inputmode="numeric"
@@ -319,11 +299,11 @@
 				placeholder={m.plan_default_start_cooking_time()}
 				value={timeInputValue(startCookingTime)}
 				oninput={(event) => updateStartCooking(event.currentTarget.value)}
-				class="h-9 px-3 tabular-nums"
+				class="tabular-nums"
 			/>
 		</label>
-		<label class="grid gap-1">
-			<span class="text-xs font-medium text-muted-foreground">{m.plan_start_eating()}</span>
+		<label class="grid gap-1.5">
+			<span class="text-sm font-semibold">{m.plan_start_eating()}</span>
 			<Input
 				type="text"
 				inputmode="numeric"
@@ -333,18 +313,17 @@
 				placeholder={m.plan_default_start_eating_time()}
 				value={timeInputValue(startEatingTime)}
 				oninput={(event) => updateStartEating(event.currentTarget.value)}
-				class="h-9 px-3 tabular-nums"
+				class="tabular-nums"
 			/>
 		</label>
-		<label class="grid gap-1 sm:col-span-2">
-			<span class="text-xs font-medium text-muted-foreground">{m.plan_cook()}</span>
+		<label class="col-span-2 grid gap-1.5">
+			<span class="text-sm font-semibold">{m.plan_cook()}</span>
 			<SearchCombobox
 				bind:value={plannedCookDraft}
 				options={plannedCookOptions}
 				placeholder={m.plan_unassigned()}
 				searchPlaceholder={m.plan_search_cooks()}
 				emptyText={m.plan_no_cooks_found()}
-				class="h-9 px-3 text-sm md:text-xs/relaxed"
 			/>
 		</label>
 	</div>
@@ -376,151 +355,112 @@
 						closeLabel="Close meal preview"
 						onclose={() => (open = false)}
 					>
-						<div bind:this={heroElement} class="relative overflow-hidden rounded-t-xl">
-							{#if heroSrc && failedHeroSrc !== heroSrc}
-								<img
-									src={heroSrc}
-									alt={meal.title}
-									class="aspect-[2/1] w-full object-cover"
-									onerror={() => (failedHeroSrc = heroSrc)}
-								/>
-							{:else}
-								<div class="flex justify-center bg-[var(--lane)] pt-8 pb-6">
-									<MealPlate
-										title={meal.title}
-										cookMinutes={adjustedCookTimeMinutes}
-										class="w-48"
-									/>
-								</div>
-							{/if}
+						<div
+							bind:this={heroElement}
+							class="grid items-center gap-x-8 gap-y-6 px-4 pt-8 pb-8 sm:grid-cols-[13rem_minmax(0,1fr)] sm:px-6 sm:pt-7"
+						>
+							<MealPlate
+								title={meal.title}
+								image={meal.image}
+								cookMinutes={adjustedCookTimeMinutes}
+								class="w-52 justify-self-center"
+							/>
 
-							<section class="px-5 py-5">
-								<Dialog.Header class="pr-8 sm:pr-10">
-									<div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-										<Dialog.Title
-											class="min-w-0 text-4xl leading-tight font-semibold tracking-tight sm:text-2xl"
-										>
-											{meal.title}
-										</Dialog.Title>
-										<div
-											class={`inline-flex w-fit shrink-0 items-center rounded-sm border px-2 py-1 text-xs leading-none font-semibold ${familiarityClass}`}
-										>
-											{familiarityLabel}
-										</div>
-									</div>
-									{#if customMeal}
-										<div class="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_8rem]">
-											<label class="grid gap-1">
-												<span class="text-xs font-medium text-muted-foreground"
-													>{m.plan_meal_name()}</span
-												>
-												<Input type="text" bind:value={titleDraft} class="h-9 px-3" />
-											</label>
-											<label class="grid gap-1">
-												<span class="text-xs font-medium text-muted-foreground"
-													>{m.menu_cook_minutes()}</span
-												>
-												<Input
-													type="text"
-													inputmode="numeric"
-													bind:value={cookTimeDraft}
-													oninput={() => (cookTimeEdited = true)}
-													class="h-9 px-3 tabular-nums"
-												/>
-											</label>
-										</div>
+							<div class="grid min-w-0 content-center gap-4">
+								<div class="grid justify-items-start gap-2 sm:pr-10">
+									<Dialog.Title class="pr-0 text-3xl break-words sm:text-[1.75rem]">
+										{meal.title}
+									</Dialog.Title>
+									{#if meal.familiarity}
+										<Badge variant="secondary">{familiarityLabels[meal.familiarity]}</Badge>
 									{/if}
-								</Dialog.Header>
-
-								<div class="mt-3 space-y-4">
-									{#if meal.description}
-										<Dialog.Description class="text-sm leading-relaxed text-foreground">
-											{meal.description}
-										</Dialog.Description>
-									{/if}
-
-									<div class="space-y-2 text-sm leading-relaxed">
-										<p>
-											<span class="font-medium">{m.plan_cook_time()}</span>
-											<span class="tabular-nums">{formatDuration(cookTimeMinutes)}</span>
-											<span class="mx-1 text-muted-foreground">•</span>
-											<span class="font-medium">{m.plan_adjusted()}</span>
-											<span class="tabular-nums">{formatDuration(adjustedCookTimeMinutes)}</span>
-										</p>
-
-										<div>
-											<button
-												type="button"
-												aria-expanded={scheduleEditorOpen}
-												class="w-full rounded-md border border-border bg-muted/20 px-3 py-2 text-left text-sm font-medium tabular-nums hover:bg-muted/40 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none sm:hidden"
-												onclick={() => (scheduleEditorOpen = true)}
-											>
-												{scheduleSummary} · {cookSummary}
-											</button>
-
-											<Popover.Root bind:open={scheduleEditorOpen}>
-												<Popover.Trigger
-													class="hidden w-full rounded-md border border-border bg-muted/20 px-3 py-2 text-left text-sm font-medium tabular-nums hover:bg-muted/40 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none sm:block"
-												>
-													{scheduleSummary} · {cookSummary}
-												</Popover.Trigger>
-												<Popover.Content
-													align="center"
-													side="bottom"
-													sideOffset={8}
-													class="hidden w-fit max-w-[calc(100vw-2rem)] border border-border sm:flex"
-												>
-													{@render scheduleEditorControls()}
-												</Popover.Content>
-											</Popover.Root>
-										</div>
-									</div>
+									<p class="text-base text-muted-foreground tabular-nums">
+										{m.plan_cook_time_2()}
+										<span class="font-semibold text-foreground"
+											>{formatMinutes(cookTimeMinutes)}</span
+										>{#if adjustedCookTimeMinutes !== cookTimeMinutes}<span class="mx-1.5">·</span
+											>{m.plan_adjusted()}
+											<span class="font-semibold text-foreground"
+												>{formatMinutes(adjustedCookTimeMinutes)}</span
+											>{/if}
+									</p>
 								</div>
-							</section>
+								{#if meal.description}
+									<Dialog.Description class="text-base text-foreground">
+										{meal.description}
+									</Dialog.Description>
+								{/if}
+								{#if customMeal}
+									<div class="grid grid-cols-[minmax(0,1fr)_8.5rem] items-end gap-3">
+										<label class="grid gap-1.5 text-sm font-semibold">
+											{m.plan_meal_name()}
+											<Input type="text" bind:value={titleDraft} />
+										</label>
+										<label class="grid gap-1.5 text-sm font-semibold">
+											{m.menu_cook_minutes()}
+											<Input
+												type="text"
+												inputmode="numeric"
+												bind:value={cookTimeDraft}
+												oninput={() => (cookTimeEdited = true)}
+												class="tabular-nums"
+											/>
+										</label>
+									</div>
+								{/if}
+
+								<!-- A panel at the bottom of a phone, and a popover where there is room for one. -->
+								<button
+									type="button"
+									aria-expanded={scheduleEditorOpen}
+									class={[scheduleButtonClass, 'sm:hidden']}
+									onclick={() => (scheduleEditorOpen = true)}
+								>
+									<CalendarDaysIcon class="size-5 shrink-0" />
+									<span>{scheduleSummary} · {cookSummary}</span>
+								</button>
+								<Popover.Root bind:open={scheduleEditorOpen}>
+									<Popover.Trigger class={[scheduleButtonClass, 'max-sm:hidden']}>
+										<CalendarDaysIcon class="size-5 shrink-0" />
+										<span>{scheduleSummary} · {cookSummary}</span>
+									</Popover.Trigger>
+									<Popover.Content
+										align="center"
+										side="bottom"
+										sideOffset={8}
+										class="hidden w-fit max-w-[calc(100vw-2rem)] p-5 sm:flex"
+									>
+										{@render scheduleEditorControls()}
+									</Popover.Content>
+								</Popover.Root>
+							</div>
 						</div>
 
-						<div class="space-y-4 px-5 pb-5">
-							<Separator />
-
+						<div class="grid gap-9 px-4 pb-8 sm:px-6">
 							<MealIngredients {ingredients} bind:servings />
-							<section class="min-w-0">
-								<h3 class="text-lg">
-									{m.menu_instructions()}
-								</h3>
-								{#if instructions.length > 0}
-									<ol class="mt-3 space-y-3 text-sm leading-relaxed">
+							{#if instructions.length > 0}
+								<section class="min-w-0">
+									<h3 class="text-lg">{m.menu_instructions()}</h3>
+									<ol class="mt-3 grid gap-4 text-base leading-relaxed">
 										{#each instructions as instruction, index (`${index}:${instruction}`)}
-											<li class="grid grid-cols-[1.5rem_minmax(0,1fr)] gap-2">
-												<span
-													class="flex size-6 items-center justify-center rounded-sm bg-muted text-xs font-medium text-muted-foreground tabular-nums"
-												>
+											<li class="grid grid-cols-[2rem_minmax(0,1fr)]">
+												<span class="font-display text-lg leading-[1.625rem] font-bold">
 													{index + 1}
 												</span>
 												<span>{instruction}</span>
 											</li>
 										{/each}
 									</ol>
-								{:else}
-									<p class="mt-3 text-sm text-muted-foreground">
-										{m.plan_instructions_are_not_saved_yet()}
-									</p>
-								{/if}
-							</section>
+								</section>
+							{/if}
 						</div>
 
 						{#snippet footer()}
-							<div
-								class="flex items-center justify-between gap-3 rounded-b-xl border-t border-border bg-popover/95 px-5 py-3 shadow-[0_-12px_24px_-18px_rgba(0,0,0,0.45)] backdrop-blur"
-							>
-								<Button.Root
-									variant="destructive"
-									class="h-11 rounded-full px-5 text-sm font-semibold"
-									onclick={openDeleteConfirm}>{m.plan_delete()}</Button.Root
+							<div class="flex items-center justify-between gap-3 px-4 py-3 sm:px-6 sm:py-4">
+								<Button.Root variant="ghost" class="-ml-3" onclick={openDeleteConfirm}
+									>{m.plan_delete_meal()}</Button.Root
 								>
-								<Button.Root
-									class="h-11 rounded-full bg-[var(--brand-salmon)] px-6 text-sm font-semibold text-white hover:bg-[var(--brand-salmon)]/90"
-									onclick={saveMealDraft}>{m.plan_save_meal()}</Button.Root
-								>
+								<Button.Root onclick={saveMealDraft}>{m.plan_save_meal()}</Button.Root>
 							</div>
 						{/snippet}
 					</Sheet.Frame>
@@ -528,28 +468,18 @@
 						<button
 							type="button"
 							aria-label={m.plan_close_schedule_editor()}
-							class="pointer-events-auto fixed inset-0 z-[70] bg-background/55 backdrop-blur-[1px] sm:hidden"
+							class="pointer-events-auto fixed inset-0 z-[70] bg-(--scrim) sm:hidden"
 							onclick={() => (scheduleEditorOpen = false)}
 						></button>
 						<section
 							aria-label={m.plan_edit_schedule()}
-							class="pointer-events-auto fixed inset-x-0 bottom-0 z-[80] max-h-[82svh] overflow-y-auto rounded-t-xl border border-border bg-popover px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+1rem)] text-popover-foreground shadow-2xl ring-1 ring-foreground/10 sm:hidden"
+							class="pointer-events-auto fixed inset-x-0 bottom-0 z-[80] grid max-h-[92svh] gap-4 overflow-y-auto rounded-t-surface bg-popover px-5 pt-5 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] text-popover-foreground shadow-float sm:hidden"
 						>
-							<div class="mx-auto mb-3 h-1.5 w-16 rounded-full bg-muted-foreground/25"></div>
-							<div class="mb-3 flex items-center justify-between gap-3">
-								<div class="min-w-0">
-									<h3 class="text-sm font-semibold">{m.plan_schedule_meal()}</h3>
-									<p class="truncate text-xs text-muted-foreground">
-										{scheduleSummary} · {cookSummary}
-									</p>
-								</div>
-								<button
-									type="button"
-									class="rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted"
-									onclick={() => (scheduleEditorOpen = false)}
-								>
+							<div class="flex items-center justify-between gap-3">
+								<h3 class="text-xl tracking-tight">{m.plan_schedule_meal()}</h3>
+								<Button.Root variant="secondary" onclick={() => (scheduleEditorOpen = false)}>
 									{m.plan_done()}
-								</button>
+								</Button.Root>
 							</div>
 							{@render scheduleEditorControls()}
 						</section>
@@ -563,8 +493,8 @@
 <DeleteConfirmDialog
 	bind:open={deleteConfirmOpen}
 	title={m.plan_are_you_sure_you_want_to_delete()}
-	description="This removes the meal from your plan. It does not delete the recipe from My Menu."
-	confirmLabel="Delete meal"
-	cancelLabel="Keep meal"
+	description={customMeal ? undefined : m.plan_recipe_stays()}
+	confirmLabel={m.plan_delete_meal()}
+	cancelLabel={m.plan_keep_meal()}
 	onconfirm={deleteMeal}
 />

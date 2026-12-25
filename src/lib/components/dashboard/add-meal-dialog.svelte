@@ -1,10 +1,13 @@
 <script lang="ts">
 	import * as m from '$lib/paraglide/messages';
-	import { Button } from '$lib/components/ui/button';
+	import LinkIcon from '@lucide/svelte/icons/link';
+	import PlusIcon from '@lucide/svelte/icons/plus';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { Input } from '$lib/components/ui/input';
 	import type { RecipeMenuItem } from '$lib/components/menu';
 	import { rankRecipesByRelevance } from '$lib/menu/recipe-ranking.js';
+	import MealPlate from './meal-plate.svelte';
+	import { formatMinutes } from './meal-time';
 
 	type PickerOption =
 		| { id: string; type: 'existing'; recipe: RecipeMenuItem }
@@ -13,7 +16,6 @@
 
 	let {
 		open = $bindable(false),
-		date,
 		recipes,
 		showExistingRecipes,
 		busy = false,
@@ -23,7 +25,6 @@
 		onurl
 	}: {
 		open?: boolean;
-		date?: string;
 		recipes: readonly RecipeMenuItem[];
 		showExistingRecipes?: boolean;
 		busy?: boolean;
@@ -41,14 +42,6 @@
 	const isUrl = $derived(/^https?:\/\//i.test(normalizedQuery));
 	const normalizedSearch = $derived(normalizedQuery.toLowerCase());
 	const showExistingRecipeOptions = $derived(showExistingRecipes ?? true);
-	const dialogTitle = m.app_add_meal();
-	const dialogDescription = $derived(
-		showExistingRecipeOptions
-			? date
-				? m.app_add_meal_for_day_description()
-				: m.app_add_meal_pool_description()
-			: m.app_add_menu_recipe_description()
-	);
 
 	const matches = $derived(
 		showExistingRecipeOptions ? rankRecipesByRelevance(recipes, normalizedSearch).slice(0, 10) : []
@@ -67,11 +60,6 @@
 				: [])
 		];
 	});
-
-	const optionClass = (index: number) =>
-		`w-full cursor-pointer rounded-sm px-3 py-2 text-left focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:outline-none disabled:cursor-default disabled:opacity-60 ${
-			activeIndex === index ? 'bg-muted text-foreground' : 'hover:bg-muted'
-		}`;
 
 	const reset = () => {
 		query = '';
@@ -145,93 +133,78 @@
 </script>
 
 <Dialog.Root bind:open>
-	<Dialog.Content class="gap-0 overflow-hidden p-0 sm:max-w-lg">
-		<Dialog.Header class="border-b border-border px-4 py-3">
-			<Dialog.Title>{dialogTitle}</Dialog.Title>
-			<Dialog.Description>{dialogDescription}</Dialog.Description>
-		</Dialog.Header>
+	<Dialog.Content class="gap-4 sm:max-w-lg">
+		<Dialog.Title class="py-1.5">{m.app_add_meal()}</Dialog.Title>
 
-		<div class="grid gap-3 p-4">
-			<Input
-				bind:value={query}
-				type={isUrl ? 'url' : 'text'}
-				autocomplete="off"
-				placeholder={m.app_recipe_name_or_https()}
-				class="h-9"
-				disabled={busy}
-				onkeydown={handleInputKeydown}
-			/>
+		<Input
+			bind:value={query}
+			type={isUrl ? 'url' : 'text'}
+			autocomplete="off"
+			placeholder={m.app_recipe_name_or_https()}
+			disabled={busy}
+			onkeydown={handleInputKeydown}
+		/>
 
-			<div
-				class="max-h-72 overflow-y-auto rounded-md border border-border bg-background p-1"
-				role="listbox"
-				aria-label={m.app_recipe_options()}
-			>
-				{#if showExistingRecipeOptions && !isUrl && matches.length === 0}
-					<p class="px-3 py-2 text-sm text-muted-foreground">{m.app_no_saved_recipes_match()}</p>
-				{/if}
-				{#each options as option, index (option.id)}
-					{#if option.type === 'existing'}
-						<button
-							type="button"
-							role="option"
-							aria-selected={activeIndex === index}
-							class={`${optionClass(index)} grid gap-0.5`}
-							disabled={busy}
-							onpointerenter={() => (activeIndex = index)}
-							onclick={() => chooseOption(option)}
-						>
-							<span class="truncate text-sm font-medium">{option.recipe.title}</span>
-							<span class="truncate text-xs text-muted-foreground">
-								{option.recipe.sourceSiteName ?? option.recipe.sourceUrl ?? 'Saved recipe'}
-							</span>
-						</button>
-					{:else if option.type === 'new'}
-						{#if matches.length > 0}
-							<div class="my-1 border-t border-border"></div>
-						{/if}
-						<button
-							type="button"
-							role="option"
-							aria-selected={activeIndex === index}
-							class={`${optionClass(index)} flex items-center justify-between gap-3 text-sm`}
-							disabled={busy}
-							onpointerenter={() => (activeIndex = index)}
-							onclick={() => chooseOption(option)}
-						>
-							<span class="min-w-0 truncate">{m.app_new_recipe_title({ title: option.title })}</span
-							>
-							<span class="shrink-0 text-xs text-muted-foreground">{m.app_create()}</span>
-						</button>
-					{:else}
-						<button
-							type="button"
-							role="option"
-							aria-selected={activeIndex === index}
-							class={`${optionClass(index)} flex items-center justify-between gap-3 text-sm`}
-							disabled={busy}
-							onpointerenter={() => (activeIndex = index)}
-							onclick={() => chooseOption(option)}
-						>
-							<span class="min-w-0 truncate">{m.app_import_recipe_from_url()}</span>
-							<span class="shrink-0 text-xs text-muted-foreground">schema.org</span>
-						</button>
-					{/if}
-				{/each}
-			</div>
-
-			{#if error}
-				<p class="text-xs text-destructive">{error}</p>
-			{/if}
-			{#if busy}
-				<p class="text-xs text-muted-foreground">{m.app_working()}</p>
-			{/if}
-
-			<div class="flex justify-end">
-				<Button variant="secondary" onclick={() => (open = false)} disabled={busy}
-					>{m.settings_cancel()}</Button
+		<!-- One height for every search, so the dialog stays where it is while someone types. -->
+		<div
+			class="-mx-3 h-[min(22rem,48svh)] overflow-y-auto"
+			role="listbox"
+			aria-label={m.app_recipe_options()}
+		>
+			{#each options as option, index (option.id)}
+				<button
+					type="button"
+					role="option"
+					aria-selected={activeIndex === index}
+					class={[
+						'flex min-h-16 w-full items-center gap-3 rounded-control px-3 py-1.5 text-left -outline-offset-2! disabled:text-muted-foreground',
+						activeIndex === index && 'bg-field'
+					]}
+					disabled={busy}
+					onpointerenter={() => (activeIndex = index)}
+					onclick={() => chooseOption(option)}
 				>
-			</div>
+					{#if option.type === 'existing'}
+						{@const minutes = option.recipe.cookTimeMinutes}
+						<MealPlate
+							title={option.recipe.title}
+							image={option.recipe.image}
+							cookMinutes={minutes}
+							class="w-12 shrink-0"
+						/>
+						<span class="grid min-w-0 leading-tight">
+							<span class="truncate font-display font-medium">{option.recipe.title}</span>
+							{#if minutes}
+								<span class="mt-0.5 text-sm text-muted-foreground tabular-nums">
+									{formatMinutes(minutes)}
+								</span>
+							{/if}
+						</span>
+					{:else}
+						<span class="grid size-12 shrink-0 place-items-center">
+							{#if option.type === 'new'}
+								<PlusIcon class="size-5" />
+							{:else}
+								<LinkIcon class="size-5" />
+							{/if}
+						</span>
+						<span class="min-w-0 truncate font-medium">
+							{option.type === 'new'
+								? m.app_new_recipe_title({ title: option.title })
+								: m.app_import_recipe_from_url()}
+						</span>
+					{/if}
+				</button>
+			{:else}
+				<p class="px-3 py-2 text-muted-foreground">{m.app_no_saved_recipes_match()}</p>
+			{/each}
 		</div>
+
+		<p
+			class={['min-h-5 text-sm', error ? 'text-destructive' : 'text-muted-foreground']}
+			role={error ? 'alert' : 'status'}
+		>
+			{error ?? (busy ? m.app_working() : '')}
+		</p>
 	</Dialog.Content>
 </Dialog.Root>

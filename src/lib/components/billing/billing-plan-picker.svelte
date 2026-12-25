@@ -47,11 +47,11 @@
 		<ul class="grid gap-6 @min-[38rem]:grid-cols-3 @min-[38rem]:gap-4">
 			{#each pricing as price (price.id)}
 				<li
-					class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 @min-[38rem]:flex-col @min-[38rem]:justify-start @min-[38rem]:gap-5"
+					class="flex items-center justify-between gap-x-4 @min-[38rem]:flex-col @min-[38rem]:justify-start @min-[38rem]:gap-5"
 				>
 					<p
 						id={`${id}-${price.id}`}
-						class="flex items-baseline gap-2 @min-[38rem]:flex-col @min-[38rem]:items-center @min-[38rem]:gap-1"
+						class="flex flex-wrap items-baseline gap-x-2 gap-y-1.5 @min-[38rem]:flex-col @min-[38rem]:items-center @min-[38rem]:gap-1"
 					>
 						<span
 							class="font-display text-3xl leading-none font-bold tracking-tight tabular-nums @min-[38rem]:text-5xl"
