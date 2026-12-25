@@ -394,6 +394,15 @@
 		snapTimeout = undefined;
 	};
 
+	/** Keeps the week with the Tab key. A snap that still runs would pull it back to the last day. */
+	const followFocus = (event: FocusEvent) => {
+		if (!(event.target instanceof Element) || !event.target.matches(':focus-visible')) return;
+		clearPendingSnap();
+		cancelProgrammaticScroll();
+		suppressAnchorUpdate = false;
+		event.target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+	};
+
 	const clearTouchInput = () => {
 		wheelInputActiveUntil = 0;
 		directionalWheelSnapUntil = 0;
@@ -750,6 +759,7 @@
 			role="region"
 			aria-label={m.app_multi_day_schedule()}
 			onscroll={handleScroll}
+			onfocusin={followFocus}
 			onpointerdown={startDragScroll}
 			onpointermove={dragScroll}
 			onpointerup={stopDragScroll}

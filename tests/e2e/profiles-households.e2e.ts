@@ -365,8 +365,9 @@ test('signing out while offline says so in the menu that is still open', async (
 	await page.getByRole('button', { name: 'Alice de Vries' }).click();
 	await page.getByRole('menuitem', { name: 'Sign out', exact: true }).click();
 
-	await expect(page.getByRole('menu').getByRole('alert')).toContainText('needs a connection');
-	await expect(page.getByRole('menuitem', { name: 'Sign out', exact: true })).toBeVisible();
+	await expect(page.getByRole('menuitem', { name: /^Sign out/ }).getByRole('alert')).toContainText(
+		'needs a connection'
+	);
 });
 
 test('on a phone the drawer closes when someone goes to a page, and on Escape', async ({
@@ -388,6 +389,46 @@ test('on a phone the drawer closes when someone goes to a page, and on Escape', 
 	await expect(page).toHaveURL(/\/menu$/);
 	await expect(drawer).toHaveCount(0);
 	await expect(page.getByRole('main')).toBeFocused();
+});
+
+test('Tab brings each day of the week into view in a narrow window', async ({ page }) => {
+	await seedProfilesAndHousehold(page);
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto('/plan');
+	const week = page.getByRole('region', { name: 'Multi-day schedule' });
+	await week.getByRole('button', { name: 'Plan a meal' }).first().focus();
+
+	for (let step = 0; step < 12; step += 1) {
+		await page.keyboard.press('Tab');
+		// Longer than the week takes to settle on a day.
+		await page.waitForTimeout(400);
+		await expect(week.locator(':focus')).toBeInViewport();
+	}
+});
+
+test('Tab keeps the next week of the month in view', async ({ page }) => {
+	await seedProfilesAndHousehold(page);
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto('/plan');
+	await page.getByText('Month', { exact: true }).click();
+	const month = page.getByRole('region', { name: 'Monthly schedule' });
+	await expect(month.getByRole('button', { name: /in day view$/ }).first()).toBeAttached();
+	await page.waitForTimeout(800);
+
+	// The last day in view has the focus, and the month is just snapping back to a whole week.
+	await month.evaluate(async (region) => {
+		const bottom = region.getBoundingClientRect().bottom;
+		[...region.querySelectorAll<HTMLElement>('button[aria-label$="in day view"]')]
+			.findLast((day) => day.getBoundingClientRect().bottom < bottom)
+			?.focus({ preventScroll: true });
+		region.scrollTop += 40;
+		const nudged = region.scrollTop;
+		while (region.scrollTop === nudged) await new Promise(requestAnimationFrame);
+	});
+	await page.keyboard.press('Tab');
+	await page.waitForTimeout(800);
+
+	await expect(month.locator(':focus')).toBeInViewport();
 });
 
 test('leaves through the auth-slot client path while preserving both local profiles and the snapshot', async ({

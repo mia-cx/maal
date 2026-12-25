@@ -371,6 +371,18 @@
 		snapTimeout = undefined;
 	};
 
+	/**
+	 * Keeps the month with the Tab key. A snap that still runs would pull it back, and so would the
+	 * next one if only the day's number were in view, so the whole week comes along.
+	 */
+	const followFocus = (event: FocusEvent) => {
+		if (!(event.target instanceof Element) || !event.target.matches(':focus-visible')) return;
+		clearPendingSnap();
+		cancelProgrammaticScroll();
+		suppressAnchorUpdate = false;
+		event.target.closest('[data-week-start]')?.scrollIntoView({ block: 'nearest' });
+	};
+
 	const clearTouchInput = () => {
 		wheelInputActiveUntil = 0;
 		directionalWheelSnapUntil = 0;
@@ -690,6 +702,7 @@
 			role="region"
 			aria-label={m.app_monthly_schedule()}
 			onscroll={handleScroll}
+			onfocusin={followFocus}
 			onpointerdown={startDragScroll}
 			onpointermove={dragScroll}
 			onpointerup={stopDragScroll}
