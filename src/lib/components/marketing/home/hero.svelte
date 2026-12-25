@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { prefersReducedMotion } from 'svelte/motion';
 	import { resolve } from '$app/paths';
 	import { ArrowRight } from '@lucide/svelte';
 	import SketchedUnderline from '../sketched-underline.svelte';
@@ -6,8 +7,8 @@
 	import HeroDish from './hero-dish.svelte';
 
 	const seats = [
-		['imperfect weeks', 'pot'],
-		['executive dysfunction', 'pizza'],
+		['executive dysfunction', 'pot'],
+		['imperfect weeks', 'pizza'],
 		["people who can't meal plan", 'greens'],
 		['tab-hoarders', 'pancakes'],
 		['real life', 'burger'],
@@ -19,10 +20,28 @@
 		['decision fatigue', 'toast']
 	] as const;
 
+	/** How long a phrase stays before the next one. */
+	const PHRASE_MS = 4_000;
+
 	let selected = $state(0);
+	/** Someone points at the phrase or moves through the phrases with the keyboard. */
+	let held = $state(false);
+	let scrollY = $state(0);
+	let innerHeight = $state(0);
+	const rotates = $derived(!held && !prefersReducedMotion.current && scrollY <= innerHeight);
 	const wrap = (index: number) => (index + seats.length) % seats.length;
 	const middle = Math.floor(seats.length / 2);
+
+	$effect(() => {
+		if (!rotates) return;
+		// Reading `selected` here gives a phrase someone picked its full time too.
+		const next = wrap(selected + 1);
+		const timer = setTimeout(() => (selected = next), PHRASE_MS);
+		return () => clearTimeout(timer);
+	});
 </script>
+
+<svelte:window bind:scrollY bind:innerHeight />
 
 {#snippet arrow()}
 	<svg
@@ -42,7 +61,16 @@
 	<div class="invitation">
 		<h1 aria-label="Meal planning built for {seats[selected][0]}.">
 			Meal planning <span class="lead">built for</span>
-			<span class="slot" role="radiogroup" aria-label="Meal planning built for">
+			<span
+				class="slot"
+				role="radiogroup"
+				tabindex="-1"
+				aria-label="Meal planning built for"
+				onpointerenter={() => (held = true)}
+				onpointerleave={() => (held = false)}
+				onfocusin={(event) => (held ||= (event.target as Element).matches(':focus-visible'))}
+				onfocusout={() => (held = false)}
+			>
 				{#each seats as [phrase], index (phrase)}
 					<input
 						type="radio"

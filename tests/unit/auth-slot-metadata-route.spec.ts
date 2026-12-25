@@ -21,12 +21,14 @@ const COOKIE_PASSWORD = 'a'.repeat(32);
 const authenticate = vi.hoisted(() => vi.fn());
 const listActiveMemberships = vi.hoisted(() => vi.fn());
 const discoverActiveHouseholds = vi.hoisted(() => vi.fn());
+const refresh = vi.hoisted(() => vi.fn());
 const readAuthSlotConfig = vi.hoisted(() => vi.fn());
 const revokeSelectedSession = vi.hoisted(() => vi.fn());
+let pendingDeletion: { recoverable_until: string } | null = null;
 
 vi.mock('$lib/server/auth-slots', async (importOriginal) => ({
 	...(await importOriginal<typeof import('$lib/server/auth-slots')>()),
-	authSlotAdapterFor: () => ({ authenticate, listActiveMemberships }),
+	authSlotAdapterFor: () => ({ authenticate, listActiveMemberships, refresh }),
 	discoverActiveHouseholds,
 	readAuthSlotConfig,
 	revokeSelectedSession
@@ -46,13 +48,23 @@ const eventFor = (sealedSession?: string, completionProof?: string, query = '') 
 		url: new URL(`https://maal.test/api/auth-slots/${SLOT}/${query}`),
 		cookies: {
 			get: vi.fn((name: string) => jar.get(name)),
+			set: vi.fn((name: string, value: string) => jar.set(name, value)),
 			delete: vi.fn((name: string) => jar.delete(name))
 		},
-		platform: { env: { DB: {} } }
+		platform: {
+			env: {
+				DB: {
+					prepare: () => ({
+						bind: () => ({ first: async () => pendingDeletion })
+					})
+				}
+			}
+		}
 	} as unknown as Parameters<typeof GET>[0];
 };
 
 beforeEach(() => {
+	pendingDeletion = null;
 	authenticate.mockReset().mockResolvedValue({
 		authenticated: true,
 		sessionId: 'session-secret',
@@ -113,6 +125,49 @@ describe('selected auth-slot metadata route', () => {
 		);
 		expect(readAuthSlotConfig).not.toHaveBeenCalled();
 		expect(event.cookies.delete).not.toHaveBeenCalled();
+	});
+
+	describe('with an expired access token', () => {
+		const user = {
+			id: 'user_alice',
+			email: 'alice@example.test',
+			firstName: 'Alice',
+			lastName: null,
+			profilePictureUrl: null
+		};
+		beforeEach(() => {
+			refresh.mockReset();
+			authenticate.mockImplementation(async (session: string) =>
+				session === 'renewed-session'
+					? { authenticated: true, sessionId: 's', featureFlags: ['beta'], user }
+					: { authenticated: false, reason: 'invalid_jwt' }
+			);
+		});
+
+		test('renews the session and answers with the profile', async () => {
+			refresh.mockResolvedValue({ authenticated: true, sealedSession: 'renewed-session', user });
+			const event = eventFor('expired-session');
+			expect(await (await GET(event)).json()).toMatchObject({
+				status: 'authenticated',
+				workosUserId: 'user_alice',
+				featureFlags: ['beta']
+			});
+			expect(event.cookies.get(authSlotCookieName(SLOT))).toBe('renewed-session');
+		});
+
+		test('asks for a sign-in when WorkOS refuses the renewal', async () => {
+			refresh.mockResolvedValue({ authenticated: false, reason: 'invalid_grant' });
+			expect(await (await GET(eventFor('expired-session'))).json()).toMatchObject({
+				status: 'reauthRequired'
+			});
+		});
+
+		test('reports an outage without asking for a sign-in', async () => {
+			refresh.mockRejectedValue(new Error('WorkOS is unreachable'));
+			const event = eventFor('expired-session');
+			expect((await GET(event)).status).toBeGreaterThanOrEqual(500);
+			expect(event.cookies.get(authSlotCookieName(SLOT))).toBe('expired-session');
+		});
 	});
 
 	test.each([undefined, PIN_RESET_NONCE])(

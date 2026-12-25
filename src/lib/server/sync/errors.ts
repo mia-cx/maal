@@ -5,9 +5,12 @@ interface ServerSyncErrorFields {
 	readonly message: string;
 }
 
-export class ServerSyncUnauthenticated extends Data.TaggedError(
-	'SyncUnauthenticated'
-)<ServerSyncErrorFields> {}
+export class ServerSyncUnauthenticated extends Data.TaggedError('SyncUnauthenticated')<
+	ServerSyncErrorFields & {
+		/** Until when the account can be restored; set while it is being deleted. */
+		readonly recoverableUntil?: string;
+	}
+> {}
 export class ServerSyncIdentityMismatch extends Data.TaggedError(
 	'SyncIdentityMismatch'
 )<ServerSyncErrorFields> {}

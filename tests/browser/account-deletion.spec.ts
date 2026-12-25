@@ -1,0 +1,133 @@
+import Dexie from 'dexie';
+import { uuidv7 } from 'uuidv7';
+import { afterEach, expect, test, vi } from 'vitest';
+import { page } from 'vitest/browser';
+import { render } from 'vitest-browser-svelte';
+
+import { openMaalDatabase, type MaalDatabase } from '$lib/client/local/database.js';
+import AccountDeletionNotice from '$lib/components/account-deletion-notice.svelte';
+import AccountDeletionSection from '$lib/components/settings/account-deletion-section.svelte';
+import '../../src/routes/layout.css';
+
+const timestamp = '2026-08-21T12:00:00.000Z' as const;
+const recoverableUntil = '2099-01-31T12:00:00.000Z' as const;
+const authSlotId = 'a'.repeat(32);
+const route = `/api/auth-slots/${authSlotId}/account-deletion`;
+const databases: MaalDatabase[] = [];
+
+afterEach(async () => {
+	vi.restoreAllMocks();
+	for (const database of databases) database.close();
+	await Promise.all(databases.map((database) => Dexie.delete(database.name)));
+	databases.length = 0;
+});
+
+const seed = async () => {
+	const database = await openMaalDatabase(`account-deletion-${crypto.randomUUID()}`);
+	databases.push(database);
+	const profile = {
+		profileId: uuidv7(),
+		workosUserId: 'user_alice',
+		displayName: 'Alice de Vries',
+		email: 'alice@example.test',
+		profilePictureUrl: null,
+		locale: 'en-NL',
+		timezone: null,
+		pinSalt: null,
+		pinVerifier: null,
+		lockPolicy: 'none',
+		lastUsedAt: timestamp,
+		authState: 'authenticated'
+	} as const;
+	const slot = {
+		authSlotId,
+		profileId: profile.profileId,
+		workosUserId: 'user_alice',
+		sessionState: 'authenticated',
+		lastRefreshedAt: timestamp,
+		lastVerifiedAt: timestamp,
+		nextRetryAt: null,
+		retryCount: 0
+	} as const;
+	await database.profiles.add(profile);
+	await database.authSlots.add(slot);
+	await database.uiState.put({ key: 'activeProfileId', value: profile.profileId });
+	return { database, profile, slot };
+};
+
+/** Answers each `METHOD path` with a JSON body, and fails every other request. */
+const answer = (responses: Record<string, { status?: number; body: unknown }>) =>
+	vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+		const response = responses[`${init?.method ?? 'GET'} ${String(input)}`];
+		return response
+			? Response.json(response.body, { status: response.status ?? 200 })
+			: new Response(null, { status: 500 });
+	});
+
+test('deleting an account explains why sync stopped, and restoring it signs the device back in', async () => {
+	const { database, profile, slot } = await seed();
+	answer({
+		[`POST ${route}`]: { body: { recoverableUntil } },
+		[`PATCH ${route}`]: { body: { restored: true } },
+		[`GET /api/auth-slots/${authSlotId}/`]: {
+			body: {
+				schemaVersion: 1,
+				authSlotId,
+				status: 'authenticated',
+				workosUserId: 'user_alice',
+				email: 'alice@example.test',
+				firstName: 'Alice',
+				lastName: 'de Vries',
+				profilePictureUrl: null,
+				verifiedAt: timestamp,
+				households: []
+			}
+		}
+	});
+	render(AccountDeletionNotice, { database });
+	render(AccountDeletionSection, { database, profile, slot, signInHref: null });
+
+	await page.getByRole('button', { name: 'Delete account' }).click();
+	const dialog = page.getByRole('dialog');
+	await expect.element(dialog.getByRole('button', { name: 'Export data first' })).toBeVisible();
+	await dialog.getByRole('button', { name: 'Delete account' }).click();
+
+	const notice = page.getByTestId('account-deletion-notice');
+	await expect.element(notice).toHaveTextContent('Sync is off');
+	await expect.element(notice).toHaveTextContent('January 31, 2099');
+	await expect(database.authSlots.get(authSlotId)).resolves.toMatchObject({
+		sessionState: 'reauthRequired'
+	});
+
+	await notice.getByRole('button', { name: 'Restore account' }).click();
+
+	await expect.element(notice).not.toBeInTheDocument();
+	const restored = await database.authSlots.get(authSlotId);
+	expect(restored).toMatchObject({ sessionState: 'authenticated' });
+	expect(restored).not.toHaveProperty('accountRecoverableUntil');
+});
+
+test('someone who pays for a household learns what to settle first', async () => {
+	const { database, profile, slot } = await seed();
+	answer({
+		[`POST ${route}`]: {
+			status: 409,
+			body: {
+				error: {
+					_tag: 'AccountDeletionBlocked',
+					reason: 'billing_owner_required',
+					households: ['Canal kitchen']
+				}
+			}
+		}
+	});
+	render(AccountDeletionSection, { database, profile, slot, signInHref: null });
+
+	await page.getByRole('button', { name: 'Delete account' }).click();
+	const dialog = page.getByRole('dialog');
+	await dialog.getByRole('button', { name: 'Delete account' }).click();
+
+	await expect
+		.element(dialog.getByRole('alert'))
+		.toHaveTextContent('You pay for Canal kitchen. Cancel the plan or transfer billing first.');
+});

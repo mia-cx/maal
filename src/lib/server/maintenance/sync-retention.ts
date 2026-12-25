@@ -1,3 +1,5 @@
+import { JSON_IDS } from '$lib/server/sync/d1-snapshot.js';
+
 export type SyncAudienceKind = 'user' | 'household';
 
 interface ChangeRetentionRow {
@@ -39,14 +41,18 @@ const deleteRows = async (
 	rowIds: readonly number[]
 ): Promise<number> => {
 	if (rowIds.length === 0) return 0;
-	const placeholders = rowIds.map(() => '?').join(', ');
 	const result = await database
-		.prepare(`DELETE FROM ${table} WHERE rowid IN (${placeholders})`)
-		.bind(...rowIds)
+		.prepare(`DELETE FROM ${table} WHERE rowid IN (${JSON_IDS})`)
+		.bind(JSON.stringify(rowIds))
 		.run();
 	return result.meta.changes;
 };
 
+/**
+ * Deletes the changes and moves each audience's floor past the highest one removed. A kept deletion
+ * can be older than a removed edit, so the lowest remaining sequence is not a safe floor. The floor
+ * never moves back.
+ */
 const deleteChangesAndAdvanceFloors = async (
 	database: D1Database,
 	input: {
@@ -56,35 +62,34 @@ const deleteChangesAndAdvanceFloors = async (
 	}
 ): Promise<number> => {
 	if (input.changes.length === 0) return 0;
-	const placeholders = input.changes.map(() => '?').join(', ');
-	const affectedScopes = [...new Set(input.changes.map(({ audience_id }) => audience_id))];
+	// Changes arrive in sequence order, so the last entry per audience is its highest.
+	const highestRemovedByAudience = new Map(
+		input.changes.map(({ audience_id, seq }) => [audience_id, seq])
+	);
 	const results = await database.batch([
 		database
-			.prepare(`DELETE FROM sync_changes WHERE rowid IN (${placeholders})`)
-			.bind(...input.changes.map(({ seq }) => seq)),
-		...affectedScopes.map((audienceId) =>
+			.prepare(`DELETE FROM sync_changes WHERE rowid IN (${JSON_IDS})`)
+			.bind(JSON.stringify(input.changes.map(({ seq }) => seq))),
+		...[...highestRemovedByAudience].map(([audienceId, highestRemoved]) =>
 			database
 				.prepare(
 					`UPDATE sync_scope_state SET
-					 bootstrap_generation = bootstrap_generation + CASE
-					  WHEN earliest_retained_sequence != COALESCE(
-					   (SELECT MIN(seq) FROM sync_changes
-					    WHERE audience_kind = ? AND audience_id = ?), latest_sequence)
-					  THEN 1 ELSE 0 END,
+					 bootstrap_generation = bootstrap_generation + 1,
 					 earliest_retained_sequence = COALESCE(
-					  (SELECT MIN(seq) FROM sync_changes WHERE audience_kind = ? AND audience_id = ?),
+					  (SELECT MIN(seq) FROM sync_changes
+					   WHERE audience_kind = ? AND audience_id = ? AND seq > ?),
 					  latest_sequence),
 					 updated_at = ?
-					 WHERE audience_kind = ? AND audience_id = ?`
+					 WHERE audience_kind = ? AND audience_id = ? AND earliest_retained_sequence <= ?`
 				)
 				.bind(
 					input.audienceKind,
 					audienceId,
-					input.audienceKind,
-					audienceId,
+					highestRemoved,
 					input.now,
 					input.audienceKind,
-					audienceId
+					audienceId,
+					highestRemoved
 				)
 		)
 	]);

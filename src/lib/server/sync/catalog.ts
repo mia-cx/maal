@@ -133,6 +133,19 @@ export const activeHouseholdIds = async (
 		)
 	).map(({ household_id }) => household_id);
 
+export const activeMemberIds = async (
+	database: D1Database,
+	householdId: string
+): Promise<string[]> =>
+	(
+		await queryAll<{ workos_user_id: string }>(
+			database,
+			`SELECT workos_user_id FROM household_memberships
+			 WHERE household_id = ? AND status = 'active' ORDER BY workos_user_id`,
+			householdId
+		)
+	).map(({ workos_user_id }) => workos_user_id);
+
 const sharedEntity = (
 	kind: CatalogEntityKind,
 	row: Record<string, unknown>
@@ -152,7 +165,7 @@ const sharedEntity = (
 const readCatalog = async (
 	database: D1Database,
 	where: (kind: CatalogEntityKind) => string,
-	bind: string
+	...binds: (string | null)[]
 ): Promise<NonNullable<ReturnType<typeof sharedEntity>>[]> =>
 	(
 		await Promise.all(
@@ -161,50 +174,161 @@ const readCatalog = async (
 					await queryAll(
 						database,
 						`SELECT * FROM ${CATALOG_TABLES[kind]} AS shared WHERE status = 'in_review' AND (${where(kind)})`,
-						bind
+						...binds
 					)
 				).flatMap((row) => sharedEntity(kind, row) ?? [])
 			)
 		)
 	).flat();
 
-const USED_UNITS = `SELECT i.unit_id FROM meal_ingredients i JOIN meals m ON m.id = i.meal_id
-	WHERE m.household_id = ?1 AND i.unit_id IS NOT NULL`;
-const USED_FOODS = `SELECT i.food_id FROM meal_ingredients i JOIN meals m ON m.id = i.meal_id
-	WHERE m.household_id = ?1 AND i.food_id IS NOT NULL`;
+/** What the meals of household `?1` use, and the recipes and preferences of the reader, `?2`. */
+const used = (column: 'food_id' | 'unit_id', key: 'foodId' | 'unitId'): string =>
+	`SELECT i.${column} FROM meal_ingredients i JOIN meals m ON m.id = i.meal_id
+	  WHERE m.household_id = ?1 AND i.${column} IS NOT NULL
+	 UNION SELECT i.${column} FROM recipe_ingredients i JOIN recipes r ON r.id = i.recipe_id
+	  WHERE r.owner_user_id = ?2 AND i.${column} IS NOT NULL
+	 UNION SELECT field.atom FROM recipe_versions v, json_tree(v.recipe) field
+	  WHERE v.owner_user_id = ?2 AND field.key = '${key}' AND field.atom IS NOT NULL`;
+const USED_UNITS = `${used('unit_id', 'unitId')}
+	 UNION SELECT preferred_unit_id FROM user_unit_display_overrides WHERE workos_user_id = ?2
+	 UNION SELECT preferred_measure_unit_id FROM user_food_display_overrides
+	  WHERE workos_user_id = ?2 AND preferred_measure_unit_id IS NOT NULL`;
+const USED_FOODS = `${used('food_id', 'foodId')}
+	 UNION SELECT food_id FROM user_food_preferences WHERE workos_user_id = ?2
+	 UNION SELECT food_id FROM user_food_display_overrides WHERE workos_user_id = ?2`;
 
-/** Rows about a food or unit in review that the household uses, from the person who submitted it. */
+/** Rows about a food or unit in review that is in use, from the person who submitted it. */
 const fromSubmitterOf = (table: 'units' | 'foods', reference: string, used: string): string =>
 	`EXISTS (SELECT 1 FROM ${table} parent WHERE parent.id = ${reference}
 	  AND parent.status = 'in_review' AND parent.id IN (${used})
 	  AND parent.submitted_by_user_id IS shared.submitted_by_user_id)`;
 
-const preferredBy = (column: string, table: string): string =>
-	`id IN (SELECT ${column} FROM ${table}
-	  WHERE household_id = ?1 AND ${column} IS NOT NULL AND deleted_at IS NULL)`;
+const preferredAs = (kind: 'food' | 'unit'): string => {
+	const column = `preferred_${kind}_alias_id`;
+	return `id IN (SELECT ${column} FROM household_${kind}_display_overrides
+	  WHERE household_id = ?1 AND ${column} IS NOT NULL AND deleted_at IS NULL
+	 UNION SELECT ${column} FROM user_${kind}_display_overrides
+	  WHERE workos_user_id = ?2 AND ${column} IS NOT NULL AND deleted_at IS NULL)`;
+};
 
 /**
- * What the household keeps after a submitter leaves: the foods and units its meal copies use, with
- * their submitter's names and weights, and the names it prefers. Other people's names for the same
+ * What the household and the reader keep after a submitter leaves: the foods and units they use, with
+ * their submitter's names and weights, and the names they prefer. Other people's names for the same
  * food or unit stay private to their own households.
  */
-const usedByHousehold: Record<CatalogEntityKind, string> = {
+const stillInUse: Record<CatalogEntityKind, string> = {
 	unit: `id IN (${USED_UNITS})`,
-	unitAlias: `${fromSubmitterOf('units', 'unit_id', USED_UNITS)}
-	 OR ${preferredBy('preferred_unit_alias_id', 'household_unit_display_overrides')}`,
+	unitAlias: `${fromSubmitterOf('units', 'unit_id', USED_UNITS)} OR ${preferredAs('unit')}`,
 	food: `id IN (${USED_FOODS})`,
-	foodAlias: `${fromSubmitterOf('foods', 'food_id', USED_FOODS)}
-	 OR ${preferredBy('preferred_food_alias_id', 'household_food_display_overrides')}`,
+	foodAlias: `${fromSubmitterOf('foods', 'food_id', USED_FOODS)} OR ${preferredAs('food')}`,
 	foodWeight: fromSubmitterOf('foods', 'food_id', USED_FOODS)
 };
 
-/** Every catalog row in review that this household receives. */
-export const readHouseholdCatalog = (database: D1Database, householdId: string) =>
+/**
+ * Every catalog row in review that this household receives. `readerUserId` adds what that member's
+ * own recipes and preferences use, for them alone.
+ */
+export const readHouseholdCatalog = (
+	database: D1Database,
+	householdId: string,
+	readerUserId: string | null = null
+) =>
 	readCatalog(
 		database,
 		(kind) => `submitted_by_user_id IN (SELECT workos_user_id FROM household_memberships
-			WHERE household_id = ?1 AND status = 'active') OR ${usedByHousehold[kind]}`,
-		householdId
+			WHERE household_id = ?1 AND status = 'active') OR ${stillInUse[kind]}`,
+		householdId,
+		readerUserId
+	);
+
+/** Whether any row of `table` that passes `condition` names this submission in `column`. */
+const namedIn = (table: string, column: string, condition = '1 = 1'): string =>
+	`EXISTS (SELECT 1 FROM ${table} n WHERE n.${column} = shared.id AND ${condition})`;
+
+/** A household the purge has claimed keeps nothing. */
+const remainingHousehold = (alias: string): string =>
+	`${alias}.household_id NOT IN (
+	  SELECT household_id FROM household_deletion_requests WHERE state = 'requested')`;
+const REMAINING_HOUSEHOLD = remainingHousehold('n');
+const REMAINING_MEAL = `EXISTS (SELECT 1 FROM meals m
+	WHERE m.id = n.meal_id AND ${remainingHousehold('m')})`;
+const SOMEONE_ELSE = 'n.submitted_by_user_id IS NOT ?1';
+
+/** The submitter's own food or unit in review that this row describes is still there. */
+const describesKept = (table: 'units' | 'foods', reference: string): string =>
+	`EXISTS (SELECT 1 FROM ${table} parent WHERE parent.id = shared.${reference}
+	  AND parent.status = 'in_review' AND parent.submitted_by_user_id = ?1)`;
+
+/**
+ * Whether any recipe version names this submission. A meal can show an earlier version, and an edit
+ * then copies that version's ingredients. The versions are read once per statement, not once per row.
+ */
+const namedInVersions = (key: 'foodId' | 'unitId'): string =>
+	`shared.id IN (SELECT field.atom FROM recipe_versions v, json_tree(v.recipe) field
+	  WHERE field.key = '${key}' AND field.atom IS NOT NULL)`;
+
+/** What still uses a submission once the submitter's own recipes and preferences are gone. */
+const stillUsed: Record<CatalogEntityKind, readonly string[]> = {
+	food: [
+		namedInVersions('foodId'),
+		namedIn('meal_ingredients', 'food_id', REMAINING_MEAL),
+		namedIn('recipe_ingredients', 'food_id'),
+		namedIn('user_food_preferences', 'food_id'),
+		namedIn('user_food_display_overrides', 'food_id'),
+		namedIn('household_food_display_overrides', 'food_id', REMAINING_HOUSEHOLD),
+		namedIn('food_aliases', 'food_id', SOMEONE_ELSE),
+		namedIn('food_weights', 'food_id', SOMEONE_ELSE)
+	],
+	foodAlias: [
+		describesKept('foods', 'food_id'),
+		namedIn('user_food_display_overrides', 'preferred_food_alias_id'),
+		namedIn('household_food_display_overrides', 'preferred_food_alias_id', REMAINING_HOUSEHOLD)
+	],
+	foodWeight: [describesKept('foods', 'food_id')],
+	// Any use keeps a unit, because an instruction's amount can't lose its unit in D1.
+	unit: [
+		namedInVersions('unitId'),
+		...['meal', 'recipe'].flatMap((owner) =>
+			['ingredients', 'instruction_events', 'nutrition_facts'].map((part) =>
+				namedIn(`${owner}_${part}`, 'unit_id')
+			)
+		),
+		namedIn('units', 'base_unit_id', 'n.id <> shared.id'),
+		namedIn('foods', 'default_measure_unit_id'),
+		namedIn('food_aliases', 'default_measure_unit_id'),
+		namedIn('food_weights', 'unit_id'),
+		namedIn('unit_aliases', 'unit_id', SOMEONE_ELSE),
+		namedIn('user_food_display_overrides', 'preferred_measure_unit_id'),
+		namedIn('household_food_display_overrides', 'preferred_measure_unit_id'),
+		namedIn('user_unit_display_overrides', 'preferred_unit_id'),
+		namedIn('household_unit_display_overrides', 'preferred_unit_id')
+	],
+	unitAlias: [
+		describesKept('units', 'unit_id'),
+		namedIn('user_unit_display_overrides', 'preferred_unit_alias_id'),
+		namedIn('household_unit_display_overrides', 'preferred_unit_alias_id', REMAINING_HOUSEHOLD)
+	]
+};
+
+/**
+ * Statements that delete what someone has in review, except what another person or a remaining
+ * household still uses (spec §5.5). Put them in the batch that deletes the `users` row, which clears
+ * the submitter from every row that stays. A unit goes only after the units based on it, so units
+ * run twice.
+ */
+export const forgetSubmitterStatements = (
+	database: D1Database,
+	workosUserId: string
+): D1PreparedStatement[] =>
+	(['food', 'foodAlias', 'foodWeight', 'unit', 'unit', 'unitAlias'] as const).map((kind) =>
+		database
+			.prepare(
+				`DELETE FROM ${CATALOG_TABLES[kind]} AS shared
+				 WHERE submitted_by_user_id = ?1 AND status = 'in_review'
+				 AND NOT ${namedIn(CATALOG_TABLES[kind], 'corrects_id', SOMEONE_ELSE)}
+				 AND NOT (${stillUsed[kind].join(' OR ')})`
+			)
+			.bind(workosUserId)
 	);
 
 /**

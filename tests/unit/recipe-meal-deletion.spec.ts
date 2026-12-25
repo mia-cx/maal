@@ -28,6 +28,7 @@ import {
 	type RecipeEditorPatch
 } from '$lib/client/recipes/index.js';
 import { detachHouseholdSnapshot } from '$lib/client/local/households.js';
+import { finalizeProfileSignOut } from '$lib/client/local/profiles.js';
 import { MealCheckInSchema, StoredMealSchema, isLiveMeal } from '$lib/domain/meals/schema.js';
 import { StoredRecipeSchema, isRecipeAggregate } from '$lib/domain/recipes/schema.js';
 
@@ -211,6 +212,34 @@ describe('recipe deletion and meal provenance', () => {
 
 		expect(result.purgedRecipeIds).toEqual([recipe.id]);
 		expect(await storedMeal(database, meal.id)).toMatchObject({ sourceRecipeId: null });
+	});
+
+	test('retention keeps an expired recipe that is restored while it runs', async () => {
+		const database = await openDatabase();
+		const recipes = [
+			await createRecipeFromEditor(database, recipeContext(), patch('Curry')),
+			await createRecipeFromEditor(database, recipeContext(), patch('Stew'))
+		];
+		for (const { id } of recipes) await deleteRecipe(database, recipeContext(at(22)), id);
+		// The other recipe is restored together with the first purge, so after both were selected.
+		let restoredId: string | undefined;
+		database.recipes.hook('updating', (_changes, purgedId) => {
+			if (restoredId !== undefined) return;
+			restoredId = recipes.find(({ id }) => id !== purgedId)!.id;
+			void database.recipes.update(restoredId, { deletedAt: null });
+		});
+
+		const { purgedRecipeIds } = await runRecipeRetention(
+			database,
+			recipeContext('2026-09-30T00:00:00.000Z'),
+			'2026-09-30T00:00:00.000Z'
+		);
+
+		expect(purgedRecipeIds).toEqual(recipes.map(({ id }) => id).filter((id) => id !== restoredId));
+		expect(await storedRecipe(database, restoredId!)).toMatchObject({
+			title: expect.any(String),
+			deletedAt: null
+		});
 	});
 });
 
@@ -403,6 +432,43 @@ describe('deleted meal content retention', () => {
 			retainUntil: '2027-08-22T10:00:00.000Z'
 		});
 		expect(await listHouseholdMeals(database, 'org_family')).toEqual([]);
+	});
+
+	test('removes content at once after the person whose grant synced it signs out', async () => {
+		const database = await openDatabase();
+		const profileId = uuidv7();
+		await database.profiles.put({
+			profileId,
+			workosUserId: 'user_alice',
+			displayName: 'Alice',
+			email: 'alice@example.test',
+			profilePictureUrl: null,
+			locale: 'en-NL',
+			timezone: null,
+			pinSalt: null,
+			pinVerifier: null,
+			lockPolicy: 'none',
+			lastUsedAt: at(1),
+			authState: 'authenticated'
+		});
+		await database.authSlots.put({
+			authSlotId: 'slot-alice',
+			profileId,
+			workosUserId: 'user_alice',
+			sessionState: 'authenticated',
+			planGrants: { org_family: 'personal' },
+			lastRefreshedAt: at(1),
+			lastVerifiedAt: at(1),
+			nextRetryAt: null,
+			retryCount: 0
+		});
+		const recipe = await createRecipeFromEditor(database, recipeContext(), patch('Soup'));
+		const meal = await planRecipeAsMeal(database, mealContext(), recipe.id, { date: '2026-08-22' });
+
+		await finalizeProfileSignOut(database, profileId);
+		await deleteMeal(database, mealContext(at(22)), meal.id);
+
+		expect(await storedMeal(database, meal.id)).toMatchObject({ purgedAt: at(22) });
 	});
 
 	test('keeps synced content until the deletion is acknowledged, then expires the tombstone after a year', async () => {

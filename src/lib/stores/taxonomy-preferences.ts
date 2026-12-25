@@ -1,8 +1,8 @@
-import { derived, writable } from 'svelte/store';
+import { writable } from 'svelte/store';
 
 import type { MaalDatabase } from '$lib/client/local/database.js';
 import { createTaxonomyPreferencesLiveQuery } from '$lib/client/taxonomy/live.js';
-import { loadEffectiveTaxonomyPreferences } from '$lib/client/taxonomy/queries.js';
+import { loadEffectiveTaxonomyPreferences } from '$lib/client/taxonomy/effective-preferences.js';
 import {
 	emptyTaxonomyPreferences,
 	type EffectiveTaxonomyPreferences
@@ -10,11 +10,6 @@ import {
 
 export const taxonomyPreferencesStore = writable<EffectiveTaxonomyPreferences>(
 	emptyTaxonomyPreferences()
-);
-
-export const unitPreferencesStore = derived(
-	taxonomyPreferencesStore,
-	(preferences) => preferences.unitPreferences
 );
 
 export const hydrateTaxonomyPreferences = (

@@ -1,8 +1,11 @@
 import type { RequestEvent } from '@sveltejs/kit';
 import { and, eq } from 'drizzle-orm';
 
+import { ACCOUNT_DELETION_PENDING } from '$lib/domain/account-deletion.js';
+import type { PlanGrant } from '$lib/domain/billing/grants.js';
 import type { HouseholdPermission } from '$lib/domain/household/contracts.js';
 import { expandWorkOSPermissions } from '$lib/domain/household/permissions.js';
+import { pendingAccountDeletion } from '$lib/server/account-deletion/status.js';
 import {
 	authSlotAdapterFor,
 	authSlotCookieName,
@@ -16,6 +19,8 @@ export interface BillingActor {
 	readonly workosUserId: string;
 	readonly email: string;
 	readonly organizationId: string | null;
+	/** The actor's WorkOS grant in the household; see `LiveWorkOSMembership`. */
+	readonly billingGrant: PlanGrant | undefined;
 }
 
 export const requireBillingActor = async (
@@ -31,6 +36,9 @@ export const requireBillingActor = async (
 	const adapter = authSlotAdapterFor(event.platform?.env);
 	const authentication = await adapter.authenticate(sealedSession);
 	if (!authentication.authenticated) throw new BillingAuthorizationError('reauth_required');
+	if (await pendingAccountDeletion(database, authentication.user.id)) {
+		throw new BillingAuthorizationError(ACCOUNT_DELETION_PENDING);
+	}
 
 	const membership = (
 		await getDb(database)
@@ -77,7 +85,8 @@ export const requireBillingActor = async (
 		authSlotId,
 		workosUserId: authentication.user.id,
 		email: authentication.user.email,
-		organizationId: authentication.organizationId
+		organizationId: authentication.organizationId,
+		billingGrant: liveMembership.billingGrant
 	};
 };
 
@@ -87,6 +96,7 @@ export class BillingAuthorizationError extends Error {
 		readonly reason:
 			| 'storage_unavailable'
 			| 'reauth_required'
+			| typeof ACCOUNT_DELETION_PENDING
 			| 'membership_inactive'
 			| 'membership_projection_invalid'
 			| 'permission_denied'

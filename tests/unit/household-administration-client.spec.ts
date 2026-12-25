@@ -14,7 +14,7 @@ import {
 	updateHouseholdMemberRole
 } from '$lib/client/household-administration.js';
 import { openMaalDatabase, type MaalDatabase } from '$lib/client/local/index.js';
-import { listHouseholdsForProfile } from '$lib/client/local/households.js';
+import { detachHouseholdSnapshot, listHouseholdsForProfile } from '$lib/client/local/households.js';
 import { collectPortableArchive } from '$lib/client/portability/archive.js';
 import { resolveLocalHouseholdSyncCapability } from '$lib/client/sync/household-capability.js';
 import { projectBillingCapability } from '$lib/domain/billing/capability.js';
@@ -355,19 +355,26 @@ describe('household administration Dexie projection', () => {
 			status: 'detached',
 			denialCode: 'workos_membership_missing'
 		});
-		await expect(listHouseholdsForProfile(database, bob.profileId)).resolves.toContainEqual({
-			household: projection.household,
+		await expect(database.households.get(family.householdId)).resolves.toEqual(
+			projection.household
+		);
+		// Alice stays, so Bob keeps a copy from before the refresh brought in the new name.
+		const kept = (await listHouseholdsForProfile(database, bob.profileId)).find(
+			({ detached }) => detached
+		)!;
+		expect(kept).toMatchObject({
+			household: { name: 'Old family name', localOnly: true },
 			membership: {
-				...staleBobMembership,
+				membershipId: staleBobMembership.membershipId,
 				status: 'detached',
 				detachedAt: timestamp,
 				denialCode: 'workos_membership_missing'
-			},
-			detached: true
+			}
 		});
+		expect(kept.household.householdId).not.toBe(family.householdId);
 		const archive = await collectPortableArchive(database, bob.profileId);
 		expect(archive.households.households).toContainEqual(
-			expect.objectContaining({ householdId: family.householdId })
+			expect.objectContaining({ householdId: kept.household.householdId })
 		);
 		await expect(database.outbox.toArray()).resolves.toEqual(
 			expect.arrayContaining([
@@ -560,6 +567,69 @@ describe('household administration Dexie projection', () => {
 			await expect(db.memberships.get(replacement.membershipId)).resolves.toEqual(replacement);
 		}
 	);
+
+	test('someone invited back sees the live household again, without the copy they kept', async () => {
+		const { db, alice, family, bobMembership, projection } = await seed();
+		const bob = profile('user_bob', 'Bob Janssen');
+		await db.profiles.put(bob);
+		await db.uiState.put({ key: `activeHouseholdId:${bob.profileId}`, value: family.householdId });
+		const refresh = (members: HouseholdAdministrationProjection['members']) =>
+			refreshRemoteHousehold(db, alice.profileId, family.householdId, async () =>
+				Response.json({ schemaVersion: 1, payload: { ...projection, members } })
+			);
+		await refresh([projection.members[0]!]);
+		await expect(listHouseholdsForProfile(db, bob.profileId)).resolves.toMatchObject([
+			{ detached: true }
+		]);
+
+		await refresh([
+			projection.members[0]!,
+			{
+				membership: { ...bobMembership, membershipId: 'membership_bob_rejoined' },
+				user: identity('user_bob', 'Bob Janssen')
+			}
+		]);
+
+		await expect(listHouseholdsForProfile(db, bob.profileId)).resolves.toMatchObject([
+			{ detached: false, household: { householdId: family.householdId } }
+		]);
+		await expect(db.households.toArray()).resolves.toEqual([family]);
+		await expect(db.uiState.get(`activeHouseholdId:${bob.profileId}`)).resolves.toMatchObject({
+			value: family.householdId
+		});
+	});
+
+	test('someone removed while alone on a device gets their copy once a member signs in there', async () => {
+		const { db, alice, family, bobMembership, projection } = await seed();
+		const bob = profile('user_bob', 'Bob Janssen');
+		await db.profiles.put(bob);
+		await db.memberships.bulkDelete(['membership_alice']);
+		await detachHouseholdSnapshot(db, {
+			profileId: bob.profileId,
+			householdId: family.householdId,
+			denialCode: 'membership_inactive'
+		});
+		await expect(db.households.count()).resolves.toBe(1);
+
+		await refreshRemoteHousehold(db, alice.profileId, family.householdId, async () =>
+			Response.json({
+				schemaVersion: 1,
+				payload: {
+					...projection,
+					household: { ...family, name: 'Newer name' },
+					members: [projection.members[0]!]
+				}
+			})
+		);
+
+		await expect(listHouseholdsForProfile(db, bob.profileId)).resolves.toMatchObject([
+			{
+				detached: true,
+				household: { name: family.name },
+				membership: { membershipId: bobMembership.membershipId }
+			}
+		]);
+	});
 
 	test('detaches the snapshot when the server reports the membership inactive', async () => {
 		database = await openMaalDatabase(`household-admin-${crypto.randomUUID()}`);

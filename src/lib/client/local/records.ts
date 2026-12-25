@@ -1,5 +1,6 @@
 import type { ConflictClocks, ScopeKind, UtcInstant } from '$lib/domain/contracts/primitives.js';
 import type { BillingCapability } from '$lib/domain/billing/contracts.js';
+import type { PlanGrant } from '$lib/domain/billing/grants.js';
 import type {
 	Household,
 	HouseholdAppliance,
@@ -22,10 +23,18 @@ export interface AuthSlotRecord {
 	workosUserId: string;
 	sessionState: 'authenticated' | 'reauthRequired' | 'revoked';
 	featureFlags?: readonly string[];
+	/**
+	 * The WorkOS grants of the Maal plan this person has, by household. They live here because a grant is
+	 * personal: `billingCapabilities` holds the household's subscription, shared by every profile.
+	 * A grant has no expiry; the Worker checks every request, and a refusal removes it.
+	 */
+	planGrants?: Readonly<Record<string, PlanGrant>>;
 	lastRefreshedAt: UtcInstant | null;
 	lastVerifiedAt: UtcInstant | null;
 	nextRetryAt: UtcInstant | null;
 	retryCount: number;
+	/** Until when the account can be restored. Set while it is being deleted, and kept afterwards. */
+	accountRecoverableUntil?: UtcInstant;
 }
 
 export type HouseholdRecord = Household;

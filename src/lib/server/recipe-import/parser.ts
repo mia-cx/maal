@@ -5,10 +5,8 @@ import {
 	RecipeImportedCandidateSchema,
 	type RecipeImportedCandidate
 } from '$lib/domain/recipes/schema.js';
-import {
-	parseIngredientSource,
-	parseInstructionEvents
-} from '$lib/recipes/source-normalization.js';
+import { createRecipeReader, SHIPPED_CATALOG } from '$lib/recipes/source-normalization.js';
+import { languageTag } from '$lib/taxonomy/reading.js';
 
 import { fetchRecipePage } from './fetch.js';
 
@@ -107,6 +105,70 @@ const number = (...candidates: unknown[]): number | null => {
 	return null;
 };
 
+/** What the page's relative addresses start from: its `<base href>`, or its own address. */
+const baseAddress = (html: string, pageUrl: string): string => {
+	// Leaves out each comment that ends. A `<!--` without an end can be text in a script. Splitting
+	// reads a hostile page once, where a pattern would start over at every `<!--`.
+	const visible = html
+		.split('-->')
+		.map((part, index, parts) => (index < parts.length - 1 ? part.split('<!--', 1)[0] : part))
+		.join(' ');
+	const tag = /<base\s(?:[^<>]*?\s)?href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i.exec(visible);
+	const href = text(tag?.[1] ?? tag?.[2] ?? tag?.[3]);
+	return href && URL.canParse(href, pageUrl) ? new URL(href, pageUrl).href : pageUrl;
+};
+
+/** A web address, written out or as a reference (`{ "@id": … }`). `_:photo` is only a label. */
+const webAddress = (value: unknown, base: string): string | null => {
+	const source = text(record(value) ? value['@id'] : value);
+	if (!source || source.startsWith('_:') || !URL.canParse(source, base)) return null;
+	const url = new URL(source, base);
+	return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null;
+};
+
+const pixels = (value: unknown): number => number(record(value) ? value.value : value) ?? 0;
+
+/**
+ * The address of the largest picture in a schema.org `image` value, or of the first one when the page
+ * gives no sizes. An `@id` can name a picture that the page's data describes elsewhere. Without that
+ * description it is the picture's own address, unless it names a part of a page (`#photo`).
+ */
+const imageAddress = (
+	image: unknown,
+	nodes: readonly JsonObject[],
+	base: string
+): string | null => {
+	const pictures = values(image).map((item) => {
+		if (!record(item)) return { address: webAddress(item, base), area: 0 };
+		const isDescribed = (node: JsonObject) =>
+			[...values(node.url), ...values(node.contentUrl)].some(Boolean);
+		const id = item['@id'] ? webAddress(item, base) : null;
+		const described =
+			isDescribed(item) || !item['@id']
+				? undefined
+				: nodes.find(
+						(node) =>
+							isDescribed(node) &&
+							(node['@id'] === item['@id'] || (id !== null && webAddress(node, base) === id))
+					);
+		const picture = described ?? item;
+		const address = [...values(picture.contentUrl), ...values(picture.url)]
+			.map((value) => webAddress(value, base))
+			.find((value) => value !== null);
+		return {
+			address: address ?? (id && !isDescribed(picture) && !new URL(id).hash ? id : null),
+			area: pixels(picture.width) * pixels(picture.height)
+		};
+	});
+	return pictures
+		.filter(({ address }) => address !== null)
+		.reduce<(typeof pictures)[number]>(
+			(largest, picture) =>
+				largest.address === null || picture.area > largest.area ? picture : largest,
+			{ address: null, area: 0 }
+		).address;
+};
+
 const instructions = (value: unknown): string[] => {
 	if (typeof value === 'string') return clean(value) ? [clean(value)] : [];
 	if (Array.isArray(value)) return value.flatMap(instructions);
@@ -123,6 +185,12 @@ const sha256 = async (value: string): Promise<string> =>
 		.map((byte) => byte.toString(16).padStart(2, '0'))
 		.join('');
 
+/** The language of the recipe. Most recipe data leaves it out, so the page's own language counts too. */
+const recipeLanguageTag = (declared: unknown, html: string): string | null =>
+	languageTag(firstText(declared)) ??
+	(record(declared) ? languageTag(text(declared.alternateName)) : null) ??
+	languageTag(/<html\b[^>]*?\slang\s*=\s*["']?([\w-]+)/i.exec(html)?.[1] ?? null);
+
 const siteName = (url: string): string => new URL(url).hostname.replace(/^www\./, '');
 
 export const parseRecipeCandidate = async (input: {
@@ -130,14 +198,18 @@ export const parseRecipeCandidate = async (input: {
 	finalUrl: string;
 	now?: `${string}Z`;
 }): Promise<RecipeImportedCandidate> => {
-	const recipe = jsonLd(input.html)
-		.flatMap(flatten)
-		.find((node) => isRecipe(node['@type']));
+	const nodes = jsonLd(input.html).flatMap(flatten);
+	const recipe = nodes.find((node) => isRecipe(node['@type']));
 	if (!recipe) throw new RecipeImportParseError('recipe_not_found');
 	const now = input.now ?? (new Date().toISOString() as `${string}Z`);
 	const ingredientLines = values(recipe.recipeIngredient)
 		.map((value) => firstText(value))
 		.filter((value): value is string => value !== null);
+	const sourceLanguage = recipeLanguageTag(recipe.inLanguage, input.html);
+	const reader = createRecipeReader(SHIPPED_CATALOG, {
+		language: sourceLanguage,
+		lines: ingredientLines
+	});
 	const instructionLines = instructions(recipe.recipeInstructions);
 	const parsedInstructions = instructionLines.map((line, stepIndex) => ({
 		id: uuidv7(),
@@ -149,7 +221,7 @@ export const parseRecipeCandidate = async (input: {
 		createdAt: now,
 		updatedAt: now
 	}));
-	const imageUrl = firstText(recipe.image);
+	const imageUrl = imageAddress(recipe.image, nodes, baseAddress(input.html, input.finalUrl));
 	const categories = [
 		...values(recipe.recipeCategory).map((value) => ['category', value] as const),
 		...values(recipe.recipeCuisine).map((value) => ['cuisine', value] as const),
@@ -170,7 +242,7 @@ export const parseRecipeCandidate = async (input: {
 		sourceClaimedMinutes: duration(recipe.cookTime) ?? duration(recipe.totalTime),
 		sourceDatePublished: text(recipe.datePublished),
 		sourceDateModified: text(recipe.dateModified),
-		sourceLanguage: firstText(recipe.inLanguage),
+		sourceLanguage,
 		sourceUrl: input.finalUrl,
 		sourceSiteName: siteName(input.finalUrl),
 		sourceAuthorName: firstText(recipe.author),
@@ -195,14 +267,14 @@ export const parseRecipeCandidate = async (input: {
 		ingredients: ingredientLines.map((line, lineIndex) => ({
 			id: uuidv7(),
 			lineIndex,
-			...parseIngredientSource(line),
+			...reader.readLine(line),
 			optional: /\boptional\b/i.test(line),
 			confidence: 1,
 			createdAt: now
 		})),
 		instructions: parsedInstructions,
 		instructionEvents: parsedInstructions.flatMap((instruction) =>
-			parseInstructionEvents(instruction, now)
+			reader.readTemperatures(instruction, now)
 		),
 		applianceRequirements: [],
 		classifications: categories

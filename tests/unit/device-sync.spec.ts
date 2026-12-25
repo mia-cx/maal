@@ -9,7 +9,7 @@ import { startDeviceSync, type DeviceSyncManager } from '$lib/client/sync/device
 import type { HouseholdSyncTransport } from '$lib/client/sync/household-transport.js';
 import type { UserSyncTransport } from '$lib/client/sync/transport.js';
 import type { BillingProjectionEnvelope } from '$lib/domain/billing/contracts.js';
-import { SyncCapabilityDenied } from '$lib/sync/contracts.js';
+import { SyncCapabilityDenied, SyncUnauthenticated } from '$lib/sync/contracts.js';
 
 const timestamp = '2026-08-21T12:00:00.000Z' as const;
 const householdId = 'household_paid';
@@ -114,6 +114,36 @@ const waitForBlocked = async (): Promise<void> => {
 		expect(await database.syncScopes.get(['user', userId])).toMatchObject({ state: 'blocked' });
 	});
 };
+
+test('a refusal of the old session that arrives after its renewal keeps the profile signed in', async () => {
+	const user = userTransport();
+	const household = householdTransport();
+	const refuseLate = async (): Promise<never> => {
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		throw new SyncUnauthenticated({ code: 'auth_slot_expired', message: 'Expired.' });
+	};
+	vi.mocked(user.pull).mockImplementationOnce(refuseLate);
+	vi.mocked(household.pull).mockImplementationOnce(refuseLate);
+	manager = startDeviceSync(database, user, household);
+	await vi.waitFor(() => {
+		expect(user.pull).toHaveBeenCalledOnce();
+		expect(household.pull).toHaveBeenCalledOnce();
+	});
+	await database.authSlots.update(authSlotId, { lastVerifiedAt: '2026-08-21T12:00:01.000Z' });
+
+	await vi.waitFor(
+		async () => {
+			for (const scope of [
+				['user', userId],
+				['household', householdId]
+			] as [string, string][]) {
+				expect((await database.syncScopes.get(scope))?.lastSuccessAt).toEqual(expect.any(String));
+			}
+		},
+		{ timeout: 4_000 }
+	);
+	expect((await database.authSlots.get(authSlotId))?.sessionState).toBe('authenticated');
+});
 
 test('a successful renewal refresh resumes blocked user sync in the existing device manager', async () => {
 	const user = userTransport();

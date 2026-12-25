@@ -40,3 +40,12 @@ export const downloadPortableArchive = async (
 	downloadBlob(blob, portableArchiveFileName(profile.displayName));
 	return leftOut;
 };
+
+/** What the person reads after an export, including how many damaged records it left out. */
+export const exportedMessage = (leftOut: number): string => {
+	const ready = 'Your local archive is ready.';
+	if (leftOut === 0) return ready;
+	return leftOut === 1
+		? `${ready} 1 record is left out because of damage.`
+		: `${ready} ${leftOut} records are left out because of damage.`;
+};

@@ -59,16 +59,15 @@ export const pullHouseholdSync = async (
 	householdId: string,
 	request: HouseholdPullRequest
 ): Promise<HouseholdPullResponse> => {
-	const state = await repository.readScopeState(householdId);
-	if (request.after < state.retainedFloor) {
+	const page = await repository.pull(householdId, request.after, request.limit);
+	if (request.after < page.retainedFloor) {
 		throw new ServerSyncBootstrapRequired({
 			code: 'cursor_expired',
 			message: 'The requested cursor is older than the retained change floor.',
-			retainedFloor: state.retainedFloor,
-			bootstrapGeneration: state.bootstrapGeneration
+			retainedFloor: page.retainedFloor,
+			bootstrapGeneration: page.bootstrapGeneration
 		});
 	}
-	const page = await repository.pull(householdId, request.after, request.limit);
 	return {
 		protocolVersion: CURRENT_PROTOCOL_VERSION,
 		changes: [...page.changes],
@@ -111,10 +110,12 @@ export const pushHouseholdSync = async (
 export const bootstrapHouseholdSync = async (
 	repository: HouseholdSyncRepository,
 	householdId: string,
-	request: HouseholdBootstrapRequest
+	request: HouseholdBootstrapRequest,
+	readerUserId?: string
 ): Promise<HouseholdBootstrapResponse> => {
 	const firstPage = request.afterEntityKey === null;
 	const page = await repository.bootstrap(householdId, {
+		...(readerUserId ? { readerUserId } : {}),
 		afterEntityKey: request.afterEntityKey,
 		limit: request.limit,
 		manifest: firstPage ? request.manifest : []
@@ -129,7 +130,8 @@ export const bootstrapHouseholdSync = async (
 		retainedFloor: page.retainedFloor,
 		bootstrapGeneration: page.bootstrapGeneration,
 		hasMore: page.nextEntityKey !== null,
-		nextEntityKey: page.nextEntityKey
+		nextEntityKey: page.nextEntityKey,
+		...(page.memberUserIds ? { memberUserIds: page.memberUserIds } : {})
 	};
 };
 

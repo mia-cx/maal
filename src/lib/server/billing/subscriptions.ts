@@ -5,7 +5,9 @@ import type {
 	BillingProjectionEnvelope,
 	StripeSubscriptionStatus
 } from '$lib/domain/billing/contracts.js';
+import type { PlanGrant } from '$lib/domain/billing/grants.js';
 
+import { effectiveGrant } from './entitlement.js';
 import { BillingConflictError, TrialUnavailableError } from './errors.js';
 import { listMaalPrices } from './pricing.js';
 import type {
@@ -104,6 +106,8 @@ export const loadBillingProjection = async (input: {
 	productId: string;
 	householdId: string;
 	workosUserId: string;
+	/** The actor's WorkOS metadata grant; see `BillingActor.billingGrant`. */
+	billingGrant: PlanGrant | undefined;
 	now: string;
 }): Promise<BillingProjectionEnvelope> => {
 	const [subscription, availability, prices] = await Promise.all([
@@ -133,6 +137,7 @@ export const loadBillingProjection = async (input: {
 	return {
 		schemaVersion: 1,
 		capability,
+		planGrant: effectiveGrant(input.billingGrant, deletion?.state ?? null),
 		prices,
 		trialAvailable: !alreadySubscribed && availability === 'available',
 		trialUnavailableReason: alreadySubscribed
@@ -174,11 +179,12 @@ export const openStripeSubscriptions = async (
 		await stripe.subscriptions.list({ customer: customerId, status: 'all', limit: 100 })
 	).data.filter((subscription) => subscriptionIsOpen(subscription.status));
 
-export const assertTrialAvailable = async (
+/** Whether this person can start this household's trial now, or why not. */
+export const trialAvailability = async (
 	repository: BillingRepository,
 	workosUserId: string,
 	householdId: string
-): Promise<void> => {
+): Promise<'available' | TrialUnavailableError['reason']> => {
 	const [subscription, deletion] = await Promise.all([
 		repository.subscription(householdId),
 		repository.deletionRequest(householdId)
@@ -186,10 +192,16 @@ export const assertTrialAvailable = async (
 	if (deletion !== null && deletion.state !== 'recovered') {
 		throw new BillingConflictError('household_deletion_pending');
 	}
-	if (householdHasOpenSubscription(subscription, deletion)) {
-		throw new TrialUnavailableError('already_subscribed');
-	}
-	const availability = await repository.trialClaimAvailability(workosUserId, householdId);
+	if (householdHasOpenSubscription(subscription, deletion)) return 'already_subscribed';
+	return repository.trialClaimAvailability(workosUserId, householdId);
+};
+
+export const assertTrialAvailable = async (
+	repository: BillingRepository,
+	workosUserId: string,
+	householdId: string
+): Promise<void> => {
+	const availability = await trialAvailability(repository, workosUserId, householdId);
 	if (availability !== 'available') throw new TrialUnavailableError(availability);
 };
 

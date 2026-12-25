@@ -272,7 +272,7 @@ export class HouseholdAdministrationService {
 			) {
 				throw new HouseholdAdministrationError({ code: 'billing_owner_required' });
 			}
-			if (isAdmin(target) && input.roleSlug !== 'admin' && members.filter(isAdmin).length <= 1) {
+			if (input.roleSlug !== 'admin' && (await this.isLastAdmin(target, members))) {
 				throw new HouseholdAdministrationError({ code: 'last_admin' });
 			}
 			if (target.roleSlug === input.roleSlug) {
@@ -324,7 +324,7 @@ export class HouseholdAdministrationService {
 			if ((await this.repository.activeBillingOwner(input.householdId)) === target.workosUserId) {
 				throw new HouseholdAdministrationError({ code: 'billing_owner_required' });
 			}
-			this.assertRemovable(target, members);
+			await this.assertRemovable(target, members);
 			await this.deleteMembershipWithCompensation(target);
 		});
 	}
@@ -341,7 +341,7 @@ export class HouseholdAdministrationService {
 			if (alreadyLeft?.status === 'revoked') return alreadyLeft.membershipId;
 			const { live } = await this.requireIntersection(input.actor, input.householdId, null);
 			const members = await this.identityMemberships(input.householdId);
-			this.assertRemovable(live, members);
+			await this.assertRemovable(live, members);
 			if (
 				(await this.repository.activeBillingOwner(input.householdId)) === input.actor.workosUserId
 			) {
@@ -520,14 +520,26 @@ export class HouseholdAdministrationService {
 		}
 	}
 
-	private assertRemovable(
+	/** An admin whose account is being deleted leaves soon, so they don't count as another admin. */
+	private async isLastAdmin(
 		target: IdentityMembership,
 		members: readonly IdentityMembership[]
-	): void {
+	): Promise<boolean> {
+		if (!isAdmin(target)) return false;
+		const leaving = await this.repository.membersBeingDeleted(target.householdId);
+		return !members.some(
+			(member) => member.id !== target.id && isAdmin(member) && !leaving.has(member.workosUserId)
+		);
+	}
+
+	private async assertRemovable(
+		target: IdentityMembership,
+		members: readonly IdentityMembership[]
+	): Promise<void> {
 		if (target.directoryManaged) {
 			throw new HouseholdAdministrationError({ code: 'directory_managed' });
 		}
-		if (isAdmin(target) && members.filter(isAdmin).length <= 1) {
+		if (await this.isLastAdmin(target, members)) {
 			throw new HouseholdAdministrationError({ code: 'last_admin' });
 		}
 	}

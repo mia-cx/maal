@@ -11,6 +11,7 @@
 		refreshBillingProjection
 	} from '$lib/client/billing.js';
 	import { getBrowserDatabase } from '$lib/client/local/browser.js';
+	import { readPlanGrants } from '$lib/client/plan-grants.js';
 	import type { MaalDatabase } from '$lib/client/local/database.js';
 	import { activeHouseholdKey } from '$lib/client/local/profiles.js';
 	import * as m from '$lib/paraglide/messages.js';
@@ -22,6 +23,7 @@
 		BillingPrice,
 		BillingProjectionEnvelope
 	} from '$lib/domain/billing/contracts.js';
+	import type { PlanGrant } from '$lib/domain/billing/grants.js';
 
 	type SubscribeView = {
 		profileId: string;
@@ -31,6 +33,7 @@
 		canManage: boolean;
 		ownsBilling: boolean;
 		capability: BillingCapability | null;
+		planGrant: PlanGrant | undefined;
 		prices: readonly BillingPrice[];
 		trialAvailable: boolean;
 	};
@@ -47,6 +50,7 @@
 		view = {
 			...view,
 			capability: projection.capability,
+			planGrant: projection.planGrant,
 			prices: projection.prices,
 			trialAvailable: projection.trialAvailable
 		};
@@ -61,14 +65,15 @@
 		const householdState = await local.uiState.get(activeHouseholdKey(profileId));
 		const householdId = typeof householdState?.value === 'string' ? householdState.value : null;
 		if (!householdId) return null;
-		const [household, membership, capability, projection] = await Promise.all([
+		const [household, membership, capability, projection, grants] = await Promise.all([
 			local.households.get(householdId),
 			local.memberships
 				.where('[householdId+workosUserId]')
 				.equals([householdId, profile.workosUserId])
 				.first(),
 			local.billingCapabilities.get(householdId),
-			local.remoteProjectionMeta.get(`billing:${householdId}`)
+			local.remoteProjectionMeta.get(`billing:${householdId}`),
+			readPlanGrants(local, profile.workosUserId)
 		]);
 		if (!household) return null;
 		const value = projection?.value;
@@ -87,6 +92,7 @@
 			// The Worker opens the portal only for the billing owner.
 			ownsBilling: canManage && capability?.subscriberUserId === profile.workosUserId,
 			capability: capability ?? null,
+			planGrant: grants[householdId],
 			prices:
 				typeof value === 'object' &&
 				value !== null &&
@@ -147,7 +153,8 @@
 		error = null;
 		try {
 			const { url } = await beginCheckout(database, view.profileId, view.householdId, priceId);
-			window.location.assign(url);
+			if (url) window.location.assign(url);
+			else busy = false;
 		} catch {
 			error = m.billing_checkout_failed();
 			busy = false;
@@ -224,7 +231,7 @@
 			</div>
 		{:else if !view.canManage}
 			<p class="text-center text-sm text-muted-foreground">{m.billing_manager_required()}</p>
-		{:else if view.capability?.state === 'enabled' || view.capability?.state === 'grace'}
+		{:else if view.planGrant === 'household' || view.capability?.state === 'enabled' || view.capability?.state === 'grace'}
 			<div class="grid justify-items-center gap-3 text-center">
 				<p class="text-sm text-muted-foreground">
 					{m.billing_household_has_service({ householdName: view.householdName })}

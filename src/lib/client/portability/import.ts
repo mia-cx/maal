@@ -461,7 +461,7 @@ const resolveCandidate = async (
 		store,
 		importedId,
 		localId,
-		label: recordLabel(store, row, state.names),
+		label: recordLabel(store, withArchivedCatalog, state.names),
 		kind,
 		allowedResolutions
 	});

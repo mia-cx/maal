@@ -1,7 +1,9 @@
+import { ACCOUNT_DELETION_PENDING } from '$lib/domain/account-deletion.js';
+import { pendingAccountDeletion } from '$lib/server/account-deletion/status.js';
 import type { LiveWorkOSMembership } from '$lib/server/auth-slots/adapter.js';
 import { authSlotAdapterFor } from '$lib/server/auth-slots/index.js';
 import { expandWorkOSPermissions } from '$lib/domain/household/permissions.js';
-import { subscriptionEnablesRemoteService } from '$lib/server/billing/entitlement.js';
+import { householdEnablesRemoteService } from '$lib/server/billing/entitlement.js';
 
 import {
 	MCP_KEY_PREFIX,
@@ -52,22 +54,23 @@ const stringArray = (encoded: string): readonly string[] => {
 	}
 };
 
-const planAllowsRemote = (row: D1CapabilityRow, now: string): boolean =>
-	subscriptionEnablesRemoteService(
+const remoteServiceEnabled = (
+	row: D1CapabilityRow,
+	live: LiveWorkOSMembership,
+	now: string
+): boolean =>
+	householdEnablesRemoteService(
 		{
 			status: row.billing_status,
 			currentPeriodEnd: row.current_period_end,
-			graceUntil: row.grace_until
+			graceUntil: row.grace_until,
+			stripeSubscriptionId: row.stripe_subscription_id,
+			deletionState: row.deletion_state,
+			stripeCancellationId: row.stripe_cancellation_id
 		},
+		live.billingGrant,
 		now
 	);
-
-const deletionAllowsRemote = (row: D1CapabilityRow): boolean =>
-	row.deletion_state === null ||
-	(row.deletion_state === 'recovered' &&
-		row.stripe_subscription_id !== null &&
-		(row.stripe_cancellation_id === null ||
-			row.stripe_subscription_id !== row.stripe_cancellation_id));
 
 const effectiveCapabilityRows = (
 	rows: readonly D1CapabilityRow[],
@@ -82,8 +85,7 @@ const effectiveCapabilityRows = (
 			row.status === 'active' &&
 			row.membership_id === live.membershipId &&
 			row.role_slug === live.roleSlug &&
-			planAllowsRemote(row, now) &&
-			deletionAllowsRemote(row)
+			remoteServiceEnabled(row, live, now)
 		);
 	});
 };
@@ -146,11 +148,14 @@ export const authorizeMcpRequest = async (input: {
 	if (!key || key.revokedAt !== null || (key.expiresAt !== null && key.expiresAt <= now)) {
 		throw new McpAuthenticationError({ code: 'invalid_key' });
 	}
+	let deletion;
 	try {
 		await repository.touch(key.id, now);
+		deletion = await pendingAccountDeletion(input.environment.DB, key.ownerUserId);
 	} catch {
 		throw new McpAuthorizationUnavailable({ code: 'd1_unavailable' });
 	}
+	if (deletion) throw new McpAuthorizationError({ code: ACCOUNT_DELETION_PENDING });
 
 	let liveMemberships: readonly LiveWorkOSMembership[];
 	try {
