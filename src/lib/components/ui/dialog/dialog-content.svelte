@@ -28,7 +28,7 @@
 		bind:ref
 		data-slot="dialog-content"
 		class={cn(
-			'fixed top-1/2 left-1/2 grid max-h-[calc(100svh-2rem)] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-5 overflow-y-auto p-6 text-[0.9375rem] outline-none sm:max-w-md z-50 rounded-surface bg-popover text-popover-foreground shadow-float dark:ring-1 dark:ring-border data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 duration-150',
+			'fixed top-1/2 left-1/2 grid grid-cols-1 max-h-[calc(100svh-2rem)] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-5 overflow-y-auto p-6 text-[0.9375rem] outline-none sm:max-w-md z-50 rounded-surface bg-popover text-popover-foreground shadow-float dark:ring-1 dark:ring-border data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 duration-150',
 			className
 		)}
 		{...restProps}

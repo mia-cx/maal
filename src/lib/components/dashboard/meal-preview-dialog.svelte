@@ -58,6 +58,13 @@
 	let servings = $state(1);
 	let plannedCookDraft = $state('');
 	let scheduleEditorOpen = $state(false);
+	let schedulePanel = $state<HTMLElement>();
+	/** In a narrow window the popover is open but hidden, so a click in the panel is not outside it. */
+	const keepPanelOpen = (event: Event) => {
+		if (event.target instanceof Node && schedulePanel?.contains(event.target)) {
+			event.preventDefault();
+		}
+	};
 	let deleteConfirmOpen = $state(false);
 	let heroElement = $state<HTMLElement>();
 	let previewViewportHeight = $state(0);
@@ -450,6 +457,7 @@
 											align="center"
 											side="bottom"
 											sideOffset={8}
+											onInteractOutside={keepPanelOpen}
 											class="hidden max-h-(--bits-popover-content-available-height) w-fit max-w-[calc(100vw-2rem)] items-start gap-6 overflow-y-auto p-5 sm:flex sm:flex-row"
 										>
 											{@render scheduleEditorControls()}
@@ -490,6 +498,7 @@
 							onclick={() => (scheduleEditorOpen = false)}
 						></button>
 						<section
+							bind:this={schedulePanel}
 							aria-label={m.plan_edit_schedule()}
 							class="pointer-events-auto fixed inset-x-0 bottom-0 z-[80] grid max-h-[92svh] gap-4 overflow-y-auto rounded-t-surface bg-popover px-5 pt-5 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] text-popover-foreground shadow-float sm:hidden"
 						>
