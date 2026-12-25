@@ -59,6 +59,16 @@ const eventTarget = (
 	return node;
 };
 
+/** The sidebar of a phone is a dialog too, but its own shortcut closes it again. */
+const openDialogs =
+	':is([role="dialog"], [role="alertdialog"])[data-state="open"]:not([data-sidebar])';
+
+/** The shortcuts of a page rest while a dialog lies over it. A dialog's own keep working. */
+const isUnderDialog = (node: HTMLElement): boolean => {
+	const dialogs = [...document.querySelectorAll(openDialogs)];
+	return dialogs.length > 0 && !dialogs.some((dialog) => dialog.contains(node));
+};
+
 export const keyboardShortcut: Action<HTMLElement, KeyboardShortcutOptions> = (node, options) => {
 	let currentOptions = options;
 	let currentTarget = eventTarget(node, currentOptions.target ?? 'node');
@@ -70,6 +80,7 @@ export const keyboardShortcut: Action<HTMLElement, KeyboardShortcutOptions> = (n
 			if (!bindingMatches(event, binding)) continue;
 			if (!binding.allowEditableTarget && suppress(event.target, event)) continue;
 			if (binding.when && !binding.when(event)) continue;
+			if (isUnderDialog(node)) return;
 			if (binding.preventDefault !== false) event.preventDefault();
 			binding.handler(event);
 			return;

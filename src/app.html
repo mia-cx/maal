@@ -7,6 +7,24 @@
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 
 		<meta name="text-scale" content="scale" />
+		<!-- The theme from the first moment: the planner's page is empty until its scripts and data are there.
+		     The colours are --background in layout.css. -->
+		<style>
+			html {
+				background: #fff;
+			}
+			@media (prefers-color-scheme: dark) {
+				html {
+					background: #0a0a0a;
+					color-scheme: dark;
+				}
+			}
+		</style>
+		<script>
+			if (matchMedia('(prefers-color-scheme: dark)').matches) {
+				document.documentElement.classList.add('dark');
+			}
+		</script>
 		%sveltekit.head%
 	</head>
 

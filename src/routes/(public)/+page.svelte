@@ -14,6 +14,8 @@
 	import PublicHead from '$lib/components/public-head.svelte';
 	import WordmarkLogo from '$lib/components/wordmark-logo.svelte';
 	import * as m from '$lib/paraglide/messages';
+	import { rememberLanguage } from '$lib/current-language.svelte.js';
+	import { languageNames } from '$lib/language.js';
 	import { getLocale, localizeHref } from '$lib/paraglide/runtime';
 	import { alternatesFor, canonicalOrigin } from '$lib/public-site';
 	import type { PageData } from './$types';
@@ -32,18 +34,6 @@
 	// Without local data the subscribe link goes through sign-in, which is right for a new visitor.
 	onMount(() => void readSignedIn().catch(() => {}));
 
-	const languages = {
-		en: 'English',
-		nl: 'Nederlands',
-		de: 'Deutsch',
-		sv: 'Svenska',
-		da: 'Dansk',
-		no: 'Norsk',
-		es: 'Español',
-		fr: 'Français',
-		it: 'Italiano',
-		pt: 'Português'
-	};
 	const locale = getLocale();
 	const alternates = alternatesFor('/');
 	const canonical = alternates.find((alternate) => alternate.locale === locale)!.url;
@@ -186,8 +176,9 @@
 						hreflang={language}
 						aria-current={language === locale ? 'page' : undefined}
 						data-sveltekit-reload
+						onclick={() => rememberLanguage(language)}
 					>
-						{languages[language]}
+						{languageNames[language]}
 					</a>
 				{/if}
 			{/each}

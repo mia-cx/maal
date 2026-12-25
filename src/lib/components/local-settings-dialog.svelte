@@ -26,6 +26,7 @@
 	import AccountDeletionSection from '$lib/components/settings/account-deletion-section.svelte';
 	import AccountSettingsSection from '$lib/components/settings/account-settings-section.svelte';
 	import BillingSettingsSection from '$lib/components/settings/billing-settings-section.svelte';
+	import LanguageSetting from '$lib/components/settings/language-setting.svelte';
 	import { mcpKeyErrorMessage, mcpKeyLabelError } from '$lib/components/settings/mcp-key-errors.js';
 	import McpSettingsSection from '$lib/components/settings/mcp-settings-section.svelte';
 	import { pinChangeErrorMessage } from '$lib/components/settings/pin-errors.js';
@@ -545,17 +546,22 @@
 
 				{#if !viewLoaded}
 					<!-- Reading this device takes a moment. Nothing is said about it. -->
-				{:else if !view.activeProfile && (activeCategory !== 'account' || view.profiles.length === 0)}
+				{:else if !view.activeProfile && activeCategory !== 'account'}
 					<SignInPlace title={m.settings_sign_in_first()} {database} class="self-center" />
 				{:else if activeCategory === 'account'}
-					<AccountSettingsSection
-						profiles={view.profiles}
-						activeProfileId={view.activeProfile?.profileId ?? null}
-						busyProfileId={switchingProfileId}
-						error={profileError}
-						{addProfileHref}
-						onswitch={switchProfile}
-					/>
+					{#if view.profiles.length === 0}
+						<SignInPlace title={m.settings_sign_in_first()} {database} />
+					{:else}
+						<AccountSettingsSection
+							profiles={view.profiles}
+							activeProfileId={view.activeProfile?.profileId ?? null}
+							busyProfileId={switchingProfileId}
+							error={profileError}
+							{addProfileHref}
+							onswitch={switchProfile}
+						/>
+					{/if}
+					<LanguageSetting />
 					{#if view.activeProfile && view.activeSlot}
 						<AccountDeletionSection
 							{database}
