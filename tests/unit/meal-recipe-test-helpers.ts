@@ -418,6 +418,27 @@ const pushVersions = async (
 		})
 	).receipts;
 
+/** The household row a device holds, which an export needs. */
+const familyKitchen = {
+	householdId,
+	name: 'Family kitchen',
+	locale: 'en-US',
+	timezone: null,
+	weekStartsOn: 1,
+	defaultPlannedYield: 4,
+	preferredDinnerTime: '18:00',
+	stalenessThresholdMinutes: 180,
+	createdByUserId: alice.userId,
+	deletionState: 'active',
+	localOnly: false,
+	schemaVersion: 1,
+	revision: 1,
+	createdAt: joinedAt,
+	updatedAt: joinedAt,
+	deletedAt: null,
+	conflictClocks: {}
+} as const;
+
 export {
 	afterNextBatch,
 	alice,
@@ -425,6 +446,7 @@ export {
 	bob,
 	d1,
 	editRecipe,
+	familyKitchen,
 	householdId,
 	joinedAt,
 	openDevice,

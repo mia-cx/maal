@@ -200,6 +200,11 @@ export const UserFoodPreferenceSchema = Schema.Struct({
 	id: DomainIdSchema,
 	workosUserId: NonEmptyStringSchema,
 	foodId: NonEmptyStringSchema,
+	/**
+	 * The name of a food that a household keeps to itself, for when that household is gone or this
+	 * person leaves it. The Worker fills it in, and keeps it when a device sends none (spec §5.5).
+	 */
+	foodName: Schema.optional(Schema.NullOr(NonEmptyStringSchema)),
 	preference: FoodPreferenceValueSchema,
 	reason: Schema.NullOr(NonEmptyStringSchema)
 });

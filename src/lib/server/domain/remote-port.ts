@@ -49,6 +49,7 @@ import {
 } from '$lib/domain/taxonomy/schema.js';
 import { D1HouseholdSyncRepository } from '$lib/server/sync/household-d1-repository.js';
 import { D1UserSyncRepository } from '$lib/server/sync/d1-repository.js';
+import { JSON_IDS, queryAll } from '$lib/server/sync/d1-snapshot.js';
 import { loadMealResolution, readRecipeVersions } from '$lib/server/sync/recipe-versions.js';
 
 export interface RemoteHouseholdSummary {
@@ -113,8 +114,14 @@ export interface RemoteDomainPort {
 		householdId: string;
 		aggregate: MealCheckIn;
 	}): Promise<MealCheckIn>;
-	getUserFoodProfile(ownerUserId: string): Promise<RemoteFoodProfile>;
+	/** `householdIds` are the households the reader may see: no other one's food name is in the answer. */
+	getUserFoodProfile(
+		ownerUserId: string,
+		householdIds: readonly string[]
+	): Promise<RemoteFoodProfile>;
+	/** Its answer keeps names to `householdIds` too. */
 	writeUserFoodPreference(input: {
+		householdIds: readonly string[];
 		actorUserId: string;
 		aggregate: UserFoodPreference;
 	}): Promise<UserFoodPreference>;
@@ -470,7 +477,29 @@ export class D1RemoteDomainPort implements RemoteDomainPort {
 		return result;
 	}
 
-	async getUserFoodProfile(ownerUserId: string): Promise<RemoteFoodProfile> {
+	/** Takes out the name of a food that a household outside `householdIds` still keeps to itself. */
+	private async withReadableNames(
+		preferences: readonly UserFoodPreference[],
+		householdIds: readonly string[]
+	): Promise<UserFoodPreference[]> {
+		const elsewhere = new Set(
+			(
+				await queryAll<{ id: string }>(
+					this.database,
+					`SELECT id FROM foods WHERE id IN (${JSON_IDS})
+					 AND household_id IS NOT NULL AND household_id NOT IN (${JSON_IDS})`,
+					JSON.stringify(preferences.map(({ foodId }) => foodId)),
+					JSON.stringify(householdIds)
+				)
+			).map(({ id }) => id)
+		);
+		return preferences.map((row) => (elsewhere.has(row.foodId) ? { ...row, foodName: null } : row));
+	}
+
+	async getUserFoodProfile(
+		ownerUserId: string,
+		householdIds: readonly string[]
+	): Promise<RemoteFoodProfile> {
 		const changes = await this.users.readEntitiesOfKinds(ownerUserId, FOOD_PROFILE_KINDS);
 		// A corrupt or deleted row is left out of the profile.
 		const live = <A extends { readonly deletedAt: string | null }, I>(
@@ -487,7 +516,10 @@ export class D1RemoteDomainPort implements RemoteDomainPort {
 			foods: live('food', FoodSchema),
 			foodAliases: live('foodAlias', FoodAliasSchema),
 			foodWeights: live('foodWeight', FoodWeightSchema),
-			userFoodPreferences: live('userFoodPreference', UserFoodPreferenceSchema),
+			userFoodPreferences: await this.withReadableNames(
+				live('userFoodPreference', UserFoodPreferenceSchema),
+				householdIds
+			),
 			userFoodDisplayPreferences: live(
 				'userFoodDisplayPreference',
 				UserFoodDisplayPreferenceSchema
@@ -498,6 +530,7 @@ export class D1RemoteDomainPort implements RemoteDomainPort {
 
 	async writeUserFoodPreference(input: {
 		actorUserId: string;
+		householdIds: readonly string[];
 		aggregate: UserFoodPreference;
 	}): Promise<UserFoodPreference> {
 		const now = new Date().toISOString() as `${string}Z`;
@@ -524,7 +557,7 @@ export class D1RemoteDomainPort implements RemoteDomainPort {
 		const result = fromSnapshot(UserFoodPreferenceSchema, aggregate);
 		if (result?.deletedAt !== null)
 			throw new RemoteDomainError('not_found', 'The written food preference was not found.');
-		return result;
+		return (await this.withReadableNames([result], input.householdIds))[0]!;
 	}
 }
 
