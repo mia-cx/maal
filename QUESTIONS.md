@@ -35,9 +35,12 @@ not seen it in Safari on a Mac.
 The order would become: week board, a week that goes off plan, cooking timer, check-in, servings, month, offline, connecting
 an AI assistant, prices. The timer now comes first. Answer "yes", or give your order.
 
-## 5. May GitHub block merges into `main` until all tests pass?
+## 5. May I turn on two GitHub rules?
 
-GitHub now allows a merge with failing tests. Answer "yes" to turn the rule on.
+- `main` only accepts a pull request when all tests passed. GitHub now allows a merge with failing tests.
+- Only `main` can use the secrets for staging, such as the Cloudflare and Sentry keys. Now any branch in the repo can.
+
+Answer "yes" for both, or name one.
 
 ## 6. May a script put finished translations into the 10 language files?
 
