@@ -1,7 +1,7 @@
 import Dexie from 'dexie';
 import { uuidv7 } from 'uuidv7';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { page, userEvent } from 'vitest/browser';
+import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 
 import { getBrowserDatabase } from '$lib/client/local/browser.js';
@@ -10,10 +10,7 @@ import { savePicture } from '$lib/client/pictures/store.js';
 import MealPlate from '$lib/components/dashboard/meal-plate.svelte';
 import ScheduleDashboard from '$lib/components/dashboard/schedule-dashboard.svelte';
 import { dateKey } from '$lib/components/dashboard/schedule-date.js';
-import { RecipeEditSheet } from '$lib/components/menu/index.js';
-import { myMenuRecipes } from '$lib/components/menu/my-menu-fixtures.js';
 import { pictureAddress, uploadedPictureId } from '$lib/domain/pictures.js';
-import type { RecipeMenuItem } from '$lib/menu/menu-types.js';
 import { answerPhoto, PHOTO_CACHE } from '$lib/pwa/photo-cache.js';
 import '../../src/routes/layout.css';
 
@@ -104,48 +101,6 @@ test('a recipe made while planning a meal can have an uploaded photo', async () 
 	await page.getByPlaceholder('Recipe name or https://…').fill('Leek pie');
 	await page.getByRole('option', { name: 'New recipe: Leek pie' }).click();
 	await expect.element(page.getByRole('button', { name: 'Upload photo' })).toBeEnabled();
-});
-
-/** The editor open on one of two recipes, with a photo picked that is still being processed. */
-const pickPhotoSlowly = async () => {
-	const [soup, stew] = myMenuRecipes.slice(0, 2).map((recipe, index) => ({
-		...recipe,
-		title: ['Soup', 'Stew'][index]!,
-		image: undefined
-	}));
-	const processed = Promise.withResolvers<string>();
-	const onsaved = vi.fn<(recipe: RecipeMenuItem) => void>();
-	const { rerender } = await render(RecipeEditSheet, {
-		open: true,
-		recipe: soup!,
-		onsaved,
-		onupload: () => processed.promise
-	});
-	const input = document.querySelector<HTMLInputElement>('input[type=file]')!;
-	await userEvent.upload(input, new File(['photo'], 'soup.jpg', { type: 'image/jpeg' }));
-	return { rerender, stew: stew!, processed, onsaved };
-};
-const saveButton = page.getByRole('button', { name: 'Save recipe' });
-
-test('a photo still being processed never lands in the recipe opened next', async () => {
-	const { rerender, stew, processed, onsaved } = await pickPhotoSlowly();
-	await rerender({ open: false });
-	await rerender({ open: true, recipe: stew });
-	processed.resolve('maal-icon:soup');
-	await saveButton.click();
-	await expect.poll(() => onsaved.mock.calls.length).toBe(1);
-	expect(onsaved.mock.calls[0]![0]).toMatchObject({ title: 'Stew', image: undefined });
-});
-
-test('saving waits for the photo and keeps to its own recipe', async () => {
-	const { rerender, stew, processed, onsaved } = await pickPhotoSlowly();
-	await saveButton.click();
-	await rerender({ open: false });
-	await rerender({ open: true, recipe: stew });
-	processed.resolve('maal-icon:soup');
-	await expect.poll(() => onsaved.mock.calls.length).toBe(1);
-	expect(onsaved.mock.calls[0]![0]).toMatchObject({ title: 'Soup', image: 'maal-icon:soup' });
-	await expect.element(page.getByLabelText('Title')).toHaveValue('Stew');
 });
 
 test('a photo that changed on its website shows its new version a day later', async () => {

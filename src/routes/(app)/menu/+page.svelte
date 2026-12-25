@@ -15,7 +15,8 @@
 	import { liveRecipeStatistics, type RecipeStatistics } from '$lib/client/recipes/statistics.js';
 	import { confirmUrlImport, fetchRecipeUrlCandidate } from '$lib/client/recipes/url-import.js';
 	import { getBrowserDatabase } from '$lib/client/local/browser.js';
-	import { savePicture } from '$lib/client/pictures/store.js';
+	import { pictureErrorMessage, savePicture } from '$lib/client/pictures/store.js';
+	import { saveWithPicture } from '$lib/client/recipes/save-with-picture.js';
 	import { dismissReinstatement, readReinstatedIds } from '$lib/client/sync/reinstatements.js';
 	import type { MaalDatabase } from '$lib/client/local/database.js';
 	import { DomainIdSchema } from '$lib/domain/contracts/primitives.js';
@@ -26,6 +27,7 @@
 		recipeAggregateToMenuItem,
 		recipeMenuItemToEditorPatch
 	} from '$lib/menu/recipe-local-adapter.js';
+	import type { PictureChoice } from '$lib/menu/menu-types.js';
 	import { bindIngredientCatalog } from '$lib/stores/ingredient-catalog.js';
 
 	let database = $state<MaalDatabase | null>(null);
@@ -50,6 +52,8 @@
 	// Only a successful statistics emission may clear its error, not library updates.
 	let statisticsError = $state<string | null>(null);
 	const visibleError = $derived(loadError ?? statisticsError);
+	/** Why a photo did not reach its recipe, which was saved before the photo was ready. */
+	let pictureError = $state<string | null>(null);
 
 	const toMenuItem = (recipe: RecipeAggregate) => ({
 		...recipeAggregateToMenuItem(recipe, statistics.byRecipeId.get(recipe.id)),
@@ -77,19 +81,34 @@
 		};
 	};
 
-	const saveRecipe = async (recipe: RecipeMenuItem) => {
+	const saveRecipe = async (recipe: RecipeMenuItem, picture: PictureChoice) => {
 		if (!database) throw new Error('Local recipe storage is still opening.');
+		const opened = database;
 		const context = await commandContext();
-		if (recipe.importedCandidate) {
-			await confirmUrlImport(database, context, recipe.importedCandidate, recipe);
-			return;
-		}
-		const patch = recipeMenuItemToEditorPatch(recipe);
-		if (recipe.id.startsWith('draft-recipe-')) {
-			await createRecipeFromEditor(database, context, patch);
-			return;
-		}
-		await updateRecipeFromEditor(database, context, recipe.id, patch);
+		const write = (): Promise<RecipeAggregate> => {
+			if (recipe.importedCandidate) {
+				return confirmUrlImport(opened, context, recipe.importedCandidate, recipe);
+			}
+			const patch = recipeMenuItemToEditorPatch(recipe);
+			if (recipe.id.startsWith('draft-recipe-')) {
+				return createRecipeFromEditor(opened, context, patch);
+			}
+			const { imageUrl, ...rest } = patch;
+			// The editor can be behind on a picture nobody touched in it.
+			return updateRecipeFromEditor(
+				opened,
+				context,
+				recipe.id,
+				picture === 'unchanged' ? rest : { ...rest, imageUrl }
+			);
+		};
+		pictureError = null;
+		await saveWithPicture(database, context, {
+			recipeId: recipe.id,
+			picture,
+			save: async () => ({ recipe: await write() }),
+			onfailed: (cause) => (pictureError = pictureErrorMessage(cause))
+		});
 	};
 
 	const importRecipeFromUrl = async (url: string): Promise<RecipeMenuItem> => {
@@ -193,6 +212,9 @@
 		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
 		<a class="underline underline-offset-4" href="/recovery">Open local recovery</a>
 	</div>
+{/if}
+{#if pictureError}
+	<p role="alert" class="p-4 text-sm text-destructive">{pictureError}</p>
 {/if}
 
 <MyMenuDashboard

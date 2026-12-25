@@ -20,7 +20,7 @@
 	import RecipeInstructionDragPreview from '$lib/components/menu/recipe-instruction-drag-preview.svelte';
 	import RecipeIngredientsEditor from '$lib/components/menu/recipe-ingredients-editor.svelte';
 	import RecipeInstructionsEditor from '$lib/components/menu/recipe-instructions-editor.svelte';
-	import type { RecipeInstructionItem, RecipeMenuItem } from '$lib/menu/menu-types';
+	import type { PictureChoice, RecipeInstructionItem, RecipeMenuItem } from '$lib/menu/menu-types';
 
 	let {
 		open = $bindable(false),
@@ -32,35 +32,34 @@
 	}: {
 		open?: boolean;
 		recipe: RecipeMenuItem | null;
-		onsaved?: (recipe: RecipeMenuItem) => void | Promise<void>;
+		/** Stores the recipe. A photo that is still being prepared follows the save (`picture`). */
+		onsaved?: (recipe: RecipeMenuItem, picture: PictureChoice) => void | Promise<void>;
 		ondeleted?: (recipe: RecipeMenuItem) => void | Promise<void>;
 		onimporturl?: (url: string) => Promise<RecipeMenuItem>;
 		/** Stores a photo and returns the value a recipe keeps for it. */
 		onupload?: (file: File) => Promise<string>;
 	} = $props();
 
-	/** One recipe in the open editor, until another recipe opens or the editor closes. */
-	interface EditingSession {
-		/** Saving waits for this, so a photo picked just before Save is never lost. */
-		pendingUpload?: Promise<string>;
-	}
-	let session: EditingSession = {};
+	let picture = $state.raw<PictureChoice>('unchanged');
+	const chooseImage = (next: string) => {
+		image = next;
+		picture = 'chosen';
+	};
 
-	/** Stores a photo for the recipe being edited. Undefined once the editor has moved on from it. */
+	/** Stores a photo for the recipe being edited. Undefined when it is no longer the picture chosen. */
 	const uploadPicture = $derived(
 		onupload &&
 			(async (file: File): Promise<string | undefined> => {
-				const ownSession = session;
-				const pending = onupload(file);
-				ownSession.pendingUpload = pending;
+				const before = picture;
+				const photo = onupload(file);
+				picture = photo;
 				try {
-					const picture = await pending;
-					return ownSession === session ? picture : undefined;
+					const address = await photo;
+					return picture === photo ? address : undefined;
 				} catch (error) {
-					if (ownSession !== session) return;
+					if (picture !== photo) return;
+					picture = before;
 					throw error;
-				} finally {
-					if (ownSession.pendingUpload === pending) delete ownSession.pendingUpload;
 				}
 			})
 	);
@@ -148,18 +147,23 @@
 			: sortedInstructions;
 	});
 
-	const startSession = () => {
-		session = {};
+	const startEditing = () => {
+		picture = 'unchanged';
 		syncRecipe(recipe);
 	};
 
 	$effect(() => {
-		if (recipe?.id !== editingRecipeId) startSession();
+		if (recipe?.id !== editingRecipeId) startEditing();
 	});
 
 	$effect(() => {
-		if (open !== wasOpen) startSession();
+		if (open !== wasOpen) startEditing();
 		wasOpen = open;
+	});
+
+	// A photo from an earlier save can reach the recipe while it is open again.
+	$effect(() => {
+		if (picture === 'unchanged') image = recipe?.image ?? '';
 	});
 
 	$effect(() => {
@@ -387,6 +391,8 @@
 		try {
 			const importedRecipe = await onimporturl(sourceUrl.trim());
 			syncRecipe({ ...recipe, ...importedRecipe, id: recipe.id });
+			// An import without a picture leaves a photo that is still being prepared.
+			if (importedRecipe.image || picture === 'unchanged') picture = 'chosen';
 		} catch (error) {
 			importError = error instanceof Error ? error.message : 'Could not import that recipe.';
 		} finally {
@@ -408,40 +414,33 @@
 				foodId
 			}))
 			.filter((ingredient) => ingredient.amount || ingredient.unit || ingredient.item);
-		// Read before the wait for a photo, because the editor can hold another recipe after it.
-		const ownSession = session;
-		const saved: RecipeMenuItem = {
-			...recipe,
-			importedCandidate,
-			title: title.trim() || recipe.title,
-			sourceUrl: sourceUrl.trim() || undefined,
-			sourceSiteName: sourceSiteName.trim() || undefined,
-			sourceAuthorName: sourceAuthorName.trim() || undefined,
-			sourcePublisherName: sourcePublisherName.trim() || undefined,
-			sourceIsBasedOnUrl: sourceIsBasedOnUrl.trim() || undefined,
-			description: description.trim(),
-			image: image.trim() || undefined,
-			prepTimeMinutes: optionalNumber(prepTimeMinutes),
-			cookTimeMinutes: optionalNumber(cookTimeMinutes),
-			totalTimeMinutes: undefined,
-			yield: optionalWholeNumber(recipeYield),
-			ingredients: savedIngredients,
-			ingredientCount: savedIngredients.length,
-			instructions: savedInstructions()
-		};
 		saveBusy = true;
 		saveError = null;
-		let movedOn = false;
 		try {
-			const picture = await ownSession.pendingUpload?.finally(() => {
-				// Saving itself can give the recipe another ID, so this only looks at the wait.
-				movedOn = ownSession !== session;
-			});
-			await onsaved?.(picture ? { ...saved, image: picture } : saved);
-			if (!movedOn) open = false;
+			await onsaved?.(
+				{
+					...recipe,
+					importedCandidate,
+					title: title.trim() || recipe.title,
+					sourceUrl: sourceUrl.trim() || undefined,
+					sourceSiteName: sourceSiteName.trim() || undefined,
+					sourceAuthorName: sourceAuthorName.trim() || undefined,
+					sourcePublisherName: sourcePublisherName.trim() || undefined,
+					sourceIsBasedOnUrl: sourceIsBasedOnUrl.trim() || undefined,
+					description: description.trim(),
+					image: image.trim() || undefined,
+					prepTimeMinutes: optionalNumber(prepTimeMinutes),
+					cookTimeMinutes: optionalNumber(cookTimeMinutes),
+					totalTimeMinutes: undefined,
+					yield: optionalWholeNumber(recipeYield),
+					ingredients: savedIngredients,
+					ingredientCount: savedIngredients.length,
+					instructions: savedInstructions()
+				},
+				picture
+			);
+			open = false;
 		} catch (error) {
-			// The editor that could show this is gone, so it is reported like any other failure.
-			if (movedOn) throw error;
 			saveError = error instanceof Error ? error.message : 'Could not save recipe.';
 		} finally {
 			saveBusy = false;
@@ -518,7 +517,7 @@
 									bind:sourcePublisherName
 									bind:sourceIsBasedOnUrl
 									bind:description
-									bind:image
+									bind:image={() => image, chooseImage}
 									bind:prepTimeMinutes
 									bind:cookTimeMinutes
 									bind:recipeYield

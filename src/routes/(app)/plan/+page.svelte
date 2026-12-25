@@ -27,7 +27,8 @@
 	import { dismissReinstatement, readReinstatedIds } from '$lib/client/sync/reinstatements.js';
 	import { executeLocalCommands, type LocalCommand } from '$lib/client/local/commands.js';
 	import { activeHouseholdKey } from '$lib/client/local/profiles.js';
-	import { savePicture } from '$lib/client/pictures/store.js';
+	import { pictureErrorMessage, savePicture } from '$lib/client/pictures/store.js';
+	import { saveWithPicture } from '$lib/client/recipes/save-with-picture.js';
 	import type { MaalDatabase } from '$lib/client/local/database.js';
 	import {
 		commitImportedCandidateAndPlanMeal,
@@ -48,6 +49,7 @@
 		hasCachedPermission,
 		householdWritePermission
 	} from '$lib/domain/household/permissions.js';
+	import type { PictureChoice } from '$lib/menu/menu-types.js';
 	import { recipeMenuItemToEditorPatch } from '$lib/menu/recipe-local-adapter.js';
 	import { bindIngredientCatalog } from '$lib/stores/ingredient-catalog.js';
 	import {
@@ -224,15 +226,35 @@
 		return mealAggregateToScheduleMeal(result.meal, result.checkIn, view?.householdTimeZone);
 	};
 
-	const createRecipeAndMeal = async (recipe: RecipeMenuItem, date?: string): Promise<Meal> => {
+	const createRecipeAndMeal = async (
+		recipe: RecipeMenuItem,
+		picture: PictureChoice,
+		date?: string
+	): Promise<Meal> => {
 		if (!database || !view) throw new Error('Local recipe storage is still opening.');
-		const { meal } = await createRecipeAndPlanMeal(
+		const { defaultMealServings, householdTimeZone, userId } = view;
+		const opened = database;
+		const context = await commandContext();
+		const { meal } = await saveWithPicture(
 			database,
-			await commandContext(),
-			recipeMenuItemToEditorPatch(recipe),
-			{ date: date ?? null, sortOrder: null, plannedYield: view.defaultMealServings }
+			{
+				authSlotId: context.authSlotId,
+				ownerUserId: userId,
+				originDeviceId: context.originDeviceId
+			},
+			{
+				recipeId: recipe.id,
+				picture,
+				save: () =>
+					createRecipeAndPlanMeal(opened, context, recipeMenuItemToEditorPatch(recipe), {
+						date: date ?? null,
+						sortOrder: null,
+						plannedYield: defaultMealServings
+					}),
+				onfailed: (cause) => (error = pictureErrorMessage(cause))
+			}
 		);
-		return mealAggregateToScheduleMeal(meal, undefined, view.householdTimeZone);
+		return mealAggregateToScheduleMeal(meal, undefined, householdTimeZone);
 	};
 
 	const uploadPicture = async (file: File): Promise<string> => {

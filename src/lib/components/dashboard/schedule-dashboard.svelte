@@ -8,6 +8,7 @@
 	import AddMealDialog from './add-meal-dialog.svelte';
 	import ContinuousSchedule from './continuous-schedule.svelte';
 	import { RecipeEditSheet, type RecipeMenuItem } from '$lib/components/menu/index.js';
+	import type { PictureChoice } from '$lib/menu/menu-types.js';
 	import MealCheckInDialog from './meal-check-in-dialog.svelte';
 	import { MealDrag } from './meal-drag.svelte.js';
 	import MealDragOverlay from './meal-drag-overlay.svelte';
@@ -94,7 +95,11 @@
 		onmealcheckin?: (payload: MealCheckInPayload) => Promise<Meal>;
 		/** The person opened a meal's preview. */
 		onmealopen?: (meal: Meal) => void;
-		oncreaterecipe?: (recipe: RecipeMenuItem, date?: string) => Promise<Meal>;
+		oncreaterecipe?: (
+			recipe: RecipeMenuItem,
+			picture: PictureChoice,
+			date?: string
+		) => Promise<Meal>;
 		onimporturl?: (url: string, date?: string) => Promise<Meal>;
 		/** Stores a photo for a new recipe and returns the value the recipe keeps for it. */
 		onupload?: (file: File) => Promise<string>;
@@ -297,12 +302,12 @@
 		addMealOpen = false;
 		recipeEditorOpen = true;
 	};
-	const saveDraftRecipe = async (recipe: RecipeMenuItem) => {
+	const saveDraftRecipe = async (recipe: RecipeMenuItem, picture: PictureChoice) => {
 		if (!oncreaterecipe) return;
 		addMealBusy = true;
 		addMealError = null;
 		try {
-			const meal = await oncreaterecipe(recipe, addMealDate);
+			const meal = await oncreaterecipe(recipe, picture, addMealDate);
 			scheduleMeals = [...scheduleMeals, meal];
 			selectedMealId = meal.id;
 			previewOpen = true;

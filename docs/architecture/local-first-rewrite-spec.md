@@ -300,7 +300,9 @@ ID holds a hash of the owner's user ID and the file, so it names one file of one
 again before it stores it, with a longest side of at most 1,600 px, as WebP at quality 80. Safari can't write
 WebP, so it stores a JPEG at the same quality. Drawing it again removes the location and every other piece of
 metadata, and the device, the archive reader, and the Worker all refuse a file that has any. A file the browser
-can't read as an image is refused, and a full device fails like any other local command (§6).
+can't read as an image is refused, and a full device fails like any other local command (§6). Saving a recipe
+never waits for its photo: the photo follows as a change of the picture alone, unless the picture was chosen
+again or changed since.
 
 `NutritionFact`: `id`, `nutrient`, `schemaOrgProperty`, `originalText`, nullable `amount`, `unitId`,
 `baseAmount`, `baseUnitId`, required `locale`, `confidence`, `createdAt`, `updatedAt`. Nutrient is `calories`,

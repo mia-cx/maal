@@ -14,8 +14,8 @@
 		image: string;
 		title?: string;
 		/**
-		 * Stores a photo and returns the value for `image`, or undefined when the photo was for a recipe
-		 * that is no longer open. Upload stays disabled until this exists.
+		 * Stores a photo and returns the value for `image`, or undefined when something else was chosen
+		 * meanwhile. Upload stays disabled until this exists.
 		 */
 		onupload?: (file: File) => Promise<string | undefined>;
 	} = $props();
@@ -26,6 +26,8 @@
 
 	const upload = async (event: Event & { currentTarget: HTMLInputElement }) => {
 		const file = event.currentTarget.files?.[0];
+		// Emptied now, so the same photo can be picked again. The field can be gone once it is ready.
+		event.currentTarget.value = '';
 		if (!file || !onupload) return;
 		uploading = true;
 		uploadError = null;
@@ -36,7 +38,6 @@
 			uploadError = error instanceof Error ? error.message : 'Could not upload that photo.';
 		} finally {
 			uploading = false;
-			fileInput.value = '';
 		}
 	};
 </script>

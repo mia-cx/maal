@@ -69,7 +69,8 @@ export type RecipeInstructionEdit = typeof RecipeInstructionEditSchema.Type;
 export const RecipeEditorPatchSchema = Schema.Struct({
 	title: Schema.String.pipe(Schema.minLength(1)),
 	description: NullableStringSchema,
-	imageUrl: NullableStringSchema,
+	/** Left out, an update keeps the picture that is stored. */
+	imageUrl: Schema.optional(NullableStringSchema),
 	sourceUrl: NullableStringSchema,
 	sourceSiteName: NullableStringSchema,
 	sourceAuthorName: NullableStringSchema,
@@ -351,7 +352,7 @@ const createRecipeCommand = (
 		savedFromHouseholdId: null,
 		title: patch.title.trim(),
 		description: patch.description,
-		imageUrl: patch.imageUrl,
+		imageUrl: patch.imageUrl ?? null,
 		prepTimeMinutes: patch.prepTimeMinutes,
 		cookTimeMinutes: patch.cookTimeMinutes,
 		totalTimeMinutes: null,
@@ -472,7 +473,7 @@ export const updateRecipeFromEditor = async (
 				...recipe,
 				title: patch.title.trim(),
 				description: patch.description,
-				imageUrl: patch.imageUrl,
+				imageUrl: patch.imageUrl === undefined ? recipe.imageUrl : patch.imageUrl,
 				sourceUrl: patch.sourceUrl,
 				sourceSiteName: patch.sourceSiteName,
 				sourceAuthorName: patch.sourceAuthorName,
@@ -491,6 +492,43 @@ export const updateRecipeFromEditor = async (
 		}
 	);
 	return decode(RecipeAggregateSchema, result.aggregates[0], 'decode updated recipe');
+};
+
+/**
+ * Changes only a recipe's picture, while `if` holds for the recipe as it is stored then. Otherwise,
+ * or once the recipe is gone, nothing changes.
+ */
+export const replaceRecipePicture = async (
+	database: MaalDatabase,
+	context: RecipeCommandContext,
+	recipeId: string,
+	imageUrl: string,
+	condition: { readonly if: (current: RecipeAggregate) => boolean }
+): Promise<void> => {
+	let skipped = false;
+	try {
+		await executeRecipeCommand(
+			database,
+			context,
+			recipeId,
+			['header'],
+			{ recipeId, conflictGroups: ['header'], patch: { imageUrl } },
+			(current) => {
+				const stored = current as StoredRecipe | undefined;
+				skipped = !stored || !isRecipeAggregate(stored) || !condition.if(stored);
+				if (!skipped) {
+					const operation = 'replace recipe picture';
+					return { ...requireOwnedRecipe(current, context.ownerUserId, operation), imageUrl };
+				}
+				throw new LocalDecodeError({
+					operation: 'replace recipe picture',
+					message: 'The recipe has another picture now.'
+				});
+			}
+		);
+	} catch (error) {
+		if (!skipped) throw error;
+	}
 };
 
 const importedCandidateCommand = (

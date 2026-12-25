@@ -16,7 +16,7 @@
 	import { rankRecipeWindow } from '$lib/menu/recipe-ranking';
 	import { createDraftRecipe } from '$lib/menu/recipe-draft';
 	import { toggleMenuSelection } from '$lib/menu/menu-selection';
-	import type { RecipeMenuItem } from '$lib/menu/menu-types';
+	import type { PictureChoice, RecipeMenuItem } from '$lib/menu/menu-types';
 
 	let {
 		recipes = [],
@@ -37,7 +37,7 @@
 		/** How many damaged records the route left out of the lists and their counters. */
 		unreadable?: ComponentProps<typeof UnreadableRecordsNotice>;
 		onopen?: (recipe: RecipeMenuItem) => void;
-		onsave?: (recipe: RecipeMenuItem) => void | Promise<void>;
+		onsave?: (recipe: RecipeMenuItem, picture: PictureChoice) => void | Promise<void>;
 		ondelete?: (recipe: RecipeMenuItem) => void | Promise<void>;
 		onrestore?: (recipe: RecipeMenuItem) => void | Promise<void>;
 		onpermanentdelete?: (recipes: RecipeMenuItem[]) => void | Promise<void>;
@@ -177,8 +177,8 @@
 
 	const loadRecipeDraftFromUrl = (url: string): Promise<RecipeMenuItem> => onimporturl(url);
 
-	const saveRecipeFromSheet = async (recipe: RecipeMenuItem) => {
-		await onsave?.(recipe);
+	const saveRecipeFromSheet = async (recipe: RecipeMenuItem, picture: PictureChoice) => {
+		await onsave?.(recipe, picture);
 		draftRecipe = null;
 		selectedRecipeId = recipe.id.startsWith('draft-recipe-') ? null : recipe.id;
 	};

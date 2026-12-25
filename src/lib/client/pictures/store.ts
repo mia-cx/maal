@@ -27,7 +27,8 @@ export const savePicture = async (
 	const id = await newPictureId(uploadUserId, await blob.arrayBuffer());
 	try {
 		await runTrackedLocalCommit(database.name, 'save picture', () =>
-			database.pictures.add({
+			// The same photo added twice in one millisecond has one ID, and is one picture.
+			database.pictures.put({
 				id,
 				blob,
 				createdAt: new Date().toISOString() as UtcInstant,
@@ -39,6 +40,10 @@ export const savePicture = async (
 	}
 	return pictureAddress(id);
 };
+
+/** What to tell someone about a photo that could not be stored. */
+export const pictureErrorMessage = (error: unknown): string =>
+	error instanceof Error ? error.message : 'Could not upload that photo.';
 
 /** The uploaded pictures that recipes, their versions, and meals on this device show. */
 export const picturesInUse = async (database: MaalDatabase): Promise<Set<string>> => {
