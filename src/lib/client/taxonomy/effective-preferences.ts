@@ -151,9 +151,13 @@ export const loadEffectiveTaxonomyPreferences = async (
 			}
 		)
 	);
-	const foodAliases = await database.foodAliases.bulkGet(
-		[...chosenFoods.values()].map(({ preferredFoodAliasId }) => preferredFoodAliasId ?? '')
-	);
+	// Even an empty read of the food names waits for the batch that is installing.
+	const foodAliases =
+		chosenFoods.size === 0
+			? []
+			: await database.foodAliases.bulkGet(
+					[...chosenFoods.values()].map(({ preferredFoodAliasId }) => preferredFoodAliasId ?? '')
+				);
 	const foodNameById = new Map(
 		foodAliases.flatMap((row) => (row && row.deletedAt === null ? [[row.id, row.alias]] : []))
 	);

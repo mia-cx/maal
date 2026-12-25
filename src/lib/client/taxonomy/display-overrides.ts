@@ -1,7 +1,7 @@
 import { Schema } from 'effect';
 
 import { createDecodedLiveQuery } from '$lib/client/local/live-query.js';
-import { catalogReady, type MaalDatabase } from '$lib/client/local/database.js';
+import { catalogReady, unitsReady, type MaalDatabase } from '$lib/client/local/database.js';
 import { derivedId } from '$lib/domain/contracts/derived-id.js';
 import { TaxonomyInvariantError } from '$lib/domain/contracts/errors.js';
 import {
@@ -20,9 +20,11 @@ import {
 } from './commands.js';
 import {
 	PRESET_BASE_UNIT_IDS,
-	loadTaxonomyOptions,
+	loadFoodOptions,
+	loadUnitOptions,
 	usableInHousehold,
-	type TaxonomyOptions
+	type FoodOptions,
+	type UnitOptions
 } from './queries.js';
 
 export type UnitOverrideInput = { baseUnit: string; preferredUnitAlias: string };
@@ -41,7 +43,7 @@ export type DisplayOverrideRows = {
 
 export type HouseholdTaxonomyEditorView = {
 	displayOverrideRows: DisplayOverrideRows;
-	taxonomyOptions: TaxonomyOptions;
+	unitOptions: UnitOptions;
 };
 
 export type HouseholdTaxonomyEditorParams = {
@@ -83,31 +85,34 @@ const DisplayOverrideRowsSchema = Schema.Struct({
 
 const HouseholdTaxonomyEditorViewSchema = Schema.Struct({
 	displayOverrideRows: DisplayOverrideRowsSchema,
-	taxonomyOptions: Schema.Struct({
+	unitOptions: Schema.Struct({
 		weightPresetOptions: Schema.Array(TaxonomyOptionSchema),
 		volumePresetOptions: Schema.Array(TaxonomyOptionSchema),
 		temperaturePresetOptions: Schema.Array(TaxonomyOptionSchema),
 		baseUnitOptions: Schema.Array(TaxonomyOptionSchema),
 		unitAliasOptions: Schema.Array(TaxonomyOptionSchema),
-		measureUnitOptions: Schema.Array(TaxonomyOptionSchema),
-		foodOptions: Schema.Array(TaxonomyOptionSchema),
-		foodAliasOptions: Schema.Array(TaxonomyOptionSchema)
+		measureUnitOptions: Schema.Array(TaxonomyOptionSchema)
 	})
+});
+
+const FoodOptionsSchema = Schema.Struct({
+	foodOptions: Schema.Array(TaxonomyOptionSchema),
+	foodAliasOptions: Schema.Array(TaxonomyOptionSchema)
 });
 
 export const emptyHouseholdTaxonomyEditorView = (): HouseholdTaxonomyEditorView => ({
 	displayOverrideRows: { unitOverrides: [], ingredientOverrides: [] },
-	taxonomyOptions: {
+	unitOptions: {
 		weightPresetOptions: [],
 		volumePresetOptions: [],
 		temperaturePresetOptions: [],
 		baseUnitOptions: [],
 		unitAliasOptions: [],
-		measureUnitOptions: [],
-		foodOptions: [],
-		foodAliasOptions: []
+		measureUnitOptions: []
 	}
 });
+
+export const emptyFoodOptions = (): FoodOptions => ({ foodOptions: [], foodAliasOptions: [] });
 
 const active = <T extends { deletedAt: string | null }>(rows: readonly T[]): T[] =>
 	rows.filter((row) => row.deletedAt === null);
@@ -143,9 +148,12 @@ export const loadDisplayOverrideRows = async (
 		database.unitAliases.bulkGet(
 			unitPreferences.map(({ preferredUnitAliasId }) => preferredUnitAliasId ?? '')
 		),
-		database.foodAliases.bulkGet(
-			foodPreferences.map(({ preferredFoodAliasId }) => preferredFoodAliasId ?? '')
-		)
+		// Even an empty read of the food names waits for the batch that is installing.
+		foodPreferences.length === 0
+			? []
+			: database.foodAliases.bulkGet(
+					foodPreferences.map(({ preferredFoodAliasId }) => preferredFoodAliasId ?? '')
+				)
 	]);
 	const result: {
 		preferredMassUnit?: string;
@@ -184,11 +192,11 @@ export const loadHouseholdTaxonomyEditorView = async (
 	database: MaalDatabase,
 	params: HouseholdTaxonomyEditorParams
 ): Promise<HouseholdTaxonomyEditorView> => {
-	const [displayOverrideRows, taxonomyOptions] = await Promise.all([
+	const [displayOverrideRows, unitOptions] = await Promise.all([
 		loadDisplayOverrideRows(database, params.householdId, params.locale),
-		loadTaxonomyOptions(database, params)
+		loadUnitOptions(database, params)
 	]);
-	return { displayOverrideRows, taxonomyOptions };
+	return { displayOverrideRows, unitOptions };
 };
 
 export const createHouseholdTaxonomyEditorLiveQuery = (
@@ -200,6 +208,21 @@ export const createHouseholdTaxonomyEditorLiveQuery = (
 		schema: HouseholdTaxonomyEditorViewSchema,
 		initialValue: emptyHouseholdTaxonomyEditorView(),
 		query: () => loadHouseholdTaxonomyEditorView(database, params)
+	});
+
+/**
+ * The foods the settings form offers, apart from its units: reading them is slow. Wait for
+ * `catalogReady` first, or this reads them again after every batch of the install.
+ */
+export const createFoodOptionsLiveQuery = (
+	database: MaalDatabase,
+	params: HouseholdTaxonomyEditorParams
+) =>
+	createDecodedLiveQuery({
+		database,
+		schema: FoodOptionsSchema,
+		initialValue: emptyFoodOptions(),
+		query: () => loadFoodOptions(database, params)
 	});
 
 /** The usable catalog alias this text names, preferring one in production over one in review. */
@@ -260,8 +283,8 @@ const saveUnitFamily = async (
 		)
 	).filter((row) => row !== undefined);
 	const usable = await usableInHousehold(database, params);
-	const inFamily = usable(
-		await database.unitAliases.filter((row) => row.baseUnitId === baseUnitId).toArray()
+	const inFamily = usable(await database.unitAliases.toArray()).filter(
+		(row) => row.baseUnitId === baseUnitId
 	);
 
 	const kept = new Set<string>();
@@ -358,7 +381,9 @@ export const saveHouseholdDisplayOverrides = async (
 	params: HouseholdTaxonomyEditorParams,
 	input: SaveHouseholdDisplayOverridesInput
 ): Promise<void> => {
-	await catalogReady(context.database);
+	// Only a food override needs the foods, so choosing units does not wait for them to install.
+	const ready = input.ingredientOverrides.length > 0 ? catalogReady : unitsReady;
+	await ready(context.database);
 	const presetRows = [
 		{ baseUnit: WEIGHT_FAMILY, preferredUnitAlias: input.preferredMassUnit.trim() },
 		{ baseUnit: VOLUME_FAMILY, preferredUnitAlias: input.preferredVolumeUnit.trim() },

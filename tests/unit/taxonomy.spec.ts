@@ -15,7 +15,8 @@ import {
 	encodeTaxonomyRecord,
 	loadDisplayOverrideRows,
 	loadEffectiveTaxonomyPreferences,
-	loadTaxonomyOptions,
+	loadFoodOptions,
+	loadUnitOptions,
 	saveHouseholdDisplayOverrides,
 	submitCatalogRow,
 	upsertTaxonomyRecord,
@@ -667,7 +668,7 @@ describe('prototype display compatibility', () => {
 			householdId: 'household_one',
 			locale: 'en-US'
 		};
-		const { baseUnitOptions } = await loadTaxonomyOptions(database, params);
+		const { baseUnitOptions } = await loadUnitOptions(database, params);
 		const offered = baseUnitOptions.map(({ value }) => value);
 		expect(offered).toContain('each');
 		expect(offered).not.toContain('milliliters');
@@ -788,7 +789,7 @@ describe('prototype display compatibility', () => {
 		}
 		const offered = async (workosUserId: string, householdId: string) =>
 			(
-				await loadTaxonomyOptions(database, { workosUserId, householdId, locale: 'en-US' })
+				await loadFoodOptions(database, { workosUserId, householdId, locale: 'en-US' })
 			).foodOptions.map(({ value }) => value);
 
 		expect(await offered('user_bob', 'household_one')).toContain(food.id);
@@ -807,7 +808,7 @@ describe('prototype display compatibility', () => {
 	test('settings offer the units amounts already show in first', async () => {
 		const database = await openDatabase();
 		const firstChoices = async (locale: string) => {
-			const options = await loadTaxonomyOptions(database, {
+			const options = await loadUnitOptions(database, {
 				workosUserId: 'user_alice',
 				householdId: 'household_one',
 				locale
@@ -823,7 +824,7 @@ describe('prototype display compatibility', () => {
 	});
 
 	test('a Bokmål household gets the Norwegian names', async () => {
-		const { volumePresetOptions } = await loadTaxonomyOptions(await openDatabase(), {
+		const { volumePresetOptions } = await loadUnitOptions(await openDatabase(), {
 			workosUserId: 'user_alice',
 			householdId: 'household_one',
 			locale: 'nb-NO'

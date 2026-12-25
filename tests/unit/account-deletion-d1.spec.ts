@@ -268,6 +268,10 @@ const dump = async (): Promise<Record<string, unknown[]>> =>
 		)
 	);
 
+/** The foods and names people added: the migrations also fill the catalog with the shipped ones. */
+const fromPeople = (rows: unknown[] | undefined) =>
+	(rows as { source: string }[]).filter(({ source }) => source === 'community');
+
 /** Every table with a value, JSON included, that names the user. */
 const tablesNaming = async (userId: string): Promise<string[]> =>
 	Object.entries(await dump())
@@ -377,7 +381,9 @@ describe('purging a deleted account', () => {
 		expect([...fakes.members.keys()]).toEqual([shared]);
 		const after = await dump();
 		expect(after.households).toMatchObject([{ household_id: shared, created_by_user_id: null }]);
-		expect(after.foods).toMatchObject([{ id: 'food_production', submitted_by_user_id: null }]);
+		expect(fromPeople(after.foods)).toMatchObject([
+			{ id: 'food_production', submitted_by_user_id: null }
+		]);
 		expect(after.household_invites).toMatchObject([{ id: 'invite', created_by_user_id: null }]);
 		// Bob's device was up to date, and still reloads the household without her.
 		await expect(pullShared(cursor)).rejects.toMatchObject({ _tag: 'SyncBootstrapRequired' });
@@ -484,12 +490,12 @@ describe('purging a deleted account', () => {
 		await purgeDeletedAccounts({ database, ...providers(), now: afterDeadline });
 
 		const { foods, food_aliases: names } = await dump();
-		expect(foods).toMatchObject([
+		expect(fromPeople(foods)).toMatchObject([
 			{ id: 'food_meal', submitted_by_user_id: null },
 			{ id: 'food_recipe', submitted_by_user_id: null },
 			{ id: 'food_version', submitted_by_user_id: null }
 		]);
-		expect(names).toMatchObject([
+		expect(fromPeople(names)).toMatchObject([
 			{ id: 'food_meal_name' },
 			{ id: 'food_recipe_name' },
 			{ id: 'food_version_name' }

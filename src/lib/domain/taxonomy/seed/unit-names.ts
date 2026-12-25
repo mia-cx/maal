@@ -1,11 +1,11 @@
-import type { UnitId } from '../global-seed.js';
+import type { UnitId } from './units.js';
 
 /**
  * Unit names per locale, written like the food names in `foods.ts`: `'Zehe/Zehen | Knoblauchzehe'`
  * holds two names, best one first, with the plural after the `/`. A name's place in the list is part
  * of its ID, so add names at the end and correct them where they stand.
  *
- * English and Dutch names that shipped first are in `global-seed.ts`. A word means one unit per
+ * English and Dutch names that shipped first are in `units.ts`. A word means one unit per
  * locale: German "Glas" is a jar here, because recipes write "1 Glas Kapern" more than "1 Glas Wein".
  */
 type UnitNames = Readonly<Record<UnitId, string>>;
