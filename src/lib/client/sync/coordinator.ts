@@ -48,10 +48,10 @@ import {
 	deletionGroupFor,
 	dueRecords,
 	expandReceipts,
-	finalReceipts,
 	firstRejectionCode,
 	markSending,
 	pushIsolatingRejections,
+	readAnswers,
 	requeue,
 	requeueUnanswered,
 	retryDelay,
@@ -604,12 +604,12 @@ export const createUserSyncCoordinator = (
 				})
 			);
 			const receipts = expandReceipts(planned, pushed.receipts);
-			const final = finalReceipts(sent, receipts);
-			await applyUserMutationReceipts(options.database, options.workosUserId, final, now());
-			await requeueUnanswered(options.database, sent, receipts, now(), BACKFILL_INTERVAL_MS);
+			const answers = await readAnswers(options.database, sent, receipts);
+			await applyUserMutationReceipts(options.database, options.workosUserId, answers.final, now());
+			await requeueUnanswered(options.database, sent, answers, now(), BACKFILL_INTERVAL_MS);
 			return {
 				committedThrough: pushed.committedThrough,
-				rejectionCode: firstRejectionCode(final)
+				rejectionCode: firstRejectionCode(answers.final)
 			};
 		} catch (error) {
 			await requeue(options.database, sent, now(), BACKFILL_INTERVAL_MS);
@@ -644,16 +644,12 @@ export const createUserSyncCoordinator = (
 					mutations: [...batch]
 				})
 			);
-			await applyUserMutationReceipts(
-				options.database,
-				options.workosUserId,
-				finalReceipts(prepared.rows, sent.receipts),
-				now()
-			);
+			const answers = await readAnswers(options.database, prepared.rows, sent.receipts);
+			await applyUserMutationReceipts(options.database, options.workosUserId, answers.final, now());
 			await requeueUnanswered(
 				options.database,
 				prepared.rows,
-				sent.receipts,
+				answers,
 				now(),
 				BACKFILL_INTERVAL_MS
 			);

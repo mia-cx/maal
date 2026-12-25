@@ -26,6 +26,7 @@ import {
 	alice,
 	d1,
 	editRecipe,
+	familyKitchen,
 	householdId,
 	joinedAt,
 	openDevice,
@@ -384,12 +385,8 @@ describe('a record that names what is still on its way', () => {
 				.all<{ food_id: string | null }>()
 		).results.map(({ food_id }) => food_id);
 
-	test.each([
-		['a food that never syncs', async (crisp: string) => crisp],
-		['a damaged ID', async () => 'Not a food!']
-	])('a recipe and a meal go up at once with %s, and keep it', async (_name, idOf) => {
-		const { device, crisp } = await deviceWithCrisp();
-		const foodId = await idOf(crisp);
+	test('a recipe and a meal go up at once with a food that never syncs, and keep it', async () => {
+		const { device, crisp: foodId } = await deviceWithCrisp();
 		const recipe = await saveRecipe(device);
 		await linkTo(device.database.recipes, recipe.id, foodId);
 		const meal = await saveMealWith(device, foodId);
@@ -409,6 +406,48 @@ describe('a record that names what is still on its way', () => {
 			}
 		}
 		await expect(readUnseenRejections(device.database)).resolves.toEqual([]);
+	});
+
+	test('an ID that nothing can have is refused, and a backup with it can be restored', async () => {
+		const device = await openDevice(alice);
+		const damaged = await saveRecipe(device);
+		await linkTo(device.database.recipes, damaged.id, 'Not a food!');
+		const meal = await saveMealWith(device, 'Not a food!');
+		await upsertTaxonomyRecord(contextOf(device), 'userFoodDisplayPreference', {
+			id: uuidv7(),
+			workosUserId: alice.userId,
+			foodId: 'flour',
+			locale: 'en',
+			preferredFoodAliasId: null,
+			preferredMeasureUnitId: null,
+			preferredMeasureBaseUnitId: null
+		});
+		await device.database.userFoodDisplayPreferences
+			.toCollection()
+			.modify({ foodId: 'Not a food!' });
+		await saveRecipe(device);
+
+		await syncOften(device, 2);
+
+		await expect(inD1('recipes', damaged.id)).resolves.toBe(false);
+		await expect(inD1('meals', meal.id)).resolves.toBe(false);
+		await expect(d1.prepare('SELECT COUNT(*) AS n FROM recipes').first('n')).resolves.toBe(2);
+
+		const archive = await decodePortableArchive(
+			await exportPortableArchive(device.database, alice.profileId)
+		);
+		const restored = await openDevice(alice);
+		await restored.database.households.put(familyKitchen);
+		await commitPortableImport(
+			restored.database,
+			await planPortableImport(restored.database, archive, alice.profileId)
+		);
+		await expect(restored.database.recipes.get(damaged.id)).resolves.toMatchObject({
+			ingredients: [{ foodId: null, originalText: '800 g tomatoes' }]
+		});
+		await expect(restored.database.userFoodDisplayPreferences.count()).resolves.toBe(0);
+		await syncOften(restored);
+		await expect(inD1('recipes', damaged.id)).resolves.toBe(true);
 	});
 
 	test('a recipe keeps its food when that arrives long after it', async () => {
@@ -490,7 +529,11 @@ describe('a record that names what is still on its way', () => {
 			verdict: 'neutral'
 		});
 
-		await device.syncHousehold();
+		// The recipe takes longer than a record that misses something gets.
+		for (let count = 0; count <= MISSING_REFERENCE_TRIES; count += 1) {
+			await device.syncHousehold();
+			await device.database.outbox.toCollection().modify({ nextAttemptAt: joinedAt });
+		}
 		await expect(statuses(device, 'meal_check_in')).resolves.toEqual(['pending']);
 		await syncOften(device);
 

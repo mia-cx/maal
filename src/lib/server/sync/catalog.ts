@@ -12,6 +12,7 @@ import {
 	CATALOG_ENTITY_KINDS,
 	CatalogSchemas,
 	catalogOwner,
+	isShippedId,
 	sameCatalogOwner,
 	type CatalogEntityKind,
 	type CatalogOwner,
@@ -97,6 +98,40 @@ const hasRowsFor = async (
 		householdId
 	);
 	return held.length === count;
+};
+
+interface MeasuredPart {
+	readonly unitId: string | null;
+	readonly baseUnitId: string | null;
+}
+
+/**
+ * Whether a recipe or meal names a food or unit by an ID that nothing can ever have: it is not random,
+ * like the ID of a row someone added, and it did not ship with the app either.
+ */
+export const namesMadeUpId = async (
+	database: D1Database,
+	content: {
+		readonly ingredients: readonly (MeasuredPart & { readonly foodId: string | null })[];
+		readonly instructionEvents: readonly MeasuredPart[];
+		readonly nutritionFacts: readonly MeasuredPart[];
+	}
+): Promise<boolean> => {
+	const ids = [
+		...content.ingredients.map(({ foodId }) => foodId),
+		...[...content.ingredients, ...content.instructionEvents, ...content.nutritionFacts].flatMap(
+			({ unitId, baseUnitId }) => [unitId, baseUnitId]
+		)
+	];
+	const shipped = new Set(ids.filter((id) => id !== null && isShippedId(id)));
+	if (shipped.size === 0) return false;
+	const held = await queryAll(
+		database,
+		`SELECT id FROM foods WHERE id IN (SELECT value FROM json_each(?1))
+		 UNION SELECT id FROM units WHERE id IN (SELECT value FROM json_each(?1))`,
+		JSON.stringify([...shipped])
+	);
+	return held.length < shipped.size;
 };
 
 /**

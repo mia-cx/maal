@@ -54,7 +54,8 @@ import {
 } from './meal-recipe-test-helpers.js';
 
 describe('what outlives a purged household whose unit it used', () => {
-	const mug = { unitId: 'mug', baseUnitId: 'mug' };
+	const mugId = uuidv7();
+	const mug = { unitId: mugId, baseUnitId: mugId };
 	const port = () => new D1RemoteDomainPort(d1, MCP_TEST_DEVICE);
 	const writeRecipe = (recipe: RecipeAggregate, conflictGroups: [string, ...string[]]) =>
 		port().writeUserRecipe({
@@ -96,7 +97,7 @@ describe('what outlives a purged household whose unit it used', () => {
 		await device.sync();
 		await storeExpiredHousehold(
 			`INSERT INTO units (id, base_unit_id, to_base_factor, source, household_id)
-			 VALUES ('mug', 'mug', 1, 'community', 'org_gone')`
+			 VALUES ('${mugId}', '${mugId}', 1, 'community', 'org_gone')`
 		);
 		const stored = (await port().getUserRecipe(alice.userId, id))!;
 		const recipe: RecipeAggregate = {
@@ -526,6 +527,17 @@ describe('what outlives a purged household whose unit it used', () => {
 
 			await expect(purge()).resolves.toMatchObject({ purged: ['org_gone'] });
 			await expect(ask('get_food_profile', [householdId])).resolves.toContain('Peanut crisp');
+
+			// An older app sends the name without the household.
+			const phone = await openDevice(alice);
+			await phone.sync();
+			const [{ id }] = await avoided(alice.userId);
+			await avoid(phone, alice, 'Severe allergy', id);
+			await phone.database.userFoodPreferences.update(id, { foodHouseholdId: undefined });
+			await phone.sync();
+			const after = await ask('get_food_profile', [householdId]);
+			expect(after).toContain('Severe allergy');
+			expect(after).toContain('Peanut crisp');
 		});
 
 		test('isn’t named to an agent when its household never synced', async () => {

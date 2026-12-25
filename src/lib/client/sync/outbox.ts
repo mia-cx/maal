@@ -297,27 +297,53 @@ export const MISSING_REFERENCE_TRIES = 12;
 const isMissingReference = (receipt: MutationReceipt): boolean =>
 	'errorCode' in receipt && receipt.errorCode === REFERENCE_MISSING;
 
-/** How often the server missed something for each of these rows. A record's newest change counts. */
-const missesOf = (sent: readonly OutboxRecord[]): ReadonlyMap<string, number> => {
-	const misses = new Map<string, number>();
-	for (const rows of Map.groupBy(sent, recordKey).values()) {
-		const fewest = Math.min(...rows.map(({ missing }) => missing ?? 0));
-		for (const { mutationId } of rows) misses.set(mutationId, fewest + 1);
+/**
+ * Whether this is a check-in on a meal that this device still has to send. The meal can wait for its
+ * recipe as long as it takes, and the check-in with it.
+ */
+const waitsForOwnMeal = async (database: MaalDatabase, row: OutboxRecord): Promise<boolean> => {
+	if (row.entityKind !== 'meal_check_in') return false;
+	const checkIn = row.snapshot ?? (await database.mealCheckIns.get(row.aggregateId));
+	const mealId = isRecord(checkIn) ? checkIn.mealId : null;
+	if (typeof mealId !== 'string' || !(await database.meals.get(mealId))) return false;
+	const sent = await database.outbox
+		.where('aggregateId')
+		.equals(mealId)
+		.filter(({ entityKind }) => entityKind === 'meal')
+		.toArray();
+	if (sent.length > 0) {
+		return sent.some(({ status }) => status === 'pending' || status === 'sending');
 	}
-	return misses;
+	// It has no change of its own, such as after an import, so it goes with the backfill.
+	const backfill = await database.backfillCheckpoints.get([row.scopeKind, row.scopeId, 'meal']);
+	return backfill?.state !== 'complete';
 };
 
-/** The receipts to apply. What the server misses can still arrive, so those refusals wait at first. */
-export const finalReceipts = (
+/** The server's answers to what was sent. */
+export interface Answers {
+	/** The receipts that count. */
+	readonly final: readonly MutationReceipt[];
+	/** How often the server missed something, for each row that is sent again because of it. */
+	readonly misses: ReadonlyMap<string, number>;
+}
+
+/** Sorts out the refusals that don't count yet: what the server misses can still arrive. */
+export const readAnswers = async (
+	database: MaalDatabase,
 	sent: readonly OutboxRecord[],
 	receipts: readonly MutationReceipt[]
-): MutationReceipt[] => {
-	const misses = missesOf(sent);
-	return receipts.filter(
-		(receipt) =>
-			!isMissingReference(receipt) ||
-			(misses.get(receipt.mutationId) ?? 0) >= MISSING_REFERENCE_TRIES
-	);
+): Promise<Answers> => {
+	const missing = new Set(receipts.filter(isMissingReference).map(({ mutationId }) => mutationId));
+	const refused = sent.filter(({ mutationId }) => missing.has(mutationId));
+	const misses = new Map<string, number>();
+	// The changes of one record count together, and a new one starts again.
+	for (const rows of Map.groupBy(refused, recordKey).values()) {
+		const before = Math.min(...rows.map((row) => row.missing ?? 0));
+		const count = (await waitsForOwnMeal(database, rows.at(-1)!)) ? before : before + 1;
+		if (count >= MISSING_REFERENCE_TRIES) continue;
+		for (const { mutationId } of rows) misses.set(mutationId, count);
+	}
+	return { final: receipts.filter(({ mutationId }) => !misses.has(mutationId)), misses };
 };
 
 /**
@@ -328,20 +354,19 @@ export const finalReceipts = (
 export const requeueUnanswered = async (
 	database: MaalDatabase,
 	sent: readonly OutboxRecord[],
-	receipts: readonly MutationReceipt[],
+	{ final, misses }: Answers,
 	now: Date,
 	backfillIntervalMs: number
 ): Promise<void> => {
-	const answered = new Set(finalReceipts(sent, receipts).map(({ mutationId }) => mutationId));
+	const answered = new Set(final.map(({ mutationId }) => mutationId));
 	const unanswered = sent.filter(({ mutationId }) => !answered.has(mutationId));
 	if (unanswered.length === 0) return;
 	await requeue(database, unanswered, now, backfillIntervalMs);
-	const misses = missesOf(sent);
-	const missed = new Set(receipts.filter(isMissingReference).map(({ mutationId }) => mutationId));
 	for (const { mutationId, backfill } of unanswered) {
 		if (backfill === true) await database.outbox.update(mutationId, { backfillWaiting: true });
-		if (!missed.has(mutationId)) continue;
-		const missing = misses.get(mutationId)!;
+		const missing = misses.get(mutationId);
+		// Without a miss that counts, the usual pause is right.
+		if (!missing) continue;
 		const pause = Math.max(backfill === true ? backfillIntervalMs : 0, 1_000 * 2 ** missing);
 		await database.outbox.update(mutationId, {
 			missing,

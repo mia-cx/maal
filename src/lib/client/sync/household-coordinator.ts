@@ -67,10 +67,10 @@ import {
 	deletionGroupFor,
 	dueRecords,
 	expandReceipts,
-	finalReceipts,
 	firstRejectionCode,
 	markSending,
 	pushIsolatingRejections,
+	readAnswers,
 	requeue,
 	requeueUnanswered,
 	retryDelay,
@@ -723,18 +723,23 @@ export const createHouseholdSyncCoordinator = (
 				})
 			);
 			const receipts = expandReceipts(planned, pushed.receipts);
-			const final = finalReceipts(sent, receipts);
-			await applyHouseholdMutationReceipts(options.database, options.householdId, final, now());
+			const answers = await readAnswers(options.database, sent, receipts);
+			await applyHouseholdMutationReceipts(
+				options.database,
+				options.householdId,
+				answers.final,
+				now()
+			);
 			await requeueUnanswered(
 				options.database,
 				sent,
-				receipts,
+				answers,
 				now(),
 				HOUSEHOLD_BACKFILL_INTERVAL_MS
 			);
 			return {
 				committedThrough: pushed.committedThrough,
-				rejectionCode: firstRejectionCode(final)
+				rejectionCode: firstRejectionCode(answers.final)
 			};
 		} catch (error) {
 			await requeue(options.database, sent, now(), HOUSEHOLD_BACKFILL_INTERVAL_MS);
@@ -780,16 +785,17 @@ export const createHouseholdSyncCoordinator = (
 					mutations: [...batch]
 				})
 			);
+			const answers = await readAnswers(options.database, prepared.rows, sent.receipts);
 			await applyHouseholdMutationReceipts(
 				options.database,
 				options.householdId,
-				finalReceipts(prepared.rows, sent.receipts),
+				answers.final,
 				now()
 			);
 			await requeueUnanswered(
 				options.database,
 				prepared.rows,
-				sent.receipts,
+				answers,
 				now(),
 				HOUSEHOLD_BACKFILL_INTERVAL_MS
 			);

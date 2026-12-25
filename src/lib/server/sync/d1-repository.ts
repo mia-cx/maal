@@ -24,6 +24,7 @@ import {
 	RECIPE_NOT_OWNED,
 	RECIPE_VERSION_IMMUTABLE,
 	RECORD_NOT_OWNED,
+	RECORD_NOT_STORABLE,
 	REFERENCE_MISSING,
 	USER_SYNC_ENTITY_KINDS,
 	type MutationReceipt,
@@ -50,6 +51,7 @@ import {
 	KEPT_FOOD_SQL,
 	activeHouseholdIds,
 	catalogRowFromD1,
+	namesMadeUpId,
 	refuseCatalogWrite
 } from './catalog.js';
 import {
@@ -1067,7 +1069,8 @@ export class D1UserSyncRepository implements UserSyncRepository {
 		const kept = await this.database
 			.prepare(
 				`SELECT * FROM (${KEPT_FOOD_SQL})
-				 UNION ALL SELECT ?3, ?4 WHERE ?3 IS NOT NULL
+				 UNION ALL SELECT ?3, COALESCE(?4, (SELECT food_household_id FROM user_food_preferences
+				  WHERE id = ?5 AND food_id = ?1 AND food_name = ?3)) WHERE ?3 IS NOT NULL
 				 UNION ALL SELECT food_name, food_household_id FROM user_food_preferences
 				  WHERE id = ?5 AND food_id = ?1
 				 LIMIT 1`
@@ -1185,6 +1188,14 @@ export class D1UserSyncRepository implements UserSyncRepository {
 			: decodedIncoming.aggregate;
 		if (content !== null && repeatsPartId(content as Record<string, unknown>)) {
 			return rejected(PART_ID_REPEATED);
+		}
+		if (
+			(isVersion || isRecipeCommit) &&
+			content !== null &&
+			isRecipeAggregate(content as StoredRecipe) &&
+			(await namesMadeUpId(this.database, content as unknown as RecipeAggregate))
+		) {
+			return rejected(RECORD_NOT_STORABLE);
 		}
 		if (isCatalogEntityKind(entityKind)) {
 			const refusal = await refuseCatalogWrite(

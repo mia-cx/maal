@@ -493,9 +493,9 @@ shared for review unless the person keeps it in the household. A new unit asks h
 an answer it is its own family and never converts.
 
 **IDs without a row.** Recipes, meals, and preferences name foods, units, and aliases without a foreign key.
-D1 and every device store the ID as it is, known or not. Where the row isn't there, the line shows its own
-words. When the row arrives later, the link works from then on. An ID never tells a name: that comes only from
-a row the reader receives.
+D1 and every device store the ID as it is, known or not, unless nothing can have it (§8.6). Where the row isn't
+there, the line shows its own words. When the row arrives later, the link works from then on. An ID never tells
+a name: that comes only from a row the reader receives.
 
 Preferences are personal or household records:
 
@@ -916,8 +916,11 @@ the next:
   doesn't have, such as a name for an unknown food. The answer is the same when another household has it. The
   Worker doesn't remember this one, because what is missing can still arrive. The device sends the record
   twelve times, with pauses that double, which takes a bit over an hour. Then the rejection counts, with a
-  notice. A new edit starts again.
-- `record_not_storable`: it breaks another rule of the schema, so D1 will never take it.
+  notice. A new edit starts again. A check-in doesn't count its tries while the device still has to send the
+  meal, because that can wait for its recipe as long as it takes.
+- `record_not_storable`: it breaks another rule of the schema, so D1 will never take it. So does a recipe or
+  meal with a damaged food or unit ID: one that is not random and did not ship with the app either. An import
+  drops such an ID, and the line keeps its own words.
 
 A request that is refused for one malformed record is halved until that record stands alone, in a push and in a
 backfill. Every other failure, such as an outage, fails the whole request, and the device retries all of it.

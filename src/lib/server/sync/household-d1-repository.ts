@@ -34,6 +34,7 @@ import {
 	CATALOG_ROW_NOT_EDITABLE,
 	PART_ID_REPEATED,
 	RECORD_NOT_OWNED,
+	RECORD_NOT_STORABLE,
 	REFERENCE_MISSING,
 	type MutationReceipt
 } from '$lib/sync/contracts.js';
@@ -109,6 +110,7 @@ import {
 	CATALOG_TABLE_COLUMNS,
 	activeMemberIds,
 	catalogRowFromD1,
+	namesMadeUpId,
 	readHouseholdCatalog,
 	refuseCatalogWrite
 } from './catalog.js';
@@ -1435,6 +1437,10 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 		}
 		if (input.mutation.entityKind === 'meal') {
 			if (repeatsPartId(decodedIncoming.aggregate)) return rejected(PART_ID_REPEATED);
+			const meal = decodedIncoming.aggregate as unknown as StoredMeal;
+			if (isMealAggregate(meal) && (await namesMadeUpId(this.database, meal))) {
+				return rejected(RECORD_NOT_STORABLE);
+			}
 		}
 		// Read the head before the tombstone: a deletion committing in between moves the head, so the
 		// guarded batch retries and the revival decision sees it.
