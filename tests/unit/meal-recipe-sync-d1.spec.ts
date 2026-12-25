@@ -2035,6 +2035,126 @@ describe('what outlives a purged household whose unit it used', () => {
 			]);
 		});
 
+		test('gets the name of that food, and only one its person could see', async () => {
+			const minute = (value: number) => new Date(Date.UTC(2026, 7, 21, 12, value)).toISOString();
+			const joined = (userId: string, household: string) =>
+				d1
+					.prepare(
+						`INSERT INTO household_memberships (membership_id, household_id, workos_user_id,
+						  role_slug, permissions, status, workos_created_at, last_verified_at, updated_at)
+						 VALUES (?1 || ?2, ?2, ?1, 'member', '[]', 'active', ?3, ?3, ?3)`
+					)
+					.bind(userId, household, minute(0));
+			await storeExpiredHousehold(
+				"INSERT INTO households (household_id, name) VALUES ('org_other', 'Other')"
+			);
+			await d1.batch([
+				joined(alice.userId, 'org_gone'),
+				joined(bob.userId, 'org_gone'),
+				joined(bob.userId, 'org_other')
+			]);
+			/** Bob gives a food of the household a name. His clock is an hour slow. */
+			const name = async (household: string, alias: string, at: number, food?: string) => {
+				const id = food ?? uuidv7();
+				const slow = minute(at - 60) as `${string}Z`;
+				const common = { ...crispRow, householdId: household, createdAt: slow, updatedAt: slow };
+				const rows = [
+					...(food ? [] : [['food', { ...common, id, mergedIntoId: null }] as const]),
+					[
+						'foodAlias',
+						{
+							...common,
+							id: `name of ${id}`,
+							foodId: id,
+							alias,
+							pluralAlias: null,
+							locale: 'en',
+							sourceDomain: null,
+							defaultForLocale: true
+						}
+					] as const
+				];
+				for (const [entityKind, aggregate] of rows) {
+					const receipt = await new D1HouseholdSyncRepository(d1).commit({
+						householdId: household,
+						actorUserId: bob.userId,
+						deviceId: MCP_TEST_DEVICE,
+						mutation: {
+							schemaVersion: CURRENT_SCHEMA_VERSION,
+							mutationId: uuidv7(),
+							originDeviceId: MCP_TEST_DEVICE,
+							entityKind,
+							entityId: aggregate.id,
+							conflictGroups: ['row'],
+							operation: 'upsert',
+							occurredAt: slow,
+							aggregate
+						},
+						mode: 'live',
+						receivedAt: minute(at)
+					});
+					expect(receipt.status).toBe('accepted');
+				}
+				return id;
+			};
+			await name('org_gone', 'Apple mix', 1);
+			const crisp = await name('org_gone', 'Peanut crisp', 2);
+			const dip = await name('org_gone', 'Sesame dip', 3);
+			const sauce = await name('org_gone', 'Old sauce', 4);
+			await name('org_other', 'Almond bar', 5);
+			const bar = await name('org_other', 'Cashew bar', 6);
+			await d1
+				.prepare(
+					`UPDATE household_memberships SET status = 'revoked', updated_at = ?
+					 WHERE household_id = 'org_gone' AND workos_user_id = ?`
+				)
+				.bind(minute(10), alice.userId)
+				.run();
+			// After Alice left. She can know the ID from a recipe that Bob shared with her.
+			const cake = await name('org_gone', 'Birthday cake', 20);
+			await name('org_gone', 'Secret sauce', 21, sauce);
+			const noted = [
+				...[crisp, dip, sauce, cake].map((food) => [alice.userId, food] as const),
+				...[dip, bar].map((food) => [bob.userId, food] as const)
+			];
+			for (const [workosUserId, foodId] of noted) {
+				const now = new Date().toISOString() as `${string}Z`;
+				await port().writeUserFoodPreference({
+					actorUserId: workosUserId,
+					aggregate: {
+						id: uuidv7(),
+						workosUserId,
+						foodId,
+						preference: 'disallowed',
+						reason: 'Allergy',
+						schemaVersion: 1,
+						revision: 0,
+						createdAt: now,
+						updatedAt: now,
+						deletedAt: null,
+						conflictClocks: {}
+					}
+				});
+			}
+			// As they were stored before preferences had names.
+			await d1.prepare('UPDATE user_food_preferences SET food_name = NULL').run();
+
+			await expect(purge()).resolves.toMatchObject({ purged: ['org_gone'] });
+
+			const names = async (userId: string) =>
+				Object.fromEntries(
+					(await avoided(userId)).map(({ foodId, foodName }) => [foodId, foodName])
+				);
+			await expect(names(alice.userId)).resolves.toEqual({
+				[crisp]: 'Peanut crisp',
+				[dip]: 'Sesame dip',
+				[sauce]: null,
+				[cake]: null
+			});
+			// The other household is still there, and so is its food.
+			await expect(names(bob.userId)).resolves.toEqual({ [dip]: 'Sesame dip', [bar]: null });
+		});
+
 		test('tells its name to nobody from outside the household', async () => {
 			const phone = await openDevice(bob);
 			await storeCrisp(alice.userId);

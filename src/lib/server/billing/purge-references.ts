@@ -54,8 +54,8 @@ const RECIPES_TO_RELEASE = `FROM recipes a
 const MEALS_TO_RELEASE = `FROM meals a
 	WHERE a.household_id <> ?1 AND ${usesOwned('meal')} AND ${isSynced('meal')}`;
 
-/** A former member can have noted a food too, and knows its name from then. */
-const NOTED_FOOD_NAME = keptFoodNameSql('a.food_id', 'a.workos_user_id');
+/** The name of the food in preference `a`. A former member can have noted one too. */
+const NOTED_FOOD_NAME = keptFoodNameSql('a.food_id', 'a.workos_user_id', { formerMembers: true });
 const PREFERENCES_TO_NAME = `FROM user_food_preferences a WHERE a.food_name IS NULL
 	AND a.food_id IN (SELECT id FROM foods WHERE household_id = ?1) AND ${NOTED_FOOD_NAME} IS NOT NULL`;
 

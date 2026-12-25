@@ -109,15 +109,33 @@ const readUsedRows = async (
 };
 
 /**
- * SQL for the name that a household gave a food it keeps to itself, or null. Only for someone with a
- * membership there that `membership` accepts: others can meet the food's ID in a recipe, and may not
- * learn its name.
+ * SQL for the name that a household gave a food it keeps to itself, or null. Only for its members, and
+ * with `formerMembers` also for someone who left after D1 got that name. Anyone else can meet the
+ * food's ID in a recipe, and may not learn its name.
+ *
+ * `foodId` and `userId` are binds, or columns with the alias of the caller's table. The tables in here
+ * have names of their own, because a caller's `a.food_id` would mean the wrong table in a subquery
+ * that has an `a` too.
  */
-export const keptFoodNameSql = (foodId: string, userId: string, membership = '1 = 1'): string =>
-	`(SELECT a.alias FROM food_aliases a JOIN foods f ON f.id = a.food_id
-	  JOIN household_memberships m ON m.household_id = f.household_id
-	  WHERE f.id = ${foodId} AND a.deleted_at IS NULL AND m.workos_user_id = ${userId}
-	  AND ${membership} ORDER BY a.default_for_locale DESC, a.created_at, a.id LIMIT 1)`;
+export const keptFoodNameSql = (
+	foodId: string,
+	userId: string,
+	{ formerMembers = false } = {}
+): string =>
+	`(SELECT kept_name.alias FROM food_aliases kept_name
+	  JOIN foods kept_food ON kept_food.id = kept_name.food_id
+	  JOIN household_memberships kept_by ON kept_by.household_id = kept_food.household_id
+	  WHERE kept_name.food_id = ${foodId} AND kept_name.deleted_at IS NULL
+	  AND kept_by.workos_user_id = ${userId} AND (kept_by.status = 'active'${
+			formerMembers
+				? ` OR kept_by.updated_at >= COALESCE((SELECT MAX(kept_change.winning_received_at)
+			 FROM sync_entity_versions kept_change WHERE kept_change.audience_kind = 'household'
+			 AND kept_change.audience_id = kept_food.household_id
+			 AND kept_change.entity_kind = 'foodAlias'
+			 AND kept_change.entity_id = kept_name.id), kept_name.updated_at)`
+				: ''
+		})
+	  ORDER BY kept_name.default_for_locale DESC, kept_name.created_at, kept_name.id LIMIT 1)`;
 
 /** The foods and units a catalog row says something about, or is based on. */
 const describedRows = (kind: CatalogEntityKind, row: CatalogRow) => {
@@ -347,7 +365,7 @@ const USED_FOODS = `${used('food_id', 'foodId')}
 
 /** Rows about a food or unit in review that is in use, from the person who submitted it. */
 const fromSubmitterOf = (table: 'units' | 'foods', reference: string, used: string): string =>
-	`EXISTS (SELECT 1 FROM ${table} parent WHERE parent.id = ${reference}
+	`EXISTS (SELECT 1 FROM ${table} parent WHERE parent.id = shared.${reference}
 	  AND parent.status = 'in_review' AND parent.household_id IS NULL AND parent.id IN (${used})
 	  AND parent.submitted_by_user_id IS shared.submitted_by_user_id)`;
 

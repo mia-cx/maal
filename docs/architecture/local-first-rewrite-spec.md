@@ -202,11 +202,11 @@ units, whatever their role there. Without a plan or grant, nothing syncs.
   out and keeps the words, so its history, its devices, and its row agree. The change starts from the record as
   it is, and when it can't be written the purge goes on the next night. A recipe line that loses its food or
   unit gets a new ID, so a device keeps its own links only on the other lines. A food preference that lacks its
-  food's name gets it first (§5.5). The names and units are deleted only when nothing that syncs needs them any
-  more, checked in the same batch. Otherwise that also waits for the next night. Of a food, only its ID stays,
-  marked as deleted and without a household, so a preference that a device changed or made before still lands.
-  A household that waits goes behind those that don't, and the purge logs how many records it waits for, and
-  since when.
+  food's name gets it first (§5.5), unless its person had left before the food got that name. The names and
+  units are deleted only when nothing that syncs needs them any more, checked in the same batch. Otherwise that
+  also waits for the next night. Of a food, only its ID stays, marked as deleted and without a household, so a
+  preference that a device changed or made before still lands. A household that waits goes behind those that
+  don't, and the purge logs how many records it waits for, and since when.
 - **Delete account:** someone who pays for a household cancels or transfers billing first, and the only admin
   of other members appoints another. The account then enters 30-day recoverable deletion. Only its
   `account_deletion_requests` row changes, so a restore brings back everything. Every authenticated route
