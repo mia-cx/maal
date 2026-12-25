@@ -1,5 +1,6 @@
 import { Data, Schema } from 'effect';
 
+import { AccountDeletionSchema } from '$lib/domain/account-deletion.js';
 import { UtcInstantSchema } from '$lib/domain/contracts/primitives.js';
 import { HouseholdDiscoveryEntrySchema } from '$lib/domain/household/administration.js';
 
@@ -33,7 +34,8 @@ export const AuthenticatedAuthSlotMetadata = Schema.Struct({
 	verifiedAt: UtcInstantSchema,
 	freshAuthentication: Schema.optional(Schema.Literal(true)),
 	pinResetNonce: Schema.optional(AuthSlotId),
-	households: Schema.optional(Schema.Array(HouseholdDiscoveryEntrySchema))
+	households: Schema.optional(Schema.Array(HouseholdDiscoveryEntrySchema)),
+	accountDeletion: Schema.optional(AccountDeletionSchema)
 });
 export type AuthenticatedAuthSlotMetadata = typeof AuthenticatedAuthSlotMetadata.Type;
 

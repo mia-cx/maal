@@ -12,13 +12,19 @@ export const languageOf = (locale: string): string => {
 	return language === 'nb' ? 'no' : language;
 };
 
-/** Locales to look for a name in, best first: `nl-BE`, `nl`, `nl-NL`, then `en-US`. */
+/** Locales to look for a name in, best first: `nl-BE`, `nl`, `nl-NL`, then `en-US`. `nb` adds `no`. */
 export const localeFallbacks = (locale: string): string[] => {
 	try {
 		const parsed = new Intl.Locale(locale);
 		const { region } = new Intl.Locale(parsed.language).maximize();
 		return [
-			...new Set([parsed.toString(), parsed.language, `${parsed.language}-${region}`, 'en-US'])
+			...new Set([
+				parsed.toString(),
+				parsed.language,
+				languageOf(parsed.language),
+				`${parsed.language}-${region}`,
+				'en-US'
+			])
 		];
 	} catch {
 		return ['en-US'];

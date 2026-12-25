@@ -1,8 +1,8 @@
 {
-  "id": "6d444fcf-0548-4094-b497-89fdca263ee9",
-  "prevId": "8a374a36-6bcd-4a9e-bd97-e793a36c867a",
   "version": "6",
   "dialect": "sqlite",
+  "id": "1475e952-a701-460f-9847-253dcd89d2bb",
+  "prevId": "8a374a36-6bcd-4a9e-bd97-e793a36c867a",
   "tables": {
     "household_appliances": {
       "name": "household_appliances",
@@ -97,15 +97,15 @@
         "household_appliances_household_id_households_household_id_fk": {
           "name": "household_appliances_household_id_households_household_id_fk",
           "tableFrom": "household_appliances",
+          "tableTo": "households",
           "columnsFrom": [
             "household_id"
           ],
-          "tableTo": "households",
           "columnsTo": [
             "household_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -222,28 +222,28 @@
         "household_invites_household_id_households_household_id_fk": {
           "name": "household_invites_household_id_households_household_id_fk",
           "tableFrom": "household_invites",
+          "tableTo": "households",
           "columnsFrom": [
             "household_id"
           ],
-          "tableTo": "households",
           "columnsTo": [
             "household_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "household_invites_created_by_user_id_users_workos_user_id_fk": {
           "name": "household_invites_created_by_user_id_users_workos_user_id_fk",
           "tableFrom": "household_invites",
+          "tableTo": "users",
           "columnsFrom": [
             "created_by_user_id"
           ],
-          "tableTo": "users",
           "columnsTo": [
             "workos_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -313,15 +313,15 @@
         "household_membership_mutation_locks_household_id_households_household_id_fk": {
           "name": "household_membership_mutation_locks_household_id_households_household_id_fk",
           "tableFrom": "household_membership_mutation_locks",
+          "tableTo": "households",
           "columnsFrom": [
             "household_id"
           ],
-          "tableTo": "households",
           "columnsTo": [
             "household_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -434,28 +434,28 @@
         "household_memberships_household_id_households_household_id_fk": {
           "name": "household_memberships_household_id_households_household_id_fk",
           "tableFrom": "household_memberships",
+          "tableTo": "households",
           "columnsFrom": [
             "household_id"
           ],
-          "tableTo": "households",
           "columnsTo": [
             "household_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "household_memberships_workos_user_id_users_workos_user_id_fk": {
           "name": "household_memberships_workos_user_id_users_workos_user_id_fk",
           "tableFrom": "household_memberships",
+          "tableTo": "users",
           "columnsFrom": [
             "workos_user_id"
           ],
-          "tableTo": "users",
           "columnsTo": [
             "workos_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -587,15 +587,15 @@
         "households_created_by_user_id_users_workos_user_id_fk": {
           "name": "households_created_by_user_id_users_workos_user_id_fk",
           "tableFrom": "households",
+          "tableTo": "users",
           "columnsFrom": [
             "created_by_user_id"
           ],
-          "tableTo": "users",
           "columnsTo": [
             "workos_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -768,15 +768,15 @@
         "meal_appliance_requirements_meal_id_meals_id_fk": {
           "name": "meal_appliance_requirements_meal_id_meals_id_fk",
           "tableFrom": "meal_appliance_requirements",
+          "tableTo": "meals",
           "columnsFrom": [
             "meal_id"
           ],
-          "tableTo": "meals",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -930,41 +930,41 @@
         "meal_check_ins_household_id_households_household_id_fk": {
           "name": "meal_check_ins_household_id_households_household_id_fk",
           "tableFrom": "meal_check_ins",
+          "tableTo": "households",
           "columnsFrom": [
             "household_id"
           ],
-          "tableTo": "households",
           "columnsTo": [
             "household_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "meal_check_ins_reporter_user_id_users_workos_user_id_fk": {
           "name": "meal_check_ins_reporter_user_id_users_workos_user_id_fk",
           "tableFrom": "meal_check_ins",
+          "tableTo": "users",
           "columnsFrom": [
             "reporter_user_id"
           ],
-          "tableTo": "users",
           "columnsTo": [
             "workos_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "meal_check_ins_meal_id_meals_id_fk": {
           "name": "meal_check_ins_meal_id_meals_id_fk",
           "tableFrom": "meal_check_ins",
+          "tableTo": "meals",
           "columnsFrom": [
             "meal_id"
           ],
-          "tableTo": "meals",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1070,15 +1070,15 @@
         "meal_classifications_meal_id_meals_id_fk": {
           "name": "meal_classifications_meal_id_meals_id_fk",
           "tableFrom": "meal_classifications",
+          "tableTo": "meals",
           "columnsFrom": [
             "meal_id"
           ],
-          "tableTo": "meals",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1227,43 +1227,43 @@
         "meal_ingredients_meal_id_meals_id_fk": {
           "name": "meal_ingredients_meal_id_meals_id_fk",
           "tableFrom": "meal_ingredients",
+          "tableTo": "meals",
           "columnsFrom": [
             "meal_id"
           ],
-          "tableTo": "meals",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "meal_ingredients_food_id_foods_id_fk": {
           "name": "meal_ingredients_food_id_foods_id_fk",
           "tableFrom": "meal_ingredients",
+          "tableTo": "foods",
           "columnsFrom": [
             "food_id"
           ],
-          "tableTo": "foods",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         },
         "meal_ingredients_unit_base_fk": {
           "name": "meal_ingredients_unit_base_fk",
           "tableFrom": "meal_ingredients",
+          "tableTo": "units",
           "columnsFrom": [
             "unit_id",
             "base_unit_id"
           ],
-          "tableTo": "units",
           "columnsTo": [
             "id",
             "base_unit_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1375,30 +1375,30 @@
         "meal_instruction_events_meal_instruction_id_meal_instructions_id_fk": {
           "name": "meal_instruction_events_meal_instruction_id_meal_instructions_id_fk",
           "tableFrom": "meal_instruction_events",
+          "tableTo": "meal_instructions",
           "columnsFrom": [
             "meal_instruction_id"
           ],
-          "tableTo": "meal_instructions",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "meal_instruction_events_unit_base_fk": {
           "name": "meal_instruction_events_unit_base_fk",
           "tableFrom": "meal_instruction_events",
+          "tableTo": "units",
           "columnsFrom": [
             "unit_id",
             "base_unit_id"
           ],
-          "tableTo": "units",
           "columnsTo": [
             "id",
             "base_unit_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1509,15 +1509,15 @@
         "meal_instructions_meal_id_meals_id_fk": {
           "name": "meal_instructions_meal_id_meals_id_fk",
           "tableFrom": "meal_instructions",
+          "tableTo": "meals",
           "columnsFrom": [
             "meal_id"
           ],
-          "tableTo": "meals",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1630,15 +1630,15 @@
         "meal_media_meal_id_meals_id_fk": {
           "name": "meal_media_meal_id_meals_id_fk",
           "tableFrom": "meal_media",
+          "tableTo": "meals",
           "columnsFrom": [
             "meal_id"
           ],
-          "tableTo": "meals",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1771,30 +1771,30 @@
         "meal_nutrition_facts_meal_id_meals_id_fk": {
           "name": "meal_nutrition_facts_meal_id_meals_id_fk",
           "tableFrom": "meal_nutrition_facts",
+          "tableTo": "meals",
           "columnsFrom": [
             "meal_id"
           ],
-          "tableTo": "meals",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "meal_nutrition_facts_unit_base_fk": {
           "name": "meal_nutrition_facts_unit_base_fk",
           "tableFrom": "meal_nutrition_facts",
+          "tableTo": "units",
           "columnsFrom": [
             "unit_id",
             "base_unit_id"
           ],
-          "tableTo": "units",
           "columnsTo": [
             "id",
             "base_unit_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -2161,41 +2161,41 @@
         "meals_household_id_households_household_id_fk": {
           "name": "meals_household_id_households_household_id_fk",
           "tableFrom": "meals",
+          "tableTo": "households",
           "columnsFrom": [
             "household_id"
           ],
-          "tableTo": "households",
           "columnsTo": [
             "household_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "meals_source_recipe_id_recipes_id_fk": {
           "name": "meals_source_recipe_id_recipes_id_fk",
           "tableFrom": "meals",
+          "tableTo": "recipes",
           "columnsFrom": [
             "source_recipe_id"
           ],
-          "tableTo": "recipes",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         },
         "meals_planned_cook_user_id_users_workos_user_id_fk": {
           "name": "meals_planned_cook_user_id_users_workos_user_id_fk",
           "tableFrom": "meals",
+          "tableTo": "users",
           "columnsFrom": [
             "planned_cook_user_id"
           ],
-          "tableTo": "users",
           "columnsTo": [
             "workos_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -2236,6 +2236,58 @@
         "meals_nutrition_confidence_range": {
           "name": "meals_nutrition_confidence_range",
           "value": "\"meals\".\"nutrition_confidence\" IS NULL OR (\"meals\".\"nutrition_confidence\" >= 0 AND \"meals\".\"nutrition_confidence\" <= 1)"
+        }
+      }
+    },
+    "account_deletion_requests": {
+      "name": "account_deletion_requests",
+      "columns": {
+        "workos_user_id": {
+          "name": "workos_user_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "state": {
+          "name": "state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "requested_at": {
+          "name": "requested_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "recoverable_until": {
+          "name": "recoverable_until",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "account_deletion_requests_recovery_idx": {
+          "name": "account_deletion_requests_recovery_idx",
+          "columns": [
+            "state",
+            "recoverable_until"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "account_deletion_requests_state_check": {
+          "name": "account_deletion_requests_state_check",
+          "value": "\"account_deletion_requests\".\"state\" IN ('recoverable', 'purging')"
         }
       }
     },
@@ -2459,28 +2511,28 @@
         "billing_subscriptions_household_id_households_household_id_fk": {
           "name": "billing_subscriptions_household_id_households_household_id_fk",
           "tableFrom": "billing_subscriptions",
+          "tableTo": "households",
           "columnsFrom": [
             "household_id"
           ],
-          "tableTo": "households",
           "columnsTo": [
             "household_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "billing_subscriptions_subscriber_user_id_users_workos_user_id_fk": {
           "name": "billing_subscriptions_subscriber_user_id_users_workos_user_id_fk",
           "tableFrom": "billing_subscriptions",
+          "tableTo": "users",
           "columnsFrom": [
             "subscriber_user_id"
           ],
-          "tableTo": "users",
           "columnsTo": [
             "workos_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -2744,28 +2796,28 @@
         "mcp_key_households_key_id_mcp_keys_id_fk": {
           "name": "mcp_key_households_key_id_mcp_keys_id_fk",
           "tableFrom": "mcp_key_households",
+          "tableTo": "mcp_keys",
           "columnsFrom": [
             "key_id"
           ],
-          "tableTo": "mcp_keys",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "mcp_key_households_household_id_households_household_id_fk": {
           "name": "mcp_key_households_household_id_households_household_id_fk",
           "tableFrom": "mcp_key_households",
+          "tableTo": "households",
           "columnsFrom": [
             "household_id"
           ],
-          "tableTo": "households",
           "columnsTo": [
             "household_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -2882,15 +2934,15 @@
         "mcp_keys_owner_user_id_users_workos_user_id_fk": {
           "name": "mcp_keys_owner_user_id_users_workos_user_id_fk",
           "tableFrom": "mcp_keys",
+          "tableTo": "users",
           "columnsFrom": [
             "owner_user_id"
           ],
-          "tableTo": "users",
           "columnsTo": [
             "workos_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -3244,15 +3296,15 @@
         "sync_devices_workos_user_id_users_workos_user_id_fk": {
           "name": "sync_devices_workos_user_id_users_workos_user_id_fk",
           "tableFrom": "sync_devices",
+          "tableTo": "users",
           "columnsFrom": [
             "workos_user_id"
           ],
-          "tableTo": "users",
           "columnsTo": [
             "workos_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -3772,15 +3824,15 @@
         "recipe_appliance_requirements_recipe_id_recipes_id_fk": {
           "name": "recipe_appliance_requirements_recipe_id_recipes_id_fk",
           "tableFrom": "recipe_appliance_requirements",
+          "tableTo": "recipes",
           "columnsFrom": [
             "recipe_id"
           ],
-          "tableTo": "recipes",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -3886,15 +3938,15 @@
         "recipe_classifications_recipe_id_recipes_id_fk": {
           "name": "recipe_classifications_recipe_id_recipes_id_fk",
           "tableFrom": "recipe_classifications",
+          "tableTo": "recipes",
           "columnsFrom": [
             "recipe_id"
           ],
-          "tableTo": "recipes",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -4043,43 +4095,43 @@
         "recipe_ingredients_recipe_id_recipes_id_fk": {
           "name": "recipe_ingredients_recipe_id_recipes_id_fk",
           "tableFrom": "recipe_ingredients",
+          "tableTo": "recipes",
           "columnsFrom": [
             "recipe_id"
           ],
-          "tableTo": "recipes",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "recipe_ingredients_food_id_foods_id_fk": {
           "name": "recipe_ingredients_food_id_foods_id_fk",
           "tableFrom": "recipe_ingredients",
+          "tableTo": "foods",
           "columnsFrom": [
             "food_id"
           ],
-          "tableTo": "foods",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         },
         "recipe_ingredients_unit_base_fk": {
           "name": "recipe_ingredients_unit_base_fk",
           "tableFrom": "recipe_ingredients",
+          "tableTo": "units",
           "columnsFrom": [
             "unit_id",
             "base_unit_id"
           ],
-          "tableTo": "units",
           "columnsTo": [
             "id",
             "base_unit_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -4199,30 +4251,30 @@
         "recipe_instruction_events_recipe_instruction_id_recipe_instructions_id_fk": {
           "name": "recipe_instruction_events_recipe_instruction_id_recipe_instructions_id_fk",
           "tableFrom": "recipe_instruction_events",
+          "tableTo": "recipe_instructions",
           "columnsFrom": [
             "recipe_instruction_id"
           ],
-          "tableTo": "recipe_instructions",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "recipe_instruction_events_unit_base_fk": {
           "name": "recipe_instruction_events_unit_base_fk",
           "tableFrom": "recipe_instruction_events",
+          "tableTo": "units",
           "columnsFrom": [
             "unit_id",
             "base_unit_id"
           ],
-          "tableTo": "units",
           "columnsTo": [
             "id",
             "base_unit_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -4340,15 +4392,15 @@
         "recipe_instructions_recipe_id_recipes_id_fk": {
           "name": "recipe_instructions_recipe_id_recipes_id_fk",
           "tableFrom": "recipe_instructions",
+          "tableTo": "recipes",
           "columnsFrom": [
             "recipe_id"
           ],
-          "tableTo": "recipes",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -4461,15 +4513,15 @@
         "recipe_media_recipe_id_recipes_id_fk": {
           "name": "recipe_media_recipe_id_recipes_id_fk",
           "tableFrom": "recipe_media",
+          "tableTo": "recipes",
           "columnsFrom": [
             "recipe_id"
           ],
-          "tableTo": "recipes",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -4602,30 +4654,30 @@
         "recipe_nutrition_facts_recipe_id_recipes_id_fk": {
           "name": "recipe_nutrition_facts_recipe_id_recipes_id_fk",
           "tableFrom": "recipe_nutrition_facts",
+          "tableTo": "recipes",
           "columnsFrom": [
             "recipe_id"
           ],
-          "tableTo": "recipes",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "recipe_nutrition_facts_unit_base_fk": {
           "name": "recipe_nutrition_facts_unit_base_fk",
           "tableFrom": "recipe_nutrition_facts",
+          "tableTo": "units",
           "columnsFrom": [
             "unit_id",
             "base_unit_id"
           ],
-          "tableTo": "units",
           "columnsTo": [
             "id",
             "base_unit_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -4744,15 +4796,15 @@
         "recipe_versions_owner_user_id_users_workos_user_id_fk": {
           "name": "recipe_versions_owner_user_id_users_workos_user_id_fk",
           "tableFrom": "recipe_versions",
+          "tableTo": "users",
           "columnsFrom": [
             "owner_user_id"
           ],
-          "tableTo": "users",
           "columnsTo": [
             "workos_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -5034,28 +5086,28 @@
         "recipes_owner_user_id_users_workos_user_id_fk": {
           "name": "recipes_owner_user_id_users_workos_user_id_fk",
           "tableFrom": "recipes",
+          "tableTo": "users",
           "columnsFrom": [
             "owner_user_id"
           ],
-          "tableTo": "users",
           "columnsTo": [
             "workos_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "recipes_saved_from_household_id_households_household_id_fk": {
           "name": "recipes_saved_from_household_id_households_household_id_fk",
           "tableFrom": "recipes",
+          "tableTo": "households",
           "columnsFrom": [
             "saved_from_household_id"
           ],
-          "tableTo": "households",
           "columnsTo": [
             "household_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -5226,8 +5278,8 @@
             "food_id",
             "locale"
           ],
-          "where": "\"food_aliases\".\"default_for_locale\" = 1 AND \"food_aliases\".\"source_domain\" IS NULL AND \"food_aliases\".\"status\" = 'in_production'",
-          "isUnique": true
+          "isUnique": true,
+          "where": "\"food_aliases\".\"default_for_locale\" = 1 AND \"food_aliases\".\"source_domain\" IS NULL AND \"food_aliases\".\"status\" = 'in_production'"
         },
         "food_aliases_food_idx": {
           "name": "food_aliases_food_idx",
@@ -5257,56 +5309,56 @@
         "food_aliases_food_id_foods_id_fk": {
           "name": "food_aliases_food_id_foods_id_fk",
           "tableFrom": "food_aliases",
+          "tableTo": "foods",
           "columnsFrom": [
             "food_id"
           ],
-          "tableTo": "foods",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "food_aliases_submitted_by_user_id_users_workos_user_id_fk": {
           "name": "food_aliases_submitted_by_user_id_users_workos_user_id_fk",
           "tableFrom": "food_aliases",
+          "tableTo": "users",
           "columnsFrom": [
             "submitted_by_user_id"
           ],
-          "tableTo": "users",
           "columnsTo": [
             "workos_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         },
         "food_aliases_corrects_id_food_aliases_id_fk": {
           "name": "food_aliases_corrects_id_food_aliases_id_fk",
           "tableFrom": "food_aliases",
+          "tableTo": "food_aliases",
           "columnsFrom": [
             "corrects_id"
           ],
-          "tableTo": "food_aliases",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "food_aliases_default_measure_unit_base_fk": {
           "name": "food_aliases_default_measure_unit_base_fk",
           "tableFrom": "food_aliases",
+          "tableTo": "units",
           "columnsFrom": [
             "default_measure_unit_id",
             "default_measure_base_unit_id"
           ],
-          "tableTo": "units",
           "columnsTo": [
             "id",
             "base_unit_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -5441,8 +5493,8 @@
             "food_id",
             "unit_id"
           ],
-          "where": "\"food_weights\".\"status\" = 'in_production'",
-          "isUnique": true
+          "isUnique": true,
+          "where": "\"food_weights\".\"status\" = 'in_production'"
         },
         "food_weights_food_idx": {
           "name": "food_weights_food_idx",
@@ -5463,54 +5515,54 @@
         "food_weights_food_id_foods_id_fk": {
           "name": "food_weights_food_id_foods_id_fk",
           "tableFrom": "food_weights",
+          "tableTo": "foods",
           "columnsFrom": [
             "food_id"
           ],
-          "tableTo": "foods",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "food_weights_unit_id_units_id_fk": {
           "name": "food_weights_unit_id_units_id_fk",
           "tableFrom": "food_weights",
+          "tableTo": "units",
           "columnsFrom": [
             "unit_id"
           ],
-          "tableTo": "units",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "food_weights_submitted_by_user_id_users_workos_user_id_fk": {
           "name": "food_weights_submitted_by_user_id_users_workos_user_id_fk",
           "tableFrom": "food_weights",
+          "tableTo": "users",
           "columnsFrom": [
             "submitted_by_user_id"
           ],
-          "tableTo": "users",
           "columnsTo": [
             "workos_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         },
         "food_weights_corrects_id_food_weights_id_fk": {
           "name": "food_weights_corrects_id_food_weights_id_fk",
           "tableFrom": "food_weights",
+          "tableTo": "food_weights",
           "columnsFrom": [
             "corrects_id"
           ],
-          "tableTo": "food_weights",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -5654,56 +5706,56 @@
         "foods_merged_into_id_foods_id_fk": {
           "name": "foods_merged_into_id_foods_id_fk",
           "tableFrom": "foods",
+          "tableTo": "foods",
           "columnsFrom": [
             "merged_into_id"
           ],
-          "tableTo": "foods",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         },
         "foods_submitted_by_user_id_users_workos_user_id_fk": {
           "name": "foods_submitted_by_user_id_users_workos_user_id_fk",
           "tableFrom": "foods",
+          "tableTo": "users",
           "columnsFrom": [
             "submitted_by_user_id"
           ],
-          "tableTo": "users",
           "columnsTo": [
             "workos_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         },
         "foods_corrects_id_foods_id_fk": {
           "name": "foods_corrects_id_foods_id_fk",
           "tableFrom": "foods",
+          "tableTo": "foods",
           "columnsFrom": [
             "corrects_id"
           ],
-          "tableTo": "foods",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "foods_default_measure_unit_base_fk": {
           "name": "foods_default_measure_unit_base_fk",
           "tableFrom": "foods",
+          "tableTo": "units",
           "columnsFrom": [
             "default_measure_unit_id",
             "default_measure_base_unit_id"
           ],
-          "tableTo": "units",
           "columnsTo": [
             "id",
             "base_unit_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -5838,56 +5890,56 @@
         "household_food_display_overrides_household_id_households_household_id_fk": {
           "name": "household_food_display_overrides_household_id_households_household_id_fk",
           "tableFrom": "household_food_display_overrides",
+          "tableTo": "households",
           "columnsFrom": [
             "household_id"
           ],
-          "tableTo": "households",
           "columnsTo": [
             "household_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "household_food_display_overrides_food_id_foods_id_fk": {
           "name": "household_food_display_overrides_food_id_foods_id_fk",
           "tableFrom": "household_food_display_overrides",
+          "tableTo": "foods",
           "columnsFrom": [
             "food_id"
           ],
-          "tableTo": "foods",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "household_food_display_overrides_preferred_food_alias_id_food_aliases_id_fk": {
           "name": "household_food_display_overrides_preferred_food_alias_id_food_aliases_id_fk",
           "tableFrom": "household_food_display_overrides",
+          "tableTo": "food_aliases",
           "columnsFrom": [
             "preferred_food_alias_id"
           ],
-          "tableTo": "food_aliases",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         },
         "household_food_display_preferences_measure_fk": {
           "name": "household_food_display_preferences_measure_fk",
           "tableFrom": "household_food_display_overrides",
+          "tableTo": "units",
           "columnsFrom": [
             "preferred_measure_unit_id",
             "preferred_measure_base_unit_id"
           ],
-          "tableTo": "units",
           "columnsTo": [
             "id",
             "base_unit_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -5999,43 +6051,43 @@
         "household_unit_display_overrides_household_id_households_household_id_fk": {
           "name": "household_unit_display_overrides_household_id_households_household_id_fk",
           "tableFrom": "household_unit_display_overrides",
+          "tableTo": "households",
           "columnsFrom": [
             "household_id"
           ],
-          "tableTo": "households",
           "columnsTo": [
             "household_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "household_unit_display_overrides_preferred_unit_alias_id_unit_aliases_id_fk": {
           "name": "household_unit_display_overrides_preferred_unit_alias_id_unit_aliases_id_fk",
           "tableFrom": "household_unit_display_overrides",
+          "tableTo": "unit_aliases",
           "columnsFrom": [
             "preferred_unit_alias_id"
           ],
-          "tableTo": "unit_aliases",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         },
         "household_unit_display_preferences_preferred_unit_fk": {
           "name": "household_unit_display_preferences_preferred_unit_fk",
           "tableFrom": "household_unit_display_overrides",
+          "tableTo": "units",
           "columnsFrom": [
             "preferred_unit_id",
             "base_unit_id"
           ],
-          "tableTo": "units",
           "columnsTo": [
             "id",
             "base_unit_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -6178,8 +6230,8 @@
             "base_unit_id",
             "locale"
           ],
-          "where": "\"unit_aliases\".\"default_for_locale\" = 1 AND \"unit_aliases\".\"source_domain\" IS NULL AND \"unit_aliases\".\"status\" = 'in_production'",
-          "isUnique": true
+          "isUnique": true,
+          "where": "\"unit_aliases\".\"default_for_locale\" = 1 AND \"unit_aliases\".\"source_domain\" IS NULL AND \"unit_aliases\".\"status\" = 'in_production'"
         },
         "unit_aliases_unit_idx": {
           "name": "unit_aliases_unit_idx",
@@ -6209,43 +6261,43 @@
         "unit_aliases_submitted_by_user_id_users_workos_user_id_fk": {
           "name": "unit_aliases_submitted_by_user_id_users_workos_user_id_fk",
           "tableFrom": "unit_aliases",
+          "tableTo": "users",
           "columnsFrom": [
             "submitted_by_user_id"
           ],
-          "tableTo": "users",
           "columnsTo": [
             "workos_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         },
         "unit_aliases_corrects_id_unit_aliases_id_fk": {
           "name": "unit_aliases_corrects_id_unit_aliases_id_fk",
           "tableFrom": "unit_aliases",
+          "tableTo": "unit_aliases",
           "columnsFrom": [
             "corrects_id"
           ],
-          "tableTo": "unit_aliases",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "unit_aliases_unit_base_fk": {
           "name": "unit_aliases_unit_base_fk",
           "tableFrom": "unit_aliases",
+          "tableTo": "units",
           "columnsFrom": [
             "unit_id",
             "base_unit_id"
           ],
-          "tableTo": "units",
           "columnsTo": [
             "id",
             "base_unit_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -6392,41 +6444,41 @@
         "units_submitted_by_user_id_users_workos_user_id_fk": {
           "name": "units_submitted_by_user_id_users_workos_user_id_fk",
           "tableFrom": "units",
+          "tableTo": "users",
           "columnsFrom": [
             "submitted_by_user_id"
           ],
-          "tableTo": "users",
           "columnsTo": [
             "workos_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         },
         "units_corrects_id_units_id_fk": {
           "name": "units_corrects_id_units_id_fk",
           "tableFrom": "units",
+          "tableTo": "units",
           "columnsFrom": [
             "corrects_id"
           ],
-          "tableTo": "units",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "units_base_unit_fk": {
           "name": "units_base_unit_fk",
           "tableFrom": "units",
+          "tableTo": "units",
           "columnsFrom": [
             "base_unit_id"
           ],
-          "tableTo": "units",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -6557,56 +6609,56 @@
         "user_food_display_overrides_workos_user_id_users_workos_user_id_fk": {
           "name": "user_food_display_overrides_workos_user_id_users_workos_user_id_fk",
           "tableFrom": "user_food_display_overrides",
+          "tableTo": "users",
           "columnsFrom": [
             "workos_user_id"
           ],
-          "tableTo": "users",
           "columnsTo": [
             "workos_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "user_food_display_overrides_food_id_foods_id_fk": {
           "name": "user_food_display_overrides_food_id_foods_id_fk",
           "tableFrom": "user_food_display_overrides",
+          "tableTo": "foods",
           "columnsFrom": [
             "food_id"
           ],
-          "tableTo": "foods",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "user_food_display_overrides_preferred_food_alias_id_food_aliases_id_fk": {
           "name": "user_food_display_overrides_preferred_food_alias_id_food_aliases_id_fk",
           "tableFrom": "user_food_display_overrides",
+          "tableTo": "food_aliases",
           "columnsFrom": [
             "preferred_food_alias_id"
           ],
-          "tableTo": "food_aliases",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         },
         "user_food_display_preferences_measure_fk": {
           "name": "user_food_display_preferences_measure_fk",
           "tableFrom": "user_food_display_overrides",
+          "tableTo": "units",
           "columnsFrom": [
             "preferred_measure_unit_id",
             "preferred_measure_base_unit_id"
           ],
-          "tableTo": "units",
           "columnsTo": [
             "id",
             "base_unit_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -6710,28 +6762,28 @@
         "user_food_preferences_workos_user_id_users_workos_user_id_fk": {
           "name": "user_food_preferences_workos_user_id_users_workos_user_id_fk",
           "tableFrom": "user_food_preferences",
+          "tableTo": "users",
           "columnsFrom": [
             "workos_user_id"
           ],
-          "tableTo": "users",
           "columnsTo": [
             "workos_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "user_food_preferences_food_id_foods_id_fk": {
           "name": "user_food_preferences_food_id_foods_id_fk",
           "tableFrom": "user_food_preferences",
+          "tableTo": "foods",
           "columnsFrom": [
             "food_id"
           ],
-          "tableTo": "foods",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -6843,43 +6895,43 @@
         "user_unit_display_overrides_workos_user_id_users_workos_user_id_fk": {
           "name": "user_unit_display_overrides_workos_user_id_users_workos_user_id_fk",
           "tableFrom": "user_unit_display_overrides",
+          "tableTo": "users",
           "columnsFrom": [
             "workos_user_id"
           ],
-          "tableTo": "users",
           "columnsTo": [
             "workos_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "user_unit_display_overrides_preferred_unit_alias_id_unit_aliases_id_fk": {
           "name": "user_unit_display_overrides_preferred_unit_alias_id_unit_aliases_id_fk",
           "tableFrom": "user_unit_display_overrides",
+          "tableTo": "unit_aliases",
           "columnsFrom": [
             "preferred_unit_alias_id"
           ],
-          "tableTo": "unit_aliases",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         },
         "user_unit_display_preferences_preferred_unit_fk": {
           "name": "user_unit_display_preferences_preferred_unit_fk",
           "tableFrom": "user_unit_display_overrides",
+          "tableTo": "units",
           "columnsFrom": [
             "preferred_unit_id",
             "base_unit_id"
           ],
-          "tableTo": "units",
           "columnsTo": [
             "id",
             "base_unit_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -6890,9 +6942,9 @@
   "views": {},
   "enums": {},
   "_meta": {
-    "columns": {},
     "schemas": {},
-    "tables": {}
+    "tables": {},
+    "columns": {}
   },
   "internal": {
     "indexes": {}

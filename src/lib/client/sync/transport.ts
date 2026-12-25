@@ -54,7 +54,10 @@ const throwRemoteError = (status: number, input: unknown): never => {
 	const fields = { code: payload.error.code, message: 'The sync request was rejected.' };
 	switch (payload.error._tag) {
 		case 'SyncUnauthenticated':
-			throw new SyncUnauthenticated(fields);
+			throw new SyncUnauthenticated({
+				...fields,
+				recoverableUntil: payload.error.recoverableUntil
+			});
 		case 'SyncCapabilityDenied':
 			throw new SyncCapabilityDenied(fields);
 		case 'SyncPermissionDenied':

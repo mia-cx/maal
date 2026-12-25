@@ -822,6 +822,15 @@ describe('prototype display compatibility', () => {
 		expect(await firstChoices('nl-NL')).toEqual(['g', 'ml', '°C']);
 	});
 
+	test('a Bokmål household gets the Norwegian names', async () => {
+		const { volumePresetOptions } = await loadTaxonomyOptions(await openDatabase(), {
+			workosUserId: 'user_alice',
+			householdId: 'household_one',
+			locale: 'nb-NO'
+		});
+		expect(volumePresetOptions.map(({ value }) => value)).toContain('spiseskje');
+	});
+
 	test('shows the names a household chose for a unit and a food', async () => {
 		const database = await openDatabase();
 		await addFoodFixture(database);

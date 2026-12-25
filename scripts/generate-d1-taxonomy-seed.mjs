@@ -11,7 +11,7 @@ import { DatabaseSync } from 'node:sqlite';
 
 import { createServer } from 'vite';
 
-const TARGET = '0002_starter_foods.sql';
+const TARGET = '0003_starter_foods.sql';
 /** D1 refuses a statement over 100 KB. */
 const MAX_STATEMENT_BYTES = 60_000;
 

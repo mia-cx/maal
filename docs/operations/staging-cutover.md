@@ -122,7 +122,7 @@ pnpm exec wrangler d1 execute maal-staging --remote --config wrangler.jsonc --en
 
 The migration list must be empty afterward. `d1_migrations` must list exactly the `.sql` files in `drizzle/`,
 in order, starting with `0000_rewrite_baseline.sql`. The seed counts must be `51` units, `1324`
-unit aliases, `488` foods, `13509` food aliases, and `630` food weights. Do not attach raw D1 output
+unit aliases, `488` foods, `13509` food aliases, and `616` food weights. Do not attach raw D1 output
 to a public issue because it can contain infrastructure metadata. D1 records applied files in
 `d1_migrations`. See [D1 migrations](https://developers.cloudflare.com/d1/reference/migrations/),
 [D1 Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/), and

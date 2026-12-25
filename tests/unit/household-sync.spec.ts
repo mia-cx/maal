@@ -32,7 +32,13 @@ import {
 import { commitImportedRecipeCandidate } from '$lib/client/recipes/commands.js';
 import { readReinstatedIds } from '$lib/client/sync/reinstatements.js';
 import { candidateFromToolRecipe } from '$lib/server/mcp/builders.js';
-import { SyncPermissionDenied, SyncTransportError } from '$lib/sync/contracts.js';
+import { usableInHousehold } from '$lib/client/taxonomy/queries.js';
+import { FoodSchema } from '$lib/domain/taxonomy/schema.js';
+import {
+	SyncBootstrapRequired,
+	SyncPermissionDenied,
+	SyncTransportError
+} from '$lib/sync/contracts.js';
 import type {
 	HouseholdBackfillRequest,
 	HouseholdPullRequest,
@@ -1252,6 +1258,85 @@ describe('foreground household coordinator', () => {
 			coordinator.stop();
 			timer.mockRestore();
 		}
+	});
+
+	test('a snapshot ends the membership of someone who is gone, and their foods leave the picker', async () => {
+		const database = await openDatabase('absent-member');
+		for (const name of ['alice', 'bob']) {
+			await seedProfile(database, {
+				userId: `user_${name}`,
+				profileId: `profile_${name}`,
+				authSlotId: `slot_${name}`,
+				paid: true
+			});
+		}
+		const food = Schema.decodeUnknownSync(FoodSchema)({
+			schemaVersion: CURRENT_SCHEMA_VERSION,
+			revision: 1,
+			createdAt: timestamp,
+			updatedAt: timestamp,
+			deletedAt: null,
+			conflictClocks: {},
+			id: uuidv7(),
+			status: 'in_review',
+			source: 'community',
+			submittedByUserId: 'user_alice',
+			correctsId: null,
+			defaultMeasureUnitId: null,
+			defaultMeasureBaseUnitId: null,
+			mergedIntoId: null
+		});
+		await database.foods.put(food);
+		const bobsFoods = async () => {
+			const usable = await usableInHousehold(database, { workosUserId: 'user_bob', householdId });
+			const inReview = database.foods.filter(({ status }) => status === 'in_review');
+			return usable(await inReview.toArray()).map(({ id }) => id);
+		};
+		expect(await bobsFoods()).toEqual([food.id]);
+		const transport = new MemoryHouseholdServer().transport('user_bob');
+		transport.pull = async (_slot, { after }) => {
+			if (after >= 5) {
+				return {
+					protocolVersion: 1,
+					changes: [],
+					throughSequence: 5,
+					retainedFloor: 5,
+					bootstrapGeneration: 2,
+					hasMore: false
+				};
+			}
+			throw new SyncBootstrapRequired({
+				code: 'cursor_expired',
+				message: 'expired',
+				retainedFloor: 5,
+				bootstrapGeneration: 2
+			});
+		};
+		transport.bootstrap = async () => ({
+			protocolVersion: 1,
+			aggregates: [],
+			instructions: [],
+			throughSequence: 5,
+			retainedFloor: 5,
+			bootstrapGeneration: 2,
+			hasMore: false,
+			nextEntityKey: null,
+			memberUserIds: ['user_bob']
+		});
+
+		await createHouseholdSyncCoordinator({
+			database,
+			authSlotId: 'slot_bob',
+			workosUserId: 'user_bob',
+			householdId,
+			transport,
+			environment: environment()
+		}).syncNow();
+
+		expect(await bobsFoods()).toEqual([]);
+		expect(await database.memberships.get('membership_user_bob')).toMatchObject({
+			status: 'active'
+		});
 	});
 
 	test('detaches and quarantines only the revoked member auth slot', async () => {

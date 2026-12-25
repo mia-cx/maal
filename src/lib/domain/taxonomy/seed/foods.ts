@@ -10,6 +10,8 @@
  * never shown by weight. A food in cups or spoons is one that people who cook with cups scoop rather
  * than weigh; everyone else still reads it in grams.
  *
+ * A food whose names include a part of it has no weight per piece: "2 duck breasts" is not two ducks.
+ *
  * People's recipes and preferences refer to a food by its ID, so never rename or remove one.
  */
 import type { UnitId } from '../global-seed.js';
@@ -57,8 +59,8 @@ export const foodSeed = {
 	mangetout: ['grams', { cups: [63, 170010], pieces: [3.4, 170010] }],
 	green_bean: ['grams', { cups: [100, 169961], pieces: [5.5, 169961] }],
 	broad_bean: ['grams', { cups: [109, 170377] }],
-	broccoli: ['pieces', { cups: [91, 170379], pieces: [400], heads: [400] }], // USDA: 608 g, a bunch of several stalks. One head weighs 350–500 g.
-	cauliflower: ['pieces', { cups: [107, 169986], pieces: [588, 169986], heads: [588, 169986] }],
+	broccoli: ['pieces', { cups: [91, 170379], heads: [400] }], // USDA: 608 g, a bunch of several stalks. One head weighs 350–500 g.
+	cauliflower: ['pieces', { cups: [107, 169986], heads: [588, 169986] }],
 	white_cabbage: ['pieces', { cups: [89, 169975], pieces: [908, 169975], heads: [908, 169975] }],
 	red_cabbage: ['pieces', { cups: [89, 169977], pieces: [839, 169977], heads: [839, 169977] }],
 	savoy_cabbage: ['pieces', { cups: [70, 170388], pieces: [900], heads: [900] }],
@@ -69,9 +71,9 @@ export const foodSeed = {
 	kale: ['grams', { cups: [21, 168421] }],
 	spinach: ['grams', { cups: [30, 168462], bunches: [340, 168462] }],
 	chard: ['grams', { cups: [36, 169991], leaves: [48, 169991] }],
-	lettuce: ['heads', { cups: [57, 169248], heads: [300], pieces: [300], leaves: [8, 169248] }], // USDA: 539 g, an iceberg head. A butterhead weighs 250–350 g.
+	lettuce: ['heads', { cups: [57, 169248], heads: [300], leaves: [8, 169248] }], // USDA: 539 g, an iceberg head. A butterhead weighs 250–350 g.
 	iceberg_lettuce: ['heads', { cups: [72, 169248], heads: [539, 169248], pieces: [539, 169248] }],
-	romaine_lettuce: ['heads', { cups: [47, 169247], heads: [350], pieces: [350] }], // USDA: 626 g, an American head. European ones weigh 300–400 g.
+	romaine_lettuce: ['heads', { cups: [47, 169247], heads: [350] }], // USDA: 626 g, an American head. European ones weigh 300–400 g.
 	lambs_lettuce: ['grams', { cups: [25] }],
 	mixed_salad_leaves: ['grams', { cups: [25] }],
 	rocket: ['grams', { cups: [20, 169387] }],
@@ -80,7 +82,7 @@ export const foodSeed = {
 	endive: ['heads', { cups: [50, 168412], heads: [513, 168412], pieces: [513, 168412] }],
 	radicchio: ['heads', { cups: [40, 168564], heads: [250], leaves: [8, 168564] }],
 	asparagus: ['grams', { cups: [134, 168389], pieces: [16, 168389], bunches: [450] }],
-	artichoke: ['pieces', { pieces: [128] }],
+	artichoke: ['pieces'],
 	fennel: ['pieces', { cups: [87, 169385], pieces: [234, 169385], bulbs: [234, 169385] }],
 	mushroom: ['grams', { cups: [70, 169251], pieces: [18, 169251] }],
 	shiitake: ['grams', { cups: [70], pieces: [19, 169242] }],
@@ -108,8 +110,8 @@ export const foodSeed = {
 	plantain: ['pieces', { cups: [148, 169130], pieces: [270, 169130] }],
 
 	// Fruit
-	lemon: ['pieces', { pieces: [84, 167746], slices: [7, 167746] }],
-	lime: ['pieces', { pieces: [67, 168155] }],
+	lemon: ['pieces', { slices: [7, 167746] }],
+	lime: ['pieces'],
 	orange: ['pieces', { cups: [180, 169097], pieces: [131, 169097] }],
 	mandarin: ['pieces', { cups: [195, 169105], pieces: [88, 169105] }],
 	grapefruit: ['pieces', { cups: [230, 174675], pieces: [246, 174675] }],
@@ -135,7 +137,7 @@ export const foodSeed = {
 	apricot: ['pieces', { cups: [165, 171697], pieces: [35, 171697] }],
 	dried_apricot: ['grams', { cups: [130, 173941], pieces: [7, 173941] }],
 	mango: ['pieces', { cups: [165, 169910], pieces: [336, 169910] }],
-	pineapple: ['pieces', { cups: [165, 169124], pieces: [905, 169124], slices: [84, 169124] }],
+	pineapple: ['pieces', { cups: [165, 169124], slices: [84, 169124] }],
 	melon: ['pieces', { cups: [160, 169092], pieces: [814, 169092] }],
 	watermelon: ['grams', { cups: [152, 167765], slices: [286, 167765] }],
 	kiwi: ['pieces', { cups: [180, 168153], pieces: [69, 168153] }],
@@ -483,20 +485,20 @@ export const foodSeed = {
 	sausage: ['pieces', { pieces: [101, 171631] }],
 	smoked_sausage: ['pieces', { pieces: [227, 174577] }],
 	frankfurter: ['pieces', { pieces: [48, 174614] }],
-	chicken: ['pieces', { pieces: [1400] }],
+	chicken: ['pieces'],
 	chicken_breast: ['pieces', { pieces: [170] }], // USDA: 272 g, a large American fillet. European ones weigh 150–200 g.
 	chicken_thigh: ['pieces', { pieces: [149, 173627] }],
 	chicken_drumstick: ['pieces', { pieces: [133, 172373] }],
 	chicken_wing: ['pieces', { pieces: [90] }],
 	turkey: ['grams'],
-	duck: ['pieces', { pieces: [2200] }],
-	rabbit: ['pieces', { pieces: [1400] }],
+	duck: ['pieces'],
+	rabbit: ['pieces'],
 	venison: ['grams'],
 	liver: ['grams'],
 
 	// Fish and seafood
-	// USDA weighs whole fillets (cod 231 g, salmon 396 g, herring 184 g), or a fillet where recipes count
-	// whole fish (mackerel, trout, sea bass). A portion here is 150 g, and a whole fish its usual size.
+	// USDA weighs whole fillets (cod 231 g, salmon 396 g, herring 184 g), where recipes count portions of
+	// about 150 g. A sea bass is counted whole, at 400 g; USDA's 129 g is one fillet.
 	fish_fillet: ['grams', { pieces: [150] }],
 	salmon: ['grams', { pieces: [150] }],
 	smoked_salmon: ['grams', { slices: [20] }],
@@ -505,14 +507,14 @@ export const foodSeed = {
 	haddock: ['grams'],
 	tuna: ['grams', { cans: [120] }], // USDA: 165 g drained, a large American can. The usual European one holds about 112–120 g.
 	herring: ['grams', { pieces: [100] }],
-	mackerel: ['grams', { pieces: [300] }],
+	mackerel: ['grams'],
 	sardine: ['grams', { pieces: [12, 175139], cans: [92, 175139] }],
-	trout: ['pieces', { pieces: [300] }],
+	trout: ['pieces'],
 	sea_bass: ['pieces', { pieces: [400] }],
 	anchovy: ['pieces', { pieces: [4, 174183], cans: [45, 174183] }],
 	prawn: ['grams', { pieces: [12] }], // USDA: 6 g, a medium shrimp. Recipes that count prawns mean large ones.
 	crab: ['grams', { cups: [135, 171966] }],
-	lobster: ['pieces', { pieces: [600] }], // USDA: 150 g, the meat of one. Recipes count them in the shell.
+	lobster: ['pieces'],
 	mussel: ['grams', { pieces: [16, 174216] }],
 	clam: ['grams'],
 	scallop: ['pieces', { pieces: [25] }], // USDA: 15 g. A king scallop, the one recipes count, weighs 20–30 g.

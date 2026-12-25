@@ -10,6 +10,7 @@ import {
 } from 'drizzle-orm/sqlite-core';
 import { createdAt, enumCheck, nonNegative, updatedAt } from './common.js';
 import {
+	accountDeletionStateValues,
 	deletionRequestStateValues,
 	mcpGrantModeValues,
 	mcpPresetValues,
@@ -144,6 +145,24 @@ export const householdDeletionRequests = sqliteTable(
 			sql`${table.refundedAmountMinor} IS NULL OR ${table.refundedAmountMinor} >= 0`
 		),
 		index('household_deletion_requests_recovery_idx').on(table.state, table.recoverableUntil)
+	]
+);
+
+/**
+ * One row while an account waits for deletion (spec §4.3). A restore deletes the row, and so does the
+ * end of the purge. It has no foreign key, because someone who never synced has no `users` row.
+ */
+export const accountDeletionRequests = sqliteTable(
+	'account_deletion_requests',
+	{
+		workosUserId: text('workos_user_id').primaryKey(),
+		state: text('state', { enum: accountDeletionStateValues }).notNull(),
+		requestedAt: text('requested_at').notNull(),
+		recoverableUntil: text('recoverable_until').notNull()
+	},
+	(table) => [
+		enumCheck('account_deletion_requests_state_check', table.state, accountDeletionStateValues),
+		index('account_deletion_requests_recovery_idx').on(table.state, table.recoverableUntil)
 	]
 );
 

@@ -89,7 +89,10 @@ export default defineConfig({
 					environment: 'node',
 					include: ['src/**/*.{test,spec}.{js,ts}', 'tests/unit/**/*.{test,spec}.{js,ts}'],
 					exclude: ['src/**/*.svelte.{test,spec}.{js,ts}', ...d1TestFiles],
-					alias: fewerFoodNames
+					alias: fewerFoodNames,
+					// The first database a file opens also loads the catalog, which is slow on a busy machine.
+					testTimeout: 15_000,
+					hookTimeout: 15_000
 				}
 			},
 			{

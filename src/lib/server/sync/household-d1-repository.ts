@@ -1,6 +1,7 @@
 import { uuidv7 } from 'uuidv7';
 
 import { CURRENT_SCHEMA_VERSION } from '$lib/domain/contracts/versions.js';
+import type { Household } from '$lib/domain/household/contracts.js';
 import {
 	DEFAULT_STALENESS_THRESHOLD_MINUTES,
 	isRecentEdit
@@ -59,7 +60,7 @@ import {
 	sharedVersionSnapshot,
 	sharedVersionStatements
 } from './recipe-versions.js';
-import { readHouseholdCatalog, requireCatalogRows } from './catalog.js';
+import { activeMemberIds, readHouseholdCatalog, requireCatalogRows } from './catalog.js';
 import { incomingWinsHistoricalConflict, type WinningClock } from './reconciliation.js';
 import { sharedSnapshot } from './shared-changes.js';
 import {
@@ -1096,12 +1097,13 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 		// The first page brings the foods and units its members have in review (spec §5.5).
 		const sharedCatalog =
 			page.afterEntityKey === null
-				? (await readHouseholdCatalog(this.database, householdId)).map((entity) =>
-						sharedSnapshot(entity, {
-							sequence: state.latestSequence,
-							actorUserId: entity.aggregate.submittedByUserId ?? householdId,
-							at: entity.aggregate.updatedAt
-						})
+				? (await readHouseholdCatalog(this.database, householdId, page.readerUserId)).map(
+						(entity) =>
+							sharedSnapshot(entity, {
+								sequence: state.latestSequence,
+								actorUserId: entity.aggregate.submittedByUserId ?? householdId,
+								at: entity.aggregate.updatedAt
+							})
 					)
 				: [];
 		return {
@@ -1111,7 +1113,10 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 			nextEntityKey:
 				identities.length > page.limit && last
 					? householdSyncEntityKey(last.entityKind, last.entityId)
-					: null
+					: null,
+			...(page.afterEntityKey === null
+				? { memberUserIds: await activeMemberIds(this.database, householdId) }
+				: {})
 		};
 	}
 
@@ -1327,6 +1332,10 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 					? mergeMeal(current, decodedIncoming.aggregate, acceptedGroups, revision, clock)
 					: {
 							...decodedIncoming.aggregate,
+							// A device can still name a creator whose account has been deleted since.
+							...(input.mutation.entityKind === 'household' && current
+								? { createdByUserId: (current as Household).createdByUserId }
+								: {}),
 							revision,
 							updatedAt: input.mutation.occurredAt,
 							conflictClocks: {

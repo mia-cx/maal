@@ -7,6 +7,7 @@ import { afterEach, expect, test } from 'vitest';
 
 import { openMaalDatabase, type MaalDatabase } from '$lib/client/local/database.js';
 import {
+	createFetchUserSyncTransport,
 	createHouseholdSyncCoordinator,
 	createUserSyncCoordinator,
 	type HouseholdSyncTransport,
@@ -130,3 +131,33 @@ test.each([
 		});
 	}
 );
+
+test('a device whose account is being deleted keeps the date it can still be restored until', async () => {
+	const { database } = await seedSignedInAlice();
+	const recoverableUntil = '2026-09-20T12:00:00.000Z';
+	const transport = createFetchUserSyncTransport({
+		fetch: async () =>
+			Response.json(
+				{
+					protocolVersion: 1,
+					error: { _tag: 'SyncUnauthenticated', code: 'account_deletion_pending', recoverableUntil }
+				},
+				{ status: 401 }
+			)
+	});
+	const coordinator = createUserSyncCoordinator({
+		database,
+		authSlotId,
+		workosUserId: 'user_alice',
+		transport,
+		environment,
+		capabilityResolver: async () => ({ enabled: true, stale: false, householdId: 'org_home' })
+	});
+
+	await coordinator.syncNow();
+
+	await expect(database.authSlots.get(authSlotId)).resolves.toMatchObject({
+		sessionState: 'reauthRequired',
+		accountRecoverableUntil: recoverableUntil
+	});
+});

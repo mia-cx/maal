@@ -176,6 +176,23 @@ mapping only during migration. Server authorization uses permissions, not a trus
 - **Delete household:** cancel and refund billing first, then enter 30-day recoverable deletion. Remote access
   stops immediately. Recovery does not recreate a subscription. Final purge removes household content and
   the WorkOS organization while retaining only required financial/idempotency audit identifiers.
+- **Delete account:** someone who pays for a household cancels or transfers billing first, and the only admin
+  of other members appoints another. The account then enters 30-day recoverable deletion. Only its
+  `account_deletion_requests` row changes, so a restore brings back everything. Every authenticated route
+  except restore and sign-out refuses the account, and so does MCP. A device that syncs or signs in gets
+  `account_deletion_pending` with the deadline, stops syncing, and says why. An admin being deleted doesn't
+  count as a household's remaining admin, and can't receive billing. A member being deleted still counts as
+  someone who needs one, because they can restore their account. The request holds the membership lock of each
+  household, so two admins can't each count on the other to stay.
+  The nightly purge claims the row at the deadline and then, each step safe to repeat, deletes the person's
+  Stripe customers and WorkOS user, leaves their households, deletes their own rows, and ends with one batch
+  that deletes the `users` row and the request. Leaving copies meals as when a member leaves, deletes the
+  person's check-ins, and replaces the household's change log with a new floor, because changes other
+  members have not pulled name the person. Every device of that household then bootstraps. A household left
+  without members goes to the household purge. Their catalog rows in review go too, unless another person's
+  record or a remaining household uses them. Rows that stay lose their submitter. Afterwards only
+  `billing_trial_claims`, `billing_audit_events`, and `household_deletion_requests` with a canceled
+  subscription still hold the user ID, as the privacy policy says.
 
 ## 5. Domain aggregate schemas
 
@@ -530,6 +547,8 @@ It remains because WorkOS membership mutations and D1 invite-use compensation mu
 - `stripe_events`: Stripe event ID PK, type, state, attempts, received/processed timestamps, safe error code.
 - `household_deletion_requests`: household PK, requester, state, Stripe cancellation/refund IDs, previewed and
   refunded minor-unit amounts/currency, requested/recoverable-until/purged timestamps, safe error code.
+- `account_deletion_requests`: user PK without a foreign key, state (`recoverable|purging`), requested and
+  recoverable-until timestamps. The row exists only while the account is being deleted (§4.3).
 - `billing_audit_events`: immutable idempotency/legal facts only; never recipe or meal content.
 
 One Stripe Product is named `Maal`; weekly, monthly, and yearly Prices all grant the same plan. Direct Stripe
@@ -766,7 +785,9 @@ receives them, read-only, so a meal shows the same food to every member.
 - **Bootstrap.** The first page of a household bootstrap carries every row its active members have in review.
   It also carries what the household keeps after a submitter leaves: the foods and units in review that its
   meal copies use, with their submitter's own names and weights, and the names its preferences point at.
-  Anyone else's name for the same food or unit stays private to their households.
+  Anyone else's name for the same food or unit stays private to their households. The member who asks also
+  gets the rows that their own recipes and preferences use, which nobody else receives. The page also lists the
+  household's active members, and the device ends the membership of anyone missing from it.
 - **On the device.** Several people can share one device, so the picker and exports check too: someone's rows
   show only to people who are active members of a household with them now. A detached member (§4.3) shares
   nothing new in either direction. Both sides keep the rows their retained records use.
