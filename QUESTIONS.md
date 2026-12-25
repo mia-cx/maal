@@ -2,11 +2,11 @@
 
 Each one is removed when it is answered.
 
-## 1. Can Opus's design go into the app?
+## 1. May I create two storage buckets for recipe photos?
 
-You're testing it now: <https://hephaestus.netbird.mia.cx:4471/> on your NetBird network. "Go" means: the new look goes into
-the app, the homepage is translated into all 10 languages, and My Menu and settings get the same style. I'd use it as it
-is, plus Astra's cat on empty weeks. Until you say so, the redesign stays on its own branch.
+Uploaded photos that sync are stored in Cloudflare R2. It needs two private buckets: `maal-staging-images` and
+`maal-images` (production). A deploy fails without them, so photo uploads wait for this. R2 is free up to 10 GB. Answer
+"yes" for both, or "staging only".
 
 ## 2. Pantry, groceries, stores and prices: questions 6 to 11
 
