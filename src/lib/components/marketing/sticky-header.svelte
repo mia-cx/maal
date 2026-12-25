@@ -147,7 +147,7 @@
 			</div>
 		{/if}
 		{#if actions}
-			<div class="flex shrink-0 items-center gap-6">
+			<div class="flex items-center gap-6 *:shrink *:wrap-normal">
 				{@render actions()}
 			</div>
 		{/if}
@@ -179,9 +179,9 @@
 		width: min(80rem, 100%);
 		align-items: center;
 		justify-content: space-between;
-		gap: 1.5rem;
+		gap: min(1.5rem, 6.5vw);
 		overflow: clip;
-		padding: 1rem;
+		padding: min(1rem, 5vw);
 		color: var(--foreground);
 		transition:
 			width 300ms ease,

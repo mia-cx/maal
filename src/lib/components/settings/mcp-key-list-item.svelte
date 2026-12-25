@@ -29,9 +29,9 @@
 	);
 </script>
 
-<li class="flex min-w-0 items-center gap-3">
-	<div class="min-w-0 flex-1 text-sm leading-snug text-muted-foreground">
-		<p class={['truncate text-[0.9375rem] font-medium', !keyRecord.revokedAt && 'text-foreground']}>
+<li class="flex flex-wrap items-center justify-end gap-3">
+	<div class="min-w-0 flex-[1_1_12rem] text-sm leading-snug wrap-anywhere text-muted-foreground">
+		<p class={['text-[0.9375rem] font-medium', !keyRecord.revokedAt && 'text-foreground']}>
 			{keyRecord.label}
 		</p>
 		<p>

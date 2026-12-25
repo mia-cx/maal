@@ -292,8 +292,10 @@
 {#snippet scheduleEditorControls()}
 	<Calendar.Calendar type="single" bind:value={scheduledDateValue} class="mx-auto p-0" />
 	<!-- Beside the calendar in the popover, so it fits under the button on a low screen. -->
-	<div class="grid grid-cols-2 gap-3 sm:w-44 sm:grid-cols-1 sm:gap-4">
-		<label class="grid gap-1.5">
+	<div
+		class="grid grid-cols-[repeat(auto-fit,minmax(min(8.5rem,100%),1fr))] gap-3 sm:w-44 sm:grid-cols-1 sm:gap-4"
+	>
+		<label class="grid content-end gap-1.5">
 			<span class="text-sm font-semibold">{m.plan_start_cooking()}</span>
 			<Input
 				type="text"
@@ -321,7 +323,7 @@
 				class="tabular-nums"
 			/>
 		</label>
-		<label class="col-span-2 grid gap-1.5 sm:col-span-1">
+		<label class="col-span-full grid gap-1.5">
 			<span class="text-sm font-semibold">{m.plan_cook()}</span>
 			<SearchCombobox
 				bind:value={plannedCookDraft}
@@ -335,11 +337,11 @@
 {/snippet}
 
 {#snippet editFooter()}
-	<div class="flex items-center justify-between gap-3 px-4 py-3 sm:px-6 sm:py-4">
+	<div class="flex flex-wrap items-center justify-between gap-x-3 px-4 py-3 sm:px-6 sm:py-4">
 		<Button.Root variant="ghost" class="-ml-3" onclick={openDeleteConfirm}
 			>{m.plan_delete_meal()}</Button.Root
 		>
-		<Button.Root onclick={saveMealDraft}>{m.plan_save_meal()}</Button.Root>
+		<Button.Root class="ml-auto" onclick={saveMealDraft}>{m.plan_save_meal()}</Button.Root>
 	</div>
 {/snippet}
 
@@ -378,12 +380,14 @@
 								title={meal.title}
 								image={meal.image}
 								cookMinutes={adjustedCookTimeMinutes}
-								class="w-52 justify-self-center"
+								class="w-52 max-w-full justify-self-center"
 							/>
 
 							<div class="grid min-w-0 content-center gap-4">
 								<div class="grid justify-items-start gap-2 sm:pr-10">
-									<Dialog.Title class="pr-0 text-3xl break-words sm:text-[1.75rem]">
+									<Dialog.Title
+										class="pr-0 text-[min(1.875rem,12vw)] break-words sm:text-[1.75rem]"
+									>
 										{meal.title}
 									</Dialog.Title>
 									{#if meal.familiarity}
@@ -406,12 +410,12 @@
 									</Dialog.Description>
 								{/if}
 								{#if customMeal && onmealchange}
-									<div class="grid grid-cols-[minmax(0,1fr)_8.5rem] items-end gap-3">
-										<label class="grid gap-1.5 text-sm font-semibold">
+									<div class="flex flex-wrap items-end gap-3">
+										<label class="grid min-w-0 flex-[1_1_9rem] gap-1.5 text-sm font-semibold">
 											{m.plan_meal_name()}
 											<Input type="text" bind:value={titleDraft} />
 										</label>
-										<label class="grid gap-1.5 text-sm font-semibold">
+										<label class="grid w-[8.5rem] max-w-full gap-1.5 text-sm font-semibold">
 											{m.menu_cook_minutes()}
 											<Input
 												type="text"
@@ -429,7 +433,7 @@
 									<span class="min-w-0">
 										{scheduleSummary}
 										{#if plannedCookDraft}
-											<span class="block truncate font-normal text-muted-foreground"
+											<span class="block font-normal wrap-anywhere text-muted-foreground"
 												>{cookSummary}</span
 											>
 										{/if}

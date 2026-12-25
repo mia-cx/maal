@@ -164,7 +164,10 @@
 				variant="secondary"
 				{disabled}
 				aria-label={label && (value ? `${label}: ${displayValue}` : label)}
-				class={cn('w-full min-w-0 justify-between px-4 text-base font-normal', className)}
+				class={cn(
+					'w-full min-w-0 justify-between px-[min(1rem,4.5vw)] text-left text-base leading-tight font-normal',
+					className
+				)}
 				onkeydown={(event: KeyboardEvent) => {
 					if (event.key.length !== 1 || event.ctrlKey || event.metaKey || event.altKey) return;
 					// A space opens the closed field, like any button.
@@ -175,7 +178,7 @@
 					startedTyping = true;
 				}}
 			>
-				<span class={cn('truncate', !value && 'text-muted-foreground')}>{displayValue}</span>
+				<span class={cn('min-w-0', !value && 'text-muted-foreground')}>{displayValue}</span>
 				<!-- A field for text looks like the ones beside it. -->
 				{#if !freeText}<ChevronDownIcon class="text-muted-foreground" />{/if}
 			</Button>
@@ -183,7 +186,7 @@
 	</Popover.Trigger>
 	<Popover.Content
 		align="start"
-		class="w-[var(--bits-popover-anchor-width)] min-w-72 gap-0 p-0"
+		class="w-[var(--bits-popover-anchor-width)] min-w-[min(18rem,calc(100vw-1rem))] gap-0 p-0"
 		onOpenAutoFocus={(event) => {
 			event.preventDefault();
 			input?.focus();
@@ -213,12 +216,12 @@
 					<Command.List>
 						{#each shown as option (option.value)}
 							<Command.Item value={option.value} onSelect={() => pick(option)}>
-								<span class="truncate">{labelOf(option)}</span>
+								<span class="min-w-0 wrap-anywhere">{labelOf(option)}</span>
 							</Command.Item>
 						{/each}
 						{#if canAdd}
 							<Command.Item value={`add ${typedName}`} onSelect={() => void add()}>
-								<span class="truncate">{addLabel?.(typedName) ?? typedName}</span>
+								<span class="min-w-0 wrap-anywhere">{addLabel?.(typedName) ?? typedName}</span>
 							</Command.Item>
 						{/if}
 					</Command.List>

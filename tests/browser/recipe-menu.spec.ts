@@ -174,6 +174,24 @@ test.each(['draft', 'existing'])(
 	}
 );
 
+test('a hidden checkbox lets a tap on the edge of the plate through to the recipe', async () => {
+	const screen = await render(MyMenuDashboard, { recipes: [myMenuRecipes[0]!] });
+	const checkbox = screen.getByRole('checkbox', { name: /^Select/ });
+	await expect.element(checkbox).toBeInTheDocument();
+	checkbox.element().scrollIntoView({ block: 'center' });
+	const box = checkbox.element().getBoundingClientRect();
+	const underFinger = () =>
+		document
+			.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
+			?.closest('button')
+			?.getAttribute('aria-label');
+
+	// A dialog of an earlier test may still hold on to the taps for a moment.
+	await expect.poll(underFinger).toBe(`Open ${myMenuRecipes[0]!.title}`);
+	await screen.getByRole('button', { name: 'Select', exact: true }).click();
+	await expect.poll(underFinger).toBe(`Select ${myMenuRecipes[0]!.title}`);
+});
+
 test('selecting in the archive ends the selection in the menu, and the other way around', async () => {
 	const screen = await render(MyMenuDashboard, {
 		recipes: [{ ...myMenuRecipes[0]!, title: 'Tomato soup' }],

@@ -49,7 +49,7 @@
 			{m.menu_title()}
 			<Input bind:value={title} />
 		</label>
-		<div class="grid grid-cols-3 gap-2 sm:gap-3">
+		<div class="grid grid-cols-[repeat(auto-fit,minmax(min(5.5rem,100%),1fr))] gap-2 sm:gap-3">
 			<label class="grid content-end gap-1.5 text-sm font-semibold">
 				{m.menu_prep_minutes()}
 				<Input type="number" min="0" bind:value={prepTimeMinutes} />

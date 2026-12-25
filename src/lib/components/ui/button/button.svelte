@@ -4,7 +4,7 @@
 	import { type VariantProps, tv } from 'tailwind-variants';
 
 	export const buttonVariants = tv({
-		base: "group/button inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full font-semibold whitespace-nowrap transition-colors select-none disabled:pointer-events-none aria-disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+		base: "group/button inline-flex max-w-full shrink-0 cursor-pointer items-center justify-center gap-2 rounded-control text-center leading-tight font-semibold wrap-anywhere transition-colors select-none disabled:pointer-events-none aria-disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
 		variants: {
 			variant: {
 				/** The one main action of a screen. */
@@ -19,11 +19,12 @@
 				link: 'text-foreground underline underline-offset-4 hover:decoration-2'
 			},
 			size: {
-				default: 'h-11 px-5 text-[0.9375rem]',
+				/** Grows when its words need a second line, as with large text on a phone. */
+				default: 'min-h-11 px-[min(1.25rem,6vw)] py-1.5 text-[0.9375rem]',
 				/** The same pill for the public pages' header. */
-				lg: 'h-11 px-5 text-[0.9375rem]',
+				lg: 'min-h-11 px-[min(1.25rem,6vw)] py-1.5 text-[0.9375rem]',
 				/** Beside a row's text. A finger still gets 44px. */
-				sm: 'touch-target h-9 px-4 text-sm',
+				sm: 'touch-target min-h-9 px-[min(1rem,5vw)] py-1 text-sm',
 				icon: "size-11 [&_svg:not([class*='size-'])]:size-5",
 				'icon-sm': 'touch-target size-9'
 			}

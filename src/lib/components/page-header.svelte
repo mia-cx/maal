@@ -18,18 +18,18 @@
 </script>
 
 <header
-	class="z-40 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 bg-background px-3 pt-3 pb-2 @min-[52rem]/dashboard-main:h-20 @min-[52rem]/dashboard-main:flex-nowrap @min-[52rem]/dashboard-main:px-5 @min-[52rem]/dashboard-main:py-0"
+	class="z-40 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 bg-background px-3 pt-3 pb-2 @min-[52rem]/dashboard-main:min-h-20 @min-[52rem]/dashboard-main:flex-nowrap @min-[52rem]/dashboard-main:px-5 @min-[52rem]/dashboard-main:py-2"
 >
 	<Sidebar.Trigger />
 	{#if title}
-		<h1 class="flex min-w-0 flex-1 items-baseline gap-2.5 whitespace-nowrap">
+		<h1 class="flex min-w-0 flex-[1_1_6rem] flex-wrap items-baseline gap-x-2.5">
 			<span
-				class="truncate text-2xl leading-tight tracking-tight @min-[52rem]/dashboard-main:text-[1.75rem]"
+				class="min-w-0 text-[min(1.5rem,11vw)] leading-tight tracking-tight break-words @min-[52rem]/dashboard-main:text-[1.75rem]"
 				>{title}</span
 			>
 			{#if detail}
 				<span
-					class="hidden shrink-[999] truncate text-base font-medium text-muted-foreground @min-[30rem]/dashboard-main:block"
+					class="hidden text-base font-medium text-muted-foreground @min-[30rem]/dashboard-main:block"
 					>{detail}</span
 				>
 			{/if}

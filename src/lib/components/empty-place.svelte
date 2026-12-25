@@ -25,7 +25,10 @@
 
 <div
 	{role}
-	class={cn('mx-auto grid max-w-md justify-items-center gap-3 px-6 py-10 text-center', className)}
+	class={cn(
+		'mx-auto grid max-w-md justify-items-center gap-3 px-[min(1.5rem,6.2vw)] py-10 text-center',
+		className
+	)}
 >
 	<MealPlate state="setting" class="w-36" />
 	{#if title}

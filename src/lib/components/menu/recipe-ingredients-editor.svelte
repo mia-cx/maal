@@ -30,13 +30,13 @@
 	const foodIn = (text: string): string => text.trim().split(/[,;(]/, 1)[0]!.trimEnd();
 </script>
 
-<section aria-labelledby={headingId} class="grid gap-3">
+<section aria-labelledby={headingId} class="@container/ingredients grid gap-3">
 	<h3 id={headingId} class="text-lg">{m.menu_ingredients()}</h3>
-	<div class="grid gap-5 sm:gap-2">
+	<div class="grid gap-5 @min-[34rem]/ingredients:gap-2">
 		{#each ingredients as ingredient, index (ingredient.draftId)}
-			<!-- On a phone the food gets its own line under its amount. -->
+			<!-- On a phone the food gets its own line under its amount, and with large text the unit too. -->
 			<div
-				class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_2.75rem] gap-2 sm:grid-cols-[5.5rem_6.5rem_minmax(0,1fr)_2.75rem]"
+				class="grid grid-cols-[minmax(0,1fr)_2.75rem] gap-2 @min-[16rem]/ingredients:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_2.75rem] @min-[34rem]/ingredients:grid-cols-[5.5rem_6.5rem_minmax(0,1fr)_2.75rem]"
 			>
 				<Input
 					value={ingredient.amount}
@@ -46,6 +46,7 @@
 				/>
 				<CatalogCombobox
 					kind="unit"
+					class="@max-[16rem]/ingredients:order-1 @max-[16rem]/ingredients:col-span-2"
 					freeText
 					value={ingredient.unit ?? ''}
 					onchange={(unit, unitId) => updateIngredientUnit(ingredient.draftId, unit, unitId)}
@@ -60,7 +61,7 @@
 				/>
 				<CatalogCombobox
 					kind="food"
-					class="max-sm:order-last max-sm:col-span-2"
+					class="@max-[34rem]/ingredients:order-last @max-[34rem]/ingredients:col-span-2"
 					freeText
 					nameOf={foodIn}
 					value={ingredient.item}

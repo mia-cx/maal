@@ -37,11 +37,11 @@
 	<Sidebar.Trigger />
 	<h1 class="flex min-w-0 flex-1 items-baseline gap-2.5 whitespace-nowrap">
 		<span
-			class="truncate text-2xl leading-tight tracking-tight @min-[52rem]/dashboard-main:text-[1.75rem]"
+			class="shrink-0 text-[min(1.5rem,11vw)] leading-tight tracking-tight @min-[52rem]/dashboard-main:text-[1.75rem]"
 			>{heading.title}</span
 		>
 		<span
-			class="hidden shrink-[999] truncate text-base font-medium text-muted-foreground @min-[30rem]/dashboard-main:block"
+			class="hidden min-w-0 truncate text-base font-medium text-muted-foreground @min-[36rem]/dashboard-main:block"
 			>{heading.detail}</span
 		>
 	</h1>
@@ -76,7 +76,7 @@
 				type="button"
 				aria-pressed={mode === option.value}
 				class={[
-					'touch-target h-9 rounded-full px-5 text-sm font-semibold transition-colors',
+					'touch-target h-9 min-w-0 rounded-full text-sm @min-[52rem]/dashboard-main:px-5 font-semibold transition-colors',
 					mode === option.value
 						? 'bg-background text-foreground shadow-sm dark:bg-foreground dark:text-background'
 						: 'text-muted-foreground hover:text-foreground'

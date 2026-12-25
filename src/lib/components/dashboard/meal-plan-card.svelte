@@ -239,7 +239,7 @@
 		cookMinutes={cooking}
 		state={plateState}
 		verdict={meal.latestVerdict}
-		class={cn('shrink-0', size)}
+		class={cn('max-w-full shrink-0', size)}
 	/>
 {/snippet}
 
@@ -264,7 +264,7 @@
 		<div
 			class="flex min-w-0 flex-col items-center gap-x-2 @min-[7rem]/day:flex-row @min-[7rem]/day:items-center"
 		>
-			<div class="relative shrink-0">
+			<div class="relative max-w-full shrink-0">
 				{@render plate(solo ? 'w-11 @min-[7rem]/day:w-[3.5rem]' : 'w-7 @min-[7rem]/day:w-9')}
 				{#if showCheckIn}
 					<button
@@ -272,7 +272,7 @@
 						aria-label={checkInLabel}
 						title={checkInLabel}
 						class={cn(
-							'absolute -right-1 bottom-0 z-2 size-6 place-items-center rounded-full border-2 border-background transition-colors',
+							'absolute -right-1 bottom-0 z-2 size-[min(1.5rem,6.7vw)] place-items-center rounded-full border-2 border-background transition-colors',
 							hasCheckIn
 								? 'hidden bg-muted @min-[7rem]/day:grid text-muted-foreground hover:text-foreground'
 								: 'grid bg-[var(--brand-salmon)] text-white'
@@ -280,7 +280,7 @@
 						onpointerdown={(event) => event.stopPropagation()}
 						onclick={checkIn}
 					>
-						<CheckIcon class="size-3" strokeWidth={3.5} />
+						<CheckIcon class="size-[min(0.75rem,3.35vw)]" strokeWidth={3.5} />
 					</button>
 				{/if}
 			</div>
@@ -306,9 +306,9 @@
 			</div>
 		</div>
 	{:else if layout === 'feature'}
-		<div class="flex items-center gap-4 sm:gap-7">
+		<div class="flex flex-wrap items-center gap-4 sm:gap-7">
 			{@render plate('w-28 sm:w-44')}
-			<div class="min-w-0 flex-1">
+			<div class="min-w-0 flex-[1_1_10rem]">
 				<p class="meal-title text-xl leading-tight font-bold text-pretty sm:text-2xl">
 					{meal.title}
 				</p>
@@ -339,7 +339,7 @@
 					{#if meal.familiarity}<div><dd>{familiarityLabels[meal.familiarity]}</dd></div>{/if}
 				</dl>
 				{#if meal.description}
-					<p class="mt-2 line-clamp-2 max-w-prose text-[0.9375rem] leading-normal">
+					<p class="mt-2 max-w-prose text-[0.9375rem] leading-normal">
 						{meal.description}
 					</p>
 				{/if}
@@ -350,7 +350,7 @@
 		{@render plate('w-[8.25rem]')}
 		<p
 			class={cn(
-				'meal-title mt-2 line-clamp-3 text-base leading-[1.2] font-medium text-pretty',
+				'meal-title mt-2 line-clamp-6 text-base leading-[1.2] font-medium text-pretty',
 				hasCheckIn && 'text-muted-foreground'
 			)}
 		>

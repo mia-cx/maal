@@ -168,14 +168,14 @@
 			<label for={`${id}-size`} class="font-display text-base leading-snug font-bold break-words">
 				{m.catalog_unit_size({ unit: pending?.name ?? '' })}
 			</label>
-			<div class="flex gap-2">
+			<div class="flex flex-wrap gap-2">
 				<Input
 					id={`${id}-size`}
 					bind:value={quantity}
 					inputmode="decimal"
 					autocomplete="off"
 					autofocus
-					class="min-w-0 flex-1"
+					class="min-w-0 flex-[1_1_7rem]"
 				/>
 				<NativeSelect.Root bind:value={sizeUnitId} aria-label={m.household_unit_placeholder()}>
 					{#each sizeUnits as unit (unit.value)}
@@ -183,7 +183,7 @@
 					{/each}
 				</NativeSelect.Root>
 			</div>
-			<div class="flex justify-end gap-2">
+			<div class="flex flex-wrap justify-end gap-2">
 				<Button type="button" variant="ghost" onclick={() => void answer(null)}>
 					{m.catalog_unit_size_skip()}
 				</Button>

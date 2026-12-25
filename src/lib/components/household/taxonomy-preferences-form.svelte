@@ -247,7 +247,9 @@
 
 				{#each unitOverrideRows as override (override.id)}
 					<!-- Placeholders name empty fields. A filled one speaks for itself: "cup", "kopje". -->
-					<div class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_2.75rem] gap-2">
+					<div
+						class="grid grid-cols-[minmax(0,1fr)_2.75rem] gap-2 @min-[16rem]/group:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_2.75rem]"
+					>
 						<SearchCombobox
 							bind:value={override.baseUnit}
 							label={m.household_unit()}
@@ -262,6 +264,7 @@
 							canKeep
 							bind:value={override.preferredUnitAlias}
 							label={m.household_our_name()}
+							class="@max-[16rem]/group:order-last"
 							options={view.unitOptions.unitAliasOptions.filter(
 								({ of }) => of === override.baseUnit
 							)}
@@ -288,12 +291,12 @@
 				<legend class="sr-only">{m.menu_ingredients()}</legend>
 				{#each ingredientOverrideRows as override (override.id)}
 					<div
-						class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_2.75rem] gap-2 @min-[34rem]/group:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.8fr)_2.75rem]"
+						class="grid grid-cols-[minmax(0,1fr)_2.75rem] gap-2 @min-[16rem]/group:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_2.75rem] @min-[34rem]/group:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.8fr)_2.75rem]"
 					>
 						<SearchCombobox
 							bind:value={override.baseFood}
 							label={m.household_food()}
-							class="@max-[34rem]/group:col-span-2"
+							class="@min-[16rem]/group:@max-[34rem]/group:col-span-2"
 							options={foods.foodOptions}
 							disabled={fieldDisabled}
 							placeholder={m.household_food()}
@@ -305,7 +308,7 @@
 							canKeep
 							bind:value={override.preferredFoodAlias}
 							label={m.household_our_name()}
-							class="@max-[34rem]/group:order-last"
+							class="@max-[34rem]/group:order-last @max-[16rem]/group:col-start-1"
 							options={foods.foodAliasOptions.filter(({ of }) => of === override.baseFood)}
 							disabled={fieldDisabled}
 							placeholder={m.household_our_name()}
@@ -317,7 +320,7 @@
 						<SearchCombobox
 							bind:value={override.preferredMeasureUnit}
 							label={m.household_unit()}
-							class="@max-[34rem]/group:order-last"
+							class="@max-[34rem]/group:order-last @max-[16rem]/group:col-start-1"
 							options={view.unitOptions.measureUnitOptions}
 							disabled={fieldDisabled}
 							placeholder={m.household_unit()}

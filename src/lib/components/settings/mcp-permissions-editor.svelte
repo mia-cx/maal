@@ -25,11 +25,13 @@
 	{#each mcpScopeGroups as group (group.id)}
 		{@const level = mcpScopeLevels[group.id] ?? 'none'}
 		<div
-			class="flex min-h-11 items-center gap-2"
+			class="flex min-h-11 flex-wrap items-center gap-x-2"
 			role="group"
 			aria-labelledby={`${id}-${group.id}`}
 		>
-			<span id={`${id}-${group.id}`} class="min-w-0 flex-1 text-base">{group.label()}</span>
+			<span id={`${id}-${group.id}`} class="min-w-0 flex-[1_1_6.5rem] text-base"
+				>{group.label()}</span
+			>
 			{#if group.read}
 				<label class="flex h-11 items-center gap-2.5 px-2">
 					<Checkbox

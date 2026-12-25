@@ -51,8 +51,11 @@
 <div class="recipe group relative min-w-0" data-selected={selected || undefined}>
 	<Checkbox
 		class={[
-			'absolute top-0 left-0 z-10 size-7 rounded-full bg-background transition-opacity [@media(hover:hover)]:group-hover:opacity-100',
-			selected || selecting ? 'opacity-100' : 'opacity-0 focus-visible:opacity-100'
+			'absolute top-0 left-0 z-10 size-7 rounded-full bg-background transition-opacity pointer-fine:after:inset-0',
+			// Hidden, it lets every tap through to the plate.
+			!selected &&
+				!selecting &&
+				'pointer-events-none opacity-0 focus-visible:opacity-100 [@media(hover:hover)]:group-hover:pointer-events-auto [@media(hover:hover)]:group-hover:opacity-100'
 		]}
 		checked={selected}
 		aria-label={m.menu_select_recipe({ title: recipe.title })}
@@ -69,7 +72,7 @@
 	<button
 		type="button"
 		aria-label={m.plan_open_meal({ title: recipe.title })}
-		class="-m-2 block w-[calc(100%+1rem)] rounded-control p-2 text-left"
+		class="-m-2 block w-[calc(100%+1rem)] scroll-m-3 rounded-control p-2 text-left"
 		onclick={() => onselect?.(recipe)}
 	>
 		<span class="relative block w-[8.25rem] sm:w-40">
@@ -91,7 +94,7 @@
 			{/if}
 		</span>
 		<span
-			class="mt-2.5 line-clamp-3 font-display text-base leading-[1.2] font-medium text-pretty break-words sm:text-lg"
+			class="mt-2.5 line-clamp-6 font-display text-base leading-[1.2] font-medium text-pretty break-words sm:text-lg"
 		>
 			{recipe.title}
 		</span>

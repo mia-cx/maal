@@ -49,12 +49,15 @@
 						variant="secondary"
 						class="w-full justify-between px-4 text-base font-normal"
 					>
-						<span class="truncate">{mcpHouseholdPickerLabel}</span>
+						<span class="min-w-0 text-left">{mcpHouseholdPickerLabel}</span>
 						<ChevronDownIcon class="text-muted-foreground" />
 					</Button>
 				{/snippet}
 			</Popover.Trigger>
-			<Popover.Content align="start" class="w-[var(--bits-popover-anchor-width)] min-w-72 p-0">
+			<Popover.Content
+				align="start"
+				class="w-[var(--bits-popover-anchor-width)] min-w-[min(18rem,calc(100vw-1rem))] p-0"
+			>
 				<Command.Root shouldFilter={false}>
 					<Command.Input
 						bind:value={mcpHouseholdQuery}
@@ -75,7 +78,7 @@
 									data-checked={checked}
 									onSelect={() => toggleMcpHousehold(household.id, !checked)}
 								>
-									<span class="min-w-0 flex-1 truncate">{household.name}</span>
+									<span class="min-w-0 flex-1 wrap-anywhere">{household.name}</span>
 								</Command.Item>
 							{/each}
 						</Command.List>

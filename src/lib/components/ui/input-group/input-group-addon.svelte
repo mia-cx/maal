@@ -4,8 +4,8 @@
 		base: "flex h-auto cursor-text items-center justify-center gap-1 text-sm font-medium text-muted-foreground select-none [&>svg:not([class*='size-'])]:size-4",
 		variants: {
 			align: {
-				'inline-start': 'order-first pl-4 -mr-2',
-				'inline-end': 'order-last pr-4 -ml-2'
+				'inline-start': 'order-first pl-4 -mr-[min(0.5rem,2.25vw)]',
+				'inline-end': 'order-last pr-4 -ml-[min(0.5rem,2.25vw)]'
 			}
 		},
 		defaultVariants: {

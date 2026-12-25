@@ -49,7 +49,7 @@ get along, so we shut typescript up by casting `value` to `never`.
 	bind:placeholder
 	{weekdayFormat}
 	{disableDaysOutsideMonth}
-	class={cn('group/calendar p-3 [--cell-size:2.75rem]', className)}
+	class={cn('group/calendar p-3 [--cell-size:min(2.75rem,calc((100vw-2.5rem)/7))]', className)}
 	{locale}
 	{monthFormat}
 	{yearFormat}

@@ -21,11 +21,11 @@
 	data-slot="select-trigger"
 	data-size={size}
 	class={cn(
-		'flex h-11 w-full min-w-0 items-center justify-between gap-2 rounded-control bg-field px-4 text-left text-base font-normal whitespace-nowrap transition-colors hover:bg-field-hover disabled:cursor-not-allowed disabled:opacity-60 data-placeholder:text-muted-foreground data-[size=sm]:h-9 data-[size=sm]:pointer-coarse:h-11 data-[size=sm]:w-fit data-[size=sm]:text-sm data-[size=sm]:font-medium [&_svg]:pointer-events-none [&_svg]:shrink-0',
+		'flex min-h-11 w-full min-w-0 items-center justify-between gap-2 rounded-control bg-field px-[min(1rem,4.5vw)] py-1.5 text-left text-base leading-tight font-normal wrap-anywhere transition-colors hover:bg-field-hover disabled:cursor-not-allowed disabled:opacity-60 data-placeholder:text-muted-foreground data-[size=sm]:min-h-9 data-[size=sm]:pointer-coarse:min-h-11 data-[size=sm]:w-fit data-[size=sm]:text-sm data-[size=sm]:font-medium [&_svg]:pointer-events-none [&_svg]:shrink-0',
 		className
 	)}
 	{...restProps}
 >
-	<span class="truncate">{@render children?.()}</span>
+	<span class="min-w-0">{@render children?.()}</span>
 	<ChevronDownIcon class="size-4 text-muted-foreground" />
 </SelectPrimitive.Trigger>

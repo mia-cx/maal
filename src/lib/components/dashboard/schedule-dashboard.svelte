@@ -431,7 +431,7 @@
 			}
 		]
 	}}
-	class="flex h-svh min-w-0 flex-col overflow-hidden bg-background text-foreground"
+	class="flex h-full min-h-[30rem] min-w-0 flex-col overflow-hidden bg-background text-foreground"
 	class:select-none={drag.meal}
 >
 	<ScheduleHeader

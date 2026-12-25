@@ -58,15 +58,16 @@
 
 <section aria-labelledby={headingId} class="grid gap-3">
 	<h3 id={headingId} class="text-lg">{m.menu_instructions()}</h3>
-	<div bind:this={instructionListElement} role="list" class="grid gap-2">
+	<div bind:this={instructionListElement} role="list" class="@container/steps grid gap-2">
 		{#if draggedInstruction && instructionDropIndex === 0}{@render dropPlace()}{/if}
 		{#each visibleInstructions as instruction, index (instruction.draftId)}
+			<!-- With large text on a phone, the words get a line of their own. -->
 			<div
 				data-instruction-row
 				role="listitem"
-				class="grid grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-start gap-2"
+				class="grid grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-start gap-2 @max-[16rem]/steps:grid-cols-[minmax(0,1fr)_2.75rem]"
 			>
-				<div class="grid justify-items-center">
+				<div class="grid justify-items-center @max-[16rem]/steps:grid-cols-[2.75rem_2.75rem]">
 					<Input
 						type="text"
 						inputmode="numeric"
@@ -81,7 +82,7 @@
 					<button
 						type="button"
 						aria-label={`Drag instruction ${instruction.position}`}
-						class="grid h-9 w-11 cursor-grab touch-none place-items-center rounded-full text-muted-foreground transition-colors hover:bg-field active:cursor-grabbing"
+						class="grid size-11 cursor-grab touch-none place-items-center rounded-full text-muted-foreground transition-colors hover:bg-field active:cursor-grabbing"
 						onpointerdown={(event) => startInstructionDrag(instruction, event)}
 					>
 						<GripVerticalIcon class="size-4" />
@@ -91,7 +92,7 @@
 					value={instruction.text}
 					oninput={(event) => updateInstructionText(instruction.draftId, event.currentTarget.value)}
 					aria-label={`Instruction ${instruction.position} text`}
-					class="min-h-20"
+					class="min-h-22 @max-[16rem]/steps:order-last @max-[16rem]/steps:col-span-2"
 				/>
 				<DropdownMenu.Root>
 					<DropdownMenu.Trigger>

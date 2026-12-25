@@ -24,7 +24,12 @@
 	import type { Meal, MealCheckInHandler, MealDropTarget } from './schedule-types';
 
 	const pageSize = 21;
-	const minDayColumnWidth = 160;
+	/** 10rem, so large text gets fewer days instead of meals over each other. */
+	const minDayColumnWidth =
+		10 *
+		(typeof document === 'undefined'
+			? 16
+			: parseFloat(getComputedStyle(document.documentElement).fontSize) || 16);
 	const trackpadInputActiveMs = 360;
 	const trackpadTailSnapIdleMs = 96;
 	const touchPanThresholdPx = 6;
