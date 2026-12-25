@@ -12,13 +12,19 @@ import {
 import { removeUnusedPictures } from '$lib/client/pictures/store.js';
 import { startPictureSync } from '$lib/client/pictures/sync.js';
 import {
+	bulkResolutions,
 	commitPortableImport,
 	decodePortableArchive,
 	exportPortableArchive,
 	planPortableImport
 } from '$lib/client/portability/index.js';
 import { createRecipeFromEditor } from '$lib/client/recipes/index.js';
-import { pictureAddress, uploadedPictureId } from '$lib/domain/pictures.js';
+import {
+	pictureAddress,
+	pictureType,
+	uploadedPictureId,
+	withoutJpegMetadata
+} from '$lib/domain/pictures.js';
 import { recipeImageSrc } from '$lib/menu/recipe-image.js';
 
 const at = '2026-08-21T10:00:00.000Z' as const;
@@ -261,6 +267,44 @@ test('with the plan a picture reaches another device', async () => {
 	await addRecipe(laptop.database, 'user_alice', pictureAddress(id));
 	stopSync = startPictureSync(laptop.database, fetcher);
 	await vi.waitFor(async () => expect(await bytesOf(laptop.database, id)).toEqual(PICTURE));
+});
+
+test('a restore brings the picture of an older version that is here without it', async () => {
+	const { database, profileId } = await openDevice('user_alice');
+	const id = await addPicture(database, 'user_alice');
+	await addRecipe(database, 'user_alice', pictureAddress(id));
+	const backup = await exportPortableArchive(database, profileId);
+	// The recipe changed since, so the restore keeps this one, and only its old version shows the picture.
+	await database.recipes.toCollection().modify({ title: 'Better soup', imageUrl: null });
+	await database.pictures.clear();
+
+	const archive = await decodePortableArchive(backup);
+	const { collisions } = await planPortableImport(database, archive, profileId);
+	const keepLocal = bulkResolutions(collisions, 'keep-local');
+	await commitPortableImport(
+		database,
+		await planPortableImport(database, archive, profileId, keepLocal)
+	);
+	expect((await database.recipes.toArray()).map(({ title }) => title)).toEqual(['Better soup']);
+	expect(await bytesOf(database, id)).toEqual(PICTURE);
+});
+
+/** The parts of a JPEG that matter here: its markers, with one byte of image data. */
+const jpeg = (...beforeEnd: number[]) =>
+	new Uint8Array([
+		...[0xff, 0xd8, 0xff, 0xda, 0, 3, 0, 1, 0xff, 0, 0xff, 0xd0, 2],
+		...beforeEnd,
+		...[0xff, 0xd9]
+	]);
+
+test('a JPEG is refused with anything but the image in it, also after its image data', () => {
+	const exif = [0xff, 0xe1, 0, 4, 1, 2];
+	const withTrailer = new Uint8Array([...jpeg(), ...new TextEncoder().encode('GPS 52.3676N')]);
+	expect(pictureType(jpeg())).toBe('image/jpeg');
+	for (const photo of [jpeg(...exif), withTrailer]) {
+		expect(pictureType(photo)).toBeNull();
+		expect(withoutJpegMetadata(photo)).toEqual(jpeg());
+	}
 });
 
 test('an upload has no address a page could load', () => {

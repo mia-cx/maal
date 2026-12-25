@@ -68,6 +68,7 @@
 		onmealopen,
 		oncreaterecipe,
 		onimporturl,
+		onupload,
 		onloadedrangechange,
 		onuistatechange
 	}: {
@@ -95,6 +96,8 @@
 		onmealopen?: (meal: Meal) => void;
 		oncreaterecipe?: (recipe: RecipeMenuItem, date?: string) => Promise<Meal>;
 		onimporturl?: (url: string, date?: string) => Promise<Meal>;
+		/** Stores a photo for a new recipe and returns the value the recipe keeps for it. */
+		onupload?: (file: File) => Promise<string>;
 		onloadedrangechange?: (range: MealRange) => void;
 		onuistatechange?: (state: ScheduleUiSnapshot) => void | Promise<void>;
 	} = $props();
@@ -518,7 +521,12 @@
 		onnewrecipe={createRecipeFromTitle}
 		onurl={importRecipeFromUrl}
 	/>
-	<RecipeEditSheet bind:open={recipeEditorOpen} recipe={draftRecipe} onsaved={saveDraftRecipe} />
+	<RecipeEditSheet
+		bind:open={recipeEditorOpen}
+		recipe={draftRecipe}
+		onsaved={saveDraftRecipe}
+		{onupload}
+	/>
 	<MealPreviewDialog
 		bind:open={previewOpen}
 		meal={selectedMeal}

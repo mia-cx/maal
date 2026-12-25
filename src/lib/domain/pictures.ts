@@ -49,21 +49,46 @@ const webpChunks = (bytes: Uint8Array): Section[] | null => {
 		chunks.push({ kind: ascii(bytes, start, 4), start, end });
 		start = end;
 	}
-	return chunks.some(({ kind }) => kind === 'VP8 ' || kind === 'VP8L') ? chunks : null;
+	const hasImage = chunks.some(({ kind }) => kind === 'VP8 ' || kind === 'VP8L');
+	return hasImage && start === bytes.byteLength ? chunks : null;
 };
 
 const JPEG_START_OF_SCAN = 0xda;
+const JPEG_END_OF_IMAGE = 0xd9;
+/** Not a JPEG marker: whatever a file holds after its image. */
+const TRAILER = 'trailer';
 
-/** The segments before a JPEG's image data, or null when the bytes are not a JPEG. */
+/** Where a scan's image data ends: at the first marker that is not part of the data. */
+const jpegScanEnd = (bytes: Uint8Array, dataStart: number): number => {
+	let at = bytes.indexOf(0xff, dataStart);
+	while (at !== -1) {
+		const next = bytes[at + 1]!;
+		const isImageData = next === 0 || next === 0xff || (next >= 0xd0 && next <= 0xd7);
+		if (!isImageData) return at;
+		at = bytes.indexOf(0xff, at + 1);
+	}
+	return bytes.byteLength;
+};
+
+/**
+ * The segments of a complete JPEG, or null when the bytes are not one. It walks past the image data
+ * too, because a file can hold more segments after it.
+ */
 const jpegSegments = (bytes: Uint8Array): Section[] | null => {
 	if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
 	const segments: Section[] = [];
 	let start = 2;
-	while (start + 4 <= bytes.byteLength && bytes[start] === 0xff) {
+	while (start + 2 <= bytes.byteLength && bytes[start] === 0xff) {
 		const kind = bytes[start + 1]!;
-		if (kind === JPEG_START_OF_SCAN) return segments;
-		const end = start + 2 + bytes[start + 2]! * 256 + bytes[start + 3]!;
-		if (end > bytes.byteLength || end < start + 4) return null;
+		if (kind === JPEG_END_OF_IMAGE) {
+			if (!segments.some((segment) => segment.kind === JPEG_START_OF_SCAN)) return null;
+			const trailer = { kind: TRAILER, start: start + 2, end: bytes.byteLength };
+			return trailer.start === trailer.end ? segments : [...segments, trailer];
+		}
+		if (start + 4 > bytes.byteLength) return null;
+		const headerEnd = start + 2 + bytes[start + 2]! * 256 + bytes[start + 3]!;
+		if (headerEnd > bytes.byteLength || headerEnd < start + 4) return null;
+		const end = kind === JPEG_START_OF_SCAN ? jpegScanEnd(bytes, headerEnd) : headerEnd;
 		segments.push({ kind, start, end });
 		start = end;
 	}
@@ -73,11 +98,10 @@ const jpegSegments = (bytes: Uint8Array): Section[] | null => {
 /** Everything but the image itself: EXIF, XMP, IPTC, comments, and vendor data can hold a location. */
 const isWebpMetadata = ({ kind }: Section): boolean =>
 	!['VP8X', 'VP8 ', 'VP8L', 'ALPH', 'ICCP'].includes(String(kind));
-const JPEG_COMMENT = 0xfe;
 const isJpegMetadata = ({ kind }: Section): boolean =>
-	kind === JPEG_COMMENT ||
-	// Application segments, except JFIF (0), the colour profile (2), and Adobe's colour transform (14).
-	(Number(kind) >= 0xe0 && Number(kind) <= 0xef && ![0xe0, 0xe2, 0xee].includes(Number(kind)));
+	typeof kind === 'string' ||
+	// The image itself (C0 to DF), JFIF (E0), the colour profile (E2), and Adobe's colour transform (EE).
+	!((kind >= 0xc0 && kind <= 0xdf) || [0xe0, 0xe2, 0xee].includes(kind));
 
 /** The type of a picture Maal can store: a WebP or JPEG without metadata. Null for anything else. */
 export const pictureType = (bytes: Uint8Array): PictureType | null => {

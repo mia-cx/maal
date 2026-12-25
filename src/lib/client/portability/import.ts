@@ -10,6 +10,7 @@ import {
 } from '$lib/client/local/database.js';
 import { activeHouseholdKey } from '$lib/client/local/profiles.js';
 import type { PictureRecord } from '$lib/client/local/records.js';
+import { picturesInUse } from '$lib/client/pictures/store.js';
 import { readRecipeVersions } from '$lib/client/recipes/versions.js';
 import { requestLocalSync, type SyncRequestedScope } from '$lib/client/sync/requests.js';
 import { derivedId } from '$lib/domain/contracts/derived-id.js';
@@ -901,8 +902,9 @@ const planRecipeVersions = async (
 };
 
 /**
- * Brings the archived pictures of the planned records. A picture on the server has one owner, so
- * records that become the importer's own take a copy of someone else's picture under a new ID.
+ * Brings the archived pictures that the planned records, or records here already, show. A picture on
+ * the server has one owner, so records that become the importer's own take a copy of someone else's
+ * picture under a new ID.
  */
 const planPictures = async (
 	database: MaalDatabase,
@@ -930,11 +932,12 @@ const planPictures = async (
 		}
 	}
 	const archivedIds = new Map([...copies].map(([archivedId, copy]) => [copy, archivedId]));
-	const shown = new Set(
-		[...recipes, ...meals, ...state.matched].flatMap(
-			({ imageUrl }) => uploadedPictureId(imageUrl) ?? []
-		)
-	);
+	// A record that is here already can miss its picture, such as after a download that never finished.
+	const shown = await picturesInUse(database);
+	for (const { imageUrl } of [...recipes, ...meals]) {
+		const id = uploadedPictureId(imageUrl);
+		if (id) shown.add(id);
+	}
 	for (const id of shown) {
 		const blob = archive.pictures?.get(archivedIds.get(id) ?? id);
 		if (!blob || (await database.pictures.get(id))) continue;

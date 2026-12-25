@@ -1,9 +1,18 @@
 import Dexie from 'dexie';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { uuidv7 } from 'uuidv7';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { page } from 'vitest/browser';
+import { render } from 'vitest-browser-svelte';
 
+import { getBrowserDatabase } from '$lib/client/local/browser.js';
 import { openMaalDatabase, type MaalDatabase } from '$lib/client/local/database.js';
 import { savePicture } from '$lib/client/pictures/store.js';
-import { uploadedPictureId } from '$lib/domain/pictures.js';
+import MealPlate from '$lib/components/dashboard/meal-plate.svelte';
+import ScheduleDashboard from '$lib/components/dashboard/schedule-dashboard.svelte';
+import { dateKey } from '$lib/components/dashboard/schedule-date.js';
+import { pictureAddress, uploadedPictureId } from '$lib/domain/pictures.js';
+import { answerPhoto, PHOTO_CACHE } from '$lib/pwa/photo-cache.js';
+import '../../src/routes/layout.css';
 
 let database: MaalDatabase;
 
@@ -12,8 +21,11 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+	vi.useRealTimers();
+	vi.restoreAllMocks();
 	database.close();
 	await Dexie.delete(database.name);
+	await caches.delete(PHOTO_CACHE);
 });
 
 /** A photo as a phone writes it: a JPEG with an EXIF segment that holds where it was taken. */
@@ -47,4 +59,69 @@ test('refuses a file that is not a photo and stores nothing', async () => {
 	const file = new File(['not a photo'], 'soup.jpg', { type: 'image/jpeg' });
 	await expect(savePicture(database, file, 'user_alice')).rejects.toThrow(/can't read this file/);
 	expect(await database.pictures.count()).toBe(0);
+});
+
+test('a photo leaves memory once nothing on screen shows it', async () => {
+	const id = uuidv7();
+	const shared = await getBrowserDatabase();
+	await shared.pictures.put({
+		id,
+		blob: await phonePhoto(8, 8),
+		createdAt: '2026-08-21T10:00:00.000Z'
+	});
+	const revoke = vi.spyOn(URL, 'revokeObjectURL');
+	const image = pictureAddress(id);
+	const first = await render(MealPlate, { image });
+	await expect.poll(() => first.container.querySelector('img')?.src).toMatch(/^blob:/);
+	const { src } = first.container.querySelector('img')!;
+	const second = await render(MealPlate, { image });
+	await expect.poll(() => second.container.querySelector('img')?.src).toBe(src);
+
+	vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+	await first.unmount();
+	vi.advanceTimersByTime(60_000);
+	expect(revoke).not.toHaveBeenCalledWith(src);
+	await second.unmount();
+	vi.advanceTimersByTime(60_000);
+	expect(revoke).toHaveBeenCalledExactlyOnceWith(src);
+	await shared.pictures.delete(id);
+});
+
+test('a recipe made while planning a meal can have an uploaded photo', async () => {
+	await render(ScheduleDashboard, {
+		meals: [],
+		initialUiState: {
+			scheduleMode: 'multi-day',
+			scheduleAnchorDate: dateKey(new Date()),
+			dailyScroll: null
+		},
+		onupload: vi.fn<(file: File) => Promise<string>>()
+	});
+	await page.getByRole('button', { name: 'Add meal' }).first().click();
+	await page.getByPlaceholder('Recipe name or https://…').fill('Leek pie');
+	await page.getByRole('option', { name: 'New recipe: Leek pie' }).click();
+	await expect.element(page.getByRole('button', { name: 'Upload photo' })).toBeEnabled();
+});
+
+test('a photo that changed on its website shows its new version a day later', async () => {
+	const url = 'https://example.test/soup.png';
+	let version = 'old';
+	vi.spyOn(globalThis, 'fetch').mockImplementation(
+		async () => new Response(version, { headers: { 'content-type': 'image/png' } })
+	);
+	const show = async (): Promise<string> => {
+		const work: Promise<unknown>[] = [];
+		const response = await answerPhoto(new Request(url), (task) => work.push(task));
+		await Promise.all(work);
+		return response.text();
+	};
+	expect(await show()).toBe('old');
+	version = 'new';
+	expect(await show()).toBe('old');
+
+	const tomorrow = Date.now() + 25 * 60 * 60 * 1_000;
+	vi.spyOn(Date, 'now').mockReturnValue(tomorrow);
+	// The stored copy shows at once, and the next time shows what the website has now.
+	expect(await show()).toBe('old');
+	expect(await show()).toBe('new');
 });

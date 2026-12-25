@@ -27,6 +27,7 @@
 	import { dismissReinstatement, readReinstatedIds } from '$lib/client/sync/reinstatements.js';
 	import { executeLocalCommands, type LocalCommand } from '$lib/client/local/commands.js';
 	import { activeHouseholdKey } from '$lib/client/local/profiles.js';
+	import { savePicture } from '$lib/client/pictures/store.js';
 	import type { MaalDatabase } from '$lib/client/local/database.js';
 	import {
 		commitImportedCandidateAndPlanMeal,
@@ -234,6 +235,11 @@
 		return mealAggregateToScheduleMeal(meal, undefined, view.householdTimeZone);
 	};
 
+	const uploadPicture = async (file: File): Promise<string> => {
+		if (!database || !view) throw new Error('Local recipe storage is still opening.');
+		return savePicture(database, file, view.userId);
+	};
+
 	const importRecipeAndMeal = async (url: string, date?: string): Promise<Meal> => {
 		if (!database || !view) throw new Error('Local recipe storage is still opening.');
 		const candidate = await fetchRecipeUrlCandidate(database, url);
@@ -436,6 +442,7 @@
 					}}
 					oncreaterecipe={createRecipeAndMeal}
 					onimporturl={importRecipeAndMeal}
+					onupload={uploadPicture}
 					onloadedrangechange={updateRenderedMealRange}
 					onuistatechange={saveUiState}
 				/>

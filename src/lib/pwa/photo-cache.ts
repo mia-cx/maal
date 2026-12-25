@@ -14,6 +14,9 @@ const MAX_CACHE_BYTES = 250 * MEGABYTE;
 const MAX_QUOTA_SHARE = 0.05;
 const OPAQUE_BYTES = 10 * MEGABYTE;
 const SIZE_HEADER = 'x-maal-bytes';
+const STORED_AT_HEADER = 'x-maal-stored-at';
+/** A website can change a photo. An older copy still shows at once, and is fetched again after. */
+const REFRESH_AFTER_MS = 24 * 60 * 60 * 1_000;
 
 const countedBytes = (response: Response): number =>
 	response.type === 'opaque' ? OPAQUE_BYTES : Number(response.headers.get(SIZE_HEADER) ?? 0);
@@ -40,7 +43,11 @@ const keep = (url: string, response: Response): Promise<void> =>
 				await cache.put(url, response);
 			} else {
 				const photo = await response.blob();
-				const headers = { 'content-type': photo.type, [SIZE_HEADER]: String(photo.size) };
+				const headers = {
+					'content-type': photo.type,
+					[SIZE_HEADER]: String(photo.size),
+					[STORED_AT_HEADER]: String(Date.now())
+				};
 				await cache.put(url, new Response(photo, { headers }));
 			}
 			await trimToBudget(cache);
@@ -50,12 +57,21 @@ const keep = (url: string, response: Response): Promise<void> =>
 		}
 	}));
 
-const readableCopy = async (url: string): Promise<Response | null> => {
+/** The photo as a response this worker can read, or null when the website does not give one. */
+const readablePhoto = async (url: string): Promise<Response | null> => {
 	try {
-		return await fetch(url, { mode: 'cors', credentials: 'omit' });
+		const response = await fetch(url, { mode: 'cors', credentials: 'omit' });
+		const isPhoto = response.ok && response.headers.get('content-type')?.startsWith('image/');
+		return isPhoto ? response : null;
 	} catch {
 		return null;
 	}
+};
+
+/** Replaces a stored photo with what its website shows now. The old one stays when that fails. */
+const refresh = async (url: string): Promise<void> => {
+	const photo = await readablePhoto(url);
+	if (photo) await keep(url, photo);
 };
 
 /** Answers a page's request for a photo on another website. `waitUntil` covers storing it. */
@@ -64,16 +80,21 @@ export const answerPhoto = async (
 	waitUntil: (work: Promise<unknown>) => void
 ): Promise<Response> => {
 	const stored = await caches.match(request.url, { cacheName: PHOTO_CACHE });
-	if (stored && stored.type !== 'opaque') return stored;
+	if (stored && stored.type !== 'opaque') {
+		const age = Date.now() - Number(stored.headers.get(STORED_AT_HEADER));
+		if (age > REFRESH_AFTER_MS) waitUntil(refresh(request.url));
+		return stored;
+	}
 	// An opaque copy means the website refused a readable one before.
-	const readable = stored ? null : await readableCopy(request.url);
-	if (readable?.ok && readable.headers.get('content-type')?.startsWith('image/')) {
+	const readable = stored ? null : await readablePhoto(request.url);
+	if (readable) {
 		waitUntil(keep(request.url, readable.clone()));
 		return readable;
 	}
 	try {
 		const response = await fetch(request);
-		// An opaque response hides errors, so a stored copy only stands in while offline.
+		// An opaque response hides errors, so a stored copy only stands in while offline, and a later
+		// response never replaces it: that one could be an error page.
 		if (!stored && response.type === 'opaque') waitUntil(keep(request.url, response.clone()));
 		return response;
 	} catch {

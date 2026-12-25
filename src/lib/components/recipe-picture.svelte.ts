@@ -1,9 +1,33 @@
+import { untrack } from 'svelte';
+import { SvelteMap } from 'svelte/reactivity';
+
 import { uploadedPictureId } from '$lib/domain/pictures';
 import { recipeImageSrc } from '$lib/menu/recipe-image';
 
-/** Browser addresses of the uploads shown so far. A picture never changes, so its address stays valid. */
-// eslint-disable-next-line svelte/prefer-svelte-reactivity -- `loaded` below carries each change.
-const uploads = new Map<string, string>();
+/** Long enough for the next page to show the same picture without loading it again. */
+const KEEP_UNUSED_MS = 10_000;
+
+interface ShownUpload {
+	/** Its browser address, which keeps the whole file in memory until it is revoked. */
+	readonly src: string;
+	users: number;
+}
+
+/** The uploads on screen by picture ID, shared by everything that shows the same one. */
+const uploads = new SvelteMap<string, ShownUpload>();
+
+/** Keeps an upload's address valid until the returned function is called. */
+const hold = (id: string, upload: ShownUpload): (() => void) => {
+	upload.users += 1;
+	return () => {
+		upload.users -= 1;
+		setTimeout(() => {
+			if (upload.users > 0 || uploads.get(id) !== upload) return;
+			uploads.delete(id);
+			URL.revokeObjectURL(upload.src);
+		}, KEEP_UNUSED_MS);
+	};
+};
 
 /**
  * The picture of a recipe or meal, ready for an `<img>`. `src` is empty without a picture, while an
@@ -11,16 +35,15 @@ const uploads = new Map<string, string>();
  */
 export const createRecipePicture = (image: () => string | null | undefined) => {
 	const id = $derived(uploadedPictureId(image()));
-	let loaded = $state.raw<{ id: string; src: string }>();
 	let failedSrc = $state<string>();
-	const src = $derived.by(() => {
-		if (!id) return recipeImageSrc(image());
-		return loaded?.id === id ? loaded.src : uploads.get(id);
-	});
+	const src = $derived(id ? uploads.get(id)?.src : recipeImageSrc(image()));
 
 	$effect(() => {
 		const wanted = id;
-		if (!wanted || uploads.has(wanted)) return;
+		if (!wanted) return;
+		const shown = untrack(() => uploads.get(wanted));
+		if (shown) return hold(wanted, shown);
+		let release: (() => void) | undefined;
 		let stop: (() => void) | undefined;
 		let stopped = false;
 		// Loaded on demand, because the homepage shows plates and has no local database.
@@ -29,10 +52,13 @@ export const createRecipePicture = (image: () => string | null | undefined) => {
 				const database = await getBrowserDatabase();
 				if (stopped) return;
 				const subscription = liveQuery(() => database.pictures.get(wanted)).subscribe((picture) => {
-					if (!picture) return;
-					const address = uploads.get(wanted) ?? URL.createObjectURL(picture.blob);
-					uploads.set(wanted, address);
-					loaded = { id: wanted, src: address };
+					if (!picture || release) return;
+					const upload = uploads.get(wanted) ?? {
+						src: URL.createObjectURL(picture.blob),
+						users: 0
+					};
+					release = hold(wanted, upload);
+					uploads.set(wanted, upload);
 				});
 				stop = () => subscription.unsubscribe();
 			}
@@ -40,6 +66,7 @@ export const createRecipePicture = (image: () => string | null | undefined) => {
 		return () => {
 			stopped = true;
 			stop?.();
+			release?.();
 		};
 	});
 
