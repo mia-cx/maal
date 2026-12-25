@@ -20,7 +20,13 @@ import type {
 import { storeSyncedAggregate } from './versions.js';
 import { pruneAcknowledgedOutbox, recordServerChanges, scopeOutbox } from './outbox.js';
 import { noteReinstatement } from './reinstatements.js';
-import { authoritativeId, mergeReceived, takeStoredId } from './stored-ids.js';
+import {
+	authoritativeId,
+	comesBack,
+	mergeReceived,
+	takeStoredId,
+	type ReceivedPage
+} from './stored-ids.js';
 
 /** The auth slot and user a coordinator applies server changes for. */
 export interface UserApplyScope {
@@ -40,7 +46,7 @@ const mergeUserRecords = (
 	{ authSlotId, workosUserId }: UserApplyScope,
 	received: readonly DecodedUserSyncAggregate[],
 	now: Date
-): Promise<() => Promise<void>> =>
+): Promise<ReceivedPage> =>
 	mergeReceived(
 		database,
 		{ authSlotId, scopeKind: 'user', scopeId: workosUserId },
@@ -87,9 +93,15 @@ export const applyUserPullPage = async (
 	const tables = decoded.map(({ store }) => database.table(store));
 	await database.transaction(
 		'rw',
-		[...new Set(tables), database.outbox, database.syncScopes, database.reinstatements],
+		[
+			...new Set(tables),
+			database.outbox,
+			database.authSlots,
+			database.syncScopes,
+			database.reinstatements
+		],
 		async () => {
-			const showNewer = await mergeUserRecords(database, scope, decoded, now);
+			const page = await mergeUserRecords(database, scope, decoded, now);
 			const pending = await pendingUserOutbox(database, workosUserId);
 			const pendingKeys = new Set(pending.map((row) => keyFor(row.entityKind, row.aggregateId)));
 			const pendingByKey = Map.groupBy(pending, (row) => keyFor(row.entityKind, row.aggregateId));
@@ -97,7 +109,7 @@ export const applyUserPullPage = async (
 			for (const [index, aggregate] of decoded.entries()) {
 				await noteReinstatement(database, aggregate.store, response.changes[index]!, now);
 				const key = keyFor(aggregate.entityKind, aggregate.entityId);
-				if (pendingKeys.has(key)) {
+				if (pendingKeys.has(key) && !page.gaveKey(aggregate)) {
 					if (!localIntent.has(key)) {
 						localIntent.set(key, await database.table(aggregate.store).get(aggregate.entityId));
 					}
@@ -107,6 +119,7 @@ export const applyUserPullPage = async (
 						});
 					}
 				}
+				if (!page.isStored(aggregate)) continue;
 				await storeAggregate(database, aggregate.store, aggregate.entityId, aggregate.aggregate);
 			}
 			// Pending intent wins until acknowledged, including a hard delete that left no record.
@@ -115,7 +128,7 @@ export const applyUserPullPage = async (
 				if (!localIntent.has(key)) continue;
 				await storeAggregate(database, aggregate.store, aggregate.entityId, localIntent.get(key));
 			}
-			await showNewer();
+			await page.showNewer();
 			await recordServerChanges(
 				database,
 				{ authSlotId: scope.authSlotId, scopeKind: 'user', scopeId: workosUserId },
@@ -159,7 +172,7 @@ export const applyUserMutationReceipts = async (
 			const row =
 				stored?.scopeKind === 'user' && stored.scopeId === workosUserId ? stored : undefined;
 			const authoritative =
-				row && receipt.status === 'rejected' && row.authoritativeSnapshot !== undefined
+				row && comesBack(row, receipt)
 					? decodeUserSyncAggregate(
 							row.entityKind as UserSyncEntityKind,
 							authoritativeId(row),
@@ -184,6 +197,9 @@ export const applyUserMutationReceipts = async (
 		const acknowledged: OutboxRecord[] = [];
 		for (const { receipt, row, authoritative } of resolved) {
 			if (!row) continue;
+			if (authoritative) {
+				restorations.set(keyFor(authoritative.entityKind, authoritative.entityId), authoritative);
+			}
 			if (receipt.status === 'accepted' || receipt.status === 'duplicate') {
 				const aggregateId = receipt.storedEntityId ?? row.aggregateId;
 				await database.outbox.update(receipt.mutationId, {
@@ -204,8 +220,6 @@ export const applyUserMutationReceipts = async (
 				rejectionCode: receipt.errorCode,
 				acknowledgedAt: now.toISOString()
 			});
-			if (authoritative)
-				restorations.set(keyFor(authoritative.entityKind, authoritative.entityId), authoritative);
 		}
 		await pruneAcknowledgedOutbox(database, acknowledged);
 		const unresolvedKeys = new Set(
@@ -234,9 +248,15 @@ export const applyUserBootstrap = async (
 	}
 	await database.transaction(
 		'rw',
-		[...new Set(tables), database.outbox, database.syncScopes, database.reinstatements],
+		[
+			...new Set(tables),
+			database.outbox,
+			database.authSlots,
+			database.syncScopes,
+			database.reinstatements
+		],
 		async () => {
-			const showNewer = await mergeUserRecords(database, scope, decoded, now);
+			const page = await mergeUserRecords(database, scope, decoded, now);
 			const pending = await pendingUserOutbox(database, workosUserId);
 			const pendingKeys = new Set(pending.map((row) => keyFor(row.entityKind, row.aggregateId)));
 			const current = await database.syncScopes.get(['user', workosUserId]);
@@ -245,7 +265,8 @@ export const applyUserBootstrap = async (
 				if (current?.cursor != null) {
 					await noteReinstatement(database, aggregate.store, response.aggregates[index]!, now);
 				}
-				if (!pendingKeys.has(keyFor(aggregate.entityKind, aggregate.entityId))) {
+				const key = keyFor(aggregate.entityKind, aggregate.entityId);
+				if (!pendingKeys.has(key) || page.gaveKey(aggregate)) {
 					await storeAggregate(database, aggregate.store, aggregate.entityId, aggregate.aggregate);
 				}
 			}
@@ -262,7 +283,7 @@ export const applyUserBootstrap = async (
 					);
 				}
 			}
-			await showNewer();
+			await page.showNewer();
 			await recordServerChanges(
 				database,
 				{ authSlotId: scope.authSlotId, scopeKind: 'user', scopeId: workosUserId },

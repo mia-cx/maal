@@ -3,8 +3,7 @@ import { uuidv7 } from 'uuidv7';
 import { CURRENT_SCHEMA_VERSION } from '$lib/domain/contracts/versions.js';
 import { isMealAggregate, type StoredMeal } from '$lib/domain/meals/schema.js';
 import { isRecipeAggregate, type StoredRecipe } from '$lib/domain/recipes/schema.js';
-import type { UserFoodPreference } from '$lib/domain/taxonomy/schema.js';
-import { catalogRowFromD1, keepingCatalogRows } from '$lib/server/sync/catalog.js';
+import { keepingCatalogRows } from '$lib/server/sync/catalog.js';
 import {
 	MAX_COMMIT_ATTEMPTS,
 	entityHeadSql,
@@ -54,15 +53,15 @@ const RECIPES_TO_RELEASE = `FROM recipes a
 const MEALS_TO_RELEASE = `FROM meals a
 	WHERE a.household_id <> ?1 AND ${usesOwned('meal')} AND ${isSynced('meal')}`;
 
-const PREFERENCES_TO_RELEASE = `FROM user_food_preferences a
-	WHERE a.deleted_at IS NULL AND a.food_id IN (SELECT id FROM foods WHERE household_id = ?1)`;
-
 /**
  * SQL that is true while something that syncs still names household `?1`, or a food or unit of it.
- * Deleting those rows then would change it behind the back of every device.
+ * Deleting those rows then would change it behind the back of every device. Nothing releases a food
+ * preference: it can say what someone can't eat, so the food stays for as long as it does.
  */
 export const STILL_REFERENCED_SQL = `(EXISTS (SELECT 1 ${RECIPES_TO_RELEASE})
-	OR EXISTS (SELECT 1 ${MEALS_TO_RELEASE}) OR EXISTS (SELECT 1 ${PREFERENCES_TO_RELEASE}))`;
+	OR EXISTS (SELECT 1 ${MEALS_TO_RELEASE})
+	OR EXISTS (SELECT 1 FROM user_food_preferences p WHERE p.deleted_at IS NULL
+	 AND p.food_id IN (SELECT id FROM foods WHERE household_id = ?1)))`;
 
 const GROUP_OF = {
 	savedFromHouseholdId: 'header',
@@ -70,23 +69,6 @@ const GROUP_OF = {
 	instructionEvents: 'instructions',
 	nutritionFacts: 'nutrition'
 } as const;
-
-/** The mutation that stores `aggregate`. One that is deleted, such as a recipe in the bin, stays so. */
-const mutationOf = <Kind extends 'recipe' | 'meal' | 'food' | 'foodAlias' | 'userFoodPreference'>(
-	entityKind: Kind,
-	aggregate: { readonly id: string; readonly deletedAt: string | null },
-	conflictGroups: [string, ...string[]]
-) => ({
-	schemaVersion: CURRENT_SCHEMA_VERSION,
-	mutationId: uuidv7(),
-	originDeviceId: deviceId,
-	entityKind,
-	entityId: aggregate.id,
-	conflictGroups,
-	operation: aggregate.deletedAt === null ? ('upsert' as const) : ('delete' as const),
-	occurredAt: new Date().toISOString() as `${string}Z`,
-	aggregate
-});
 
 /** The mutation that turns `before` into `aggregate`, or null when they are the same. */
 const mutationTo = <
@@ -102,7 +84,19 @@ const mutationTo = <
 			JSON.stringify(Reflect.get(before, field)) !== JSON.stringify(Reflect.get(aggregate, field))
 	);
 	const [group, ...groups] = changed.map(([, group]) => group);
-	return group === undefined ? null : mutationOf(entityKind, aggregate, [group, ...groups]);
+	if (group === undefined) return null;
+	return {
+		schemaVersion: CURRENT_SCHEMA_VERSION,
+		mutationId: uuidv7(),
+		originDeviceId: deviceId,
+		entityKind,
+		entityId: before.id,
+		conflictGroups: [group, ...groups] as [string, ...string[]],
+		// A recipe in the bin stays there.
+		operation: before.deletedAt === null ? ('upsert' as const) : ('delete' as const),
+		occurredAt: new Date().toISOString() as `${string}Z`,
+		aggregate
+	};
 };
 
 /** Tries a write a few times. It starts over from what D1 holds then. False when it never works. */
@@ -119,10 +113,9 @@ const written = async (write: () => Promise<MutationReceipt | null>): Promise<bo
 };
 
 /**
- * Takes a household that is being purged out of the records that outlive it: people's own recipes and
- * food preferences, and other households' meals. Recipes and meals stop naming its foods and units and
- * keep their words, and a recipe forgets that it was saved from there. A food someone has a preference
- * for becomes a food they submitted. Each is an ordinary server change, so the change log,
+ * Takes a household that is being purged out of the records that outlive it: people's own recipes,
+ * and other households' meals. They stop naming its foods and units and keep their words, and a
+ * recipe forgets that it was saved from there. Each is an ordinary server change, so the change log,
  * the devices, and the rows agree. It only lands on the record it was made from, so an edit that
  * comes in between is read again instead of overwritten.
  *
@@ -181,67 +174,6 @@ export const releasePurgedReferences = async (
 		if (!done) return false;
 	}
 
-	// A food someone can't eat has to stay known, so it becomes their own, with its names.
-	const preferences = await queryAll<{ id: string; owner: string; food: string }>(
-		database,
-		`SELECT a.id, a.workos_user_id AS owner, a.food_id AS food ${PREFERENCES_TO_RELEASE}
-		 ORDER BY a.id LIMIT ?2`,
-		householdId,
-		REWRITES_PER_RUN
-	);
-	for (const { id, owner: actorUserId, food } of preferences) {
-		const store = <A extends { readonly id: string; readonly deletedAt: string | null }>(
-			kind: 'food' | 'foodAlias' | 'userFoodPreference',
-			aggregate: A,
-			basedOn?: number
-		) => {
-			const mutation = mutationOf(kind, aggregate, ['row']);
-			const receivedAt = mutation.occurredAt;
-			return people.commit({ actorUserId, deviceId, mutation, mode: 'live', receivedAt, basedOn });
-		};
-		const own = (row: Record<string, unknown>) => ({
-			...catalogRowFromD1(row),
-			submittedByUserId: actorUserId,
-			householdId: null,
-			deletedAt: null,
-			conflictClocks: {},
-			...(units.has(row.default_measure_unit_id as string) && {
-				defaultMeasureUnitId: null,
-				defaultMeasureBaseUnitId: null
-			})
-		});
-		const done = await written(async () => {
-			const basedOn = await headOf('user', actorUserId, 'userFoodPreference', id);
-			const [stored] = await people.readEntities(actorUserId, [
-				{ entityKind: 'userFoodPreference', entityId: id }
-			]);
-			const preference = stored?.aggregate as UserFoodPreference | undefined;
-			if (preference?.foodId !== food || preference.deletedAt !== null) return null;
-			// The copy has the preference's ID, and gets only the names it lacks, so a run that starts
-			// over makes no second one.
-			const [[kept], names] = await Promise.all([
-				queryAll(database, 'SELECT * FROM foods WHERE id = ?', food),
-				queryAll(
-					database,
-					`SELECT * FROM food_aliases a WHERE a.food_id = ?1 AND a.deleted_at IS NULL
-					 AND NOT EXISTS (SELECT 1 FROM food_aliases b
-					  WHERE b.food_id = ?2 AND b.alias = a.alias AND b.locale = a.locale)`,
-					food,
-					id
-				)
-			]);
-			if (!kept) return null;
-			const copy = await store('food', { ...own(kept), id, mergedIntoId: null });
-			if (copy.status === 'rejected') return copy;
-			for (const name of names) {
-				const named = await store('foodAlias', { ...own(name), id: uuidv7(), foodId: id });
-				if (named.status === 'rejected') return named;
-			}
-			return store('userFoodPreference', { ...preference, foodId: id }, basedOn);
-		});
-		if (!done) return false;
-	}
-
 	const meals = await queryAll<{ id: string; household: string; member: string }>(
 		database,
 		`SELECT a.id, a.household_id AS household, (${MEMBER_OF_MEAL}) AS member
@@ -266,5 +198,5 @@ export const releasePurgedReferences = async (
 		});
 		if (!done) return false;
 	}
-	return [recipes, preferences, meals].every(({ length }) => length < REWRITES_PER_RUN);
+	return recipes.length < REWRITES_PER_RUN && meals.length < REWRITES_PER_RUN;
 };

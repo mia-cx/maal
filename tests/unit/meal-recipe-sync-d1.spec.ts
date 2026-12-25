@@ -10,11 +10,13 @@ import {
 	detachHouseholdSnapshot,
 	forkDetachedHouseholdSnapshot
 } from '$lib/client/local/households.js';
-import { removeProfileFromDevice } from '$lib/client/local/profiles.js';
+import { finalizeProfileSignOut, removeProfileFromDevice } from '$lib/client/local/profiles.js';
+import type { OutboxRecord } from '$lib/client/local/records.js';
 import {
 	listHouseholdMeals,
 	planRecipeAsMeal,
 	saveMealCheckIn,
+	setMealStatus,
 	updateMealHeader,
 	type MealCommandContext
 } from '$lib/client/meals/index.js';
@@ -248,10 +250,11 @@ const openDevice = async (
 		context,
 		traffic,
 		/** Syncs the household while the answer to its first push gets lost, and then tries again. */
-		syncHouseholdLosingAnswer: async () => {
+		syncHouseholdLosingAnswer: async (meanwhile = async () => {}) => {
 			traffic.losesAnswer = true;
 			await householdSync.syncNow().catch(() => undefined);
 			expect(traffic.losesAnswer).toBe(false);
+			await meanwhile();
 			await local.outbox
 				.filter(({ status }) => status === 'pending')
 				.modify({ nextAttemptAt: joinedAt });
@@ -1874,100 +1877,65 @@ describe('what outlives a purged household whose unit it used', () => {
 		});
 	});
 
-	describe('a food someone can’t eat', () => {
-		const avoid = (userId: string) => {
+	test('a household waits while someone notes that they can’t eat its food', async () => {
+		await storeExpiredHousehold(
+			"INSERT INTO foods (id, source, household_id) VALUES ('crisp', 'community', 'org_gone')",
+			`INSERT INTO food_aliases (id, food_id, alias, locale, source, household_id)
+			 VALUES ('crisp-name', 'crisp', 'Peanut crisp', 'en', 'community', 'org_gone')`
+		);
+		const id = uuidv7();
+		const avoid = (reason: string, deletedAt: `${string}Z` | null = null) => {
 			const now = new Date().toISOString() as `${string}Z`;
-			return port().writeUserFoodPreference({
-				actorUserId: userId,
+			const mutation = {
+				schemaVersion: CURRENT_SCHEMA_VERSION,
+				mutationId: uuidv7(),
+				originDeviceId: MCP_TEST_DEVICE,
+				entityKind: 'userFoodPreference' as const,
+				entityId: id,
+				conflictGroups: ['row'] as [string],
+				operation: deletedAt === null ? ('upsert' as const) : ('delete' as const),
+				occurredAt: now,
 				aggregate: {
-					id: uuidv7(),
-					workosUserId: userId,
+					id,
+					workosUserId: alice.userId,
 					foodId: 'crisp',
 					preference: 'disallowed',
-					reason: 'Allergy',
+					reason,
 					schemaVersion: 1,
 					revision: 0,
 					createdAt: now,
 					updatedAt: now,
-					deletedAt: null,
+					deletedAt,
 					conflictClocks: {}
 				}
+			};
+			return new D1UserSyncRepository(d1).commit({
+				actorUserId: alice.userId,
+				deviceId: MCP_TEST_DEVICE,
+				mutation,
+				mode: 'live',
+				receivedAt: now
 			});
 		};
-		const storeCrisp = () =>
-			storeExpiredHousehold(
-				`INSERT INTO foods (id, source, household_id, default_measure_unit_id, default_measure_base_unit_id)
-				 VALUES ('crisp', 'community', 'org_gone', NULL, NULL)`,
-				`INSERT INTO food_aliases (id, food_id, alias, locale, source, household_id, default_for_locale)
-				 VALUES ('crisp-en', 'crisp', 'Peanut crisp', 'en', 'community', 'org_gone', 1),
-				  ('crisp-nl', 'crisp', 'Pindakoek', 'nl', 'community', 'org_gone', 1)`
-			);
-		/** What someone avoids: the names of the food, in their own profile. */
-		const avoidedBy = async (userId: string) => {
-			const { userFoodPreferences, foods, foodAliases } = await port().getUserFoodProfile(userId);
-			expect(foods).toHaveLength(userFoodPreferences.length);
-			return userFoodPreferences.map(({ foodId, preference, reason }) => ({
-				names: foodAliases.flatMap((row) => (row.foodId === foodId ? row.alias : [])).toSorted(),
-				preference,
-				reason
-			}));
-		};
-		const allergy = {
-			names: ['Peanut crisp', 'Pindakoek'],
-			preference: 'disallowed',
-			reason: 'Allergy'
-		};
+		const noted = async () =>
+			(
+				await d1
+					.prepare(
+						`SELECT a.alias, p.reason FROM user_food_preferences p
+						 JOIN food_aliases a ON a.food_id = p.food_id`
+					)
+					.all()
+			).results;
+		await avoid('Allergy');
 
-		test('stays known by its name for everyone, on every device', async () => {
-			const device = await openDevice(alice);
-			await storeCrisp();
-			await Promise.all([avoid(alice.userId), avoid(bob.userId)]);
-			await device.sync();
-			// The food is copied, and then the run fails.
-			await d1
-				.prepare(
-					`CREATE TRIGGER broken BEFORE UPDATE ON user_food_preferences
-					 BEGIN SELECT RAISE(ABORT, 'broken'); END`
-				)
-				.run();
-			await expect(purge()).resolves.toMatchObject({ purged: [], pending: ['org_gone'] });
-			await d1.prepare('DROP TRIGGER broken').run();
+		await expect(purge()).resolves.toMatchObject({ purged: [], pending: ['org_gone'] });
+		// Made offline before the purge, and sent after it.
+		await expect(avoid('Severe allergy')).resolves.toMatchObject({ status: 'accepted' });
+		await expect(purge()).resolves.toMatchObject({ purged: [], pending: ['org_gone'] });
+		await expect(noted()).resolves.toEqual([{ alias: 'Peanut crisp', reason: 'Severe allergy' }]);
 
-			await expect(purge()).resolves.toMatchObject({ purged: ['org_gone'] });
-
-			await expect(avoidedBy(alice.userId)).resolves.toEqual([allergy]);
-			await expect(avoidedBy(bob.userId)).resolves.toEqual([allergy]);
-			for (const held of [device, await openDevice(alice)]) {
-				await held.sync();
-				const [preference, ...others] = await held.database.userFoodPreferences.toArray();
-				expect(others).toEqual([]);
-				expect(preference).toMatchObject({ preference: 'disallowed', reason: 'Allergy' });
-				await expect(held.database.foods.get(preference!.foodId)).resolves.toMatchObject({
-					submittedByUserId: alice.userId,
-					deletedAt: null
-				});
-				const names = (await held.database.foodAliases.toArray()).filter(
-					({ foodId }) => foodId === preference!.foodId
-				);
-				expect(names.map(({ alias }) => alias).toSorted()).toEqual(allergy.names);
-			}
-		});
-
-		test('makes the household wait when it is noted while the purge runs', async () => {
-			await storeCrisp();
-			await avoid(alice.userId);
-			const claimed = async () =>
-				(await d1
-					.prepare("SELECT 1 FROM household_deletion_requests WHERE state = 'requested'")
-					.first()) !== null;
-			await expect(purge(afterNextBatch(() => avoid(bob.userId), claimed))).resolves.toMatchObject({
-				purged: [],
-				pending: ['org_gone']
-			});
-
-			await expect(purge()).resolves.toMatchObject({ purged: ['org_gone'] });
-			await expect(avoidedBy(bob.userId)).resolves.toEqual([allergy]);
-		});
+		await avoid('Severe allergy', new Date().toISOString() as `${string}Z`);
+		await expect(purge()).resolves.toMatchObject({ purged: ['org_gone'] });
 	});
 
 	test('a household waits when an edit uses its unit again right after the cleanup', async () => {
@@ -2064,13 +2032,20 @@ describe('one thing made on two devices while apart', () => {
 	const twoDevices = async () => {
 		const phone = await openDevice(alice);
 		const laptop = await openDevice(alice);
-		const recipe = await saveRecipe(phone);
-		const meal = await planRecipeAsMeal(phone.database, phone.context, recipe.id, {
+		const recipe = await saveRecipe(phone, minutesAgo(1000));
+		const planned = { ...phone.context, occurredAt: minutesAgo(1000) };
+		const meal = await planRecipeAsMeal(phone.database, planned, recipe.id, {
 			date: '2099-01-01'
 		});
 		await phone.sync();
 		await laptop.sync();
 		return { phone, laptop, recipe, meal };
+	};
+	const threeDevices = async () => {
+		const two = await twoDevices();
+		const tablet = await openDevice(alice);
+		await tablet.sync();
+		return { ...two, tablet };
 	};
 	const checkIn = (
 		device: Device,
@@ -2121,8 +2096,29 @@ describe('one thing made on two devices while apart', () => {
 		available: true,
 		notes
 	});
-	const pushOven = (entry: ReturnType<typeof oven>) =>
-		pushMeal(alice.userId, entry, ['row'], d1, 'householdAppliance', entry.updatedAt);
+	const unsentRow = (
+		authSlotId: string,
+		entry: ReturnType<typeof oven>,
+		occurredAt: `${string}Z`
+	): OutboxRecord => ({
+		mutationId: uuidv7(),
+		authSlotId,
+		scopeKind: 'household',
+		scopeId: householdId,
+		status: 'pending',
+		occurredAt,
+		aggregateId: entry.id,
+		entityKind: 'householdAppliance',
+		conflictGroup: 'row',
+		operation: 'upsert',
+		originDeviceId: uuidv7(),
+		payload: null,
+		nextAttemptAt: joinedAt,
+		attempts: 0
+	});
+	const pushOven = (
+		entry: Omit<ReturnType<typeof oven>, 'appliance'> & { appliance: 'oven' | 'microwave' }
+	) => pushMeal(alice.userId, entry, ['row'], d1, 'householdAppliance', entry.updatedAt);
 
 	test.each([
 		['later', 2, 'skipped', 'avoid', 0],
@@ -2199,6 +2195,153 @@ describe('one thing made on two devices while apart', () => {
 		await phone.sync();
 
 		await expectEverywhere([phone, laptop], meal.id, 'cooked', 'repeat');
+	});
+
+	test.each([
+		'a newer one lands right after it',
+		'its answer gets lost and a newer one lands',
+		'an older app sends the status last'
+	] as const)('an older check-in leaves the meal its status when %s', async (when) => {
+		const { phone, laptop, tablet, meal } = await threeDevices();
+		await checkIn(phone, meal.id, 5, 'cooked', 'repeat');
+		await checkIn(laptop, meal.id, 8, 'skipped', 'avoid');
+		if (when === 'a newer one lands right after it') {
+			const landing = afterNextBatch(() => phone.syncHousehold());
+			await (await openDevice(alice, laptop.database, landing)).syncHousehold();
+		} else if (when === 'its answer gets lost and a newer one lands') {
+			await laptop.syncHouseholdLosingAnswer(() => phone.syncHousehold());
+		} else {
+			await laptop.sync();
+			await phone.sync();
+			await expect(
+				pushMeal(
+					alice.userId,
+					{ ...meal, status: 'skipped' },
+					['status'],
+					d1,
+					'meal',
+					minutesAgo(8)
+				)
+			).resolves.toMatchObject({ status: 'rejected', errorCode: 'historical_loser' });
+		}
+
+		for (const device of [tablet, laptop, phone]) await device.sync();
+
+		await expectEverywhere([phone, laptop, tablet], meal.id, 'cooked', 'repeat');
+	});
+
+	test.each([
+		['after', 2, 'planned', 0],
+		['before', 8, 'cooked', 1]
+	] as const)(
+		'a status set on purpose %s someone checked in',
+		async (_name, laptopMinutes, status, notices) => {
+			const { phone, laptop, tablet, meal } = await threeDevices();
+			await checkIn(phone, meal.id, 5, 'cooked', 'repeat');
+			const context = { ...laptop.context, occurredAt: minutesAgo(laptopMinutes) };
+			await setMealStatus(laptop.database, context, meal.id, 'planned');
+
+			for (const device of [phone, laptop, tablet, phone]) await device.sync();
+
+			await expectEverywhere([phone, laptop, tablet], meal.id, status, 'repeat');
+			await expect(readUnseenRejections(laptop.database)).resolves.toHaveLength(notices);
+		}
+	);
+
+	test('two changes of one known check-in keep the note and the status of the later one', async () => {
+		const { phone, laptop, tablet, meal } = await threeDevices();
+		await checkIn(tablet, meal.id, 30, 'cooked', 'avoid');
+		for (const device of [tablet, phone, laptop]) await device.sync();
+		await checkIn(phone, meal.id, 5, 'cooked', 'repeat');
+		await checkIn(laptop, meal.id, 8, 'skipped', 'avoid');
+
+		for (const device of [phone, laptop, tablet, phone]) await device.sync();
+
+		await expectEverywhere([phone, laptop, tablet], meal.id, 'cooked', 'repeat');
+		await expect(readUnseenRejections(laptop.database)).resolves.toHaveLength(1);
+	});
+
+	test('a device whose clock runs ahead doesn’t have the last word', async () => {
+		const { phone, laptop, tablet, meal } = await threeDevices();
+		await checkIn(phone, meal.id, -60, 'cooked', 'repeat');
+		await phone.sync();
+		// The tablet hasn’t seen that one, and the laptop has.
+		await checkIn(tablet, meal.id, 0, 'skipped', 'avoid');
+		for (const device of [tablet, phone, laptop]) await device.sync();
+		await expectEverywhere([phone, laptop], meal.id, 'skipped', 'avoid');
+		await checkIn(laptop, meal.id, 0, 'cooked', 'repeat');
+
+		for (const device of [laptop, tablet, phone]) await device.sync();
+
+		await expectEverywhere([phone, laptop, tablet], meal.id, 'cooked', 'repeat');
+	});
+
+	test('an appliance that becomes another one, and is added again, between two pulls', async () => {
+		const { phone, laptop, tablet } = await threeDevices();
+		const first = oven(30, 'from the phone');
+		await pushOven(first);
+		await tablet.sync();
+		// The tablet edits the one it knows, and the laptop adds its own.
+		await tablet.database.householdAppliances.update(first.id, { notes: 'from the tablet' });
+		await tablet.database.outbox.add(unsentRow(alice.slot, first, minutesAgo(20)));
+		await laptop.database.householdAppliances.put(oven(25, 'from the laptop'));
+		await pushOven({ ...first, appliance: 'microwave', updatedAt: minutesAgo(15) });
+		const second = oven(10, 'the new oven');
+		await pushOven(second);
+
+		for (const device of [laptop, tablet, phone]) await device.sync();
+
+		for (const device of [phone, laptop, tablet]) {
+			const held = await device.database.householdAppliances.toArray();
+			expect(held.toSorted((left, right) => left.id.localeCompare(right.id))).toMatchObject([
+				{ id: first.id, appliance: 'microwave', notes: 'from the phone' },
+				{ id: second.id, appliance: 'oven', notes: 'the new oven' }
+			]);
+			await expect(unsent(device)).resolves.toBe(0);
+		}
+	});
+
+	test('an appliance that is another one by the end of a page makes room for no other', async () => {
+		const { phone, laptop } = await twoDevices();
+		const own = oven(25, 'from the laptop');
+		await laptop.database.householdAppliances.put(own);
+		await laptop.database.outbox.add(unsentRow(alice.slot, own, own.updatedAt));
+		const first = oven(30, 'from the phone');
+		await pushOven(first);
+		await pushOven({ ...first, appliance: 'microwave', updatedAt: minutesAgo(15) });
+
+		for (const device of [laptop, phone]) await device.sync();
+
+		for (const device of [phone, laptop]) {
+			const held = await device.database.householdAppliances.toArray();
+			expect(held.map(({ appliance, notes }) => [appliance, notes]).toSorted()).toEqual([
+				['microwave', 'from the phone'],
+				['oven', 'from the laptop']
+			]);
+		}
+	});
+
+	test('someone who signed out doesn’t change what the others on the device see', async () => {
+		const shared = await openDevice(alice);
+		const bobs = await openDevice(bob, shared.database);
+		const own = oven(1, 'from Alice');
+		await shared.database.householdAppliances.put(own);
+		await shared.database.outbox.add(unsentRow(alice.slot, own, own.updatedAt));
+		await finalizeProfileSignOut(shared.database, alice.profileId);
+		const first = oven(5, 'from the phone');
+		await pushOven(first);
+
+		await bobs.sync();
+		await expect(shared.database.householdAppliances.toArray()).resolves.toMatchObject([
+			{ id: first.id, notes: 'from the phone' }
+		]);
+
+		// Hers goes up once she is back.
+		await shared.database.authSlots.update(alice.slot, { sessionState: 'authenticated' });
+		await shared.sync();
+		await expect(
+			d1.prepare('SELECT id, notes FROM household_appliances').all()
+		).resolves.toMatchObject({ results: [{ id: first.id, notes: 'from Alice' }] });
 	});
 
 	test.each([

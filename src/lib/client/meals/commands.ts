@@ -52,7 +52,7 @@ import {
 	isRecipeAggregate,
 	type RecipeAggregate
 } from '$lib/domain/recipes/schema.js';
-import type { ContentVersion } from '$lib/domain/recipes/versions.js';
+import { justAfter, type ContentVersion } from '$lib/domain/recipes/versions.js';
 
 import { loadMealResolution, resolveLocalMeal, resolveLocalMealVersion } from './resolution.js';
 import { mealTombstone } from './retention.js';
@@ -107,6 +107,20 @@ const commandTime = (context: Pick<MealCommandContext, 'occurredAt'>): UtcInstan
 		UtcInstantSchema,
 		context.occurredAt ?? new Date().toISOString(),
 		'decode meal mutation time'
+	);
+
+/**
+ * The time of a change to a status or check-in, where the latest counts (spec §8.2). It is after the
+ * one it changes, also when that came from a device whose clock runs ahead.
+ */
+const timeAfter = (
+	context: Pick<MealCommandContext, 'occurredAt'>,
+	...changed: readonly (string | undefined)[]
+): UtcInstant =>
+	changed.reduce<UtcInstant>(
+		(time, seen) =>
+			seen !== undefined && Date.parse(seen) >= Date.parse(time) ? justAfter(seen) : time,
+		commandTime(context)
 	);
 
 const requireMeal = (record: unknown, householdId: string, operation: string): LiveMeal => {
@@ -460,7 +474,12 @@ export const setMealStatus = async (
 	mealId: string,
 	statusInput: MealStatus
 ): Promise<MealAggregate> => {
-	const occurredAt = commandTime(context);
+	const before = requireMeal(
+		await database.meals.get(mealId),
+		context.householdId,
+		'update meal status'
+	);
+	const occurredAt = timeAfter(context, before.conflictClocks.status?.occurredAt);
 	const status = decode(MealStatusSchema, statusInput, 'decode meal status');
 	const result = await executeLocalCommand(database, {
 		authSlotId: context.authSlotId,
@@ -501,15 +520,19 @@ export const saveMealCheckIn = async (
 		reason?: string | null;
 	}
 ): Promise<{ meal: MealAggregate; checkIn: MealCheckIn }> => {
-	const occurredAt = commandTime(context);
 	const existing = await database.mealCheckIns
 		.where('[mealId+reporterUserId]')
 		.equals([mealId, context.reporterUserId])
 		.first();
 	const checkInId = existing?.id ?? uuidv7();
+	const meal = requireMeal(await database.meals.get(mealId), context.householdId, 'check in meal');
+	const occurredAt = timeAfter(
+		context,
+		existing?.updatedAt,
+		meal.conflictClocks.status?.occurredAt
+	);
 	// A check-in on a recipe-following meal pins the version it shows, so history keeps what was
 	// cooked whatever happens to the date or the recipe later (spec §5.4).
-	const meal = requireMeal(await database.meals.get(mealId), context.householdId, 'check in meal');
 	const recipeVersionId = isRecipeFollowingMeal(meal)
 		? (await requireResolvedVersion(database, meal, 'pin cooked version')).id
 		: null;
@@ -561,8 +584,7 @@ export const saveMealCheckIn = async (
 					aggregateId: mealId,
 					conflictGroup: 'status',
 					operation: 'upsert',
-					// When a newer check-in wins, the status of this one goes with it (spec §8.2).
-					accompanies: true
+					withoutNotice: true
 				}
 			],
 			payload,

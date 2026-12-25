@@ -9,8 +9,9 @@ import { uuidv7 } from 'uuidv7';
 import type { MaalDatabase } from '$lib/client/local/database.js';
 import type { OutboxRecord, OutboxStatus } from '$lib/client/local/records.js';
 import type { UtcInstant } from '$lib/domain/contracts/primitives.js';
+import type { MutationReceipt } from '$lib/sync/contracts.js';
 
-import { byOccurrence, scopeOutbox, type OutboxScope } from './outbox.js';
+import { byOccurrence, scopeOutbox, syncableRows, type OutboxScope } from './outbox.js';
 
 /** A record the server sent, with the fields only one record can have the same. */
 export interface ReceivedRecord {
@@ -89,12 +90,28 @@ const firstRow = (
 	};
 };
 
+type ReceivedVersion = Pick<ReceivedRecord, 'entityKind' | 'entityId' | 'aggregate'>;
+
+/** How {@link mergeReceived} says to store a page. */
+export interface ReceivedPage {
+	/**
+	 * Whether the store takes this version of a record: only the last one in the page. An earlier one
+	 * can have a unique key that is another record's by now.
+	 */
+	readonly isStored: (version: ReceivedVersion) => boolean;
+	/** Whether the record gave its unique key to another one, so the page decides what shows here. */
+	readonly gaveKey: (version: ReceivedVersion) => boolean;
+	/** Call it once the page is stored. It shows a change made here again where that is newer. */
+	readonly showNewer: () => Promise<void>;
+}
+
+const identityOf = ({ entityKind, entityId }: Omit<ReceivedVersion, 'aggregate'>): string =>
+	`${entityKind}\u0000${entityId}`;
+
 /**
- * Makes room for received records whose unique key a record of this device has under another ID. Call
- * it in the transaction that stores them, before reading the outbox. Then call what it returns after
- * they are stored: it shows the change made here again where that is the newer one.
- *
- * `maySend` says whether this person's slot sends a record.
+ * Makes room for the records of a page whose unique key another record on this device has. Call it in
+ * the transaction that stores them, before reading the outbox. `maySend` says whether this person's
+ * slot sends a record.
  */
 export const mergeReceived = async (
 	database: MaalDatabase,
@@ -102,14 +119,15 @@ export const mergeReceived = async (
 	received: readonly ReceivedRecord[],
 	maySend: (record: LocalRecord) => boolean,
 	now: Date
-): Promise<() => Promise<void>> => {
-	// A page can hold several changes of one record; the last one is what it is now.
-	const latest = [...new Map(received.map((record) => [record.entityId, record])).values()].flatMap(
-		(record) => {
-			const key = keyOf(record.aggregate, record.uniqueKey);
-			return key === null ? [] : [{ ...record, key, uniqueKey: record.uniqueKey! }];
-		}
-	);
+): Promise<ReceivedPage> => {
+	const last = new Map(received.map((record) => [identityOf(record), record.aggregate]));
+	const gone = new Set<string>();
+	const latest = received.flatMap((record) => {
+		const key = keyOf(record.aggregate, record.uniqueKey);
+		return key === null || last.get(identityOf(record)) !== record.aggregate
+			? []
+			: [{ ...record, key, uniqueKey: record.uniqueKey! }];
+	});
 	for (const record of latest) {
 		const { entityKind, entityId, store, uniqueKey, key } = record;
 		const table = database.table<LocalRecord, string>(store);
@@ -120,16 +138,21 @@ export const mergeReceived = async (
 		if (!here || here.id === entityId) continue;
 		const rows = await outboxRowsOf(database, scope, entityKind, String(here.id));
 		await keepInOutbox(database, rows, here);
+		const identity = identityOf({ entityKind, entityId: String(here.id) });
+		gone.add(identity);
 		// One that never went up still counts. One the server answered about is the server's to say.
-		if (rows.length === 0 && maySend(here)) {
+		if (rows.length === 0 && !last.has(identity) && maySend(here)) {
 			await database.outbox.add(firstRow(scope, record, here, now));
 		}
 		await table.delete(String(here.id));
 	}
 
-	return async () => {
+	const showNewer = async () => {
 		if (latest.length === 0) return;
-		const unsent = await scopeOutbox(database, scope.scopeKind, scope.scopeId, UNSENT);
+		const unsent = await syncableRows(
+			database,
+			await scopeOutbox(database, scope.scopeKind, scope.scopeId, UNSENT)
+		);
 		for (const { entityKind, entityId, store, aggregate, uniqueKey, key } of latest) {
 			const waiting = unsent.filter(
 				(row) =>
@@ -152,6 +175,11 @@ export const mergeReceived = async (
 			}
 			await database.table(store).put({ ...(newest.snapshot as LocalRecord), id: entityId });
 		}
+	};
+	return {
+		isStored: (record) => last.get(identityOf(record)) === record.aggregate,
+		gaveKey: (record) => gone.has(identityOf(record)),
+		showNewer
 	};
 };
 
@@ -179,7 +207,19 @@ export const takeStoredId = async (
 	if ((await table.get(storedId)) === undefined) await table.put({ ...here, id: storedId });
 };
 
-/** The ID of the record that comes back when the server refuses this change. */
+/**
+ * Whether the server's record comes back after this answer: when it refused the change, or when a pull
+ * has already brought the change and what came after it, because an earlier answer got lost.
+ */
+export const comesBack = (
+	{ authoritativeSnapshot }: OutboxRecord,
+	{ status, resultingRevision }: MutationReceipt
+): boolean =>
+	isRecord(authoritativeSnapshot) &&
+	(status === 'rejected' ||
+		(resultingRevision !== null && Number(authoritativeSnapshot.revision) >= resultingRevision));
+
+/** The ID of the server's record of this change. */
 export const authoritativeId = ({ authoritativeSnapshot, aggregateId }: OutboxRecord): string =>
 	isRecord(authoritativeSnapshot) && typeof authoritativeSnapshot.id === 'string'
 		? authoritativeSnapshot.id

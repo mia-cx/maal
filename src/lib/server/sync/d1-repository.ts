@@ -92,7 +92,11 @@ import {
 	recipeVersionRow,
 	sharedVersionStatements
 } from './recipe-versions.js';
-import { incomingWinsHistoricalConflict, isNewer, type WinningClock } from './reconciliation.js';
+import {
+	incomingWinsHistoricalConflict,
+	timeSinceWinner,
+	type WinningClock
+} from './reconciliation.js';
 import { sharedChangeStatements } from './shared-changes.js';
 import {
 	syncEntityKey,
@@ -1227,7 +1231,7 @@ export class D1UserSyncRepository implements UserSyncRepository {
 				: mutationGroups.filter((group) => {
 						const version = versionByGroup.get(group);
 						if (merges) {
-							return !version || isNewer(input.mutation.occurredAt, version.winning_occurred_at);
+							return !version || timeSinceWinner(input.mutation.occurredAt, version) > 0;
 						}
 						return incomingWinsHistoricalConflict(
 							version

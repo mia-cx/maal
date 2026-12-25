@@ -31,9 +31,20 @@ import {
 } from '$lib/sync/household-entities.js';
 import { USER_SYNC_ENTITY_DESCRIPTORS } from '$lib/sync/user-entities.js';
 
-import { pruneAcknowledgedOutbox, recordServerChanges, scopeOutbox } from './outbox.js';
+import {
+	pruneAcknowledgedOutbox,
+	recordServerChanges,
+	scopeOutbox,
+	syncableRows
+} from './outbox.js';
 import { noteReinstatement } from './reinstatements.js';
-import { authoritativeId, mergeReceived, takeStoredId } from './stored-ids.js';
+import {
+	authoritativeId,
+	comesBack,
+	mergeReceived,
+	takeStoredId,
+	type ReceivedPage
+} from './stored-ids.js';
 
 /** The auth slot and household a coordinator applies server changes for. */
 export interface HouseholdApplyScope {
@@ -44,10 +55,9 @@ export interface HouseholdApplyScope {
 const keyFor = (entityKind: string, entityId: string): string => `${entityKind}\u0000${entityId}`;
 
 /**
- * Unacknowledged household intent from auth slots that still exist. Rows queued under a slot that is
- * gone (`signed-out:<profileId>`, waiting for that profile to sign in again) are not pushed by anyone
- * here, so they must not mask other profiles' pulls of the same household. Preserve their upload
- * snapshot before replacing the shared record. Needs `authSlots`, `outbox`, and the affected stores
+ * Unacknowledged household intent from auth slots that can still sync. Rows of a profile that is
+ * signed out are not pushed by anyone here, so they must not mask other profiles' pulls of the same
+ * household. Preserve their upload snapshot before replacing the shared record. Needs `authSlots`, `outbox`, and the affected stores
  * in the surrounding transaction.
  */
 const pendingHouseholdOutbox = async (
@@ -65,12 +75,9 @@ const pendingHouseholdOutbox = async (
 		'sending',
 		'quarantined'
 	]);
-	const slots = await database.authSlots.bulkGet([
-		...new Set(rows.map(({ authSlotId }) => authSlotId))
-	]);
-	const live = new Set(slots.flatMap((slot) => (slot ? [slot.authSlotId] : [])));
+	const syncable = await syncableRows(database, rows);
 	const deferred = Map.groupBy(
-		rows.filter(({ authSlotId }) => !live.has(authSlotId)),
+		rows.filter((row) => !syncable.includes(row)),
 		(row) => keyFor(row.entityKind, row.aggregateId)
 	);
 	for (const replacement of replacements) {
@@ -91,7 +98,7 @@ const pendingHouseholdOutbox = async (
 			row.snapshot = snapshot;
 		}
 	}
-	return rows.filter(({ authSlotId }) => live.has(authSlotId));
+	return syncable;
 };
 
 type HouseholdEntityChange = HouseholdSyncChange & { readonly entityKind: HouseholdSyncEntityKind };
@@ -218,7 +225,7 @@ const mergeHouseholdRecords = async (
 	{ authSlotId, householdId }: HouseholdApplyScope,
 	received: readonly DecodedHouseholdSyncAggregate[],
 	now: Date
-): Promise<() => Promise<void>> => {
+): Promise<ReceivedPage> => {
 	const userId = (await database.authSlots.get(authSlotId))?.workosUserId;
 	return mergeReceived(
 		database,
@@ -269,7 +276,7 @@ export const applyHouseholdPullPage = async (
 		async () => {
 			await applySharedVersions(database, sharedVersions);
 			await applySharedCatalogRows(database, sharedCatalogRows);
-			const showNewer = await mergeHouseholdRecords(database, scope, decoded, now);
+			const page = await mergeHouseholdRecords(database, scope, decoded, now);
 			const pending = await pendingHouseholdOutbox(database, householdId, decoded);
 			const pendingKeys = new Set(pending.map((row) => keyFor(row.entityKind, row.aggregateId)));
 			const pendingByKey = Map.groupBy(pending, (row) => keyFor(row.entityKind, row.aggregateId));
@@ -277,7 +284,7 @@ export const applyHouseholdPullPage = async (
 			for (const aggregate of decoded) {
 				await noteReinstatement(database, aggregate.store, aggregate.change, now);
 				const key = keyFor(aggregate.entityKind, aggregate.entityId);
-				if (pendingKeys.has(key)) {
+				if (pendingKeys.has(key) && !page.gaveKey(aggregate)) {
 					if (!localIntent.has(key)) {
 						localIntent.set(key, await database.table(aggregate.store).get(aggregate.entityId));
 					}
@@ -287,7 +294,9 @@ export const applyHouseholdPullPage = async (
 						});
 					}
 				}
-				await database.table(aggregate.store).put(aggregate.aggregate);
+				if (page.isStored(aggregate)) {
+					await database.table(aggregate.store).put(aggregate.aggregate);
+				}
 				if (
 					aggregate.entityKind === 'meal' &&
 					aggregate.aggregate.deletedAt !== null &&
@@ -305,7 +314,7 @@ export const applyHouseholdPullPage = async (
 				if (local === undefined) await table.delete(aggregate.entityId);
 				else await table.put(local);
 			}
-			await showNewer();
+			await page.showNewer();
 			await recordServerChanges(
 				database,
 				{ authSlotId: scope.authSlotId, scopeKind: 'household', scopeId: householdId },
@@ -343,29 +352,13 @@ export const applyHouseholdMutationReceipts = async (
 	receipts: readonly MutationReceipt[],
 	now = new Date()
 ): Promise<void> => {
-	// What accompanies a refused change goes with it. The person made one change, and reads of one.
-	const refused = new Map(
-		receipts.flatMap((receipt) =>
-			receipt.status === 'rejected' ? [[receipt.mutationId, receipt] as const] : []
-		)
-	);
-	const companions =
-		refused.size === 0
-			? []
-			: (await scopeOutbox(database, 'household', householdId)).flatMap(
-					({ mutationId, accompanies }) => {
-						const receipt = accompanies === undefined ? undefined : refused.get(accompanies);
-						return receipt && !refused.has(mutationId) ? [{ ...receipt, mutationId }] : [];
-					}
-				);
-	const silent = new Set(companions.map(({ mutationId }) => mutationId));
 	const resolved = await Promise.all(
-		[...receipts, ...companions].map(async (receipt) => {
+		receipts.map(async (receipt) => {
 			const stored = await database.outbox.get(receipt.mutationId);
 			const row =
 				stored?.scopeKind === 'household' && stored.scopeId === householdId ? stored : undefined;
 			const authoritative =
-				row && receipt.status === 'rejected' && row.authoritativeSnapshot !== undefined
+				row && comesBack(row, receipt)
 					? decodeHouseholdSyncAggregate(
 							row.entityKind as HouseholdSyncEntityKind,
 							authoritativeId(row),
@@ -393,6 +386,9 @@ export const applyHouseholdMutationReceipts = async (
 			const acknowledged: OutboxRecord[] = [];
 			for (const { receipt, row, authoritative } of resolved) {
 				if (!row) continue;
+				if (authoritative) {
+					restorations.set(keyFor(authoritative.entityKind, authoritative.entityId), authoritative);
+				}
 				if (receipt.status === 'accepted' || receipt.status === 'duplicate') {
 					const aggregateId = receipt.storedEntityId ?? row.aggregateId;
 					await database.outbox.update(receipt.mutationId, {
@@ -412,10 +408,8 @@ export const applyHouseholdMutationReceipts = async (
 					status: 'rejected',
 					rejectionCode: receipt.errorCode,
 					acknowledgedAt: now.toISOString(),
-					...(silent.has(receipt.mutationId) && { rejectionSeenAt: now.toISOString() })
+					...(row.withoutNotice && { rejectionSeenAt: now.toISOString() })
 				});
-				if (authoritative)
-					restorations.set(keyFor(authoritative.entityKind, authoritative.entityId), authoritative);
 			}
 			await pruneAcknowledgedOutbox(database, acknowledged);
 			const unresolvedKeys = new Set(
@@ -529,7 +523,7 @@ export const applyHouseholdBootstrap = async (
 		async () => {
 			await applySharedVersions(database, sharedVersions);
 			await applySharedCatalogRows(database, sharedCatalogRows);
-			const showNewer = await mergeHouseholdRecords(database, scope, decoded, now);
+			const page = await mergeHouseholdRecords(database, scope, decoded, now);
 			const pending = await pendingHouseholdOutbox(database, householdId, [
 				...decoded,
 				...response.instructions
@@ -549,7 +543,7 @@ export const applyHouseholdBootstrap = async (
 				}
 				const key = keyFor(aggregate.entityKind, aggregate.entityId);
 				const unsent = pendingByKey.get(key);
-				if (unsent) {
+				if (unsent && !page.gaveKey(aggregate)) {
 					// As with a pull: what comes back if the server refuses the edit.
 					for (const { mutationId } of unsent) {
 						await database.outbox.update(mutationId, {
@@ -573,7 +567,7 @@ export const applyHouseholdBootstrap = async (
 					await detachMealCheckIns(database, instruction.entityId);
 				}
 			}
-			await showNewer();
+			await page.showNewer();
 			await recordServerChanges(
 				database,
 				{ authSlotId: scope.authSlotId, scopeKind: 'household', scopeId: householdId },

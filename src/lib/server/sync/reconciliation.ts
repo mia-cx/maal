@@ -7,8 +7,18 @@ export interface WinningClock {
 	readonly mutationId: string;
 }
 
-export const isNewer = (instant: string, than: string): boolean =>
-	Date.parse(instant) > Date.parse(than);
+/**
+ * How many milliseconds after the stored winner of a conflict group `occurredAt` is. A winner from a
+ * device whose clock runs ahead counts from when it arrived, or nobody could change it until then.
+ */
+export const timeSinceWinner = (
+	occurredAt: string,
+	winner: { readonly winning_occurred_at: string; readonly winning_received_at: string | null }
+): number => {
+	const happened = Date.parse(winner.winning_occurred_at);
+	const received = Date.parse(winner.winning_received_at ?? winner.winning_occurred_at);
+	return Date.parse(occurredAt) - Math.min(happened, received);
+};
 
 /**
  * Whether a backfilled contender beats the stored winner of one conflict group. Event times further

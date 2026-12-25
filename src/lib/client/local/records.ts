@@ -112,8 +112,8 @@ export interface OutboxRecord {
 	payload: unknown;
 	nextAttemptAt: UtcInstant;
 	attempts: number;
-	/** The mutation this one belongs to. It is sent once that is accepted, and goes when it isn't. */
-	accompanies?: string;
+	/** Set on a change the person didn't make by itself. Nobody is told when the server refuses it. */
+	withoutNotice?: true;
 	/** The record to send, for a row that doesn't send what its store holds now. */
 	snapshot?: unknown;
 	authoritativeSnapshot?: unknown;

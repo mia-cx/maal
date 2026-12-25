@@ -106,7 +106,11 @@ import {
 	requireCatalogRows,
 	withStoredCatalogRows
 } from './catalog.js';
-import { incomingWinsHistoricalConflict, isNewer, type WinningClock } from './reconciliation.js';
+import {
+	incomingWinsHistoricalConflict,
+	timeSinceWinner,
+	type WinningClock
+} from './reconciliation.js';
 import { sharedSnapshot } from './shared-changes.js';
 import {
 	householdSyncEntityKey,
@@ -274,6 +278,12 @@ const MEAL_PARENT_COLUMNS = [
 	'updatedAt',
 	'deletedAt'
 ] as const;
+
+/**
+ * A check-in, and the status of a meal. The latest one counts, however late it arrives. A check-in
+ * gives its meal a status with the same time, so the two agree without waiting for each other.
+ */
+const DECIDED_BY_TIME: ReadonlySet<string> = new Set(['response', 'status']);
 
 const CHECK_IN_COLUMNS = [
 	'id',
@@ -1457,26 +1467,25 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 		}
 
 		const versionByGroup = new Map(versions.map((version) => [version.conflict_group, version]));
-		const winningGroups =
-			input.mode === 'live' && !merges
-				? [...input.mutation.conflictGroups]
-				: input.mutation.conflictGroups.filter((group) => {
-						const version = versionByGroup.get(group);
-						if (merges) {
-							return !version || isNewer(input.mutation.occurredAt, version.winning_occurred_at);
-						}
-						return incomingWinsHistoricalConflict(
-							version
-								? {
-										occurredAt: version.winning_occurred_at,
-										originDeviceId: version.winning_origin_device_id,
-										mutationId: version.winning_mutation_id
-									}
-								: null,
-							input.mutation,
-							stalenessThresholdMinutes
-						);
-					});
+		const winningGroups = input.mutation.conflictGroups.filter((group) => {
+			const version = versionByGroup.get(group);
+			if (version === undefined) return true;
+			const later = timeSinceWinner(input.mutation.occurredAt, version);
+			if (DECIDED_BY_TIME.has(group)) return later >= 0;
+			if (merges) return later > 0;
+			return (
+				input.mode === 'live' ||
+				incomingWinsHistoricalConflict(
+					{
+						occurredAt: version.winning_occurred_at,
+						originDeviceId: version.winning_origin_device_id,
+						mutationId: version.winning_mutation_id
+					},
+					input.mutation,
+					stalenessThresholdMinutes
+				)
+			);
+		});
 		if (winningGroups.length === 0) {
 			return rejected('historical_loser');
 		}
