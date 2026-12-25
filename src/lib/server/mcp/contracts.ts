@@ -23,6 +23,8 @@ export const MCP_GRANT_MODES = ['all', 'selected'] as const;
 export type McpGrantMode = (typeof MCP_GRANT_MODES)[number];
 
 export const MCP_KEY_PREFIX = 'mk_';
+/** Starts the short-lived token an agent gets by signing in. */
+export const MCP_ACCESS_TOKEN_PREFIX = 'mat_';
 
 export const presetScopes = (preset: McpKeyPreset): readonly MaalApiScope[] => {
 	if (preset === 'read_only_planner') {
@@ -47,6 +49,8 @@ export interface McpKeyRecord {
 	readonly expiresAt: string | null;
 	readonly revokedAt: string | null;
 	readonly lastUsedAt: string | null;
+	/** Whether the agent signed in, instead of using a key someone pasted. */
+	readonly signedIn: boolean;
 }
 
 export type McpKeyHouseholdScope =

@@ -28,17 +28,15 @@
 <div class="grid gap-2">
 	<div class="flex items-start justify-between gap-3">
 		<div>
-			<p class="text-xs font-medium">{m.settings_mcp_keys()}</p>
-			<p class="text-xs text-muted-foreground">
-				{m.settings_use_mcp_keys_in_clients_like_claude_desktop_()}
-			</p>
+			<p class="text-xs font-medium">{m.settings_connected_agents()}</p>
+			<p class="text-xs text-muted-foreground">{m.settings_connected_agents_hint()}</p>
 		</div>
 		<Button size="sm" onclick={openCreateForm}>{m.settings_create_mcp_key()}</Button>
 	</div>
 	{#if mcpKeysBusy}
 		<p class="text-xs text-muted-foreground">{m.settings_loading_mcp_keys()}</p>
 	{:else if mcpKeys.length === 0}
-		<p class="text-xs text-muted-foreground">{m.settings_no_mcp_keys_yet()}</p>
+		<p class="text-xs text-muted-foreground">{m.settings_no_connected_agents()}</p>
 	{:else}
 		<ul class="divide-y rounded-md border border-border">
 			{#each mcpKeys as key (key.id)}

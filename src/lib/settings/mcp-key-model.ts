@@ -37,6 +37,8 @@ export type McpKey = {
 	expiresAt?: string | null;
 	revokedAt?: string | null;
 	lastUsedAt?: string | null;
+	/** Whether the agent signed in, instead of using a pasted key. */
+	signedIn: boolean;
 	households?: SettingsHousehold[];
 };
 

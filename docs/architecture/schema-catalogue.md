@@ -91,6 +91,9 @@ meal copies may reference only globally or household-visible taxonomy identities
 | `stripe_events`           | Stripe event ID; type, processing state, processed time, error summary for idempotent webhooks.                                      |
 | `mcp_keys`                | UUIDv7; owner, hashed secret, label, permissions, last-use, expiry, revocation. Raw keys are shown once.                             |
 | `mcp_key_households`      | Key/household pair with permissions; pair is unique.                                                                                 |
+| `mcp_oauth_answers`       | Connect request ID; the connection it made, or null after a cancel, and answer time. One answer per request.                         |
+| `mcp_oauth_clients`       | Client ID; hashed secret if it has one, name, redirect URIs, last-use. Only for clients that registered themselves.                  |
+| `mcp_oauth_tokens`        | Token hash; `mcp_keys` row, kind (code, access, refresh), resource, expiry, first use. Codes also keep their PKCE challenge.         |
 | `sync_changes`            | Autoincrement sequence; unique mutation ID, actor, audience, entity, operation group, revision, Effect-encoded payload, server time. |
 | `sync_devices`            | Device UUID; user, display name, last cursor, last-seen time.                                                                        |
 | `sync_bootstrap_versions` | Scope/scope ID; bootstrap generation, earliest retained sequence, update time.                                                       |
