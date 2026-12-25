@@ -48,7 +48,7 @@ test('names a gram in the weight field, and still shows it after a reload', asyn
 	await expect.element(page.getByText('Add “lb.”')).not.toBeInTheDocument();
 	await page.getByPlaceholder('Search units').fill('house gram');
 	await page.getByRole('option', { name: 'Add “house gram”' }).click();
-	await screen.getByRole('button', { name: 'Save overrides' }).click();
+	await screen.getByRole('button', { name: 'Save units and names' }).click();
 	await expect.poll(async () => database.householdUnitDisplayPreferences.count()).toBe(3);
 
 	await screen.unmount();
@@ -110,7 +110,7 @@ test('offers and saves units while the foods are still installing', async () => 
 		.toHaveTextContent('oz');
 	await screen.getByTestId('weight-unit').getByRole('button').click();
 	await page.getByText('lb', { exact: true }).click();
-	await screen.getByRole('button', { name: 'Save overrides' }).click();
+	await screen.getByRole('button', { name: 'Save units and names' }).click();
 
 	await expect.poll(async () => database.householdUnitDisplayPreferences.count()).toBe(3);
 	await expect(database.foods.count()).resolves.toBe(0);
@@ -139,10 +139,10 @@ test('draws one focus ring around the whole search field, inside its own edges',
 test('saves the approved household unit controls directly to Dexie', async () => {
 	const { database, screen } = await openSettings();
 
-	await expect.element(screen.getByRole('heading', { name: 'Aliases & overrides' })).toBeVisible();
+	await expect.element(screen.getByRole('heading', { name: 'Units and names' })).toBeVisible();
 	await screen.getByTestId('weight-unit').getByRole('button').click();
 	await page.getByText('lb', { exact: true }).click();
-	await expect.element(screen.getByRole('button', { name: 'Save overrides' })).toBeEnabled();
+	await expect.element(screen.getByRole('button', { name: 'Save units and names' })).toBeEnabled();
 
 	const poundsAlias = await database.unitAliases
 		.filter(
@@ -160,7 +160,7 @@ test('saves the approved household unit controls directly to Dexie', async () =>
 	await page.getByPlaceholder('Search units').fill('pounds (updated)');
 	await expect.element(page.getByRole('option', { name: 'pounds (updated)' })).toBeVisible();
 	await userEvent.keyboard('{Escape}');
-	await screen.getByRole('button', { name: 'Save overrides' }).click();
+	await screen.getByRole('button', { name: 'Save units and names' }).click();
 
 	await expect.poll(async () => database.householdUnitDisplayPreferences.count()).toBe(3);
 	await expect.poll(async () => database.outbox.count()).toBe(3);

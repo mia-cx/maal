@@ -193,7 +193,7 @@ test('switches real local profiles with a PIN and changes household data without
 	await seedProfilesAndHousehold(page);
 
 	await expect(page.getByRole('heading', { name: 'Household settings' })).toBeVisible();
-	await expect(page.getByLabel('Name')).toHaveValue('Canal kitchen');
+	await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Canal kitchen');
 
 	await page.getByRole('button', { name: /AD Alice de Vries alice@example\.test/ }).click();
 	await page.getByRole('menuitem', { name: /Set profile PIN/ }).click();
@@ -214,7 +214,7 @@ test('switches real local profiles with a PIN and changes household data without
 		page.getByRole('button', { name: /AD Alice de Vries alice@example\.test/ })
 	).toBeVisible();
 
-	const name = page.getByLabel('Name');
+	const name = page.getByLabel('Name', { exact: true });
 	await name.fill('Friday table');
 	await page.getByRole('button', { name: 'Save household' }).click();
 	await expect(name).toHaveValue('Friday table');
@@ -252,7 +252,7 @@ test('a locked profile hides its data until its PIN or a fresh sign-in opens it'
 	await expect(page.getByText('That PIN did not match.')).toBeVisible();
 	await page.getByLabel('Profile PIN').fill('4826');
 	await page.getByRole('button', { name: 'Open profile' }).click();
-	await expect(page.getByLabel('Name')).toHaveValue('Canal kitchen');
+	await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Canal kitchen');
 
 	await alice.click();
 	await page.getByRole('menuitem', { name: /Change profile PIN/ }).click();
@@ -336,10 +336,14 @@ test('removes the only local profile from the lock screen only after confirmatio
 	await remove.click();
 	await dialog.getByRole('button', { name: 'Remove from this device' }).click();
 	await expect(dialog).toHaveCount(0);
-	await expect(page.getByRole('heading', { name: 'Add a profile' })).toBeVisible();
+	await expect(
+		page.getByRole('heading', { name: 'Sign in to set up your household' })
+	).toBeVisible();
 	expect(removalRequests).toBe(2);
 	await page.reload();
-	await expect(page.getByRole('heading', { name: 'Add a profile' })).toBeVisible();
+	await expect(
+		page.getByRole('heading', { name: 'Sign in to set up your household' })
+	).toBeVisible();
 });
 
 test('keeps the approved household layout usable at kitchen-tablet and phone widths', async ({
@@ -351,7 +355,7 @@ test('keeps the approved household layout usable at kitchen-tablet and phone wid
 	await expect(page.getByRole('heading', { name: 'Members' })).toBeVisible();
 
 	await page.setViewportSize({ width: 390, height: 844 });
-	await expect(page.getByRole('heading', { name: 'Household settings' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Canal kitchen' })).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Save household' })).toBeVisible();
 });
 
@@ -405,7 +409,7 @@ test('leaves through the auth-slot client path while preserving both local profi
 	const dialog = page.getByRole('dialog', { name: 'Leave household?' });
 	await expect(dialog).toBeVisible();
 	await dialog.getByRole('button', { name: 'Leave household' }).click();
-	await expect(page.getByRole('heading', { name: 'Detached household snapshot' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Copy on this device' })).toBeVisible();
 	expect(leaveRequests).toBe(1);
 
 	await page.getByRole('button', { name: 'Export snapshot' }).click();
@@ -489,7 +493,7 @@ for (const authentication of ['signedOut', 'revokedSlot', 'profileReauth', 'slot
 		}
 
 		await expect(page.getByRole('heading', { name: 'Household settings' })).toBeVisible();
-		await page.getByLabel('Name').fill('Local kitchen');
+		await page.getByLabel('Name', { exact: true }).fill('Local kitchen');
 		await page.getByRole('button', { name: 'Save household' }).click();
 		await expect(page.getByText('Household settings saved.')).toBeVisible();
 		await page.goto('/invite/7kq2-mz4h-xp9a');

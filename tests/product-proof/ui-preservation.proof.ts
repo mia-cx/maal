@@ -76,7 +76,7 @@ for (const viewport of viewports) {
 		await page.getByRole('button', { name: 'Check in' }).first().click();
 		await expect(page.getByRole('dialog', { name: 'Meal check-in' })).toBeVisible();
 		await capture(page, `${viewport.name}-focused-check-in`);
-		await page.getByRole('button', { name: 'Never again' }).click();
+		await page.getByRole('button', { name: 'No', exact: true }).click();
 		await page.getByLabel('Notes').fill('Too much washing up.');
 		await page.getByRole('button', { name: 'Save check-in' }).click();
 		await expect(page.getByRole('button', { name: 'Edit check-in' }).first()).toBeVisible();
@@ -116,9 +116,9 @@ for (const viewport of viewports) {
 		await capture(page, `${viewport.name}-recipes`);
 
 		await page.goto('/household');
-		await expect(page.getByRole('heading', { name: 'Household settings' })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Members' })).toBeVisible();
 		await capture(page, `${viewport.name}-household`);
-		const preferencesHeading = page.getByRole('heading', { name: 'Aliases & overrides' });
+		const preferencesHeading = page.getByRole('heading', { name: 'Units and names' });
 		await preferencesHeading.scrollIntoViewIfNeeded();
 		await expect(preferencesHeading).toBeVisible();
 		await capture(page, `${viewport.name}-preferences`);
@@ -128,11 +128,11 @@ for (const viewport of viewports) {
 		await capture(page, `${viewport.name}-settings-account`);
 
 		await openSettings(page, 'security');
-		await expect(page.getByText('Retained account session', { exact: true })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Sign-in' })).toBeVisible();
 		await capture(page, `${viewport.name}-settings-security`);
 
 		await openSettings(page, 'mcp');
-		await expect(page.getByText(/MCP needs an active Maal plan/)).toBeVisible();
+		await expect(page.getByText(/With a Maal plan/)).toBeVisible();
 		await capture(page, `${viewport.name}-settings-mcp`);
 
 		await openSettings(page, 'billing');
@@ -144,7 +144,9 @@ for (const viewport of viewports) {
 		await capture(page, `${viewport.name}-subscribe`);
 
 		await page.goto('/recovery');
-		await expect(page.getByText('Local data recovery', { exact: true })).toBeVisible();
+		await expect(
+			page.getByRole('heading', { name: 'Save your readable data first' })
+		).toBeVisible();
 		await capture(page, `${viewport.name}-recovery`);
 	});
 }

@@ -23,7 +23,7 @@
 				type="button"
 				aria-label={m.plan_fewer_servings()}
 				disabled={servings <= 1}
-				class="grid size-10 place-items-center rounded-full bg-muted hover:bg-accent disabled:opacity-40"
+				class="grid size-11 place-items-center rounded-full bg-field transition-colors hover:bg-field-hover disabled:opacity-40"
 				onclick={() => setServings(servings - 1)}><MinusIcon class="size-4" /></button
 			>
 			<label class="flex items-baseline gap-1.5 pl-2 text-sm font-medium text-muted-foreground">
@@ -41,15 +41,15 @@
 			<button
 				type="button"
 				aria-label={m.plan_more_servings()}
-				class="grid size-10 place-items-center rounded-full bg-muted hover:bg-accent"
+				class="grid size-11 place-items-center rounded-full bg-field transition-colors hover:bg-field-hover"
 				onclick={() => setServings(servings + 1)}><PlusIcon class="size-4" /></button
 			>
 		</div>
 	</div>
 	{#if ingredients.length > 0}
-		<ul class="mt-2 divide-y divide-border text-base leading-snug tabular-nums">
+		<ul class="mt-3 grid gap-3 text-base leading-snug tabular-nums">
 			{#each ingredients as ingredient, index (index)}
-				<li class="py-2.5">{ingredient}</li>
+				<li>{ingredient}</li>
 			{/each}
 		</ul>
 	{:else}

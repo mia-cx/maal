@@ -205,7 +205,7 @@ test('opens local account and MCP settings in the shared shell without charging 
 	await expect(page.getByTestId('shared-app-shell')).toHaveCount(1);
 
 	await page.getByRole('button', { name: 'MCP keys' }).click();
-	await expect(page.getByText(/MCP needs an active Maal plan/)).toBeVisible();
+	await expect(page.getByText(/With a Maal plan/)).toBeVisible();
 	expect(apiRequests).toEqual([]);
 });
 
@@ -333,7 +333,7 @@ test('keeps the approved settings and subscribe composition at desktop and phone
 
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto('/settings/security');
-	await expect(page.getByText('Retained account session')).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Sign-in' })).toBeVisible();
 	await expect(page).toHaveScreenshot('settings-security-phone.png', {
 		animations: 'disabled',
 		maxDiffPixelRatio: 0.01

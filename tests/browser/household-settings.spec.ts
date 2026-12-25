@@ -150,13 +150,13 @@ test('saves the prototype locale and timezone choices and preserves household se
 		});
 
 	const appliances = screen.getByRole('heading', { name: 'Appliances', exact: true });
-	const aliases = screen.getByRole('heading', { name: 'Aliases & overrides' });
+	const names = screen.getByRole('heading', { name: 'Units and names' });
 	const members = screen.getByRole('heading', { name: 'Members' });
-	await expect.element(aliases).toBeVisible();
-	expect(appliances.element().compareDocumentPosition(aliases.element())).toBe(
+	await expect.element(names).toBeVisible();
+	expect(members.element().compareDocumentPosition(appliances.element())).toBe(
 		Node.DOCUMENT_POSITION_FOLLOWING
 	);
-	expect(aliases.element().compareDocumentPosition(members.element())).toBe(
+	expect(appliances.element().compareDocumentPosition(names.element())).toBe(
 		Node.DOCUMENT_POSITION_FOLLOWING
 	);
 	await expect.element(screen.getByRole('heading', { name: 'Billing' })).not.toBeInTheDocument();
@@ -295,7 +295,7 @@ test('copies a shareable invite URL', async () => {
 	const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
 
 	const screen = await render(HouseholdSettings, { database, profileId, householdId });
-	await screen.getByRole('button', { name: 'Invite people to your household' }).click();
+	await screen.getByRole('button', { name: 'Invite people' }).click();
 	await page.getByRole('button', { name: 'Create invite link' }).click();
 	await page.getByRole('button', { name: 'Copy URL' }).click();
 

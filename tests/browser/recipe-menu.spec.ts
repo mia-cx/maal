@@ -138,7 +138,7 @@ test.each(['draft', 'existing'])(
 					name: kind === 'draft' ? 'Add recipe' : `Open ${original.title}`
 				})
 				.click();
-			await page.getByRole('textbox', { name: /^Source URL/ }).fill('https://example.com/soup');
+			await page.getByRole('textbox', { name: 'Link' }).fill('https://example.com/soup');
 			await page.getByRole('button', { name: 'Import', exact: true }).click();
 			await expect
 				.element(page.getByLabelText('Title', { exact: true }))
@@ -185,7 +185,7 @@ test('keeps recovery controls and states that copied meals survive permanent del
 	});
 
 	await screen.getByRole('button', { name: 'Archive (1)' }).click();
-	await expect.element(page.getByText('Archived 2026-08-20')).toBeVisible();
+	await expect.element(page.getByText(/^Archived August 20/)).toBeVisible();
 	await page.getByRole('button', { name: 'Delete forever' }).click();
 	await expect
 		.element(page.getByText(/Meals already copied from Chicken rice bowls stay in the household/))

@@ -87,7 +87,7 @@ test('the copy of a household still says which meals are missing once it opens',
 	await expect
 		.poll(async () => (await database.uiState.get(activeHouseholdKey(profileId)))?.value)
 		.not.toBe('org_family');
-	await expect.element(page.getByText('Detached household snapshot')).not.toBeInTheDocument();
+	await expect.element(page.getByText('Copy on this device')).not.toBeInTheDocument();
 	await expect
 		.element(page.getByText('1 meal is left out of the copy because of damage.'))
 		.toBeVisible();

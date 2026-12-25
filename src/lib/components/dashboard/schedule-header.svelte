@@ -34,7 +34,7 @@
 <header
 	class="z-40 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 bg-background px-3 pt-3 pb-2 @min-[52rem]/dashboard-main:h-20 @min-[52rem]/dashboard-main:flex-nowrap @min-[52rem]/dashboard-main:px-5 @min-[52rem]/dashboard-main:py-0"
 >
-	<Sidebar.Trigger class="size-10 shrink-0" />
+	<Sidebar.Trigger />
 	<h1 class="flex min-w-0 flex-1 items-baseline gap-2.5 whitespace-nowrap">
 		<span
 			class="truncate text-2xl leading-tight tracking-tight @min-[52rem]/dashboard-main:text-[1.75rem]"
@@ -76,7 +76,7 @@
 				type="button"
 				aria-pressed={mode === option.value}
 				class={[
-					'h-9 rounded-full px-5 text-sm font-semibold transition-colors',
+					'touch-target h-9 rounded-full px-5 text-sm font-semibold transition-colors',
 					mode === option.value
 						? 'bg-background text-foreground shadow-sm dark:bg-foreground dark:text-background'
 						: 'text-muted-foreground hover:text-foreground'
@@ -92,8 +92,8 @@
 <style>
 	.step {
 		display: inline-grid;
-		height: 2.5rem;
-		min-width: 2.5rem;
+		height: 2.75rem;
+		min-width: 2.75rem;
 		place-items: center;
 		border-radius: 999px;
 		transition: background-color var(--duration-quick) var(--ease-out);

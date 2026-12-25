@@ -34,8 +34,8 @@ const productViews: ProductView[] = [
 		name: 'household settings and preferences',
 		open: async (page) => {
 			await page.goto('/household');
-			await expect(page.getByRole('heading', { name: 'Household settings' })).toBeVisible();
-			await expect(page.getByRole('heading', { name: 'Aliases & overrides' })).toBeVisible();
+			await expect(page.getByRole('heading', { name: 'Members' })).toBeVisible();
+			await expect(page.getByRole('heading', { name: 'Units and names' })).toBeVisible();
 		}
 	},
 	{

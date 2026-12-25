@@ -27,11 +27,11 @@ test('@browser-smoke starts, reopens offline, and enters recovery without conten
 	await context.setOffline(true);
 	await page.reload({ waitUntil: 'domcontentloaded' });
 	await expect(page).toHaveTitle('Meal plan · Maal');
-	await expect(page.getByText(/Choose a local profile|Opening local Maal data/)).toBeVisible();
+	await expect(page.getByText(/Sign in to plan your meals|Opening Maal/)).toBeVisible();
 	await context.setOffline(false);
 
 	await page.goto('/recovery');
-	await expect(page.getByText('Local data recovery', { exact: true })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Save your readable data first' })).toBeVisible();
 	await expect(page.getByText('Maal update ready')).toHaveCount(0);
 	expect(contentRequests).toEqual([]);
 	expect(pageErrors).toEqual([]);

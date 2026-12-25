@@ -253,7 +253,7 @@
 	<button
 		type="button"
 		class={cn(
-			'inline-flex h-8 w-fit items-center rounded-full px-3.5 text-[0.8125rem] font-semibold transition-colors',
+			'touch-target inline-flex h-8 w-fit items-center rounded-full px-3.5 text-[0.8125rem] font-semibold transition-colors',
 			hasCheckIn
 				? '-ml-3.5 text-muted-foreground hover:bg-muted hover:text-foreground'
 				: 'bg-[var(--brand-salmon)] text-white hover:bg-[var(--brand-salmon)]/90'

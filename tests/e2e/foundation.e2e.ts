@@ -115,8 +115,7 @@ test('going back from a policy keeps the homepage language', async ({ page }) =>
 test('keeps previews unavailable and opens signed-out onboarding', async ({ page }) => {
 	for (const path of ['/pantry', '/groceries']) {
 		await page.goto(path);
-		await expect(page.getByRole('heading', { name: '404' })).toBeVisible();
-		await expect(page.getByText('Feature not available.')).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'This page isn’t available' })).toBeVisible();
 	}
 	await page.goto('/onboarding');
 	await expect(page).toHaveTitle('Set up household · Maal');
