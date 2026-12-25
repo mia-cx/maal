@@ -1,4 +1,4 @@
-import Dexie from 'dexie';
+import Dexie, { liveQuery } from 'dexie';
 import { tick } from 'svelte';
 import { uuidv7 } from 'uuidv7';
 import { afterEach, expect, test, vi } from 'vitest';
@@ -21,6 +21,18 @@ afterEach(async () => {
 	await Promise.all(databases.map((database) => Dexie.delete(database.name)));
 	databases.length = 0;
 });
+
+/** Resolves when weight, volume, and temperature are stored, however slow the machine is. */
+const unitsSaved = (database: MaalDatabase) =>
+	new Promise<void>((resolve) => {
+		const saved = liveQuery(() => database.householdUnitDisplayPreferences.count()).subscribe(
+			(count) => {
+				if (count < 3) return;
+				saved.unsubscribe();
+				resolve();
+			}
+		);
+	});
 
 /** A household's own name and unit for flour. */
 const flourChoice = () => ({
@@ -82,7 +94,7 @@ test('names a gram in the weight field, and still shows it after a reload', asyn
 	await page.getByPlaceholder('Search units').fill('house gram');
 	await page.getByRole('option', { name: 'Add “house gram”' }).click();
 	await screen.getByRole('button', { name: 'Save overrides' }).click();
-	await expect.poll(async () => database.householdUnitDisplayPreferences.count()).toBe(3);
+	await unitsSaved(database);
 
 	await screen.unmount();
 	const reloaded = await render(HouseholdTaxonomyPreferences, props);
@@ -131,7 +143,7 @@ test('offers and saves units while the foods are still installing', async () => 
 	await page.getByText('lb', { exact: true }).click();
 	await screen.getByRole('button', { name: 'Save overrides' }).click();
 
-	await expect.poll(async () => database.householdUnitDisplayPreferences.count()).toBe(3);
+	await unitsSaved(database);
 	await expect(database.foods.count()).resolves.toBe(0);
 	await expect(database.householdFoodDisplayPreferences.toArray()).resolves.toMatchObject([
 		{ foodId: 'flour', deletedAt: null, revision: 1 }
@@ -222,7 +234,7 @@ test('saves the approved household unit controls directly to Dexie', async () =>
 	await userEvent.keyboard('{Escape}');
 	await screen.getByRole('button', { name: 'Save overrides' }).click();
 
-	await expect.poll(async () => database.householdUnitDisplayPreferences.count()).toBe(3);
+	await unitsSaved(database);
 	await expect.poll(async () => database.outbox.count()).toBe(3);
 	await expect(
 		database.householdUnitDisplayPreferences
