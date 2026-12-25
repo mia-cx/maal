@@ -1,5 +1,6 @@
 <script lang="ts">
 	import {
+		addName,
 		createHouseholdTaxonomyEditorLiveQuery,
 		emptyHouseholdTaxonomyEditorView,
 		saveHouseholdDisplayOverrides,
@@ -57,4 +58,21 @@
 	};
 </script>
 
-<TaxonomyPreferencesForm {view} {canManageHousehold} {saving} onsave={save} />
+<TaxonomyPreferencesForm
+	{view}
+	{locale}
+	{canManageHousehold}
+	{saving}
+	onsave={save}
+	onaddname={(target, name, householdOnly) =>
+		addName(
+			{ database, authSlotId, originDeviceId },
+			{
+				target,
+				name,
+				locale,
+				submittedByUserId: workosUserId,
+				keptBy: householdOnly ? householdId : null
+			}
+		)}
+/>

@@ -1,23 +1,37 @@
 <script lang="ts">
 	import * as m from '$lib/paraglide/messages';
 	import { Button } from '$lib/components/ui/button';
-	import { normalizedAlias } from '$lib/taxonomy/aliases.js';
+	import CatalogCombobox, { type NewCatalogEntry } from '$lib/components/catalog-combobox.svelte';
 	import SearchCombobox from '$lib/components/ui/search-combobox.svelte';
 	import type {
 		HouseholdTaxonomyEditorView,
 		SaveHouseholdDisplayOverridesInput
 	} from '$lib/client/taxonomy/display-overrides.js';
+	import {
+		TEMPERATURE_FAMILY,
+		VOLUME_FAMILY,
+		WEIGHT_FAMILY
+	} from '$lib/domain/taxonomy/regional-units.js';
 
 	let {
 		view,
+		locale,
 		canManageHousehold,
 		saving = false,
-		onsave
+		onsave,
+		onaddname
 	}: {
 		view: HouseholdTaxonomyEditorView;
+		locale: string;
 		canManageHousehold: boolean;
 		saving?: boolean;
 		onsave: (input: SaveHouseholdDisplayOverridesInput) => void | Promise<void>;
+		/** Adds a name for a food or unit, shared or kept in this household. */
+		onaddname: (
+			target: { kind: 'food' | 'unit'; id: string },
+			name: string,
+			householdOnly: boolean
+		) => Promise<void>;
 	} = $props();
 
 	type UnitOverrideRow = { id: string; baseUnit: string; preferredUnitAlias: string };
@@ -139,12 +153,11 @@
 	const removeIngredientOverrideRow = (id: string) => {
 		ingredientOverrideRows = ingredientOverrideRows.filter((row) => row.id !== id);
 	};
-	/** Says what saving a typed name does: use the unit it already names ("lb."), or name `unit`. */
-	const nameLabel =
-		(unit: string, options: readonly { readonly value: string }[]) =>
-		(input: string): string => {
-			const known = options.find(({ value }) => normalizedAlias(value) === normalizedAlias(input));
-			return known ? `Use “${known.value}”` : `Call ${unit} “${input}”`;
+	/** Saves a new name for a food or unit right away, so saving the form finds it. */
+	const addNameFor =
+		(kind: 'food' | 'unit', id: string) =>
+		async ({ name, householdOnly }: NewCatalogEntry): Promise<undefined> => {
+			await onaddname({ kind, id }, name, householdOnly);
 		};
 	const submit = async (event: SubmitEvent) => {
 		event.preventDefault();
@@ -168,41 +181,44 @@
 			<div class="grid gap-3 md:grid-cols-3">
 				<label class="grid min-w-0 gap-1 text-xs font-medium" data-testid="weight-unit">
 					{m.household_weight_unit()}
-					<SearchCombobox
+					<CatalogCombobox
+						kind="name"
+						{locale}
+						canKeep
 						bind:value={preferredMassUnit}
 						options={view.taxonomyOptions.weightPresetOptions}
 						disabled={fieldDisabled}
 						placeholder={m.household_select_weight_unit()}
 						searchPlaceholder={m.household_search_units()}
-						allowCustom
-						customOptionLabel={nameLabel('grams', view.taxonomyOptions.weightPresetOptions)}
+						onadd={addNameFor('unit', WEIGHT_FAMILY)}
 					/>
 				</label>
 				<label class="grid min-w-0 gap-1 text-xs font-medium">
 					{m.household_volume_unit()}
-					<SearchCombobox
+					<CatalogCombobox
+						kind="name"
+						{locale}
+						canKeep
 						bind:value={preferredVolumeUnit}
 						options={view.taxonomyOptions.volumePresetOptions}
 						disabled={fieldDisabled}
 						placeholder={m.household_select_volume_unit()}
 						searchPlaceholder={m.household_search_units()}
-						allowCustom
-						customOptionLabel={nameLabel('milliliters', view.taxonomyOptions.volumePresetOptions)}
+						onadd={addNameFor('unit', VOLUME_FAMILY)}
 					/>
 				</label>
 				<label class="grid min-w-0 gap-1 text-xs font-medium">
 					{m.household_temperature_unit()}
-					<SearchCombobox
+					<CatalogCombobox
+						kind="name"
+						{locale}
+						canKeep
 						bind:value={preferredTemperatureUnit}
 						options={view.taxonomyOptions.temperaturePresetOptions}
 						disabled={fieldDisabled}
 						placeholder={m.household_select_temperature_unit()}
 						searchPlaceholder={m.household_search_units()}
-						allowCustom
-						customOptionLabel={nameLabel(
-							'degrees Celsius',
-							view.taxonomyOptions.temperaturePresetOptions
-						)}
+						onadd={addNameFor('unit', TEMPERATURE_FAMILY)}
 					/>
 				</label>
 			</div>
@@ -222,14 +238,18 @@
 						</label>
 						<label class="grid min-w-0 gap-1 text-xs font-medium">
 							{m.household_preferred_alias()}
-							<SearchCombobox
+							<CatalogCombobox
+								kind="name"
+								{locale}
+								canKeep
 								bind:value={override.preferredUnitAlias}
-								options={view.taxonomyOptions.unitAliasOptions}
+								options={view.taxonomyOptions.unitAliasOptions.filter(
+									({ of }) => of === override.baseUnit
+								)}
 								disabled={fieldDisabled}
 								placeholder={m.household_alias_placeholder()}
 								searchPlaceholder={m.household_search_units()}
-								allowCustom
-								customOptionLabel={(input) => `Use custom alias “${input}”`}
+								onadd={override.baseUnit ? addNameFor('unit', override.baseUnit) : undefined}
 							/>
 						</label>
 						{#if canManageHousehold}
@@ -273,14 +293,18 @@
 						</label>
 						<label class="grid min-w-0 gap-1 text-xs font-medium">
 							{m.household_preferred_alias()}
-							<SearchCombobox
+							<CatalogCombobox
+								kind="name"
+								{locale}
+								canKeep
 								bind:value={override.preferredFoodAlias}
-								options={view.taxonomyOptions.foodAliasOptions}
+								options={view.taxonomyOptions.foodAliasOptions.filter(
+									({ of }) => of === override.baseFood
+								)}
 								disabled={fieldDisabled}
 								placeholder={m.household_alias_placeholder()}
 								searchPlaceholder={m.household_search_foods()}
-								allowCustom
-								customOptionLabel={(input) => `Use custom alias “${input}”`}
+								onadd={override.baseFood ? addNameFor('food', override.baseFood) : undefined}
 							/>
 						</label>
 						<label class="grid min-w-0 gap-1 text-xs font-medium">

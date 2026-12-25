@@ -1089,6 +1089,7 @@ const unitDraft = (id: string, label = 'cup') => ({
 	status: 'in_review' as const,
 	source: 'community' as const,
 	submittedByUserId: userId,
+	householdId: null,
 	correctsId: null,
 	unitId: 'grams',
 	baseUnitId: 'grams',

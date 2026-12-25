@@ -6,6 +6,9 @@ export type RecipeIngredientItem = {
 	amount: string;
 	unit?: string;
 	item: string;
+	/** The unit and food picked from the catalog while editing. */
+	unitId?: string;
+	foodId?: string;
 };
 
 export type RecipeInstructionItem = {

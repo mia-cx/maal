@@ -20,6 +20,7 @@ import {
 } from './commands.js';
 import {
 	PRESET_BASE_UNIT_IDS,
+	emptyTaxonomyOptions,
 	loadTaxonomyOptions,
 	readTaxonomySnapshot,
 	usableCatalog,
@@ -62,7 +63,21 @@ export type SaveHouseholdDisplayOverridesInput = {
 const TaxonomyOptionSchema = Schema.Struct({
 	value: Schema.String,
 	label: Schema.String,
-	keywords: Schema.optional(Schema.Array(Schema.String))
+	keywords: Schema.optional(Schema.Array(Schema.String)),
+	of: Schema.optional(Schema.String)
+});
+
+export const TaxonomyOptionsSchema = Schema.Struct({
+	weightPresetOptions: Schema.Array(TaxonomyOptionSchema),
+	volumePresetOptions: Schema.Array(TaxonomyOptionSchema),
+	temperaturePresetOptions: Schema.Array(TaxonomyOptionSchema),
+	baseUnitOptions: Schema.Array(TaxonomyOptionSchema),
+	unitAliasOptions: Schema.Array(TaxonomyOptionSchema),
+	measureUnitOptions: Schema.Array(TaxonomyOptionSchema),
+	ingredientUnitOptions: Schema.Array(TaxonomyOptionSchema),
+	sizeUnitOptions: Schema.Array(TaxonomyOptionSchema),
+	foodOptions: Schema.Array(TaxonomyOptionSchema),
+	foodAliasOptions: Schema.Array(TaxonomyOptionSchema)
 });
 
 const DisplayOverrideRowsSchema = Schema.Struct({
@@ -84,30 +99,12 @@ const DisplayOverrideRowsSchema = Schema.Struct({
 
 const HouseholdTaxonomyEditorViewSchema = Schema.Struct({
 	displayOverrideRows: DisplayOverrideRowsSchema,
-	taxonomyOptions: Schema.Struct({
-		weightPresetOptions: Schema.Array(TaxonomyOptionSchema),
-		volumePresetOptions: Schema.Array(TaxonomyOptionSchema),
-		temperaturePresetOptions: Schema.Array(TaxonomyOptionSchema),
-		baseUnitOptions: Schema.Array(TaxonomyOptionSchema),
-		unitAliasOptions: Schema.Array(TaxonomyOptionSchema),
-		measureUnitOptions: Schema.Array(TaxonomyOptionSchema),
-		foodOptions: Schema.Array(TaxonomyOptionSchema),
-		foodAliasOptions: Schema.Array(TaxonomyOptionSchema)
-	})
+	taxonomyOptions: TaxonomyOptionsSchema
 });
 
 export const emptyHouseholdTaxonomyEditorView = (): HouseholdTaxonomyEditorView => ({
 	displayOverrideRows: { unitOverrides: [], ingredientOverrides: [] },
-	taxonomyOptions: {
-		weightPresetOptions: [],
-		volumePresetOptions: [],
-		temperaturePresetOptions: [],
-		baseUnitOptions: [],
-		unitAliasOptions: [],
-		measureUnitOptions: [],
-		foodOptions: [],
-		foodAliasOptions: []
-	}
+	taxonomyOptions: emptyTaxonomyOptions()
 });
 
 const active = <T extends { deletedAt: string | null }>(rows: readonly T[]): T[] =>

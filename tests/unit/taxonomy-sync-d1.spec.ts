@@ -97,6 +97,7 @@ const openDevice = async (): Promise<MaalDatabase> => {
 		status: 'in_production',
 		source: 'ai',
 		submittedByUserId: null,
+		householdId: null,
 		correctsId: null,
 		mergedIntoId: null,
 		defaultMeasureUnitId: 'grams',
@@ -141,6 +142,7 @@ const inReview = {
 	status: 'in_review',
 	source: 'community',
 	submittedByUserId: userId,
+	householdId: null,
 	correctsId: null
 } as const;
 
@@ -722,9 +724,9 @@ test('a food a household keeps reaches its members, and never another household 
 	// It outlives its author's membership, and any other member can still change it.
 	await administration.markMembershipRevoked(`${householdId}:${userId}`, timestamp);
 	await expect(receivedFoodIds(householdId)).resolves.toEqual([food.id]);
-	await expect(
-		pushToHousehold('food', food, { actorUserId: 'user_bob' })
-	).resolves.toMatchObject({ status: 'accepted' });
+	await expect(pushToHousehold('food', food, { actorUserId: 'user_bob' })).resolves.toMatchObject({
+		status: 'accepted'
+	});
 });
 
 test('a household’s own name for a shared food never reaches another household that uses the food', async () => {

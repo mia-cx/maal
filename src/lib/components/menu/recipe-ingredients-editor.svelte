@@ -1,8 +1,10 @@
 <script lang="ts">
 	import * as m from '$lib/paraglide/messages';
+	import CatalogCombobox from '$lib/components/catalog-combobox.svelte';
 	import * as Button from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import type { DraftIngredient } from '$lib/menu/recipe-editor-model';
+	import { ingredientCatalogStore } from '$lib/stores/ingredient-catalog.js';
 
 	let {
 		ingredients,
@@ -14,11 +16,14 @@
 	}: {
 		ingredients: DraftIngredient[];
 		updateIngredientAmount: (draftId: string, value: string) => void;
-		updateIngredientUnit: (draftId: string, value: string) => void;
-		updateIngredientItem: (draftId: string, value: string) => void;
+		updateIngredientUnit: (draftId: string, value: string, unitId?: string) => void;
+		updateIngredientItem: (draftId: string, value: string, foodId?: string) => void;
 		removeIngredient: (draftId: string) => void;
 		addIngredient: () => void;
 	} = $props();
+
+	/** The food in "flour, sifted". */
+	const foodIn = (text: string): string => text.trim().split(/[,;(]/, 1)[0]!.trimEnd();
 </script>
 
 <section class="grid gap-2">
@@ -36,19 +41,35 @@
 					/>
 				</div>
 				<div>
-					<Input
+					<CatalogCombobox
+						kind="unit"
+						freeText
 						value={ingredient.unit ?? ''}
-						oninput={(event) => updateIngredientUnit(ingredient.draftId, event.currentTarget.value)}
-						aria-label={`Ingredient ${index + 1} unit`}
+						onchange={(unit, unitId) => updateIngredientUnit(ingredient.draftId, unit, unitId)}
+						label={`Ingredient ${index + 1} unit`}
 						placeholder={m.menu_unit_placeholder_tablespoon()}
+						searchPlaceholder={m.household_search_units()}
+						options={$ingredientCatalogStore.units}
+						sizeUnits={$ingredientCatalogStore.sizeUnits}
+						locale={$ingredientCatalogStore.locale}
+						canKeep={$ingredientCatalogStore.canKeep}
+						onadd={$ingredientCatalogStore.addUnit ?? undefined}
 					/>
 				</div>
 				<div>
-					<Input
+					<CatalogCombobox
+						kind="food"
+						freeText
+						nameOf={foodIn}
 						value={ingredient.item}
-						oninput={(event) => updateIngredientItem(ingredient.draftId, event.currentTarget.value)}
-						aria-label={`Ingredient ${index + 1}`}
+						onchange={(item, foodId) => updateIngredientItem(ingredient.draftId, item, foodId)}
+						label={`Ingredient ${index + 1}`}
 						placeholder={m.menu_olive_oil()}
+						searchPlaceholder={m.household_search_foods()}
+						options={$ingredientCatalogStore.foods}
+						locale={$ingredientCatalogStore.locale}
+						canKeep={$ingredientCatalogStore.canKeep}
+						onadd={$ingredientCatalogStore.addFood ?? undefined}
 					/>
 				</div>
 				<Button.Root variant="ghost" size="sm" onclick={() => removeIngredient(ingredient.draftId)}>

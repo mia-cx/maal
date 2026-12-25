@@ -1,0 +1,157 @@
+import { expect, test } from '@playwright/test';
+
+const databaseName = 'maal-v2:production';
+
+/** Signs Alice in on this device as a member of one household that does not sync. */
+const seed = async (name: string) => {
+	const at = '2026-08-21T10:00:00.000Z';
+	const database = await new Promise<IDBDatabase>((resolve, reject) => {
+		const request = indexedDB.open(name);
+		request.onsuccess = () => resolve(request.result);
+		request.onerror = () => reject(request.error);
+	});
+	const transaction = database.transaction(
+		['profiles', 'households', 'memberships', 'uiState'],
+		'readwrite'
+	);
+	transaction.objectStore('profiles').put({
+		profileId: 'profile-alice',
+		workosUserId: 'user_alice',
+		displayName: 'Alice',
+		email: 'alice@example.test',
+		locale: 'en-US',
+		timezone: 'Europe/Amsterdam',
+		pinSalt: null,
+		pinVerifier: null,
+		lockPolicy: 'none',
+		lastUsedAt: at,
+		authState: 'authenticated'
+	});
+	transaction.objectStore('households').put({
+		householdId: 'org_family',
+		name: 'Family kitchen',
+		locale: 'en-US',
+		timezone: 'Europe/Amsterdam',
+		weekStartsOn: 1,
+		defaultPlannedYield: 4,
+		preferredDinnerTime: '18:00',
+		stalenessThresholdMinutes: 180,
+		createdByUserId: 'user_alice',
+		deletionState: 'active',
+		localOnly: false,
+		schemaVersion: 1,
+		revision: 1,
+		createdAt: at,
+		updatedAt: at,
+		deletedAt: null,
+		conflictClocks: {}
+	});
+	transaction.objectStore('memberships').put({
+		membershipId: 'membership_alice',
+		householdId: 'org_family',
+		workosUserId: 'user_alice',
+		roleSlug: 'member',
+		permissions: ['recipes:read', 'recipes:write', 'meals:read', 'meals:write'],
+		status: 'active',
+		directoryManaged: false,
+		workosCreatedAt: at,
+		lastVerifiedAt: at,
+		updatedAt: at,
+		detachedAt: null,
+		denialCode: null,
+		source: 'workos'
+	});
+	transaction.objectStore('uiState').put({ key: 'activeProfileId', value: 'profile-alice' });
+	transaction
+		.objectStore('uiState')
+		.put({ key: 'activeHouseholdId:profile-alice', value: 'org_family' });
+	await new Promise<void>((resolve, reject) => {
+		transaction.oncomplete = () => resolve();
+		transaction.onerror = () => reject(transaction.error);
+	});
+	database.close();
+};
+
+/** What the device stored: the added rows and the recipe lines. */
+const readSaved = async (name: string) => {
+	const database = await new Promise<IDBDatabase>((resolve, reject) => {
+		const request = indexedDB.open(name);
+		request.onsuccess = () => resolve(request.result);
+		request.onerror = () => reject(request.error);
+	});
+	const all = (store: string) =>
+		new Promise<Record<string, unknown>[]>((resolve, reject) => {
+			const request = database.transaction(store).objectStore(store).getAll();
+			request.onsuccess = () => resolve(request.result);
+			request.onerror = () => reject(request.error);
+		});
+	const added = async (store: string) =>
+		(await all(store)).filter(({ status }) => status === 'in_review');
+	const saved = {
+		foods: await added('foods'),
+		units: await added('units'),
+		recipes: await all('recipes')
+	};
+	database.close();
+	return saved;
+};
+
+test('adds a missing food and unit while editing a recipe offline', async ({ context, page }) => {
+	await page.goto('/menu');
+	await expect(page.getByRole('button', { name: 'Add recipe' })).toBeVisible();
+	await page.evaluate(seed, databaseName);
+	await page.reload();
+	await page.getByRole('button', { name: 'Add recipe' }).click();
+	await context.setOffline(true);
+
+	await page.getByLabel('Title').fill('Chili noodles');
+	await page.getByLabel('Ingredient 1 amount').fill('2');
+	await page.getByRole('button', { name: 'Ingredient 1 unit', exact: true }).click();
+	await page.getByPlaceholder('Search units').fill('mug');
+	await page.getByRole('option', { name: 'Add “mug”' }).click();
+	await page.getByLabel('How much is 1 mug?').fill('1.5');
+	await page.getByRole('combobox', { name: 'unit' }).selectOption({ label: 'cup' });
+	await page.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(page.getByRole('button', { name: 'Ingredient 1 unit: mug' })).toBeFocused();
+
+	// The keyboard alone: type on the field, keep the food at home, and add it.
+	await page.getByRole('button', { name: 'Ingredient 1', exact: true }).focus();
+	await page.keyboard.type('chili crisp, to serve');
+	await expect(page.getByRole('option', { name: 'Add “chili crisp”' })).toBeVisible();
+	await page.keyboard.press('Tab');
+	await expect(
+		page.getByRole('checkbox', { name: 'Add this food for this household only' })
+	).toBeFocused();
+	await page.keyboard.press('Space');
+	await page.keyboard.press('Shift+Tab');
+	await page.keyboard.press('Enter');
+	await expect(
+		page.getByRole('button', { name: 'Ingredient 1: chili crisp, to serve' })
+	).toBeVisible();
+	await page.getByRole('button', { name: 'Save recipe' }).click();
+	await expect(page.getByRole('button', { name: 'Open Chili noodles' })).toBeVisible();
+
+	const { foods, units, recipes } = await page.evaluate(readSaved, databaseName);
+	expect(foods).toMatchObject([{ householdId: 'org_family', submittedByUserId: null }]);
+	expect(units).toMatchObject([
+		{ householdId: null, submittedByUserId: 'user_alice', baseUnitId: 'milliliters' }
+	]);
+	expect(units[0]!.toBaseFactor).toBeCloseTo(354.88, 1);
+	expect(recipes).toMatchObject([
+		{
+			ingredients: [
+				{
+					originalText: '2 mug chili crisp, to serve',
+					foodId: foods[0]!.id,
+					unitId: units[0]!.id
+				}
+			]
+		}
+	]);
+
+	// The next recipe suggests both.
+	await page.getByRole('button', { name: 'Add recipe' }).click();
+	await page.getByRole('button', { name: 'Ingredient 1', exact: true }).click();
+	await page.getByPlaceholder('Search foods').fill('crisp');
+	await expect(page.getByRole('option')).toHaveText(['chili crisp', 'Add “crisp”']);
+});

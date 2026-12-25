@@ -51,7 +51,10 @@ export const RecipeIngredientEditSchema = Schema.Struct({
 	id: Schema.NullOr(DomainIdSchema),
 	amount: Schema.String,
 	unit: Schema.String,
-	item: Schema.String
+	item: Schema.String,
+	/** The unit and food someone picked from the catalog. Without one, the words decide. */
+	unitId: Schema.optional(Schema.String),
+	foodId: Schema.optional(Schema.String)
 });
 export type RecipeIngredientEdit = typeof RecipeIngredientEditSchema.Type;
 
@@ -164,9 +167,12 @@ const reconcileIngredients = (
 	current: readonly RecipeIngredient[],
 	edits: readonly RecipeIngredientEdit[],
 	occurredAt: UtcInstant,
-	reader: RecipeReader
+	reader: RecipeReader,
+	catalog: RecipeCatalog
 ): RecipeIngredient[] => {
 	const byId = new Map(current.map((ingredient) => [ingredient.id, ingredient]));
+	const units = new Map(catalog.units.map((unit) => [unit.id, unit]));
+	const foodIds = new Set(catalog.foods.map(({ id }) => id));
 	return edits
 		.filter(({ item }) => item.trim().length > 0)
 		.map((edit, lineIndex) => {
@@ -174,22 +180,38 @@ const reconcileIngredients = (
 			const amount = edit.amount.trim();
 			const unit = edit.unit.trim();
 			const item = edit.item.trim();
+			const pickedUnit = units.get(edit.unitId ?? '');
+			const pickedFoodId = edit.foodId && foodIds.has(edit.foodId) ? edit.foodId : null;
 			// An untouched line keeps its stored source text and normalization.
 			if (
 				existing &&
 				existing.sourceAmountText === (amount || null) &&
 				existing.sourceUnitLabel === (unit || null) &&
-				existing.sourceFoodLabel === item
+				existing.sourceFoodLabel === item &&
+				(!pickedUnit || pickedUnit.id === existing.unitId) &&
+				(!pickedFoodId || pickedFoodId === existing.foodId)
 			) {
 				return existing.lineIndex === lineIndex ? existing : { ...existing, lineIndex };
 			}
 			const read = reader.readParts({ amount, unit, item });
+			// What someone picked wins, then the link of words that did not change, then the words. The
+			// words alone can miss: a picked name can be in another language than the recipe.
+			const sameUnit = existing?.unitId && existing.sourceUnitLabel === (unit || null);
+			const { unitId, baseUnitId } = pickedUnit
+				? { unitId: pickedUnit.id, baseUnitId: pickedUnit.baseUnitId }
+				: sameUnit
+					? existing
+					: read;
 			return {
 				id: existing?.id ?? uuidv7(),
 				lineIndex,
 				...read,
-				// An amount/unit-only edit re-derives units but keeps the resolved food link.
-				foodId: (existing?.sourceFoodLabel === item ? existing.foodId : null) ?? read.foodId,
+				unitId,
+				baseUnitId,
+				foodId:
+					pickedFoodId ??
+					(existing?.sourceFoodLabel === item ? existing.foodId : null) ??
+					read.foodId,
 				optional: existing?.optional ?? false,
 				confidence: 1,
 				createdAt: existing?.createdAt ?? occurredAt
@@ -243,7 +265,13 @@ export const reconcileRecipeLines = (
 		lines: patch.ingredients.map(({ amount, unit, item }) => `${amount} ${unit} ${item}`)
 	});
 	return {
-		ingredients: reconcileIngredients(current.ingredients, patch.ingredients, occurredAt, reader),
+		ingredients: reconcileIngredients(
+			current.ingredients,
+			patch.ingredients,
+			occurredAt,
+			reader,
+			catalog
+		),
 		instructions,
 		instructionEvents: instructions.flatMap((instruction) =>
 			previousText.get(instruction.id) === instruction.text
