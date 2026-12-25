@@ -26,12 +26,14 @@ import {
 import {
 	decodeHouseholdSyncAggregate,
 	HOUSEHOLD_SYNC_ENTITY_DESCRIPTORS,
-	type DecodedHouseholdSyncAggregate
+	type DecodedHouseholdSyncAggregate,
+	type HouseholdSyncEntityDescriptor
 } from '$lib/sync/household-entities.js';
 import { USER_SYNC_ENTITY_DESCRIPTORS } from '$lib/sync/user-entities.js';
 
 import { pruneAcknowledgedOutbox, recordServerChanges, scopeOutbox } from './outbox.js';
 import { noteReinstatement } from './reinstatements.js';
+import { authoritativeId, mergeReceived, takeStoredId } from './stored-ids.js';
 
 /** The auth slot and household a coordinator applies server changes for. */
 export interface HouseholdApplyScope {
@@ -211,6 +213,27 @@ const applySharedVersions = async (
 	await database.recipeVersions.bulkPut([...versions]);
 };
 
+const mergeHouseholdRecords = async (
+	database: MaalDatabase,
+	{ authSlotId, householdId }: HouseholdApplyScope,
+	received: readonly DecodedHouseholdSyncAggregate[],
+	now: Date
+): Promise<() => Promise<void>> => {
+	const userId = (await database.authSlots.get(authSlotId))?.workosUserId;
+	return mergeReceived(
+		database,
+		{ authSlotId, scopeKind: 'household', scopeId: householdId },
+		received.map((record) => {
+			const { uniqueKey, conflictGroups }: HouseholdSyncEntityDescriptor =
+				HOUSEHOLD_SYNC_ENTITY_DESCRIPTORS[record.entityKind];
+			return { ...record, uniqueKey, conflictGroups };
+		}),
+		// Only its reporter sends a check-in.
+		({ reporterUserId }) => reporterUserId === undefined || reporterUserId === userId,
+		now
+	);
+};
+
 const detachMealCheckIns = async (database: MaalDatabase, mealId: string): Promise<void> => {
 	const checkIns = await database.mealCheckIns.where('mealId').equals(mealId).toArray();
 	for (const checkIn of checkIns) await database.mealCheckIns.update(checkIn.id, { mealId: null });
@@ -246,6 +269,7 @@ export const applyHouseholdPullPage = async (
 		async () => {
 			await applySharedVersions(database, sharedVersions);
 			await applySharedCatalogRows(database, sharedCatalogRows);
+			const showNewer = await mergeHouseholdRecords(database, scope, decoded, now);
 			const pending = await pendingHouseholdOutbox(database, householdId, decoded);
 			const pendingKeys = new Set(pending.map((row) => keyFor(row.entityKind, row.aggregateId)));
 			const pendingByKey = Map.groupBy(pending, (row) => keyFor(row.entityKind, row.aggregateId));
@@ -281,6 +305,7 @@ export const applyHouseholdPullPage = async (
 				if (local === undefined) await table.delete(aggregate.entityId);
 				else await table.put(local);
 			}
+			await showNewer();
 			await recordServerChanges(
 				database,
 				{ authSlotId: scope.authSlotId, scopeKind: 'household', scopeId: householdId },
@@ -318,8 +343,24 @@ export const applyHouseholdMutationReceipts = async (
 	receipts: readonly MutationReceipt[],
 	now = new Date()
 ): Promise<void> => {
+	// What accompanies a refused change goes with it. The person made one change, and reads of one.
+	const refused = new Map(
+		receipts.flatMap((receipt) =>
+			receipt.status === 'rejected' ? [[receipt.mutationId, receipt] as const] : []
+		)
+	);
+	const companions =
+		refused.size === 0
+			? []
+			: (await scopeOutbox(database, 'household', householdId)).flatMap(
+					({ mutationId, accompanies }) => {
+						const receipt = accompanies === undefined ? undefined : refused.get(accompanies);
+						return receipt && !refused.has(mutationId) ? [{ ...receipt, mutationId }] : [];
+					}
+				);
+	const silent = new Set(companions.map(({ mutationId }) => mutationId));
 	const resolved = await Promise.all(
-		receipts.map(async (receipt) => {
+		[...receipts, ...companions].map(async (receipt) => {
 			const stored = await database.outbox.get(receipt.mutationId);
 			const row =
 				stored?.scopeKind === 'household' && stored.scopeId === householdId ? stored : undefined;
@@ -327,7 +368,7 @@ export const applyHouseholdMutationReceipts = async (
 				row && receipt.status === 'rejected' && row.authoritativeSnapshot !== undefined
 					? decodeHouseholdSyncAggregate(
 							row.entityKind as HouseholdSyncEntityKind,
-							row.aggregateId,
+							authoritativeId(row),
 							householdId,
 							row.authoritativeSnapshot
 						)
@@ -335,9 +376,12 @@ export const applyHouseholdMutationReceipts = async (
 			return { receipt, row, authoritative };
 		})
 	);
-	const tables = resolved.flatMap(({ authoritative }) =>
-		authoritative ? [database.table(authoritative.store)] : []
-	);
+	const storeOf = (row: OutboxRecord) =>
+		HOUSEHOLD_SYNC_ENTITY_DESCRIPTORS[row.entityKind as HouseholdSyncEntityKind].store;
+	const tables = resolved.flatMap(({ receipt, row, authoritative }) => [
+		...(authoritative ? [database.table(authoritative.store)] : []),
+		...(row && receipt.storedEntityId ? [database.table(storeOf(row))] : [])
+	]);
 	await database.transaction(
 		'rw',
 		[...new Set(tables), database.mealCheckIns, database.outbox, database.authSlots],
@@ -350,19 +394,25 @@ export const applyHouseholdMutationReceipts = async (
 			for (const { receipt, row, authoritative } of resolved) {
 				if (!row) continue;
 				if (receipt.status === 'accepted' || receipt.status === 'duplicate') {
+					const aggregateId = receipt.storedEntityId ?? row.aggregateId;
 					await database.outbox.update(receipt.mutationId, {
+						aggregateId,
 						status: 'acknowledged',
 						acknowledgedSequence: receipt.sequence,
 						acknowledgedAt: now.toISOString()
 					});
-					acknowledged.push(row);
+					if (aggregateId !== row.aggregateId) {
+						await takeStoredId(database, storeOf(row), row, aggregateId);
+					}
+					acknowledged.push({ ...row, aggregateId });
 					continue;
 				}
 				if (!('errorCode' in receipt)) continue;
 				await database.outbox.update(receipt.mutationId, {
 					status: 'rejected',
 					rejectionCode: receipt.errorCode,
-					acknowledgedAt: now.toISOString()
+					acknowledgedAt: now.toISOString(),
+					...(silent.has(receipt.mutationId) && { rejectionSeenAt: now.toISOString() })
 				});
 				if (authoritative)
 					restorations.set(keyFor(authoritative.entityKind, authoritative.entityId), authoritative);
@@ -479,6 +529,7 @@ export const applyHouseholdBootstrap = async (
 		async () => {
 			await applySharedVersions(database, sharedVersions);
 			await applySharedCatalogRows(database, sharedCatalogRows);
+			const showNewer = await mergeHouseholdRecords(database, scope, decoded, now);
 			const pending = await pendingHouseholdOutbox(database, householdId, [
 				...decoded,
 				...response.instructions
@@ -522,6 +573,7 @@ export const applyHouseholdBootstrap = async (
 					await detachMealCheckIns(database, instruction.entityId);
 				}
 			}
+			await showNewer();
 			await recordServerChanges(
 				database,
 				{ authSlotId: scope.authSlotId, scopeKind: 'household', scopeId: householdId },

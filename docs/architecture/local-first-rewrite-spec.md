@@ -713,6 +713,16 @@ one kind the same ID is rejected as `part_id_repeated`, because D1 can hold only
 ### 8.2 Ordering and reconciliation
 
 - Routine live mutations resolve latest-wins by committed D1 sequence within their named conflict group.
+- Some records have a unique key besides their ID: a check-in its meal and reporter, an appliance its
+  household and kind, a preference its owner, food or unit, and locale. Two devices that make one while apart
+  give it two IDs. The first ID in D1 stays. The server merges the other into it once, with the event times of
+  both: the later one wins, also against a deletion, whatever the staleness threshold says. The receipt names
+  the stored ID in `storedEntityId`, and an older record is rejected as `historical_loser`. The sync
+  descriptors name the keys.
+- Until it has that receipt, a device keeps its own ID, time, and content in the outbox. Its store shows the
+  later of the two under the server's ID.
+- A check-in also sets its meal's status. That change waits for the check-in's receipt, and goes with it when
+  the check-in is rejected.
 - A recipe version is only ever inserted. The same version from another device gets a `duplicate` receipt.
 - Bootstrap/backfill compare the original UTC event `occurredAt`. If contenders differ by more than the
   staleness threshold (§8.5), later event time wins regardless of upload order. Within the threshold, D1

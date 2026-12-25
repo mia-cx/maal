@@ -560,7 +560,9 @@ export const saveMealCheckIn = async (
 					entityKind: 'meal',
 					aggregateId: mealId,
 					conflictGroup: 'status',
-					operation: 'upsert'
+					operation: 'upsert',
+					// When a newer check-in wins, the status of this one goes with it (spec §8.2).
+					accompanies: true
 				}
 			],
 			payload,

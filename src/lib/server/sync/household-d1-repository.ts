@@ -41,7 +41,11 @@ import {
 	type HouseholdSyncEntityKind,
 	type HouseholdSyncMutation
 } from '$lib/sync/household-contracts.js';
-import { decodeHouseholdSyncAggregate } from '$lib/sync/household-entities.js';
+import {
+	HOUSEHOLD_SYNC_ENTITY_DESCRIPTORS,
+	decodeHouseholdSyncAggregate,
+	type HouseholdSyncEntityDescriptor
+} from '$lib/sync/household-entities.js';
 import { pruneSyncRetentionBatch } from '$lib/server/maintenance/sync-retention.js';
 
 import {
@@ -76,8 +80,10 @@ import {
 	partStatements,
 	pickSnake,
 	repeatsPartId,
+	underStoredId,
 	upsertOwned,
 	withFreePartIds,
+	withStoredId,
 	type RowOwner
 } from './owned-rows.js';
 import {
@@ -100,7 +106,7 @@ import {
 	requireCatalogRows,
 	withStoredCatalogRows
 } from './catalog.js';
-import { incomingWinsHistoricalConflict, type WinningClock } from './reconciliation.js';
+import { incomingWinsHistoricalConflict, isNewer, type WinningClock } from './reconciliation.js';
 import { sharedSnapshot } from './shared-changes.js';
 import {
 	householdSyncEntityKey,
@@ -135,6 +141,7 @@ interface ChangeRow {
 
 interface ReceiptRow {
 	mutation_id: string;
+	entity_id: string;
 	status: 'accepted' | 'rejected';
 	sequence: number | null;
 	resulting_revision: number | null;
@@ -1325,27 +1332,44 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 	private async attemptCommit(
 		input: HouseholdCommitInput
 	): Promise<CommitResult | typeof COMMIT_RACED> {
+		const { mutationId, entityKind, entityId } = input.mutation;
 		const existingReceipt = await this.database
 			.prepare('SELECT * FROM sync_mutation_receipts WHERE mutation_id = ?')
-			.bind(input.mutation.mutationId)
+			.bind(mutationId)
 			.first<ReceiptRow>();
 		if (existingReceipt) {
-			const receipt = receiptFromRow(existingReceipt, true);
+			const storedId = existingReceipt.entity_id;
+			const receipt = withStoredId(receiptFromRow(existingReceipt, true), entityId, storedId);
 			// A batch that committed but threw retries here; the write did land, so
 			// return the stored aggregate instead of null.
 			const aggregate =
 				receipt.status === 'accepted' || receipt.status === 'duplicate'
 					? ((
 							await readSnapshotChanges(this.database, input.householdId, [
-								{
-									entityKind: input.mutation.entityKind,
-									entityId: input.mutation.entityId
-								}
+								{ entityKind, entityId: storedId }
 							])
 						)[0]?.aggregate ?? null)
 					: null;
 			return { receipt, aggregate };
 		}
+		const descriptor: HouseholdSyncEntityDescriptor = HOUSEHOLD_SYNC_ENTITY_DESCRIPTORS[entityKind];
+		const { mutation, merges, guards } = await underStoredId(
+			this.database,
+			ENTITY_TABLES[entityKind],
+			descriptor.uniqueKey,
+			input.mutation
+		);
+		const result = await this.commitStored({ ...input, mutation }, merges, guards);
+		if (result === COMMIT_RACED) return result;
+		return { ...result, receipt: withStoredId(result.receipt, entityId, mutation.entityId) };
+	}
+
+	/** One commit of a mutation that names its record by the ID D1 has it under, if it has it. */
+	private async commitStored(
+		input: HouseholdCommitInput,
+		merges: boolean,
+		keyGuards: readonly CommitGuard[]
+	): Promise<CommitResult | typeof COMMIT_RACED> {
 		const rejected = async (code: string) => ({
 			receipt: await this.reject({ ...input, code }),
 			aggregate: null
@@ -1425,17 +1449,22 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 		if (
 			reinstated &&
 			(decodedIncoming.aggregate.deletedAt !== null ||
-				!isRecentEdit(input.mutation.occurredAt, input.receivedAt, stalenessThresholdMinutes))
+				// Made anew elsewhere, so it only has to be newer than the deletion.
+				(!merges &&
+					!isRecentEdit(input.mutation.occurredAt, input.receivedAt, stalenessThresholdMinutes)))
 		) {
 			return rejected('tombstoned_entity');
 		}
 
 		const versionByGroup = new Map(versions.map((version) => [version.conflict_group, version]));
 		const winningGroups =
-			input.mode === 'live'
+			input.mode === 'live' && !merges
 				? [...input.mutation.conflictGroups]
 				: input.mutation.conflictGroups.filter((group) => {
 						const version = versionByGroup.get(group);
+						if (merges) {
+							return !version || isNewer(input.mutation.occurredAt, version.winning_occurred_at);
+						}
 						return incomingWinsHistoricalConflict(
 							version
 								? {
@@ -1546,7 +1575,7 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 			input.mutation.entityKind,
 			decodedResult.aggregate
 		);
-		const guards = [...ownership, ...following.guards, ...cooked.guards];
+		const guards = [...ownership, ...keyGuards, ...following.guards, ...cooked.guards];
 		const payload = JSON.stringify({
 			schemaVersion: CURRENT_SCHEMA_VERSION,
 			payload: {

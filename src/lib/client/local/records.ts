@@ -112,6 +112,10 @@ export interface OutboxRecord {
 	payload: unknown;
 	nextAttemptAt: UtcInstant;
 	attempts: number;
+	/** The mutation this one belongs to. It is sent once that is accepted, and goes when it isn't. */
+	accompanies?: string;
+	/** The record to send, for a row that doesn't send what its store holds now. */
+	snapshot?: unknown;
 	authoritativeSnapshot?: unknown;
 	/** Why the server or the coordinator refused this row; set with status `rejected`. */
 	rejectionCode?: string;

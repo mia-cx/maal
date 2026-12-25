@@ -59,6 +59,8 @@ export interface AdditionalOutboxMutation {
 	aggregateId: string;
 	conflictGroup: string;
 	operation: 'upsert' | 'delete';
+	/** Sends it only once the command's own mutation is accepted. */
+	accompanies?: boolean;
 }
 
 export interface LocalCommand {
@@ -236,7 +238,7 @@ const commitPreparedCommand = async (
 		aggregates.push(next);
 	}
 
-	const mutationInputs = [
+	const mutationInputs: AdditionalOutboxMutation[] = [
 		{
 			mutationId,
 			entityKind: command.entityKind,
@@ -246,7 +248,7 @@ const commitPreparedCommand = async (
 		},
 		...(command.additionalMutations ?? [])
 	];
-	const outboxRecords = mutationInputs.map((input): OutboxRecord => {
+	const outboxRecords = mutationInputs.map(({ accompanies, ...input }): OutboxRecord => {
 		const mutation = decode(
 			OutboxMutationSchema,
 			{
@@ -265,7 +267,8 @@ const commitPreparedCommand = async (
 			...mutation,
 			status: 'pending',
 			nextAttemptAt: occurredAt,
-			attempts: 0
+			attempts: 0,
+			...(accompanies && { accompanies: mutationId })
 		};
 	});
 	await database.outbox.bulkAdd(outboxRecords);

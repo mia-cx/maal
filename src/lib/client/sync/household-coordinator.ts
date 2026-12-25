@@ -154,22 +154,29 @@ const backfillFlag = (record: OutboxRecord): boolean => record.backfill === true
 const isHouseholdEntityKind = (kind: string): kind is HouseholdSyncEntityKind =>
 	(HOUSEHOLD_SYNC_ENTITY_KINDS as readonly string[]).includes(kind);
 
-/** Every due interactive row of the household, oldest first. Rows of other auth slots stay put. */
+/**
+ * Every due interactive row of the household, oldest first. Rows of other auth slots stay put, and
+ * so does a row that accompanies one without an answer.
+ */
 const selectInteractiveOutbox = async (
 	database: MaalDatabase,
 	authSlotId: string,
 	householdId: string,
 	now: Date
-): Promise<OutboxRecord[]> =>
-	(await scopeOutbox(database, 'household', householdId))
+): Promise<OutboxRecord[]> => {
+	const unsent = await scopeOutbox(database, 'household', householdId);
+	const unanswered = new Set(unsent.map(({ mutationId }) => mutationId));
+	return unsent
 		.filter(
 			(row) =>
 				row.authSlotId === authSlotId &&
 				isHouseholdEntityKind(row.entityKind) &&
 				!backfillFlag(row) &&
+				!(row.accompanies !== undefined && unanswered.has(row.accompanies)) &&
 				Date.parse(row.nextAttemptAt) <= now.getTime()
 		)
 		.toSorted(byOccurrence);
+};
 
 /**
  * True for a check-in whose meal is damaged here and was never on the server. The server rejects a

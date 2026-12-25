@@ -197,8 +197,11 @@ const openDevice = async (
 		backfill: async (_slot, request) => backfillUserSync(users, member.userId, request)
 	};
 	const households = new D1HouseholdSyncRepository(database);
+	/** The household’s pulled pages, and whether the answer to the next push gets lost. */
+	const traffic = { pages: 0, losesAnswer: false };
 	const householdTransport: HouseholdSyncTransport = {
 		pull: async (_slot, request) => {
+			traffic.pages += 1;
 			try {
 				return await pullHouseholdSync(households, householdId, request);
 			} catch (error) {
@@ -207,8 +210,12 @@ const openDevice = async (
 				throw error;
 			}
 		},
-		push: async (_slot, request) =>
-			pushHouseholdSync(households, householdId, member.userId, request),
+		push: async (_slot, request) => {
+			const answer = await pushHouseholdSync(households, householdId, member.userId, request);
+			if (!traffic.losesAnswer) return answer;
+			traffic.losesAnswer = false;
+			throw new Error('The answer got lost.');
+		},
 		bootstrap: async (_slot, request) => bootstrapHouseholdSync(households, householdId, request),
 		backfill: async (_slot, request) =>
 			backfillHouseholdSync(households, householdId, member.userId, request)
@@ -239,6 +246,17 @@ const openDevice = async (
 	return {
 		database: local,
 		context,
+		traffic,
+		/** Syncs the household while the answer to its first push gets lost, and then tries again. */
+		syncHouseholdLosingAnswer: async () => {
+			traffic.losesAnswer = true;
+			await householdSync.syncNow().catch(() => undefined);
+			expect(traffic.losesAnswer).toBe(false);
+			await local.outbox
+				.filter(({ status }) => status === 'pending')
+				.modify({ nextAttemptAt: joinedAt });
+			expect(await householdSync.syncNow()).toBe('complete');
+		},
 		recipeContext: (occurredAt?: `${string}Z`) => ({
 			authSlotId: member.slot,
 			ownerUserId: member.userId,
@@ -309,7 +327,8 @@ const pushMeal = async (
 	meal: unknown,
 	groups: readonly string[] = MEAL_CONFLICT_GROUPS,
 	database: D1Database = d1,
-	entityKind: 'meal' | 'meal_check_in' = 'meal'
+	entityKind: 'meal' | 'meal_check_in' | 'householdAppliance' = 'meal',
+	occurredAt = new Date().toISOString() as `${string}Z`
 ) =>
 	(
 		await pushHouseholdSync(new D1HouseholdSyncRepository(database), householdId, actorUserId, {
@@ -326,7 +345,7 @@ const pushMeal = async (
 					entityId: (meal as { id: string }).id,
 					conflictGroups: [...groups] as [string, ...string[]],
 					operation: 'upsert',
-					occurredAt: new Date().toISOString() as `${string}Z`,
+					occurredAt,
 					aggregate: meal
 				}
 			]
@@ -1865,6 +1884,276 @@ describe('a recipe edit racing the first meal of it', () => {
 
 		expect(await titles(bobDevice.database)).toEqual(new Map([[meal.id, 'Changed soup']]));
 	});
+});
+
+describe('one thing made on two devices while apart', () => {
+	const minutesAgo = (minutes: number) =>
+		new Date(Date.now() - minutes * 60_000).toISOString() as `${string}Z`;
+	const twoDevices = async () => {
+		const phone = await openDevice(alice);
+		const laptop = await openDevice(alice);
+		const recipe = await saveRecipe(phone);
+		const meal = await planRecipeAsMeal(phone.database, phone.context, recipe.id, {
+			date: '2099-01-01'
+		});
+		await phone.sync();
+		await laptop.sync();
+		return { phone, laptop, recipe, meal };
+	};
+	const checkIn = (
+		device: Device,
+		mealId: string,
+		minutes: number,
+		status: 'cooked' | 'skipped',
+		verdict: 'repeat' | 'avoid'
+	) =>
+		saveMealCheckIn(
+			device.database,
+			{ ...device.context, occurredAt: minutesAgo(minutes) },
+			mealId,
+			{ status, verdict }
+		);
+	const unsent = ({ database }: Device) =>
+		database.outbox.filter(({ status }) => status === 'pending' || status === 'sending').count();
+	/** Everything both devices and D1 hold of one meal’s check-in and status. */
+	const expectEverywhere = async (
+		held: readonly Device[],
+		mealId: string,
+		status: string,
+		verdict: string
+	) => {
+		const { results } = await d1.prepare('SELECT id, verdict FROM meal_check_ins').all();
+		expect(results).toMatchObject([{ verdict }]);
+		await expect(
+			d1.prepare('SELECT status FROM meals WHERE id = ?').bind(mealId).first('status')
+		).resolves.toBe(status);
+		for (const device of held) {
+			await expect(device.database.mealCheckIns.toArray()).resolves.toMatchObject(results);
+			await expect(device.database.meals.get(mealId)).resolves.toMatchObject({ status });
+			await expect(unsent(device)).resolves.toBe(0);
+		}
+	};
+	const stamped = (at: `${string}Z`) => ({
+		id: uuidv7(),
+		schemaVersion: 1 as const,
+		revision: 1,
+		createdAt: at,
+		updatedAt: at,
+		deletedAt: null,
+		conflictClocks: { row: { occurredAt: at, originDeviceId: uuidv7(), mutationId: uuidv7() } }
+	});
+	const oven = (minutes: number, notes: string) => ({
+		...stamped(minutesAgo(minutes)),
+		householdId,
+		appliance: 'oven' as const,
+		available: true,
+		notes
+	});
+	const pushOven = (entry: ReturnType<typeof oven>) =>
+		pushMeal(alice.userId, entry, ['row'], d1, 'householdAppliance', entry.updatedAt);
+
+	test.each([
+		['later', 2, 'skipped', 'avoid', 0],
+		['earlier', 8, 'cooked', 'repeat', 1]
+	] as const)(
+		'a check-in made %s on the device that syncs last, with the status it gave the meal',
+		async (_name, laptopMinutes, status, verdict, notices) => {
+			const { phone, laptop, recipe, meal } = await twoDevices();
+			await checkIn(phone, meal.id, 5, 'cooked', 'repeat');
+			await checkIn(laptop, meal.id, laptopMinutes, 'skipped', 'avoid');
+			const next = await planRecipeAsMeal(laptop.database, laptop.context, recipe.id);
+
+			await phone.sync();
+			await laptop.sync();
+			await phone.sync();
+
+			await expectEverywhere([phone, laptop], meal.id, status, verdict);
+			await expect(readUnseenRejections(laptop.database)).resolves.toHaveLength(notices);
+			await expect(
+				d1.prepare('SELECT 1 AS present FROM meals WHERE id = ?').bind(next.id).first()
+			).resolves.toEqual({ present: 1 });
+		}
+	);
+
+	test('a check-in that lost keeps what else the person did to the meal', async () => {
+		const { phone, laptop, meal } = await twoDevices();
+		await checkIn(phone, meal.id, 5, 'cooked', 'repeat');
+		await checkIn(laptop, meal.id, 8, 'skipped', 'avoid');
+		await updateMealHeader(laptop.database, laptop.context, meal.id, {
+			title: 'Our soup',
+			description: null,
+			cookTimeMinutes: null
+		});
+
+		await phone.sync();
+		await laptop.sync();
+		await phone.sync();
+
+		await expectEverywhere([phone, laptop], meal.id, 'cooked', 'repeat');
+		expect((await titles(phone.database)).get(meal.id)).toBe('Our soup');
+	});
+
+	test('a check-in that merged tells nobody it was replaced when its answer got lost', async () => {
+		const { phone, laptop, meal } = await twoDevices();
+		await checkIn(phone, meal.id, 5, 'cooked', 'repeat');
+		await checkIn(laptop, meal.id, 2, 'skipped', 'avoid');
+		// The laptop first hears of the phone’s check-in as the merged one, which is its own.
+		const racing = await openDevice(
+			alice,
+			laptop.database,
+			beforeNextBatch(() => phone.syncHousehold())
+		);
+
+		await racing.syncHouseholdLosingAnswer();
+		await phone.sync();
+
+		await expectEverywhere([phone, laptop], meal.id, 'skipped', 'avoid');
+		await expect(readUnseenRejections(laptop.database)).resolves.toEqual([]);
+	});
+
+	test('a check-in that lands between a pull and the push still merges by time', async () => {
+		const { phone, laptop, meal } = await twoDevices();
+		await checkIn(phone, meal.id, 5, 'cooked', 'repeat');
+		await checkIn(laptop, meal.id, 8, 'skipped', 'avoid');
+		// The laptop pulls nothing new, and the phone’s check-in lands before the laptop’s push.
+		const racing = await openDevice(
+			alice,
+			laptop.database,
+			beforeNextBatch(() => phone.syncHousehold())
+		);
+
+		await racing.syncHousehold();
+		await laptop.sync();
+		await phone.sync();
+
+		await expectEverywhere([phone, laptop], meal.id, 'cooked', 'repeat');
+	});
+
+	test.each([
+		['newer', 1, 'from the laptop'],
+		['older', 9, 'from the phone']
+	] as const)(
+		'an appliance from before the laptop synced, when it is %s',
+		async (_name, laptopMinutes, notes) => {
+			const { phone, laptop } = await twoDevices();
+			await laptop.database.householdAppliances.put(oven(laptopMinutes, 'from the laptop'));
+			const first = oven(5, 'from the phone');
+			await pushOven(first);
+
+			await laptop.sync();
+			await phone.sync();
+
+			for (const device of [phone, laptop]) {
+				await expect(device.database.householdAppliances.toArray()).resolves.toMatchObject([
+					{ id: first.id, notes }
+				]);
+				await expect(unsent(device)).resolves.toBe(0);
+			}
+		}
+	);
+
+	test.each([
+		['older than the edit on a later page', 20, 'edited on the phone'],
+		['newer than every edit', 1, 'from the laptop']
+	] as const)(
+		'an appliance merges with all of a pull of more than one page, when it is %s',
+		async (_name, laptopMinutes, notes) => {
+			const { phone, laptop, meal } = await twoDevices();
+			const first = oven(30, 'from the phone');
+			await pushOven(first);
+			// 110 more meals like the planned one, so the edit of the oven comes on the second page.
+			await d1
+				.prepare(
+					`INSERT INTO sync_changes (mutation_id, actor_user_id, origin_device_id, audience_kind,
+					  audience_id, entity_kind, entity_id, conflict_group, operation, resulting_revision,
+					  occurred_at, payload)
+					 SELECT json_extract(ids.value, '$[0]'), c.actor_user_id, c.origin_device_id,
+					  c.audience_kind, c.audience_id, c.entity_kind, json_extract(ids.value, '$[1]'),
+					  c.conflict_group, c.operation, c.resulting_revision, c.occurred_at,
+					  json_set(c.payload, '$.payload.aggregate.id', json_extract(ids.value, '$[1]'))
+					 FROM json_each(?) ids JOIN sync_changes c ON c.audience_kind = 'household'
+					  AND c.entity_id = ?`
+				)
+				.bind(JSON.stringify(Array.from({ length: 110 }, () => [uuidv7(), uuidv7()])), meal.id)
+				.run();
+			await pushOven({
+				...first,
+				notes: 'edited on the phone',
+				updatedAt: minutesAgo(10)
+			});
+			await laptop.database.householdAppliances.put(oven(laptopMinutes, 'from the laptop'));
+
+			laptop.traffic.pages = 0;
+			await laptop.sync();
+			expect(laptop.traffic.pages).toBeGreaterThan(1);
+			await phone.sync();
+
+			for (const device of [phone, laptop]) {
+				await expect(device.database.householdAppliances.toArray()).resolves.toMatchObject([
+					{ id: first.id, notes }
+				]);
+				await expect(unsent(device)).resolves.toBe(0);
+			}
+			await expect(
+				d1.prepare('SELECT id, notes FROM household_appliances').all()
+			).resolves.toMatchObject({ results: [{ id: first.id, notes }] });
+		}
+	);
+
+	test.each([
+		['newer', 300, 'disallowed'],
+		['older', 700, null]
+	] as const)(
+		'an allergy noted offline that is %s than the deletion of an earlier one',
+		async (_name, laptopMinutes, preference) => {
+			const { phone, laptop } = await twoDevices();
+			const flour = (minutes: number) => ({
+				...stamped(minutesAgo(minutes)),
+				workosUserId: alice.userId,
+				foodId: 'flour',
+				preference: 'disallowed' as const,
+				reason: 'allergy'
+			});
+			const push = (entry: ReturnType<typeof flour>, at: `${string}Z`, deleted: boolean) =>
+				pushUserSync(new D1UserSyncRepository(d1), alice.userId, {
+					protocolVersion: 1,
+					deviceId: uuidv7(),
+					audience: { kind: 'user', id: alice.userId },
+					baseCursor: null,
+					mutations: [
+						{
+							schemaVersion: CURRENT_SCHEMA_VERSION,
+							mutationId: uuidv7(),
+							originDeviceId: uuidv7(),
+							entityKind: 'userFoodPreference',
+							entityId: entry.id,
+							conflictGroups: ['row'],
+							operation: deleted ? 'delete' : 'upsert',
+							occurredAt: at,
+							aggregate: { ...entry, updatedAt: at, deletedAt: deleted ? at : null }
+						}
+					]
+				});
+			const first = flour(900);
+			await push(first, first.updatedAt, false);
+			await push(first, minutesAgo(500), true);
+			// Both devices hold the deletion, or the laptop has yet to hear of either.
+			await phone.sync();
+			await laptop.database.userFoodPreferences.put(flour(laptopMinutes));
+
+			await laptop.sync();
+			await phone.sync();
+
+			const live = async (device: Device) =>
+				(await device.database.userFoodPreferences.toArray())
+					.filter(({ deletedAt }) => deletedAt === null)
+					.map((row) => row.preference);
+			for (const device of [phone, laptop]) {
+				await expect(live(device)).resolves.toEqual(preference === null ? [] : [preference]);
+				await expect(unsent(device)).resolves.toBe(0);
+			}
+		}
+	);
 });
 
 /** The household row a device holds, which an export needs. */
