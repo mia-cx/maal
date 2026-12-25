@@ -23,6 +23,10 @@ export const requireScope = (principal: McpPrincipal, scope: MaalApiScope): void
 	}
 };
 
+/** Every household this agent can access, for an answer that must not tell it of another one. */
+export const householdIdsOf = ({ principal }: McpContext): string[] =>
+	principal.effectiveHouseholds.map(({ householdId }) => householdId);
+
 const householdArgument = (args: Record<string, unknown>): string | null =>
 	typeof args.householdId === 'string' && args.householdId.trim() ? args.householdId.trim() : null;
 

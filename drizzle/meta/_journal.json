@@ -50,6 +50,13 @@
       "when": 1798191807469,
       "tag": "0006_membership_revision",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1798196181698,
+      "tag": "0007_food_preference_name",
+      "breakpoints": true
     }
   ]
 }

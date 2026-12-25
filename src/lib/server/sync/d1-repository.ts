@@ -37,11 +37,16 @@ import {
 } from '$lib/sync/user-entities.js';
 import { pruneSyncRetentionBatch } from '$lib/server/maintenance/sync-retention.js';
 
-import { isCatalogEntityKind, type CatalogRow } from '$lib/domain/taxonomy/schema.js';
+import {
+	isCatalogEntityKind,
+	type CatalogRow,
+	type UserFoodPreference
+} from '$lib/domain/taxonomy/schema.js';
 
 import {
 	CATALOG_TABLES,
 	CATALOG_TABLE_COLUMNS,
+	KEPT_FOOD_NAME_SQL,
 	activeHouseholdIds,
 	catalogRowFromD1,
 	refuseCatalogWrite,
@@ -92,11 +97,7 @@ import {
 	recipeVersionRow,
 	sharedVersionStatements
 } from './recipe-versions.js';
-import {
-	incomingWinsHistoricalConflict,
-	timeSinceWinner,
-	type WinningClock
-} from './reconciliation.js';
+import { incomingWinsHistoricalConflict, winsMerge, type WinningClock } from './reconciliation.js';
 import { sharedChangeStatements } from './shared-changes.js';
 import {
 	syncEntityKey,
@@ -170,6 +171,7 @@ const USER_TABLE_COLUMNS = {
 		'id',
 		'workosUserId',
 		'foodId',
+		'foodName',
 		'preference',
 		'reason',
 		'schemaVersion',
@@ -1039,6 +1041,25 @@ export class D1UserSyncRepository implements UserSyncRepository {
 		});
 	}
 
+	/**
+	 * The name a preference is stored with, so its food stays known once its household is gone. A
+	 * device that sends none, such as an older app, doesn't take it away.
+	 */
+	private async preferredFoodName({
+		id,
+		workosUserId,
+		foodId,
+		foodName
+	}: UserFoodPreference): Promise<string | null> {
+		return this.database
+			.prepare(
+				`SELECT COALESCE(${KEPT_FOOD_NAME_SQL}, ?3,
+				  (SELECT food_name FROM user_food_preferences WHERE id = ?4 AND food_id = ?1)) AS name`
+			)
+			.bind(foodId, workosUserId, foodName ?? null, id)
+			.first<string>('name');
+	}
+
 	/** True when another commit moved the entity head or a guard, or stored this mutation first. */
 	private async raced(
 		input: UserCommitInput,
@@ -1225,14 +1246,14 @@ export class D1UserSyncRepository implements UserSyncRepository {
 				? [...input.mutation.conflictGroups, 'deletion']
 				: [...input.mutation.conflictGroups];
 		const versionByGroup = new Map(versions.map((version) => [version.conflict_group, version]));
-		const happened = { occurredAt: input.mutation.occurredAt, receivedAt: input.receivedAt };
+		const happened = { ...input.mutation, receivedAt: input.receivedAt };
 		const acceptedGroups =
 			input.mode === 'live' && !merges
 				? mutationGroups
 				: mutationGroups.filter((group) => {
 						const version = versionByGroup.get(group);
 						if (merges) {
-							return !version || timeSinceWinner(happened, version) > 0;
+							return !version || winsMerge(happened, version);
 						}
 						return incomingWinsHistoricalConflict(
 							version
@@ -1275,6 +1296,11 @@ export class D1UserSyncRepository implements UserSyncRepository {
 			? mergeRecipe(current, decodedIncoming.aggregate, acceptedGroups, revision, clock)
 			: {
 					...decodedIncoming.aggregate,
+					...(entityKind === 'userFoodPreference' && {
+						foodName: await this.preferredFoodName(
+							decodedIncoming.aggregate as unknown as UserFoodPreference
+						)
+					}),
 					revision,
 					updatedAt: input.mutation.occurredAt,
 					conflictClocks: Object.fromEntries(acceptedGroups.map((group) => [group, clock]))
