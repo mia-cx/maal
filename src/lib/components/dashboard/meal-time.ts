@@ -1,3 +1,4 @@
+import { getLocale } from '$lib/paraglide/runtime';
 import type { Meal } from './schedule-types';
 
 const dayMinutes = 24 * 60;
@@ -26,11 +27,15 @@ export const startCookingTime = (meal: Meal): string | undefined => {
 	return eatingTime === null ? meal.time : timeFromMinutes(eatingTime - cookMinutes(meal));
 };
 
-/** "25 min", "1 h" or "1 h 15". */
+const formatUnit = (value: number, unit: 'hour' | 'minute'): string =>
+	value.toLocaleString(getLocale(), { style: 'unit', unit, unitDisplay: 'short' });
+
+/** "25 min", "1 hr" or "1 hr 15 min", in the words of the language. */
 export const formatMinutes = (minutes: number): string => {
-	if (minutes < 60) return `${minutes} min`;
+	if (minutes < 60) return formatUnit(minutes, 'minute');
+	const hours = formatUnit(Math.floor(minutes / 60), 'hour');
 	const rest = minutes % 60;
-	return `${Math.floor(minutes / 60)} h${rest ? ` ${rest}` : ''}`;
+	return rest ? `${hours} ${formatUnit(rest, 'minute')}` : hours;
 };
 
 const zonedParts = (

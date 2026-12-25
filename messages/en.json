@@ -172,6 +172,7 @@
 	"plan_meal_name": "Meal name",
 	"plan_cook_time": "Cook time:",
 	"plan_adjusted": "Adjusted:",
+	"plan_week_number": "Week {number}",
 	"plan_serves": "Serves",
 	"plan_ingredients_are_not_saved_yet": "No ingredients",
 	"plan_instructions_are_not_saved_yet": "Instructions are not saved yet.",

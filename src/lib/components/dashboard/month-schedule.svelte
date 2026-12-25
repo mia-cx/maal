@@ -19,12 +19,13 @@
 		addMonths,
 		dateFromKey,
 		dateKey,
+		formatMonth,
 		startOfDay,
-		startOfWeek
+		startOfWeek,
+		weekdayNames
 	} from './schedule-date';
 	import { sortScheduledMeals } from './schedule-ordering';
 	import type { Meal, MealCheckInHandler, MealDropTarget } from './schedule-types';
-	import { scheduleDaysFor } from './schedule-types';
 
 	const pageSizeWeeks = 6;
 	const visibleWeekCount = 5;
@@ -131,10 +132,6 @@
 
 	const dayName = (date: Date): string =>
 		new Intl.DateTimeFormat('en', { weekday: 'long' }).format(date);
-	const fastScrollMonthFormatter = new Intl.DateTimeFormat('en', {
-		month: 'long',
-		year: 'numeric'
-	});
 	const mealsForDate = (date: Date): Meal[] => {
 		const key = dateKey(date);
 		return sortScheduledMeals(
@@ -152,7 +149,7 @@
 
 	const fastScrollGate = createFastScrollGate<Date>({
 		debugName: 'monthly',
-		label: (date) => fastScrollMonthFormatter.format(date),
+		label: formatMonth,
 		onOverlayChange: ({ visible, label }) => {
 			fastScrollOverlayVisible = visible;
 			fastScrollOverlayLabel = label;
@@ -686,7 +683,7 @@
 
 <div class="@container/month flex h-full min-w-0 flex-col overflow-hidden px-1 md:px-3">
 	<div class="grid grid-cols-[repeat(7,minmax(0,1fr))]">
-		{#each scheduleDaysFor(weekStartsOn) as day (day)}
+		{#each weekdayNames(weekStartsOn) as day (day)}
 			<div
 				class="min-w-0 py-2 text-center text-[min(0.8125rem,5vw)] font-semibold text-muted-foreground @min-[49rem]/month:pl-3.5 @min-[49rem]/month:text-left"
 			>

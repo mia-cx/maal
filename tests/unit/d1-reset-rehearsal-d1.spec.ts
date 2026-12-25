@@ -8,7 +8,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 
 import { GLOBAL_UNIT_ALIAS_SEED, GLOBAL_UNIT_SEED } from '$lib/domain/taxonomy/global-seed.js';
 
-import { applyD1Migrations, readD1MigrationFiles } from './d1-test-migrations.js';
+import { D1_TEST_WORKER, applyD1Migrations, readD1MigrationFiles } from './d1-test-migrations.js';
 
 // `wrangler d1 export --local --no-data` of the prototype chain at main@74a12ec3.
 // 0000-0004 is the schema maal-staging holds today; 0000-0007 is the full prototype chain.
@@ -33,13 +33,7 @@ afterEach(async () => {
 });
 
 const createDatabase = async (): Promise<D1Database> => {
-	const miniflare = new Miniflare({
-		modules: true,
-		script: 'export default { fetch() { return new Response("ok") } }',
-		compatibilityDate: '2026-07-15',
-		compatibilityFlags: ['nodejs_compat'],
-		d1Databases: ['DB']
-	});
+	const miniflare = new Miniflare(D1_TEST_WORKER);
 	instances.push(miniflare);
 	return miniflare.getD1Database('DB');
 };

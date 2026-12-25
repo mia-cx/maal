@@ -514,6 +514,7 @@
 		meal={selectedMeal}
 		{householdMembers}
 		{unitPreferences}
+		{weekStartsOn}
 		onmealchange={readOnly ? undefined : saveMealChange}
 		onmealdelete={readOnly ? undefined : removeMeal}
 	/>

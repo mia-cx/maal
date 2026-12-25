@@ -973,6 +973,12 @@ silently win by timestamp.
 - Offline reopen boots from cached shell and Dexie without checking authentication or billing.
 - The service worker does not own domain state in v1. Later background sync must acquire the same Dexie
   per-auth-slot lease as the page and pass the identical protocol test suite.
+- The planner has one address for every language, so one cached shell serves them all. Its language is the
+  choice made on this device (`localStorage`, set by the homepage or Settings), else the active profile's
+  locale, else the browser's. A translated address such as `/nl/plan` redirects to `/plan` and counts as a
+  choice; offline, the service worker does the same redirect. Only the homepage has an address per language.
+- Pages the server draws for a person, such as Connect, can't read that choice and follow `Accept-Language`.
+- A household's locale is separate: it decides the names of foods and units, not the interface.
 
 ## 11. Required proof and release gates
 

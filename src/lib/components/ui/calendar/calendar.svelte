@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Calendar as CalendarPrimitive } from 'bits-ui';
 	import * as Calendar from './index.js';
+	import { getLocale } from '$lib/paraglide/runtime.js';
 	import { cn, type WithoutChildrenOrChild } from '$lib/utils.js';
 	import type { ButtonVariant } from '../button/button.svelte';
 	import { isEqualMonth, type DateValue } from '@internationalized/date';
@@ -14,7 +15,7 @@
 		weekdayFormat = 'short',
 		buttonVariant = 'ghost',
 		captionLayout = 'label',
-		locale = 'en-US',
+		locale = getLocale(),
 		months: monthsProp,
 		years,
 		monthFormat: monthFormatProp,
@@ -81,7 +82,8 @@ get along, so we shut typescript up by casting `value` to `never`.
 							<Calendar.GridRow class="select-none">
 								{#each weekdays as weekday, i (i)}
 									<Calendar.HeadCell>
-										{weekday.slice(0, 2)}
+										<!-- Three letters: in Portuguese, two make Monday and Friday the same. -->
+										{weekday.slice(0, 3)}
 									</Calendar.HeadCell>
 								{/each}
 							</Calendar.GridRow>
