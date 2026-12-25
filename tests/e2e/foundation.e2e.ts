@@ -23,6 +23,53 @@ test('enters the local-first meal plan through the shared shell', async ({ page 
 	);
 });
 
+test.describe('homepage demo on a phone', () => {
+	test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+
+	test('a swipe scrolls the tray and the page, and a long press lifts a plate', async ({
+		page
+	}) => {
+		await page.goto('/');
+		const client = await page.context().newCDPSession(page);
+		/** One finger that goes down, waits, and moves in small steps. */
+		const swipe = async (from: { x: number; y: number }, by: [number, number], holdMs = 0) => {
+			const point = (part: number) => [{ x: from.x + by[0] * part, y: from.y + by[1] * part }];
+			await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: point(0) });
+			await page.waitForTimeout(holdMs);
+			for (let step = 1; step <= 10; step += 1) {
+				const touchPoints = point(step / 10);
+				await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints });
+				await page.waitForTimeout(16);
+			}
+			await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+		};
+		const tray = page.locator('[data-meal-drop-kind="pool"]');
+		const soup = page.locator('[data-meal-card-id="soup"]');
+		const middleOf = async (card: typeof soup) => {
+			const box = (await card.boundingBox())!;
+			return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+		};
+		await tray.evaluate((element) =>
+			element.scrollIntoView({ block: 'center', behavior: 'instant' })
+		);
+
+		// The page keeps gliding after a swipe, so the long press goes first and the page swipe last.
+		const scrollY = () => page.evaluate(() => window.scrollY);
+		const before = await scrollY();
+		await swipe(await middleOf(soup), [0, -220], 600);
+		await expect(page.locator('[data-day-key] [data-meal-card-id="soup"]')).toHaveCount(1);
+		expect(await scrollY()).toBe(before);
+
+		const curry = page.locator('[data-meal-card-id="curry"]');
+		const scroller = tray.locator('[data-drag-secondary-scroll]');
+		await swipe(await middleOf(curry), [-120, 0]);
+		await expect.poll(() => scroller.evaluate(({ scrollLeft }) => scrollLeft)).toBeGreaterThan(50);
+
+		await swipe(await middleOf(page.locator('[data-meal-card-id="roast"]')), [0, -100]);
+		await expect.poll(scrollY).toBeGreaterThan(before + 50);
+	});
+});
+
 test('links all legal policies from the homepage footer', async ({ page }) => {
 	await page.goto('/');
 	const footer = page.getByRole('contentinfo');

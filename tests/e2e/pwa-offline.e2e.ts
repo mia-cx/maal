@@ -62,7 +62,7 @@ test('opens the landing page offline after setting up the planner', async ({ con
 	await context.setOffline(true);
 	await page.goto('/');
 	await expect(page.getByRole('heading', { level: 1 })).toContainText('Meal planning built for');
-	await page.getByRole('main').getByRole('link', { name: 'Open the planner' }).click();
+	await page.getByRole('link', { name: 'Start planning for free' }).click();
 	await expect(page).toHaveTitle('Meal plan · Maal');
 });
 

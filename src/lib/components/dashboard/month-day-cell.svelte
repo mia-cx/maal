@@ -45,6 +45,8 @@
 	let contentElement: HTMLDivElement;
 	// Every meal shows until the cell is measured, so a page without JavaScript still has them.
 	let visibleMealCount = $state(untrack(() => meals.length));
+	/** The cell is too low for the bigger plate of a lone meal. */
+	let compact = $state(false);
 	let measureVersion = 0;
 	let lastMeasurementKey = '';
 
@@ -78,6 +80,7 @@
 	const fitVisibleMeals = async () => {
 		const version = ++measureVersion;
 		visibleMealCount = previewSourceMeals.length;
+		compact = false;
 		await tick();
 
 		while (
@@ -86,7 +89,8 @@
 			contentElement.scrollHeight > contentElement.clientHeight + 1 &&
 			visibleMealCount > 0
 		) {
-			visibleMealCount -= 1;
+			if (compact) visibleMealCount -= 1;
+			else compact = true;
 			await tick();
 		}
 	};
@@ -151,6 +155,7 @@
 			{onaddmeal}
 			layout="mini"
 			showEmpty={false}
+			{compact}
 			{onpick}
 			{onselect}
 			{oncheckin}
