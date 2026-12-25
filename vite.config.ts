@@ -91,6 +91,7 @@ export default defineConfig({
 					environment: 'node',
 					include: ['src/**/*.{test,spec}.{js,ts}', 'tests/unit/**/*.{test,spec}.{js,ts}'],
 					exclude: ['src/**/*.svelte.{test,spec}.{js,ts}', ...d1TestFiles],
+					setupFiles: ['tests/fixtures/english.ts'],
 					alias: fewerFoodNames,
 					// The first database a file opens also loads the catalog, which is slow on a busy machine.
 					testTimeout: 15_000,
@@ -103,6 +104,7 @@ export default defineConfig({
 					name: 'd1',
 					environment: 'node',
 					include: d1TestFiles,
+					setupFiles: ['tests/fixtures/english.ts'],
 					fileParallelism: false,
 					sequence: { groupOrder: 1 },
 					// These are integration checks, not five-second performance budgets.
