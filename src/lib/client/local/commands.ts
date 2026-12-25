@@ -13,13 +13,19 @@ import {
 	MutableAggregateSchema,
 	OutboxMutationSchema,
 	UtcInstantSchema,
-	type ScopeKind
+	type ScopeKind,
+	type UtcInstant
 } from '$lib/domain/contracts/primitives.js';
 import { CURRENT_SCHEMA_VERSION } from '$lib/domain/contracts/schema.js';
+import {
+	householdWritePermission,
+	requireCachedPermission
+} from '$lib/domain/household/permissions.js';
 
 import type { LocalStoreName, MaalDatabase } from './database.js';
 import type { OutboxRecord } from './records.js';
 import { runTrackedLocalCommit } from './commit-activity.js';
+import { signedOutAuthSlotId } from './profiles.js';
 
 export type AggregateStoreName = Exclude<
 	LocalStoreName,
@@ -54,6 +60,8 @@ export interface AdditionalOutboxMutation {
 	aggregateId: string;
 	conflictGroup: string;
 	operation: 'upsert' | 'delete';
+	/** Set when a notice about the command's own mutation already tells the person enough. */
+	withoutNotice?: true;
 }
 
 export interface LocalCommand {
@@ -231,7 +239,7 @@ const commitPreparedCommand = async (
 		aggregates.push(next);
 	}
 
-	const mutationInputs = [
+	const mutationInputs: AdditionalOutboxMutation[] = [
 		{
 			mutationId,
 			entityKind: command.entityKind,
@@ -241,7 +249,7 @@ const commitPreparedCommand = async (
 		},
 		...(command.additionalMutations ?? [])
 	];
-	const outboxRecords = mutationInputs.map((input): OutboxRecord => {
+	const outboxRecords = mutationInputs.map(({ withoutNotice, ...input }): OutboxRecord => {
 		const mutation = decode(
 			OutboxMutationSchema,
 			{
@@ -259,8 +267,12 @@ const commitPreparedCommand = async (
 		return {
 			...mutation,
 			status: 'pending',
-			nextAttemptAt: occurredAt,
-			attempts: 0
+			// Due at once, also when it had to get a later time than this device's clock gives.
+			nextAttemptAt: new Date(
+				Math.min(Date.parse(occurredAt), Date.now())
+			).toISOString() as UtcInstant,
+			attempts: 0,
+			...(withoutNotice && { withoutNotice })
 		};
 	});
 	await database.outbox.bulkAdd(outboxRecords);
@@ -268,23 +280,54 @@ const commitPreparedCommand = async (
 	return { mutationId, aggregates };
 };
 
+/** Commands on a household read these. A transaction around such commands has to include them. */
+export const householdAccessTables = (database: MaalDatabase) => [
+	database.authSlots,
+	database.profiles,
+	database.memberships
+];
+
+/** Refuses a command that changes a household its member may not change like that. */
+const requireHouseholdAccess = async (
+	database: MaalDatabase,
+	{ authSlotId, scopeId, entityKind }: LocalCommand
+): Promise<void> => {
+	const actor =
+		(await database.authSlots.get(authSlotId)) ??
+		(await database.profiles
+			.filter(({ profileId }) => signedOutAuthSlotId(profileId) === authSlotId)
+			.first());
+	const membership =
+		actor &&
+		(await database.memberships
+			.where('[householdId+workosUserId]')
+			.equals([scopeId, actor.workosUserId])
+			.first());
+	requireCachedPermission(membership, scopeId, householdWritePermission(entityKind));
+};
+
 /**
  * Commits every command of one user gesture in a single Dexie transaction, so aggregates and outbox rows
  * across stores and sync scopes (user recipe plus household meals) land together or not at all.
- * Results follow the order of `commands`.
+ * Results follow the order of `commands`. Every household change of this device goes through here, so
+ * this is where one that the member's role doesn't allow is refused.
  */
 export const executeLocalCommands = async (
 	database: MaalDatabase,
 	commands: readonly LocalCommand[]
 ): Promise<LocalCommandResult[]> => {
 	const prepared = commands.map(prepareCommand);
-	const tables = [
-		...new Set(commands.flatMap(({ writes }) => writes.map(({ store }) => database.table(store))))
-	];
+	const householdCommands = commands.filter(({ scopeKind }) => scopeKind === 'household');
+	const tables = new Set([
+		database.outbox,
+		...commands.flatMap(({ writes }) => writes.map(({ store }) => database.table(store))),
+		...(householdCommands.length > 0 ? householdAccessTables(database) : [])
+	]);
 
 	try {
 		return await runTrackedLocalCommit(database.name, 'commit local command', () =>
-			database.transaction('rw', [...tables, database.outbox], async () => {
+			database.transaction('rw', [...tables], async () => {
+				for (const command of householdCommands) await requireHouseholdAccess(database, command);
 				const results: LocalCommandResult[] = [];
 				for (const command of prepared)
 					results.push(await commitPreparedCommand(database, command));

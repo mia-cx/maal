@@ -28,6 +28,8 @@ import {
 } from '$lib/client/taxonomy/index.js';
 import { CURRENT_PROTOCOL_VERSION } from '$lib/domain/contracts/versions.js';
 import type { TaxonomyEditableEntityKind } from '$lib/domain/taxonomy/schema.js';
+import { discoverActiveHouseholds } from '$lib/server/auth-slots/discovery.js';
+import { readStoredMemberships } from '$lib/server/household-administration/memberships.js';
 import { HouseholdAdministrationRepository } from '$lib/server/household-administration/repository.js';
 import {
 	D1HouseholdSyncRepository,
@@ -44,7 +46,9 @@ import {
 import { readHouseholdCatalog } from '$lib/server/sync/catalog.js';
 import { HOUSEHOLD_SYNC_ENTITY_DESCRIPTORS } from '$lib/sync/household-entities.js';
 import { USER_SYNC_ENTITY_DESCRIPTORS } from '$lib/sync/user-entities.js';
-import { applyD1Migrations, readD1MigrationFiles } from './d1-test-migrations.js';
+import { joinHousehold, signIn } from '../fixtures/local-member.js';
+import { commitBeforeBatch } from './d1-interleave.js';
+import { D1_TEST_WORKER, applyD1Migrations, readD1MigrationFiles } from './d1-test-migrations.js';
 
 const userId = 'user_alice';
 const householdId = 'org_family';
@@ -58,13 +62,7 @@ const dexies: MaalDatabase[] = [];
 beforeEach(async () => {
 	vi.useFakeTimers({ toFake: ['Date'] });
 	vi.setSystemTime(new Date(timestamp));
-	miniflare = new Miniflare({
-		modules: true,
-		script: 'export default { fetch() { return new Response("ok") } }',
-		compatibilityDate: '2026-07-15',
-		compatibilityFlags: ['nodejs_compat'],
-		d1Databases: ['DB']
-	});
+	miniflare = new Miniflare(D1_TEST_WORKER);
 	d1 = await miniflare.getD1Database('DB');
 	await applyD1Migrations(d1, await readD1MigrationFiles());
 	await d1.prepare('INSERT INTO users (workos_user_id) VALUES (?)').bind(userId).run();
@@ -93,6 +91,8 @@ afterEach(async () => {
 const openDevice = async (): Promise<MaalDatabase> => {
 	const dexie = await openMaalDatabase(`taxonomy-sync-${crypto.randomUUID()}`);
 	dexies.push(dexie);
+	await signIn(dexie, authSlotId, userId);
+	await joinHousehold(dexie, householdId, userId);
 	await dexie.foods.put({
 		id: 'tomatoes',
 		status: 'in_production',
@@ -465,11 +465,84 @@ test('someone who joins a household brings the foods they have in review', async
 
 	await new HouseholdAdministrationRepository(d1).projectMembership(
 		identityMembership('user_bob', householdId),
+		[],
 		timestamp
 	);
 
 	await expect(receivedFoodIds(householdId)).resolves.toEqual([food.id]);
 });
+
+test.each([
+	['before the answer is used', 'at the same time', timestamp],
+	['before the answer is used', 'by a clock that runs behind', '2026-08-21T11:59:00.000Z'],
+	['while it is stored', 'at the same time', timestamp],
+	['while it is stored', 'by a clock that runs behind', '2026-08-21T11:59:00.000Z']
+] as const)(
+	'a sign-in answer from before someone left shares nothing, when they left %s, %s',
+	async (moment, _clock, leftAt) => {
+		await addMember('user_bob', 'org_bob');
+		if (moment === 'before the answer is used') await addMember('user_bob', householdId);
+		const asked = () => readStoredMemberships(d1, { workosUserId: 'user_bob' });
+		const joinThenLeave = async () => {
+			const administration = new HouseholdAdministrationRepository(d1);
+			if (moment === 'while it is stored') {
+				await administration.projectMembership(
+					identityMembership('user_bob', householdId),
+					[],
+					leftAt
+				);
+			}
+			await administration.markMembershipRevoked(`${householdId}:user_bob`, leftAt);
+		};
+		const signIn = async (before: Awaited<ReturnType<typeof asked>>, database = d1) =>
+			discoverActiveHouseholds({
+				database,
+				workosUserId: 'user_bob',
+				asked: before,
+				liveMemberships: [
+					{
+						membershipId: `${householdId}:user_bob`,
+						householdId,
+						householdName: 'Family',
+						roleSlug: 'member',
+						permissions: []
+					}
+				],
+				now: timestamp
+			});
+		const shared = () =>
+			d1
+				.prepare(
+					`SELECT COUNT(*) AS count FROM sync_changes
+					 WHERE audience_kind = 'household' AND audience_id = ? AND entity_kind = 'food'`
+				)
+				.bind(householdId)
+				.first<number>('count');
+		const status = () =>
+			d1
+				.prepare('SELECT status FROM household_memberships WHERE membership_id = ?')
+				.bind(`${householdId}:user_bob`)
+				.first('status');
+		const before = await asked();
+		if (moment === 'before the answer is used') await joinThenLeave();
+		await pushFood('user_bob', submittedFood('user_bob'));
+
+		// Nor does his device hear of the household again.
+		await expect(
+			signIn(before, moment === 'while it is stored' ? commitBeforeBatch(d1, joinThenLeave) : d1)
+		).resolves.toEqual([]);
+
+		// Joining for real shared it once, before he left.
+		const once = moment === 'while it is stored' ? 1 : 0;
+		await expect(shared()).resolves.toBe(once);
+		await expect(status()).resolves.toBe('revoked');
+
+		// An answer to a question asked after he left is newer, whatever the clocks say.
+		await expect(signIn(await asked())).resolves.toMatchObject([{ household: { householdId } }]);
+		await expect(status()).resolves.toBe('active');
+		await expect(shared()).resolves.toBe(once + 1);
+	}
+);
 
 test('someone who starts a second household brings the foods they have in review', async () => {
 	await addMember(userId, householdId);
@@ -480,6 +553,7 @@ test('someone who starts a second household brings the foods they have in review
 		workosUserId: userId,
 		householdId: 'org_second',
 		membership: identityMembership(userId, 'org_second'),
+		asked: [],
 		settings: { name: 'Second', locale: 'en-US', timezone: null },
 		now: timestamp
 	});
@@ -495,8 +569,8 @@ test('one roster refresh can add someone with foods in review and remove someone
 	await pushFood('user_bob', food);
 
 	await new HouseholdAdministrationRepository(d1).projectMemberships(
-		householdId,
 		[identityMembership(userId, householdId), identityMembership('user_bob', householdId)],
+		await readStoredMemberships(d1, { householdId }),
 		timestamp
 	);
 
@@ -710,7 +784,7 @@ test('a food a household keeps reaches its members, and never another household 
 
 	const administration = new HouseholdAdministrationRepository(d1);
 	await addMember('user_carol', 'org_third');
-	await administration.projectMembership(identityMembership(userId, 'org_third'), timestamp);
+	await administration.projectMembership(identityMembership(userId, 'org_third'), [], timestamp);
 	await expect(receivedFoodIds('org_third')).resolves.toEqual([]);
 	const personal = await bootstrapUserSync(new D1UserSyncRepository(d1), userId, {
 		protocolVersion: CURRENT_PROTOCOL_VERSION,
@@ -796,17 +870,7 @@ test('a household’s own food cannot be shared, claimed, or named by anyone out
 
 test('a recipe that uses a food of a household without sync still syncs, with its own words', async () => {
 	const database = await openDevice();
-	await database.memberships.put({
-		...identityMembership(userId, 'org_free'),
-		membershipId: 'free',
-		roleSlug: 'admin',
-		status: 'active',
-		workosCreatedAt: timestamp,
-		lastVerifiedAt: timestamp,
-		detachedAt: null,
-		denialCode: null,
-		source: 'workos'
-	});
+	await joinHousehold(database, 'org_free', userId);
 	const context = { database, authSlotId, originDeviceId: uuidv7(), occurredAt: timestamp };
 	const food = await addFood(context, {
 		name: 'chili crisp',

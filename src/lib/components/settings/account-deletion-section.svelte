@@ -8,8 +8,9 @@
 	import type { MaalDatabase } from '$lib/client/local/database.js';
 	import type { AuthSlotRecord } from '$lib/client/local/records.js';
 	import { downloadPortableArchive, exportedMessage } from '$lib/client/portability/download.js';
+	import DeleteConfirmDialog from '$lib/components/delete-confirm-dialog.svelte';
+	import { intoView } from '$lib/components/into-view.js';
 	import { Button } from '$lib/components/ui/button/index.js';
-	import * as Dialog from '$lib/components/ui/dialog/index.js';
 	import type { Profile } from '$lib/domain/household/contracts.js';
 
 	let {
@@ -61,31 +62,24 @@
 	const restore = () => run(() => restoreAccount(database, slot), accountRequestMessage);
 </script>
 
-<section
-	aria-label="Delete account"
-	class="mt-5 grid max-w-lg gap-3 border-t border-border pt-4 text-sm"
->
+<section aria-label="Delete account" class="grid justify-items-start gap-4">
 	{#if recoverableUntil && restorable}
-		<p class="text-xs text-muted-foreground">
+		<p class="text-base font-medium">
 			This account will be deleted on {formatDeletionDate(recoverableUntil)}.
 		</p>
-		<Button class="w-fit" size="sm" disabled={pending} onclick={() => void restore()}>
+		<Button disabled={pending} onclick={() => void restore()}>
 			{pending ? 'Restoring…' : 'Restore account'}
 		</Button>
 	{:else if recoverableUntil}
-		<p class="text-xs text-muted-foreground">
+		<p class="max-w-prose text-base text-pretty">
 			This account was deleted on {formatDeletionDate(recoverableUntil)}. Its data on this device
 			stays until you remove the profile.
 		</p>
 	{:else if signInHref}
-		<Button class="w-fit" variant="outline" size="sm" href={signInHref}>
-			Sign in to delete account
-		</Button>
+		<Button variant="secondary" href={signInHref}>Sign in to delete account</Button>
 	{:else}
 		<Button
-			class="w-fit"
 			variant="destructive"
-			size="sm"
 			onclick={() => {
 				error = null;
 				exported = null;
@@ -96,38 +90,29 @@
 		</Button>
 	{/if}
 	{#if error && !confirmOpen}
-		<p class="text-xs text-destructive" role="alert">{error}</p>
+		<p class="text-sm text-destructive" role="alert" {@attach intoView}>{error}</p>
 		{#if signInHref}
-			<Button class="w-fit" variant="outline" size="sm" href={signInHref}>Sign in</Button>
+			<Button variant="secondary" href={signInHref}>Sign in</Button>
 		{/if}
 	{/if}
 </section>
 
-<Dialog.Root bind:open={confirmOpen}>
-	<Dialog.Content class="sm:max-w-md">
-		<Dialog.Header>
-			<Dialog.Title>Delete the account of {profile.displayName}?</Dialog.Title>
-			<Dialog.Description>
-				Sync and MCP access stop now, on every device. You can restore the account for 30 days.
-				After that, your recipes, preferences, and check-ins are deleted for good. Other members of
-				your household keep the meals you planned.
-			</Dialog.Description>
-		</Dialog.Header>
-		{#if error}<p class="text-sm text-destructive" role="alert">{error}</p>{/if}
-		{#if exported}<p class="text-sm" role="status">{exported}</p>{/if}
-		<Dialog.Footer>
-			<Button
-				class="sm:me-auto"
-				variant="outline"
-				disabled={pending}
-				onclick={() => void exportData()}>Export data first</Button
-			>
-			<Button variant="ghost" disabled={pending} onclick={() => (confirmOpen = false)}>
-				Cancel
-			</Button>
-			<Button variant="destructive" disabled={pending} onclick={() => void deleteAccount()}>
-				Delete account
-			</Button>
-		</Dialog.Footer>
-	</Dialog.Content>
-</Dialog.Root>
+<DeleteConfirmDialog
+	bind:open={confirmOpen}
+	title={`Delete the account of ${profile.displayName}?`}
+	description="Sync and MCP access stop now, on every device. You can restore the account for 30 days. After that, your recipes, preferences, and check-ins are deleted for good. Other members of your household keep the meals you planned."
+	confirmLabel="Delete account"
+	busy={pending}
+	{error}
+	status={exported}
+	onconfirm={deleteAccount}
+>
+	{#snippet extra()}
+		<Button
+			class="sm:me-auto"
+			variant="secondary"
+			disabled={pending}
+			onclick={() => void exportData()}>Export data first</Button
+		>
+	{/snippet}
+</DeleteConfirmDialog>

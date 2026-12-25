@@ -13,7 +13,7 @@ import {
 	type IdentityMembership,
 	type IdentityUser
 } from '$lib/server/household-administration/index.js';
-import { applyD1Migrations, readD1MigrationFiles } from './d1-test-migrations.js';
+import { D1_TEST_WORKER, applyD1Migrations, readD1MigrationFiles } from './d1-test-migrations.js';
 
 const timestamp = '2026-08-22T08:00:00.000Z';
 const aliceId = 'user_alice';
@@ -193,21 +193,20 @@ const bootstrapHousehold = async (
 		workosUserId: aliceId,
 		householdId,
 		membership: alice,
+		asked: [],
 		settings: { name: 'Canal kitchen', locale: 'en-NL', timezone: 'Europe/Amsterdam' },
 		now
 	});
-	await repository.projectMemberships(householdId, [alice, bob], now);
+	await repository.projectMemberships(
+		[alice, bob],
+		await repository.storedMemberships(householdId),
+		now
+	);
 	return { alice, bob };
 };
 
 beforeEach(async () => {
-	miniflare = new Miniflare({
-		modules: true,
-		script: 'export default { fetch() { return new Response("ok") } }',
-		compatibilityDate: '2026-07-15',
-		compatibilityFlags: ['nodejs_compat'],
-		d1Databases: ['DB']
-	});
+	miniflare = new Miniflare(D1_TEST_WORKER);
 	database = await miniflare.getD1Database('DB');
 	await applyD1Migrations(database, await readD1MigrationFiles());
 	repository = new HouseholdAdministrationRepository(database);
@@ -530,6 +529,61 @@ describe('household administration Worker service', () => {
 		await expect(repository.membership('org_family', aliceId)).resolves.toMatchObject({
 			status: 'active'
 		});
+	});
+
+	/** Ends `membershipId` while a refresh waits for the list of members, which still has it. */
+	const leaveDuringNextList = (membershipId: string) => {
+		const listMemberships = identity.listMemberships.bind(identity);
+		identity.listMemberships = async (householdId) => {
+			const members = await listMemberships(householdId);
+			await repository.markMembershipRevoked(membershipId, now);
+			return members;
+		};
+	};
+
+	test('a member who leaves while a refresh lists the members stays out', async () => {
+		const { bob } = await bootstrapHousehold();
+		leaveDuringNextList(bob.id);
+
+		const projection = await service().refreshHousehold(
+			actor(aliceId, ['org_family']),
+			'org_family'
+		);
+
+		await expect(repository.membership('org_family', bobId)).resolves.toMatchObject({
+			status: 'revoked'
+		});
+		// A device takes a member who is missing here as someone who left, and keeps their copy.
+		expect(projection.members.map(({ membership }) => membership.workosUserId)).toEqual([aliceId]);
+	});
+
+	test('a refresh from before a new role leaves that role alone', async () => {
+		const { bob } = await bootstrapHousehold();
+		const listMemberships = identity.listMemberships.bind(identity);
+		identity.listMemberships = async (householdId) => {
+			const members = await listMemberships(householdId);
+			await repository.projectMembership(
+				{ ...bob, roleSlug: 'admin' },
+				await repository.storedMemberships(householdId),
+				now
+			);
+			return members;
+		};
+
+		await service().refreshHousehold(actor(aliceId, ['org_family']), 'org_family');
+
+		await expect(repository.membership('org_family', bobId)).resolves.toMatchObject({
+			roleSlug: 'admin'
+		});
+	});
+
+	test('someone who leaves during their own refresh gets no household back', async () => {
+		const { bob } = await bootstrapHousehold();
+		leaveDuringNextList(bob.id);
+
+		await expect(
+			service().refreshHousehold(actor(bobId, ['org_family']), 'org_family')
+		).rejects.toMatchObject({ code: 'membership_inactive' });
 	});
 
 	test('a repeated revocation keeps the time the member left', async () => {

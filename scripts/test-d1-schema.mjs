@@ -13,7 +13,10 @@ const expectedMigrations = [
 	'0001_global_taxonomy_seed.sql',
 	'0002_account_deletion.sql',
 	'0003_starter_foods.sql',
-	'0004_household_catalog.sql'
+	'0004_household_catalog.sql',
+	'0005_mcp_oauth.sql',
+	'0006_membership_revision.sql',
+	'0007_food_preference_name.sql'
 ];
 
 const run = (persistenceDirectory, args, expectedSuccess = true) => {

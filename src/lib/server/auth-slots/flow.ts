@@ -1,7 +1,8 @@
 import { Data } from 'effect';
 import { isAuthSlotId, type AuthSlotId } from '$lib/auth-slots';
 
-export type AuthFlowPurpose = 'add-profile' | 'reauthenticate';
+/** `connect-agent` proves who allows an MCP client. It signs in no profile on the device. */
+export type AuthFlowPurpose = 'add-profile' | 'reauthenticate' | 'connect-agent';
 
 export const AUTH_CALLBACK_PATH = '/api/auth/callback' as const;
 export const AUTH_FLOW_LIFETIME_MS = 10 * 60 * 1000;
@@ -30,7 +31,10 @@ export class AuthSlotBindingMissing extends Data.TaggedError('AuthSlotBindingMis
 	Record<never, never>
 > {}
 
-export function expectedUserForFlow(purpose: AuthFlowPurpose, boundUserId: string | null) {
+export function expectedUserForFlow(
+	purpose: Exclude<AuthFlowPurpose, 'connect-agent'>,
+	boundUserId: string | null
+) {
 	if (purpose === 'add-profile') {
 		if (boundUserId) throw new AuthSlotAlreadyBound();
 		return null;
@@ -44,7 +48,7 @@ export function sealAuthFlow(
 	secret: string,
 	randomValues: (bytes: Uint8Array<ArrayBuffer>) => void = fillRandomValues
 ) {
-	return sealAuthPayload(flow, secret, AUTH_FLOW_AAD, randomValues);
+	return sealPayload(flow, secret, AUTH_FLOW_AAD, randomValues);
 }
 
 export function sealAuthCompletion(
@@ -52,7 +56,7 @@ export function sealAuthCompletion(
 	secret: string,
 	randomValues: (bytes: Uint8Array<ArrayBuffer>) => void = fillRandomValues
 ) {
-	return sealAuthPayload(flow, secret, AUTH_COMPLETION_AAD, randomValues);
+	return sealPayload(flow, secret, AUTH_COMPLETION_AAD, randomValues);
 }
 
 export function openAuthFlow(value: string | null | undefined, secret: string, now = new Date()) {
@@ -67,18 +71,22 @@ export function openAuthCompletion(
 	return openAuthPayload(value, secret, AUTH_COMPLETION_AAD, now);
 }
 
-async function sealAuthPayload(
-	flow: AuthFlow,
+/**
+ * Encrypts a value the browser carries for the server. `additionalData` names its use, so a value
+ * sealed for one use never opens as another.
+ */
+export async function sealPayload(
+	payload: unknown,
 	secret: string,
 	additionalData: Uint8Array<ArrayBuffer>,
-	randomValues: (bytes: Uint8Array<ArrayBuffer>) => void
+	randomValues: (bytes: Uint8Array<ArrayBuffer>) => void = fillRandomValues
 ) {
 	const iv = new Uint8Array(12);
 	randomValues(iv);
 	const ciphertext = await crypto.subtle.encrypt(
 		{ name: 'AES-GCM', iv, additionalData },
 		await flowKey(secret),
-		new TextEncoder().encode(JSON.stringify(flow))
+		new TextEncoder().encode(JSON.stringify(payload))
 	);
 	return `${AUTH_FLOW_VERSION}.${encodeBase64Url(iv)}.${encodeBase64Url(new Uint8Array(ciphertext))}`;
 }
@@ -89,6 +97,16 @@ async function openAuthPayload(
 	additionalData: Uint8Array<ArrayBuffer>,
 	now: Date
 ): Promise<AuthFlow | null> {
+	const flow = (await openPayload(value, secret, additionalData)) as Partial<AuthFlow> | null;
+	return flow && validAuthFlow(flow, now) ? flow : null;
+}
+
+/** Opens a value from `sealPayload`, or null when it was changed or sealed for another use. */
+export async function openPayload(
+	value: string | null | undefined,
+	secret: string,
+	additionalData: Uint8Array<ArrayBuffer>
+): Promise<unknown> {
 	if (!value) return null;
 	const [version, encodedIv, encodedCiphertext, extra] = value.split('.');
 	if (version !== AUTH_FLOW_VERSION || !encodedIv || !encodedCiphertext || extra) return null;
@@ -103,8 +121,7 @@ async function openAuthPayload(
 			await flowKey(secret),
 			decodeBase64Url(encodedCiphertext)
 		);
-		const parsed = JSON.parse(new TextDecoder().decode(plaintext)) as Partial<AuthFlow>;
-		return validAuthFlow(parsed, now) ? parsed : null;
+		return JSON.parse(new TextDecoder().decode(plaintext));
 	} catch {
 		return null;
 	}
@@ -124,7 +141,9 @@ function validAuthFlow(flow: Partial<AuthFlow>, now: Date): flow is AuthFlow {
 		flow.schemaVersion !== 1 ||
 		typeof flow.authSlotId !== 'string' ||
 		!isAuthSlotId(flow.authSlotId) ||
-		(flow.purpose !== 'add-profile' && flow.purpose !== 'reauthenticate') ||
+		(flow.purpose !== 'add-profile' &&
+			flow.purpose !== 'reauthenticate' &&
+			flow.purpose !== 'connect-agent') ||
 		!validExpectedUser(flow.purpose, flow.expectedUserId) ||
 		typeof flow.returnTo !== 'string' ||
 		safeReturnTo(flow.returnTo) !== flow.returnTo ||
@@ -151,9 +170,9 @@ function validAuthFlow(flow: Partial<AuthFlow>, now: Date): flow is AuthFlow {
 }
 
 function validExpectedUser(purpose: AuthFlowPurpose, expectedUserId: unknown) {
-	return purpose === 'add-profile'
-		? expectedUserId === null
-		: typeof expectedUserId === 'string' && expectedUserId.length > 0;
+	return purpose === 'reauthenticate'
+		? typeof expectedUserId === 'string' && expectedUserId.length > 0
+		: expectedUserId === null;
 }
 
 async function flowKey(secret: string) {

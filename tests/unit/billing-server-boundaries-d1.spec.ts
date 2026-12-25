@@ -3,14 +3,14 @@ import { Miniflare } from 'miniflare';
 import { uuidv7 } from 'uuidv7';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
-vi.mock('$lib/server/sync/auth.js', () => ({
-	authenticateSyncSlot: async () => ({
-		authSlotId: 'slot_mallory',
-		workosUserId: 'user_mallory',
-		activeOrganizationIds: [],
-		activeMemberships: []
-	})
+const mallory = vi.hoisted(() => ({
+	authSlotId: 'slot_mallory',
+	workosUserId: 'user_mallory',
+	activeOrganizationIds: [],
+	activeMemberships: []
 }));
+const authenticateSyncSlot = vi.hoisted(() => vi.fn());
+vi.mock('$lib/server/sync/auth.js', () => ({ authenticateSyncSlot }));
 
 import { CURRENT_PROTOCOL_VERSION } from '$lib/domain/contracts/versions.js';
 import {
@@ -35,7 +35,7 @@ import {
 	d1UserSyncCapabilityAuthorizer,
 	handleUserSyncRequest
 } from '$lib/server/sync/index.js';
-import { applyD1Migrations, readD1MigrationFiles } from './d1-test-migrations.js';
+import { D1_TEST_WORKER, applyD1Migrations, readD1MigrationFiles } from './d1-test-migrations.js';
 import type { HouseholdPermission } from '$lib/domain/household/contracts.js';
 import type { LiveWorkOSMembership } from '$lib/server/auth-slots/adapter.js';
 
@@ -81,13 +81,8 @@ const insertMembership = (membershipId: string, userId: string) =>
 		.run();
 
 beforeEach(async () => {
-	miniflare = new Miniflare({
-		modules: true,
-		script: 'export default { fetch() { return new Response("ok") } }',
-		compatibilityDate: '2026-07-15',
-		compatibilityFlags: ['nodejs_compat'],
-		d1Databases: ['DB']
-	});
+	authenticateSyncSlot.mockResolvedValue(mallory);
+	miniflare = new Miniflare(D1_TEST_WORKER);
 	database = await miniflare.getD1Database('DB');
 	await applyD1Migrations(database, await readD1MigrationFiles());
 	await database
@@ -1454,7 +1449,6 @@ describe('renewal webhook tolerance', () => {
 				database,
 				workosUserId: 'user_alice',
 				activeWorkOSMemberships: aliceLive,
-				permission: 'recipes:read',
 				now: shortlyAfter
 			})
 		).resolves.toBeTruthy();
@@ -1528,8 +1522,8 @@ describe('client capability renewal tolerance', () => {
 	});
 });
 
-describe('household sync gates', () => {
-	const call = (operation: 'push' | 'backfill', body: unknown) => {
+describe('sync gates', () => {
+	const call = (operation: 'pull' | 'push' | 'backfill', body: unknown) => {
 		const text = JSON.stringify(body);
 		return handleUserSyncRequest(
 			{
@@ -1570,6 +1564,59 @@ describe('household sync gates', () => {
 		});
 		expect([push.status, backfill.status]).toEqual([403, 403]);
 	});
+
+	test('someone who may only read a household syncs what is theirs, once it has a plan', async () => {
+		const permissions: HouseholdPermission[] = ['meals:read'];
+		authenticateSyncSlot.mockResolvedValue({
+			authSlotId: 'slot_alice',
+			workosUserId: 'user_alice',
+			activeOrganizationIds: [householdId],
+			activeMemberships: [{ ...aliceLive[0]!, permissions }]
+		});
+		await database
+			.prepare(
+				"UPDATE household_memberships SET permissions = ? WHERE workos_user_id = 'user_alice'"
+			)
+			.bind(JSON.stringify(permissions))
+			.run();
+		const deviceId = uuidv7();
+		const scope = (kind: 'user' | 'household') => ({
+			protocolVersion: CURRENT_PROTOCOL_VERSION,
+			deviceId,
+			audience: { kind, id: kind === 'user' ? 'user_alice' : householdId }
+		});
+		const answer = async (response: Response) => {
+			const body: { error?: { code: string } } = await response.json();
+			return [response.status, body.error?.code];
+		};
+		const own = async () => [
+			await answer(await call('pull', { ...scope('user'), after: 0, limit: 10 })),
+			await answer(await call('push', { ...scope('user'), baseCursor: null, mutations: [] }))
+		];
+		const change = async (entityKind: 'meal' | 'household') => {
+			const entityId = entityKind === 'meal' ? uuidv7() : householdId;
+			const mutation = {
+				schemaVersion: 1,
+				mutationId: uuidv7(),
+				originDeviceId: deviceId,
+				entityKind,
+				entityId,
+				conflictGroups: ['deletion'],
+				operation: 'upsert',
+				occurredAt: '2026-09-21T12:00:00.000Z',
+				aggregate: {}
+			};
+			return answer(
+				await call('push', { ...scope('household'), baseCursor: null, mutations: [mutation] })
+			);
+		};
+
+		expect(await own()).toEqual(Array(2).fill([403, 'maal_plan_required']));
+		await insertSubscription({ status: 'active', currentPeriodEnd: '2099-01-01T00:00:00.000Z' });
+		expect(await own()).toEqual(Array(2).fill([200, undefined]));
+		expect(await change('meal')).toEqual([403, 'household_permission_required']);
+		expect(await change('household')).toEqual([403, 'household_permission_required']);
+	});
 });
 
 describe('WorkOS billing grants', () => {
@@ -1591,7 +1638,6 @@ describe('WorkOS billing grants', () => {
 			database,
 			workosUserId: 'user_alice',
 			activeWorkOSMemberships: memberships,
-			permission: 'recipes:read',
 			now
 		}),
 		assertMcpKeyManagementCapability({

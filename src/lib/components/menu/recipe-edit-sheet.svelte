@@ -20,6 +20,8 @@
 	import RecipeInstructionDragPreview from '$lib/components/menu/recipe-instruction-drag-preview.svelte';
 	import RecipeIngredientsEditor from '$lib/components/menu/recipe-ingredients-editor.svelte';
 	import RecipeInstructionsEditor from '$lib/components/menu/recipe-instructions-editor.svelte';
+	import RecipeLinkField from '$lib/components/menu/recipe-link-field.svelte';
+	import { Input } from '$lib/components/ui/input';
 	import type { RecipeInstructionItem, RecipeMenuItem } from '$lib/menu/menu-types';
 
 	let {
@@ -79,8 +81,9 @@
 	);
 	const sheetLeadIn = $derived(Math.max(0, sheetTopOffset - sheetViewportGutter));
 	const isDraftRecipe = $derived(Boolean(recipe?.id.startsWith('draft-recipe-')));
-	const textareaClass =
-		'min-h-20 w-full rounded-md border border-input bg-input/20 px-2 py-1.5 text-sm transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 md:text-xs/relaxed';
+	/** A recipe that was never saved has nothing to archive. */
+	const canArchive = $derived(Boolean(recipe && ondeleted) && !isDraftRecipe);
+	const sourceHeadingId = $props.id();
 	const sourceUrlCanImport = $derived(
 		Boolean(onimporturl && /^https?:\/\//i.test(sourceUrl.trim()))
 	);
@@ -427,6 +430,17 @@
 	};
 </script>
 
+{#snippet linkField()}
+	<RecipeLinkField
+		bind:sourceUrl
+		canImport={Boolean(onimporturl)}
+		ready={sourceUrlCanImport}
+		busy={importBusy}
+		error={importError}
+		onimport={() => void importSourceUrl()}
+	/>
+{/snippet}
+
 <Dialog.Root bind:open>
 	<Dialog.Portal>
 		<Dialog.Overlay />
@@ -441,7 +455,7 @@
 							id: 'delete-open-recipe',
 							combo: { key: 'd' },
 							handler: openArchiveConfirm,
-							when: () => open && Boolean(recipe && ondeleted && !deleteConfirmOpen)
+							when: () => open && canArchive && !deleteConfirmOpen
 						}
 					]
 				}}
@@ -450,41 +464,30 @@
 				{#if recipe}
 					<Sheet.Frame
 						leadIn={sheetLeadIn}
-						closeLabel="Close recipe editor"
+						closeLabel={m.menu_close_recipe()}
 						onclose={() => (open = false)}
 					>
 						<form class="contents" onsubmit={saveRecipe}>
-							<div bind:this={sheetHeroElement} class="relative overflow-hidden rounded-t-xl">
-								<section class="px-5 py-5">
-									<Dialog.Header class="pr-10">
-										<Dialog.Title
-											class="text-3xl leading-tight font-semibold tracking-tight sm:text-2xl"
-										>
-											{isDraftRecipe ? 'Add recipe' : 'Edit recipe'}
-										</Dialog.Title>
-									</Dialog.Header>
-								</section>
+							<!-- Stays in place, so the close button never covers a row's own buttons. -->
+							<div
+								bind:this={sheetHeroElement}
+								class="sticky top-0 z-20 bg-popover px-4 pt-6 pb-4 sm:rounded-t-surface sm:px-6"
+							>
+								<Dialog.Title class="text-2xl">
+									{isDraftRecipe ? m.menu_add_recipe() : m.menu_edit_recipe()}
+								</Dialog.Title>
 							</div>
 
-							<div class="space-y-5 px-5 pb-5">
+							<div class="grid gap-9 px-4 pt-2 pb-8 sm:px-6">
+								{#if isDraftRecipe}{@render linkField()}{/if}
+
 								<RecipeIdentityFields
 									bind:title
-									bind:sourceUrl
-									bind:sourceSiteName
-									bind:sourceAuthorName
-									bind:sourcePublisherName
-									bind:sourceIsBasedOnUrl
 									bind:description
 									bind:image
 									bind:prepTimeMinutes
 									bind:cookTimeMinutes
 									bind:recipeYield
-									{textareaClass}
-									canImportFromUrl={Boolean(onimporturl)}
-									{sourceUrlCanImport}
-									{importBusy}
-									{importError}
-									{importSourceUrl}
 								/>
 
 								<RecipeIngredientsEditor
@@ -503,7 +506,6 @@
 									{draggedInstruction}
 									{instructionDropIndex}
 									{instructionPositionDrafts}
-									{textareaClass}
 									{startInstructionDrag}
 									{swapInstructionPosition}
 									{updateInstructionPositionDraft}
@@ -513,12 +515,35 @@
 									{removeInstruction}
 									{addInstruction}
 								/>
+
+								<section aria-labelledby={sourceHeadingId} class="grid gap-3">
+									<h3 id={sourceHeadingId} class="text-lg">{m.menu_source()}</h3>
+									{#if !isDraftRecipe}{@render linkField()}{/if}
+									<div class="grid gap-3 sm:grid-cols-2">
+										<label class="grid gap-1.5 text-sm font-semibold">
+											{m.menu_source_site()}
+											<Input bind:value={sourceSiteName} />
+										</label>
+										<label class="grid gap-1.5 text-sm font-semibold">
+											{m.menu_author()}
+											<Input bind:value={sourceAuthorName} />
+										</label>
+										<label class="grid gap-1.5 text-sm font-semibold">
+											{m.menu_publisher()}
+											<Input bind:value={sourcePublisherName} />
+										</label>
+										<label class="grid gap-1.5 text-sm font-semibold">
+											{m.menu_based_on_url()}
+											<Input bind:value={sourceIsBasedOnUrl} />
+										</label>
+									</div>
+								</section>
 							</div>
 						</form>
 
 						{#snippet footer()}
 							<RecipeEditorFooterActions
-								canArchive={Boolean(ondeleted)}
+								{canArchive}
 								{openArchiveConfirm}
 								saveRecipe={() => void saveRecipe()}
 								{saveBusy}
@@ -544,10 +569,10 @@
 <DeleteConfirmDialog
 	bind:open={deleteConfirmOpen}
 	title={m.menu_archive_this_recipe()}
-	description="This removes the recipe from My Menu. Planned meals keep their saved recipe snapshot."
-	confirmLabel="Delete recipe"
-	confirmingLabel="Deleting…"
-	cancelLabel="Keep recipe"
+	description={m.menu_archive_recipe_description()}
+	confirmLabel={m.menu_archive_recipe()}
+	confirmingLabel={m.menu_archiving()}
+	cancelLabel={m.menu_keep_recipe()}
 	busy={deleteBusy}
 	error={deleteError}
 	onconfirm={archiveRecipe}

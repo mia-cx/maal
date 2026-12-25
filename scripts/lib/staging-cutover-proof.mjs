@@ -180,13 +180,9 @@ const validateWranglerStagingConfig = async (path, stagingHostname) => {
 	) {
 		throw new Error('Wrangler staging DB binding must name the existing maal-staging D1 database.');
 	}
-	const rateLimits = staging.ratelimits;
-	const rateLimit =
-		Array.isArray(rateLimits) &&
-		rateLimits.length === 1 &&
-		rateLimits[0]?.name === 'RECIPE_URL_RATE_LIMIT'
-			? rateLimits[0]
-			: null;
+	const rateLimit = Array.isArray(staging.ratelimits)
+		? staging.ratelimits.find(({ name }) => name === 'RECIPE_URL_RATE_LIMIT')
+		: null;
 	if (
 		!rateLimit ||
 		!/^\d*[1-9]\d*$/.test(rateLimit.namespace_id) ||

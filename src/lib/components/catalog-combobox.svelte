@@ -14,6 +14,7 @@
 	import InfoIcon from '@lucide/svelte/icons/info';
 	import type { ComponentProps } from 'svelte';
 
+	import { intoView } from '$lib/components/into-view.js';
 	import { Button } from '$lib/components/ui/button';
 	import { Checkbox } from '$lib/components/ui/checkbox';
 	import { Input } from '$lib/components/ui/input';
@@ -88,9 +89,31 @@
 	};
 	const saveUnit = (unitSize: UnitSize | null) =>
 		pending ? save(pending.name, pending.text, unitSize) : Promise.resolve(false);
+	/**
+	 * Tab on the panel's last button goes back to its first field. The panel does that by itself, but
+	 * not while a tooltip is open, and this button opens one as soon as it has the focus.
+	 */
+	const backToStart = (event: KeyboardEvent) => {
+		if (event.key !== 'Tab' || event.shiftKey || !(event.target instanceof Element)) return;
+		event.preventDefault();
+		event.target
+			.closest('[data-slot="popover-content"]')
+			?.querySelector<HTMLInputElement>('input')
+			?.focus();
+	};
 	const close = () => {
-		// Leaving the question open is the same as skipping it.
-		if (pending) void saveUnit(null);
+		// Leaving the question open is the same as skipping it. If that can't be saved, the word someone
+		// typed still stays in the field.
+		const asked = pending;
+		if (asked) {
+			void saveUnit(null).then((saved) => {
+				if (saved) return;
+				pending = null;
+				failed = false;
+				value = asked.text;
+				onchange?.(asked.text);
+			});
+		}
 		householdOnly = false;
 		failed = false;
 	};
@@ -98,7 +121,7 @@
 
 {#snippet options()}
 	{#if canKeep}
-		<div class="flex items-center gap-2 border-t border-border px-3 py-2 text-xs">
+		<div class="flex items-center gap-3 py-2 pr-2.5 pl-5 text-sm leading-snug">
 			<Checkbox
 				id={`${id}-keep`}
 				bind:checked={householdOnly}
@@ -123,8 +146,10 @@
 								type="button"
 								variant="ghost"
 								size="icon-sm"
+								class="text-muted-foreground"
 								aria-label={m.catalog_keep_help_label()}
 								onclick={() => (showsHelp = true)}
+								onkeydown={backToStart}
 							>
 								<InfoIcon aria-hidden="true" />
 							</Button>
@@ -136,7 +161,9 @@
 		</div>
 	{/if}
 	{#if failed}
-		<p role="alert" class="px-3 pb-2 text-xs text-destructive">{m.catalog_add_failed()}</p>
+		<p role="alert" class="px-5 pb-4 text-sm text-destructive" {@attach intoView}>
+			{m.catalog_add_failed()}
+		</p>
 	{/if}
 {/snippet}
 
@@ -150,18 +177,18 @@
 			if (size > 0) void answer({ quantity: size, unitId: sizeUnitId });
 		}}
 	>
-		<div class="grid gap-2 p-3">
-			<label for={`${id}-size`} class="text-xs font-medium">
+		<div class="grid gap-3 p-5 pb-3">
+			<label for={`${id}-size`} class="font-display text-base leading-snug font-bold break-words">
 				{m.catalog_unit_size({ unit: pending?.name ?? '' })}
 			</label>
-			<div class="flex gap-2">
+			<div class="flex flex-wrap gap-2">
 				<Input
 					id={`${id}-size`}
 					bind:value={quantity}
 					inputmode="decimal"
 					autocomplete="off"
 					autofocus
-					class="min-w-0 flex-1"
+					class="min-w-0 flex-[1_1_7rem]"
 				/>
 				<NativeSelect.Root bind:value={sizeUnitId} aria-label={m.household_unit_placeholder()}>
 					{#each sizeUnits as unit (unit.value)}
@@ -169,11 +196,11 @@
 					{/each}
 				</NativeSelect.Root>
 			</div>
-			<div class="flex justify-end gap-2">
-				<Button type="button" variant="ghost" size="sm" onclick={() => void answer(null)}>
+			<div class="flex flex-wrap justify-end gap-2">
+				<Button type="button" variant="ghost" onclick={() => void answer(null)}>
 					{m.catalog_unit_size_skip()}
 				</Button>
-				<Button type="submit" size="sm" disabled={!(size > 0) || saving}>
+				<Button type="submit" disabled={!(size > 0) || saving}>
 					{m.settings_save()}
 				</Button>
 			</div>

@@ -28,7 +28,7 @@
 					class="text-[var(--brand)] dark:text-foreground"
 					style={`--brand:${brand}`}
 				>
-					<WordmarkLogo class="h-7 w-20" />
+					<WordmarkLogo class="h-7 w-20 max-w-[25vw]" />
 				</Anchor>
 			{/snippet}
 			{#snippet actions()}

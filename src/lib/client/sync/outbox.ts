@@ -37,6 +37,23 @@ export const scopeOutbox = (
 		.anyOf(statuses.map((status) => [scopeKind, scopeId, status]))
 		.toArray();
 
+/**
+ * The rows whose auth slot can still send them. The others wait for their profile to sign in again,
+ * and don't count until then. Needs `authSlots` in the surrounding transaction.
+ */
+export const syncableRows = async (
+	database: MaalDatabase,
+	rows: readonly OutboxRecord[]
+): Promise<OutboxRecord[]> => {
+	const slots = await database.authSlots.bulkGet([
+		...new Set(rows.map(({ authSlotId }) => authSlotId))
+	]);
+	const live = new Set(
+		slots.flatMap((slot) => (slot && slot.sessionState !== 'revoked' ? [slot.authSlotId] : []))
+	);
+	return rows.filter(({ authSlotId }) => live.has(authSlotId));
+};
+
 /** Oldest first: the order a scope's local intent happened in. */
 export const byOccurrence = (left: OutboxRecord, right: OutboxRecord): number =>
 	Date.parse(left.occurredAt) - Date.parse(right.occurredAt) ||
@@ -252,7 +269,8 @@ export const requeue = async (
 
 /**
  * Requeues the sent rows that got no receipt, so a short server answer can never leave a row
- * `sending` and selected again in the same drain.
+ * `sending` and selected again in the same drain. In a backfill, `backfillWaiting` lets the records
+ * after them go first.
  */
 export const requeueUnanswered = async (
 	database: MaalDatabase,
@@ -263,7 +281,11 @@ export const requeueUnanswered = async (
 ): Promise<void> => {
 	const answered = new Set(receipts.map(({ mutationId }) => mutationId));
 	const unanswered = sent.filter(({ mutationId }) => !answered.has(mutationId));
-	if (unanswered.length > 0) await requeue(database, unanswered, now, backfillIntervalMs);
+	if (unanswered.length === 0) return;
+	await requeue(database, unanswered, now, backfillIntervalMs);
+	for (const { mutationId, backfill } of unanswered) {
+		if (backfill === true) await database.outbox.update(mutationId, { backfillWaiting: true });
+	}
 };
 
 const acknowledgedOrder = (left: OutboxRecord, right: OutboxRecord): number =>

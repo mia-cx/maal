@@ -13,6 +13,10 @@ import { readRecipeVersions } from '$lib/client/recipes/versions.js';
 import { requestLocalSync, type SyncRequestedScope } from '$lib/client/sync/requests.js';
 import { derivedId } from '$lib/domain/contracts/derived-id.js';
 import { PortableArchiveError } from '$lib/domain/contracts/errors.js';
+import {
+	hasCachedPermission,
+	householdWritePermission
+} from '$lib/domain/household/permissions.js';
 import { sameRecipeContent } from '$lib/domain/meals/recipe-following.js';
 import type { PortableArchive } from '$lib/domain/portability/schema.js';
 import { catalogOwner, type CatalogRow } from '$lib/domain/taxonomy/schema.js';
@@ -131,7 +135,8 @@ const portableValue = (value: unknown): unknown => {
 	return Object.fromEntries(
 		Object.entries(value)
 			.filter(
-				([key]) => !['conflictClocks', 'revision', 'schemaVersion', 'searchTokens'].includes(key)
+				([key]) =>
+					!['conflictClocks', 'revision', 'schemaVersion', 'searchTokens', 'foodName'].includes(key)
 			)
 			.toSorted(([left], [right]) => left.localeCompare(right))
 			.map(([key, field]) => [key, portableValue(field)])
@@ -296,25 +301,19 @@ const remapMeal = (
 	return row;
 };
 
+const UNIQUE_KEYS = new Map<string, readonly string[]>(
+	(
+		[
+			...Object.values(USER_SYNC_ENTITY_DESCRIPTORS),
+			...Object.values(HOUSEHOLD_SYNC_ENTITY_DESCRIPTORS)
+		] as readonly (UserSyncEntityDescriptor | HouseholdSyncEntityDescriptor)[]
+	).flatMap(({ store, uniqueKey }) => (uniqueKey ? [[store, uniqueKey] as const] : []))
+);
+
 const naturalKey = (store: PortableImportStore, row: Record<string, unknown>): string | null => {
-	switch (store) {
-		case 'householdAppliances':
-			return `${text(row.householdId)}\u0000${text(row.appliance)}`;
-		case 'userFoodPreferences':
-			return `${text(row.workosUserId)}\u0000${text(row.foodId)}`;
-		case 'userFoodDisplayPreferences':
-			return `${text(row.workosUserId)}\u0000${text(row.foodId)}\u0000${text(row.locale)}`;
-		case 'householdFoodDisplayPreferences':
-			return `${text(row.householdId)}\u0000${text(row.foodId)}\u0000${text(row.locale)}`;
-		case 'userUnitDisplayPreferences':
-			return `${text(row.workosUserId)}\u0000${text(row.locale)}\u0000${text(row.preferredUnitId)}`;
-		case 'householdUnitDisplayPreferences':
-			return `${text(row.householdId)}\u0000${text(row.locale)}\u0000${text(row.preferredUnitId)}`;
-		case 'mealCheckIns':
-			return row.mealId === null ? null : `${text(row.mealId)}\u0000${text(row.reporterUserId)}`;
-		default:
-			return null;
-	}
+	const fields = UNIQUE_KEYS.get(store);
+	if (!fields || fields.some((field) => row[field] === null)) return null;
+	return fields.map((field) => text(row[field])).join('\u0000');
 };
 
 const remapTaxonomyRow = (
@@ -408,7 +407,7 @@ const recordLabel = (
 	if (typeof own === 'string') {
 		return store === 'meals' && typeof row.date === 'string' ? `${own} · ${row.date}` : own;
 	}
-	return names.get(text(row.foodId ?? row.baseUnitId ?? row.mealId)) ?? '';
+	return names.get(text(row.foodId ?? row.baseUnitId ?? row.mealId)) ?? text(row.foodName);
 };
 
 const addWrite = (
@@ -457,7 +456,17 @@ const resolveCandidate = async (
 			: { action: 'write', id: importedId, copied: false };
 	}
 	const localId = rowId(store, local);
+	// Replace writes the archived content under the local ID. D1 allows one row per natural key, so
+	// a delete plus an insert under a new ID could reach the server in the wrong order.
+	const replace = () => {
+		const replaced = state.replacements.get(store) ?? new Set<string>();
+		replaced.add(localId);
+		state.replacements.set(store, replaced);
+		return { action: 'write', id: localId, copied: false } as const;
+	};
 	if (equals(local, row)) {
+		// The same preference, and only the archive knows the name of its food.
+		if (typeof row.foodName === 'string' && typeof local.foodName !== 'string') return replace();
 		state.matched.push(row);
 		return { action: 'skip', id: localId, copied: false };
 	}
@@ -486,12 +495,7 @@ const resolveCandidate = async (
 	}
 	if (resolution === 'keep-local') return { action: 'skip', id: localId, copied: false };
 	if (resolution === 'import-as-copy') return { action: 'write', id: uuidv7(), copied: true };
-	// Replace writes the archived content under the local ID. D1 allows one row per natural key, so
-	// a delete plus an insert under a new ID could reach the server in the wrong order.
-	const replaced = state.replacements.get(store) ?? new Set<string>();
-	replaced.add(localId);
-	state.replacements.set(store, replaced);
-	return { action: 'write', id: localId, copied: false };
+	return replace();
 };
 
 /** What makes two aliases or weights say the same thing. A unit or food only has its ID. */
@@ -789,7 +793,8 @@ const validatePlannedReferences = async (
 		requireReference(row.recipeVersionId, versionIds, 'pinned recipe version');
 	}
 	for (const row of state.writes.get('userFoodPreferences') ?? []) {
-		requireReference(row.foodId, foodIds, 'food preference');
+		// A food whose household is gone is known by the name the preference carries.
+		if (typeof row.foodName !== 'string') requireReference(row.foodId, foodIds, 'food preference');
 	}
 	for (const store of ['userFoodDisplayPreferences', 'householdFoodDisplayPreferences'] as const) {
 		for (const row of state.writes.get(store) ?? []) {
@@ -914,7 +919,22 @@ export const planPortableImport = async (
 		.equals(profile.workosUserId)
 		.filter(({ status }) => status === 'active')
 		.toArray();
-	const activeHouseholdIds = new Set(activeMemberships.map(({ householdId }) => householdId));
+	const householdsWhereMay = (entityKind: HouseholdSyncEntityKind) =>
+		new Set(
+			activeMemberships
+				.filter((membership) =>
+					hasCachedPermission(membership, householdWritePermission(entityKind))
+				)
+				.map(({ householdId }) => householdId)
+		);
+	// An import changes the household like any other edit. Someone who may only read it gets a copy,
+	// and someone who only plans its meals leaves its settings as they are.
+	const activeHouseholdIds = householdsWhereMay('meal');
+	const managedHouseholdIds = householdsWhereMay('household');
+	const keepsSettings = (householdId: unknown): boolean =>
+		typeof householdId === 'string' &&
+		activeHouseholdIds.has(householdId) &&
+		!managedHouseholdIds.has(householdId);
 	const state: PlannerState = {
 		writes: new Map(),
 		replacements: new Map(),
@@ -949,6 +969,10 @@ export const planPortableImport = async (
 				localForkMembership(id, profile.workosUserId, archive.manifest.createdAt)
 			);
 			warnings.push(`Household ${originalId} will be restored as a local-only copy.`);
+			continue;
+		}
+		if (keepsSettings(originalId)) {
+			householdIds.set(originalId, originalId);
 			continue;
 		}
 		const candidate = copyRecord(archived);
@@ -1060,6 +1084,7 @@ export const planPortableImport = async (
 
 	for (const archived of archive.households.appliances) {
 		const householdId = householdIds.get(archived.householdId) ?? archived.householdId;
+		if (keepsSettings(householdId)) continue;
 		const candidate = {
 			...copyRecord(archived),
 			id: householdId === archived.householdId ? archived.id : uuidv7(),
@@ -1116,6 +1141,7 @@ export const planPortableImport = async (
 					id
 				);
 			const candidate = withCatalog(taxonomyIds);
+			if (keepsSettings(candidate.householdId)) continue;
 			const decision = await resolveCandidate(
 				database,
 				state,

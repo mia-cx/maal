@@ -12,6 +12,15 @@ import {
 	households,
 	stripeEvents
 } from '$lib/server/db/schema/index.js';
+import { assertStatement, type CommitGuard } from '$lib/server/sync/d1-snapshot.js';
+import { guardsHold } from '$lib/server/sync/owned-rows.js';
+
+import {
+	STILL_REFERENCED_SQL,
+	WAITS_FOR_SQL,
+	isSynced,
+	releasePurgedReferences
+} from './purge-references.js';
 
 export type BillingSubscriptionRow = typeof billingSubscriptions.$inferSelect;
 export type BillingTrialClaimRow = typeof billingTrialClaims.$inferSelect;
@@ -34,6 +43,14 @@ export interface SubscriptionProjectionWrite {
 }
 
 const HOUSEHOLD_PURGE_CLAIM_CODE = 'purge_claimed';
+const HOUSEHOLD_PURGE_WAIT_CODE = 'purge_waiting';
+/** The codes of a request that the nightly purge has taken up: not tried in full yet, or waiting. */
+export const HOUSEHOLD_PURGE_CODES: readonly (string | null)[] = [
+	HOUSEHOLD_PURGE_CLAIM_CODE,
+	HOUSEHOLD_PURGE_WAIT_CODE
+];
+const PURGE_TAKEN_UP_SQL = `state = 'requested'
+	AND safe_error_code IN ('${HOUSEHOLD_PURGE_CLAIM_CODE}', '${HOUSEHOLD_PURGE_WAIT_CODE}')`;
 
 const HOUSEHOLD_PURGE_STATEMENTS = [
 	`DELETE FROM meal_instruction_events WHERE rowid IN (
@@ -67,12 +84,9 @@ const HOUSEHOLD_PURGE_STATEMENTS = [
 		'household_appliances',
 		'household_invites',
 		'household_membership_mutation_locks',
-		'household_memberships',
 		'household_food_display_overrides',
 		'household_unit_display_overrides',
 		'food_weights',
-		'food_aliases',
-		'foods',
 		'unit_aliases',
 		'mcp_key_households',
 		'billing_subscriptions'
@@ -82,10 +96,38 @@ const HOUSEHOLD_PURGE_STATEMENTS = [
 				SELECT rowid FROM ${table} WHERE household_id = ?1 ORDER BY rowid LIMIT ?2
 			)`
 	),
-	// A unit goes before the unit it is based on.
+	// `releasePurgedReferences` takes the units out of everything that syncs. This is for a row that
+	// doesn't. An amount in a step can't lose its unit, so the step keeps only its text.
+	...(['recipe', 'meal'] as const).map(
+		(owner) =>
+			`DELETE FROM ${owner}_instruction_events WHERE rowid IN (
+				SELECT event.rowid FROM ${owner}_instruction_events event
+				JOIN ${owner}_instructions step ON step.id = event.${owner}_instruction_id
+				JOIN ${owner}s a ON a.id = step.${owner}_id
+				WHERE event.unit_id IN (SELECT id FROM units WHERE household_id = ?1)
+				AND NOT ${isSynced(owner)} ORDER BY event.rowid LIMIT ?2
+			)`
+	),
+	// The ID of a food stays, without anything the household said about it: a person's preference can
+	// still name it, also one that a device sends later. The names and members go after it: a preference
+	// saved until then gets its food's name from them.
+	`UPDATE foods SET household_id = NULL, status = 'in_review', merged_into_id = NULL,
+	  default_measure_unit_id = NULL, default_measure_base_unit_id = NULL,
+	  deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+	 WHERE rowid IN (
+		SELECT rowid FROM foods WHERE household_id = ?1 ORDER BY rowid LIMIT ?2
+	) AND NOT ${STILL_REFERENCED_SQL}`,
+	...['food_aliases', 'household_memberships'].map(
+		(table) =>
+			`DELETE FROM ${table} WHERE rowid IN (
+				SELECT rowid FROM ${table} WHERE household_id = ?1 ORDER BY rowid LIMIT ?2
+			) AND NOT ${STILL_REFERENCED_SQL}`
+	),
+	// Deleting these clears them wherever they are used, which no device would hear of. A unit goes
+	// before the unit it is based on.
 	`DELETE FROM units WHERE rowid IN (
 		SELECT rowid FROM units WHERE household_id = ?1 ORDER BY id = base_unit_id, rowid LIMIT ?2
-	)`,
+	) AND NOT ${STILL_REFERENCED_SQL}`,
 	...[
 		'sync_mutation_receipts',
 		'sync_changes',
@@ -578,18 +620,39 @@ export class BillingRepository {
 			.run();
 	}
 
+	/** Households that wait go last, the one tried longest ago first, so they never hold up the others. */
 	async claimedHouseholdPurges(now: string, limit = 10): Promise<string[]> {
 		const size = boundedSize(limit);
 		return (
 			await this.database
 				.prepare(
 					`SELECT household_id FROM household_deletion_requests
-					 WHERE state = 'requested' AND safe_error_code = ? AND recoverable_until <= ?
-					 ORDER BY recoverable_until, household_id LIMIT ?`
+					 WHERE ${PURGE_TAKEN_UP_SQL} AND recoverable_until <= ?1
+					 ORDER BY safe_error_code = ?2, CASE safe_error_code WHEN ?2 THEN updated_at END,
+					  recoverable_until, household_id LIMIT ?3`
 				)
-				.bind(HOUSEHOLD_PURGE_CLAIM_CODE, now, size)
+				.bind(now, HOUSEHOLD_PURGE_WAIT_CODE, size)
 				.all<{ household_id: string }>()
 		).results.map(({ household_id }) => household_id);
+	}
+
+	/** Lets a household's purge go on another night, behind the others, and logs what it waits for. */
+	private async waitWithPurge(householdId: string, now: string): Promise<void> {
+		const waiting = await this.database
+			.prepare(
+				`SELECT recoverable_until AS since, ${WAITS_FOR_SQL} FROM household_deletion_requests
+				 WHERE household_id = ?1`
+			)
+			.bind(householdId)
+			.first();
+		await this.database
+			.prepare(
+				`UPDATE household_deletion_requests SET safe_error_code = ?, updated_at = ?
+				 WHERE household_id = ? AND ${PURGE_TAKEN_UP_SQL}`
+			)
+			.bind(HOUSEHOLD_PURGE_WAIT_CODE, now, householdId)
+			.run();
+		console.warn(JSON.stringify({ event: 'household_purge_waits', householdId, ...waiting }));
 	}
 
 	async purgeHouseholdContentBatch(
@@ -601,12 +664,15 @@ export class BillingRepository {
 		const claim = await this.database
 			.prepare(
 				`SELECT 1 AS present FROM household_deletion_requests
-				 WHERE household_id = ? AND state = 'requested' AND safe_error_code = ?
-				  AND recoverable_until <= ?`
+				 WHERE household_id = ? AND ${PURGE_TAKEN_UP_SQL} AND recoverable_until <= ?`
 			)
-			.bind(householdId, HOUSEHOLD_PURGE_CLAIM_CODE, purgedAt)
+			.bind(householdId, purgedAt)
 			.first<{ present: number }>();
 		if (!claim) return { complete: false, rowsDeleted: 0 };
+		if (!(await releasePurgedReferences(this.database, householdId))) {
+			await this.waitWithPurge(householdId, purgedAt);
+			return { complete: false, rowsDeleted: 0 };
+		}
 
 		let rowsDeleted = await deleteInOrder(
 			this.database,
@@ -619,7 +685,8 @@ export class BillingRepository {
 		const detached = await this.database
 			.prepare(
 				`UPDATE recipes SET saved_from_household_id = NULL WHERE rowid IN (
-				 SELECT rowid FROM recipes WHERE saved_from_household_id = ? ORDER BY rowid LIMIT ?
+				 SELECT a.rowid FROM recipes a WHERE a.saved_from_household_id = ?
+				 AND NOT ${isSynced('recipe')} ORDER BY a.rowid LIMIT ?
 				)`
 			)
 			.bind(householdId, size - rowsDeleted)
@@ -627,15 +694,22 @@ export class BillingRepository {
 		rowsDeleted += detached.meta.changes;
 		if (rowsDeleted === size) return { complete: false, rowsDeleted };
 
+		// An edit can use a food or unit again after they were taken out. Then the next night does it.
+		const released: CommitGuard = { sql: STILL_REFERENCED_SQL, binds: [householdId], value: 0 };
+		if (!(await guardsHold(this.database, [released]))) {
+			await this.waitWithPurge(householdId, purgedAt);
+			return { complete: false, rowsDeleted };
+		}
 		await this.database.batch([
+			assertStatement(this.database, [released]),
 			this.database.prepare('DELETE FROM households WHERE household_id = ?').bind(householdId),
 			this.database
 				.prepare(
 					`UPDATE household_deletion_requests SET state = 'purged', purged_at = ?,
-					 updated_at = ?, safe_error_code = NULL WHERE household_id = ? AND state = 'requested'
-					 AND safe_error_code = ?`
+					 updated_at = ?, safe_error_code = NULL
+					 WHERE household_id = ? AND ${PURGE_TAKEN_UP_SQL}`
 				)
-				.bind(purgedAt, purgedAt, householdId, HOUSEHOLD_PURGE_CLAIM_CODE),
+				.bind(purgedAt, purgedAt, householdId),
 			this.auditStatement({
 				idempotencyKey: `household:${householdId}:purged`,
 				householdId,

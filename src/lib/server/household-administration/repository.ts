@@ -9,23 +9,15 @@ import type { CreateRemoteHouseholdRequest } from '$lib/domain/household/adminis
 import { expandWorkOSPermissions } from '$lib/domain/household/permissions.js';
 import { BillingRepository } from '$lib/server/billing/repository.js';
 import { billingOwnerMayLeave } from '$lib/server/billing/transfer.js';
-import { newMemberCatalogStatements } from '$lib/server/sync/catalog.js';
-import {
-	MAX_COMMIT_ATTEMPTS,
-	readCommitGuard,
-	type CommitGuard
-} from '$lib/server/sync/d1-snapshot.js';
-import { departureCopies } from '$lib/server/sync/household-d1-repository.js';
 
 import { HouseholdAdministrationError, asHouseholdAdministrationError } from './errors.js';
 import type { IdentityMembership } from './identity.js';
-
-/**
- * The `revoked` status while `guard` still reads its value, bound after its own binds; NULL
- * otherwise, which fails NOT NULL and rolls the revocation's batch back.
- */
-const revokedWhile = (guard: CommitGuard): string =>
-	`CASE WHEN ${guard.sql} = ? THEN 'revoked' END`;
+import {
+	endMembership,
+	membershipStatements,
+	readStoredMemberships,
+	type StoredMembership
+} from './memberships.js';
 
 interface HouseholdRow {
 	household_id: string;
@@ -268,6 +260,7 @@ export class HouseholdAdministrationRepository {
 		workosUserId: string;
 		householdId: string;
 		membership: IdentityMembership;
+		asked: readonly StoredMembership[];
 		settings: CreateRemoteHouseholdRequest;
 		now: string;
 	}): Promise<void> {
@@ -301,145 +294,59 @@ export class HouseholdAdministrationRepository {
 						input.now,
 						input.now
 					),
-				this.membershipStatement(input.membership, input.now),
-				...(await newMemberCatalogStatements(
-					this.database,
-					input.workosUserId,
-					[input.householdId],
-					input.now
-				))
+				...(await membershipStatements(this.database, [input.membership], input.asked, input.now))
 			]);
 		} catch (cause) {
 			throw asHouseholdAdministrationError(cause, 'projection_write_failed');
 		}
 	}
 
+	/**
+	 * Stores the household's members as WorkOS listed them, where `asked` is what was stored before
+	 * that, and ends the membership of everyone the list leaves out. Someone who joined or left
+	 * meanwhile stays as they are, because the list can't know about them.
+	 */
 	async projectMemberships(
-		householdId: string,
 		memberships: readonly IdentityMembership[],
+		asked: readonly StoredMembership[],
 		now: string
 	): Promise<void> {
-		const statements: D1PreparedStatement[] = [];
-		const sharedByJoiners: D1PreparedStatement[] = [];
-		for (const membership of memberships) {
-			statements.push(
-				this.database
-					.prepare('INSERT INTO users (workos_user_id) VALUES (?) ON CONFLICT DO NOTHING')
-					.bind(membership.workosUserId),
-				this.membershipStatement(membership, now)
-			);
-			sharedByJoiners.push(
-				...(await newMemberCatalogStatements(
-					this.database,
-					membership.workosUserId,
-					[householdId],
-					now
-				))
-			);
+		try {
+			const statements = await membershipStatements(this.database, memberships, asked, now);
+			if (statements.length > 0) await this.database.batch(statements);
+		} catch (cause) {
+			throw asHouseholdAdministrationError(cause, 'projection_write_failed');
 		}
-		const ids = memberships.map(({ id }) => id);
-		const predicate =
-			ids.length === 0 ? '' : ` AND membership_id NOT IN (${ids.map(() => '?').join(', ')})`;
-		const members = new Set(memberships.map(({ workosUserId }) => workosUserId));
-		const leavers = (
-			await this.database
-				.prepare(
-					`SELECT workos_user_id FROM household_memberships
-					 WHERE household_id = ? AND status = 'active'`
-				)
-				.bind(householdId)
-				.all<{ workos_user_id: string }>()
-		).results
-			.map(({ workos_user_id }) => workos_user_id)
-			.filter((userId) => !members.has(userId));
-		await this.revokeCopyingMeals(householdId, leavers, now, (guard) => [
-			...statements,
-			this.database
-				.prepare(
-					`UPDATE household_memberships
-					 SET status = ${revokedWhile(guard)}, updated_at = ?
-					 WHERE household_id = ? AND status = 'active'${predicate}`
-				)
-				.bind(...guard.binds, guard.value, now, householdId, ...ids),
-			// These move the household's head, which the revocation above checks, so they come after it.
-			...sharedByJoiners
-		]);
+		const listed = new Set(memberships.map(({ workosUserId }) => workosUserId));
+		for (const { membershipId, workosUserId, active, revision } of asked) {
+			if (active && !listed.has(workosUserId)) {
+				await endMembership(this.database, membershipId, now, revision);
+			}
+		}
 	}
 
-	async projectMembership(membership: IdentityMembership, now: string): Promise<void> {
+	/** The household's memberships as they are now. Read them before asking WorkOS about one. */
+	storedMemberships(householdId: string): Promise<readonly StoredMembership[]> {
+		return readStoredMemberships(this.database, { householdId });
+	}
+
+	/** Stores one membership WorkOS answered with, where `asked` is what was stored before that. */
+	async projectMembership(
+		membership: IdentityMembership,
+		asked: readonly StoredMembership[],
+		now: string
+	): Promise<void> {
 		try {
-			await this.database.batch([
-				this.database
-					.prepare('INSERT INTO users (workos_user_id) VALUES (?) ON CONFLICT DO NOTHING')
-					.bind(membership.workosUserId),
-				this.membershipStatement(membership, now),
-				...(await newMemberCatalogStatements(
-					this.database,
-					membership.workosUserId,
-					[membership.householdId],
-					now
-				))
-			]);
+			await this.database.batch(
+				await membershipStatements(this.database, [membership], asked, now)
+			);
 		} catch (cause) {
 			throw asHouseholdAdministrationError(cause, 'projection_write_failed');
 		}
 	}
 
 	async markMembershipRevoked(membershipId: string, now: string): Promise<void> {
-		const membership = await this.database
-			.prepare(
-				'SELECT household_id, workos_user_id FROM household_memberships WHERE membership_id = ?'
-			)
-			.bind(membershipId)
-			.first<{ household_id: string; workos_user_id: string }>();
-		if (!membership) return;
-		await this.revokeCopyingMeals(
-			membership.household_id,
-			[membership.workos_user_id],
-			now,
-			(guard) => [
-				this.database
-					.prepare(
-						// updated_at is when the member left, so a repeated revocation keeps it.
-						`UPDATE household_memberships
-						 SET status = ${revokedWhile(guard)}, last_verified_at = ?,
-						  updated_at = CASE WHEN status = 'active' THEN ? ELSE updated_at END
-						 WHERE membership_id = ?`
-					)
-					.bind(...guard.binds, guard.value, now, now, membershipId)
-			]
-		);
-	}
-
-	/**
-	 * Ends the leavers' memberships with `revocation` and, in the same batch, turns the household's
-	 * meals that follow their recipes into meal copies (spec §4.3). The batch holds only while no
-	 * household write landed since those meals were read; otherwise it reads them again.
-	 */
-	private async revokeCopyingMeals(
-		householdId: string,
-		leaverUserIds: readonly string[],
-		now: string,
-		revocation: (guard: CommitGuard) => D1PreparedStatement[]
-	): Promise<void> {
-		for (let attempt = 1; attempt <= MAX_COMMIT_ATTEMPTS; attempt += 1) {
-			const copies = await departureCopies(this.database, {
-				householdId,
-				leaverUserIds,
-				receivedAt: now
-			});
-			try {
-				await this.database.batch([...revocation(copies.guard), ...copies.statements]);
-				return;
-			} catch (cause) {
-				const { guard } = copies;
-				const current = await readCommitGuard(this.database, guard.sql, ...guard.binds);
-				if (current.value === guard.value) {
-					throw asHouseholdAdministrationError(cause, 'projection_write_failed');
-				}
-			}
-		}
-		throw new HouseholdAdministrationError({ code: 'projection_write_failed' });
+		await endMembership(this.database, membershipId, now);
 	}
 
 	/** The billing owner who must transfer billing or schedule cancellation before leaving. */
@@ -493,35 +400,5 @@ export class HouseholdAdministrationRepository {
 				.bind(householdId, ownerToken)
 				.run();
 		}
-	}
-
-	private membershipStatement(membership: IdentityMembership, now: string): D1PreparedStatement {
-		return this.database
-			.prepare(
-				`INSERT INTO household_memberships
-				 (membership_id, household_id, workos_user_id, role_slug, permissions, status,
-				  directory_managed, workos_created_at, last_verified_at, updated_at)
-				 VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)
-				 ON CONFLICT(household_id, workos_user_id) DO UPDATE SET
-				  membership_id = excluded.membership_id,
-				  role_slug = excluded.role_slug,
-				  permissions = excluded.permissions,
-				  status = 'active',
-				  directory_managed = excluded.directory_managed,
-				  workos_created_at = excluded.workos_created_at,
-				  last_verified_at = excluded.last_verified_at,
-				  updated_at = excluded.updated_at`
-			)
-			.bind(
-				membership.id,
-				membership.householdId,
-				membership.workosUserId,
-				membership.roleSlug,
-				JSON.stringify(membership.permissions),
-				membership.directoryManaged ? 1 : 0,
-				membership.createdAt,
-				now,
-				now
-			);
 	}
 }

@@ -1,7 +1,7 @@
 import Dexie from 'dexie';
 import { uuidv7 } from 'uuidv7';
 import { afterEach, expect, test, vi } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 
 import { openMaalDatabase, type MaalDatabase } from '$lib/client/local/database.js';
@@ -105,6 +105,22 @@ test('deleting an account explains why sync stopped, and restoring it signs the 
 	const restored = await database.authSlots.get(authSlotId);
 	expect(restored).toMatchObject({ sessionState: 'authenticated' });
 	expect(restored).not.toHaveProperty('accountRecoverableUntil');
+});
+
+test('holding Enter on Delete account only opens the question, on Cancel', async () => {
+	const { database, profile, slot } = await seed();
+	const fetch = answer({ [`POST ${route}`]: { body: { recoverableUntil } } });
+	render(AccountDeletionSection, { database, profile, slot, signInHref: null });
+	const trigger = page.getByRole('button', { name: 'Delete account' });
+	await expect.element(trigger).toBeVisible();
+	(trigger.element() as HTMLElement).focus();
+
+	// The key repeats 40 times before it is let go.
+	await userEvent.keyboard('{Enter>40/}');
+
+	const dialog = page.getByRole('dialog');
+	await expect.element(dialog.getByRole('button', { name: 'Cancel' })).toHaveFocus();
+	expect(fetch).not.toHaveBeenCalled();
 });
 
 test('someone who pays for a household learns what to settle first', async () => {

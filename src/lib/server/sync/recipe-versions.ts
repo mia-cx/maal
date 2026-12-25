@@ -14,7 +14,7 @@ import {
 import { RecipeVersionSchema, type RecipeVersion } from '$lib/domain/recipes/versions.js';
 import type { HouseholdSyncChange } from '$lib/sync/household-contracts.js';
 
-import { JSON_IDS, camelize, queryAll, type SqlValue } from './d1-snapshot.js';
+import { JSON_IDS, camelize, queryAll, type CommitGuard, type SqlValue } from './d1-snapshot.js';
 import { sharedChangeStatements, sharedSnapshot, type SharedEntity } from './shared-changes.js';
 
 /** The `recipe_versions` row of a version; its recipe is stored whole as JSON. */
@@ -57,11 +57,11 @@ export const readRecipeVersions = async (
 };
 
 /**
- * The stored versions of these recipes that `householdId` receives: those of a recipe one of its
- * live recipe-following meals follows (spec §8.7). The check and the read are one statement, so a
- * departure that copies the household's meals after a reader read them leaves the leaver's
- * versions out here, instead of sharing an edit they made after leaving. A meal read before the
- * departure then resolves to nothing, as a meal whose version has not arrived does.
+ * The stored versions of these recipes that `householdId` receives: those of a current member's
+ * recipe that one of its live recipe-following meals follows (spec §8.7). The check and the read are
+ * one statement, so a departure that copies the household's meals after a reader read them leaves
+ * the leaver's versions out here, instead of sharing an edit they made after leaving. A meal read
+ * before the departure then resolves to nothing, as a meal whose version has not arrived does.
  */
 export const readHouseholdRecipeVersions = async (
 	database: D1Database,
@@ -75,8 +75,11 @@ export const readHouseholdRecipeVersions = async (
 			database,
 			`SELECT v.* FROM recipe_versions v
 			 WHERE v.recipe_id IN (${JSON_IDS})
-			 AND EXISTS (SELECT 1 FROM meals m WHERE m.household_id = ?
-			  AND m.followed_recipe_id = v.recipe_id AND m.deleted_at IS NULL)`,
+			 AND EXISTS (SELECT 1 FROM meals m JOIN household_memberships hm
+			   ON hm.household_id = m.household_id AND hm.workos_user_id = v.owner_user_id
+			   AND hm.status = 'active'
+			  WHERE m.household_id = ? AND m.followed_recipe_id = v.recipe_id
+			   AND m.deleted_at IS NULL)`,
 			JSON.stringify(unique),
 			householdId
 		)
@@ -146,18 +149,6 @@ export const loadMealResolution = async (
 	});
 };
 
-/** The newest change sequence in D1. Sequences are global, so every later commit gets a higher one. */
-export const LATEST_SEQUENCE_SQL = '(SELECT COALESCE(MAX(seq), 0) FROM sync_changes)';
-
-/**
- * 1 when a live recipe-following meal of the recipe bound to the first `?` was written after the
- * sequence bound to the second, else 0.
- */
-export const FOLLOWING_MEAL_WRITTEN_SINCE_SQL = `(EXISTS (SELECT 1 FROM meals m
-	JOIN sync_entity_versions v ON v.audience_kind = 'household' AND v.audience_id = m.household_id
-	 AND v.entity_kind = 'meal' AND v.entity_id = m.id
-	WHERE m.followed_recipe_id = ? AND m.deleted_at IS NULL AND v.last_sequence > ?))`;
-
 /** The newest sequence of any version of the recipe bound to `?` in its owner's user audience. */
 export const VERSION_HEAD_SQL = `(SELECT COALESCE(MAX(v.last_sequence), 0) FROM sync_entity_versions v
 	JOIN recipe_versions r ON r.id = v.entity_id
@@ -170,31 +161,57 @@ export const VERSION_HEAD_SQL = `(SELECT COALESCE(MAX(v.last_sequence), 0) FROM 
 export const ACTIVE_MEMBER_SQL = `(EXISTS (SELECT 1 FROM household_memberships
 	WHERE workos_user_id = ? AND household_id = ? AND status = 'active'))`;
 
+/**
+ * 1 when a live meal in the household bound to the first `?` follows the recipe bound to the second,
+ * other than the meal bound to the third. A meal that starts following is no proof that the
+ * household received the recipe before.
+ */
+export const OTHER_MEAL_FOLLOWS_SQL = `(EXISTS (SELECT 1 FROM meals
+	WHERE household_id = ? AND followed_recipe_id = ? AND id <> ? AND deleted_at IS NULL))`;
+
 /** How many households in the JSON list bound to the second `?` the first `?` is an active member of. */
 export const ACTIVE_MEMBERSHIPS_SQL = `(SELECT COUNT(*) FROM household_memberships
 	WHERE workos_user_id = ? AND status = 'active' AND household_id IN (${JSON_IDS}))`;
 
 /**
- * Households that hold a live recipe-following meal of `recipeId` and that its owner still belongs
- * to: the households a new version of the recipe is shared with (spec §8.7).
+ * Households that hold a live recipe-following meal of the recipe bound to the first `?` and that
+ * its owner, bound to the second, still belongs to.
+ */
+const RECEIVING_HOUSEHOLDS_SQL = `SELECT DISTINCT m.household_id FROM meals m
+	WHERE m.followed_recipe_id = ? AND m.deleted_at IS NULL
+	AND EXISTS (SELECT 1 FROM household_memberships hm WHERE hm.household_id = m.household_id
+	 AND hm.workos_user_id = ? AND hm.status = 'active')`;
+
+/**
+ * The households a new version of `recipeId` is shared with (spec §8.7), and the guards that hold
+ * only while they are exactly these: none gained its first meal of the recipe, lost its last, or
+ * lost the owner as a member.
  */
 export const householdsReceivingRecipe = async (
 	database: D1Database,
 	recipeId: string,
 	ownerUserId: string
-): Promise<string[]> =>
-	(
-		await queryAll<{ household_id: string }>(
-			database,
-			`SELECT DISTINCT m.household_id FROM meals m
-			 WHERE m.followed_recipe_id = ? AND m.deleted_at IS NULL
-			 AND EXISTS (SELECT 1 FROM household_memberships hm WHERE hm.household_id = m.household_id
-			  AND hm.workos_user_id = ? AND hm.status = 'active')
-			 ORDER BY m.household_id`,
-			recipeId,
-			ownerUserId
-		)
-	).map(({ household_id }) => household_id);
+): Promise<{ readonly householdIds: string[]; readonly guards: readonly CommitGuard[] }> => {
+	const rows = await queryAll<{ household_id: string }>(
+		database,
+		RECEIVING_HOUSEHOLDS_SQL,
+		recipeId,
+		ownerUserId
+	);
+	const householdIds = rows.map(({ household_id }) => household_id);
+	const count = `SELECT COUNT(*) FROM (${RECEIVING_HOUSEHOLDS_SQL}) receiving`;
+	return {
+		householdIds,
+		guards: [
+			{ sql: `(${count})`, binds: [recipeId, ownerUserId], value: householdIds.length },
+			{
+				sql: `(${count} WHERE receiving.household_id IN (${JSON_IDS}))`,
+				binds: [recipeId, ownerUserId, JSON.stringify(householdIds)],
+				value: householdIds.length
+			}
+		]
+	};
+};
 
 /**
  * Statements that share `versions` with each household as pull-only household `recipeVersion`

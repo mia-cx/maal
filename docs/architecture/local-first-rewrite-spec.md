@@ -147,6 +147,17 @@ Preserve the prototype roles `admin`, `member`, and `child` and permission strin
 `households:write`, `recipes:read`, `recipes:write`, `meals:read`, and `meals:write`, with legacy permission
 mapping only during migration. Server authorization uses permissions, not a trusted client role slug.
 
+Changing a household's meals, check-ins, and the foods and units it keeps takes `meals:write`; everything else
+in it takes `households:write`. The Worker and the device decide by the same function. A device refuses the
+command and hides its controls. When the Worker refuses a push because the role changed meanwhile, the device
+fetches the Worker's version with a bootstrap, drops those changes with a notice (§8.6), takes that permission
+off its membership projection, and keeps syncing. A record the Worker lacks goes only when a refused change
+created it: one restored from a backup stays.
+
+Personal data needs no household permission, on the device or at the Worker. An active membership of any
+household with a plan or grant lets a person sync their own recipes, preferences, and submitted foods and
+units, whatever their role there. Without a plan or grant, nothing syncs.
+
 ### 4.3 Sign-out, removal, membership loss, and deletion
 
 - **Switch profile:** local UI state only.
@@ -160,6 +171,17 @@ mapping only during migration. Server authorization uses permissions, not a trus
   The Worker writes the copies in the same D1 batch that ends the membership, guarded so that a household
   write committing in between makes it read again, and household sync sends them to the remaining
   members. An edit the leaver made offline before leaving but uploaded after does not reach the copies.
+  A departure ends one exact membership. The batch writes nothing unless that membership is still the one it
+  read and the household is still there, no live meal there follows the leaver's recipes any more, and every
+  copy is whole. Someone who joined again has a new membership, which an older departure leaves alone. A
+  member refresh changes nobody who joined or left after it asked WorkOS for the list.
+  A departure never waits for content. The copy shows, in this order, the version the meal resolves to without
+  the check-ins whose version D1 lacks, the newest version there is, or the recipe itself. When D1 has none of
+  these, the meal keeps its place in the plan without a recipe, with the last title it had itself, or “Meal”.
+  An answer from WorkOS can arrive after the membership changed. Every write to a membership raises its
+  `revision`. The Worker reads the stored ones before it asks WorkOS, and leaves alone what changed since. An
+  answer with a new membership ID means that the person left and joined again, so the stored membership ends
+  first, with its copies.
 - **Membership revoked on this device:** retain a read-only detached snapshot. It can be exported or
   explicitly forked with new IDs; it never uploads under the former household identity. When a local
   profile's membership ends, the device copies that household's meals of the profile's recipes, locally
@@ -175,7 +197,16 @@ mapping only during migration. Server authorization uses permissions, not a trus
   again, their frozen copy is deleted and they see the live household.
 - **Delete household:** cancel and refund billing first, then enter 30-day recoverable deletion. Remote access
   stops immediately. Recovery does not recreate a subscription. Final purge removes household content and
-  the WorkOS organization while retaining only required financial/idempotency audit identifiers.
+  the WorkOS organization while retaining only required financial/idempotency audit identifiers. A recipe, or
+  another household's meal, that used its foods or units first gets an ordinary server change that takes them
+  out and keeps the words, so its history, its devices, and its row agree. The change starts from the record as
+  it is, and when it can't be written the purge goes on the next night. A recipe line that loses its food or
+  unit gets a new ID, so a device keeps its own links only on the other lines. The names and units are deleted
+  only when no recipe or meal that syncs uses them any more, checked in the same batch. Otherwise that also waits
+  for the next night. Of a food, only its ID stays, marked as deleted and without an owner. So a food preference,
+  which has the name itself (§5.5), stays as it is, and one that a device changed or made before still lands. No
+  list of shared foods and no archive has the emptied row. A household that waits goes behind those that don't,
+  and the purge logs how many records it waits for, and since when.
 - **Delete account:** someone who pays for a household cancels or transfers billing first, and the only admin
   of other members appoints another. The account then enters 30-day recoverable deletion. Only its
   `account_deletion_requests` row changes, so a restore brings back everything. Every authenticated route
@@ -393,7 +424,10 @@ A check-in on a recipe-following meal pins the version the meal resolves to as i
 `recipeVersionId` records it, and is null on a meal copy. The check-in is the person's own explicit write,
 and nothing else pins. From then on the meal resolves to that version (§5.3), whatever later happens to its
 date or its recipe, so history shows what was cooked. A check-in record or envelope without the field
-decodes to null.
+decodes to null. The Worker keeps a pin only when it names a version of the recipe the meal has as the check-in
+is stored. One that was already stored also stays once its meal is gone or its recipe is purged. While the
+version has not reached D1, the check-in gets no receipt and the device sends it again later; the rest of the
+push or backfill goes on.
 
 ### 5.5 Catalog and preferences
 
@@ -442,8 +476,12 @@ an answer it is its own family and never converts.
 
 Preferences are personal or household records:
 
-- `UserFoodPreference`: `id`, `workosUserId`, `foodId`, `preference`, nullable `reason`; one per user/food.
-  Preference is `favourite`, `like`, `dislike`, or `disallowed`.
+- `UserFoodPreference`: `id`, `workosUserId`, `foodId`, optional `foodName`, `preference`, nullable `reason`; one
+  per user/food. Preference is `favourite`, `like`, `dislike`, or `disallowed`. For a food that a household keeps
+  to itself, `foodName` holds its name, so what someone can't eat stays known once they leave or the household
+  is deleted. Only that person ever receives it. The Worker fills it in when an active member saves the
+  preference, and keeps it when a device sends none. A device sends it for a change made offline, only for a
+  household that person is in. An agent gets it only for a household it can access, or one that is gone.
 - User/household food display preference: `id`, owner, `foodId`, `locale`, nullable `preferredFoodAliasId`,
   nullable paired preferred-measure IDs; unique owner/food/locale.
 - User/household unit display preference: `id`, owner, `baseUnitId`, `locale`, `preferredUnitId`, nullable
@@ -587,6 +625,37 @@ after a successfully paid period. Other statuses disable remote service.
 `mcp_key_households`: `(key_id, household_id)` PK for selected mode. `all` dynamically means every current and
 future household that also passes membership, role, and active-plan checks.
 
+An agent connects with a key someone pastes, or by signing in with OAuth. A sign-in makes a **connection**: an
+`mcp_keys` row with an `oauth_client_id`, always for selected households, whose `key_hash` matches no key. So
+one check decides for both at every request: revoked, expired, account deletion, live WorkOS membership, role,
+and plan. Maal issues the tokens itself, and WorkOS only signs the person in.
+[How MCP clients sign in](../research/mcp-client-auth.md) says what each client needs and why.
+
+- **Addresses:** the `401` of `/mcp` names `/.well-known/oauth-protected-resource/mcp`, which leads to
+  `/.well-known/oauth-authorization-server`, `/authorize`, `/token`, `/register`, and `/revoke`. The Worker
+  answers all but `/authorize` before SvelteKit, which refuses form posts without an `Origin` header.
+- **Clients:** a client ID is the web address of the client's own description, or a row in `mcp_oauth_clients`
+  from `/register`. The description is read only from a public `https` host, without redirects, within 5
+  seconds and 10 KB. Redirect addresses must match exactly, except the port on the person's own computer.
+- **Consent:** the person always signs in again, because a local profile may be locked with a PIN. The page
+  names the client, its website when that vouches for the name, and where the person goes next. There are two
+  levels, and the page names everything each includes: read-only gives every `:read` scope, and full access
+  gives every scope. Read-only is always preselected, and a household only when there is just one. Full access
+  is offered only to a client that names no scopes or a known `:write` scope. The request and the sign-in live
+  10 minutes in sealed cookies of that browser. A request takes one answer, claimed in `mcp_oauth_answers`
+  together with the connection, so a second submit changes nothing.
+- **Tokens:** `mcp_oauth_tokens` holds SHA-256 hashes only. A code works once, within 10 minutes, with PKCE
+  S256. An access token works for 1 hour, only at the `/mcp` address that issued it. A refresh token is
+  replaced at every use and lives 90 days. For 1 minute after its first use it returns the same replacement
+  again, for clients that renew twice at once or lost the answer. The replacement is an HMAC of the used token,
+  so a retry needs no readable copy in D1. Any later use, or a second use of a code, ends the connection.
+- **Scripts:** the client credentials grant takes the client ID `maal-mcp-key` and an MCP key as the secret,
+  and returns that key as the token.
+- **Limits:** 20 requests a minute per network to `/authorize` and `/register`, and 300 to `/token` and
+  `/revoke`, because one chat app renews for many people from a few addresses.
+- **Cleanup:** the nightly job deletes ended connections, spent tokens after 7 days, registrations that never
+  connected after 7 days, and other registrations 90 days after their last use.
+
 User-recipe MCP tools require their recipe scope plus membership in at least one household with active/grace
 Maal service. Household tools additionally require the specific target household to pass the grant,
 membership, role, and plan intersection.
@@ -641,9 +710,35 @@ All endpoints use a versioned Effect envelope and the selected auth-slot URL.
 The Worker unseals the slot, trusts only its WorkOS subject, checks current membership and plan before reading
 domain D1 tables, and rejects owner/audience mismatch. Mutation IDs make retries idempotent.
 
+**Whose a stored row is, is what D1 says**, not what a pushed record names. A person writes only rows they own,
+a household only its own, a check-in only its reporter, and a recipe or meal only its own ingredients, steps,
+and other parts. A recipe also stays its owner's while a version of it remains. Every write names the owner in
+its SQL, and the batch commits only while no row it writes belongs to someone else. Otherwise nothing changes,
+no change is recorded, and the mutation gets a rejected receipt: `recipe_not_owned`,
+`catalog_row_not_editable`, or `record_not_owned`. The rest of the push goes on. `owned-rows.ts` holds the
+rule for live pushes, backfill, and MCP tools alike. A recipe, version, or meal that gives two of its parts of
+one kind the same ID is rejected as `part_id_repeated`, because D1 can hold only one of them.
+
 ### 8.2 Ordering and reconciliation
 
 - Routine live mutations resolve latest-wins by committed D1 sequence within their named conflict group.
+- Some records have a unique key besides their ID: a check-in its meal and reporter, an appliance its
+  household and kind, a preference its owner, food or unit, and locale. Two devices that make one while apart
+  give it two IDs. The first ID in D1 stays. The server merges the other into it once, with the event times of
+  both: the later one wins, also against a deletion, whatever the staleness threshold says. The receipt names
+  the stored ID in `storedEntityId`, and an older record is rejected as `historical_loser`. The sync
+  descriptors name the keys.
+- Until it has that receipt, a device keeps its own ID, time, and content in the outbox. Its store shows the
+  later of the two under the server's ID.
+- For a check-in and for a meal's status, the latest event time always wins, whatever order they arrive in. A
+  check-in sets its meal's status with its own time, as a change of its own, so the two agree without waiting
+  for each other. A time in the future counts as when the change arrived, so a clock that runs ahead blocks
+  nobody. All changes in a request arrive at once, and a check-in and its status count as arrived with the
+  first of the two. A device gives such a change a later time than the one it replaces, and deletes a meal at a
+  later time than every change it has of it.
+- When a pull has already brought a change and what came after it, a late receipt for that change shows the
+  pulled record.
+- A recipe version is only ever inserted. The same version from another device gets a `duplicate` receipt.
 - Bootstrap/backfill compare the original UTC event `occurredAt`. If contenders differ by more than the
   staleness threshold (§8.5), later event time wins regardless of upload order. Within the threshold, D1
   commit order resolves possible skew.
@@ -668,7 +763,8 @@ Interactive outbox mutations run first. Historical current-state backfill sends 
 256 KiB once per 30 seconds while foregrounded and online, pauses for `Save-Data`, and persists every
 checkpoint. Priority is upcoming/recent meals and referenced recipes, then older meals, recipes, and focused
 check-ins. A profile's recipe versions backfill before its recipes, so the Worker holds a recipe's versions
-when it compares the recipe with its newest one (§5.2). It never reconstructs edit history Maal did not store.
+when it compares the recipe with its newest one (§5.2). A household record that gets no receipt waits until the
+others have gone. It never reconstructs edit history Maal did not store.
 
 Ordinary changes remain 90 days; tombstones remain one year. A cursor below the retained floor receives
 `bootstrap_required`. A server-acknowledged local ID absent from the authoritative snapshot is deleted, not
@@ -770,9 +866,10 @@ receiving new versions once no recipe-following meal there follows the recipe.
   the owner is still a member, so it never lands after the departure that copied the household's meals.
   The rejection carries no recipe content, and the device shows the §8.6 notice.
 - **Who may version.** The Worker rejects a version of a recipe that D1 holds, or holds versions of, under
-  another owner, with `recipe_not_owned`. Otherwise a member could version another member's followed
-  recipe and change what the household's meals show. A device never rewrites or deletes a version: a
-  push of an existing version ID, or a deletion of one, is rejected as `recipe_version_immutable`.
+  another owner, with `recipe_not_owned`, and one whose content is not that recipe. Otherwise a member could
+  version another member's followed recipe and change what the household's meals show. A device never
+  rewrites or deletes a version: a push of an existing version ID, or a deletion of one, is rejected as
+  `recipe_version_immutable`.
 - **Wire.** Household pulls and bootstrap pages carry `recipeVersion` changes with the complete version.
   They are pull-only: a household push of a `recipeVersion` is malformed.
 - **Order.** User and household scopes sync independently, so a meal can reach D1 before its recipe's
@@ -781,9 +878,8 @@ receiving new versions once no recipe-following meal there follows the recipe.
   purged recipe is rejected as `tombstoned_entity`. A meal that already follows a recipe keeps syncing
   after the recipe is deleted or purged.
 - **Fan-out.** The D1 transaction that commits a version also appends it to every household that holds a
-  live recipe-following meal of its recipe and that its owner belongs to. It commits only while no
-  recipe-following meal of the recipe was written since it listed those households and the owner still
-  belongs to each of them. A meal that starts
+  live recipe-following meal of its recipe and that its owner belongs to. It commits only while those are
+  still exactly the households that receive it. A meal that starts
   following a recipe its household did not follow yet appends every version of the recipe, and commits
   only while no version of the recipe was written since it read them. Each bootstrap page carries the
   versions of the recipes its recipe-following meals follow.
@@ -877,6 +973,12 @@ silently win by timestamp.
 - Offline reopen boots from cached shell and Dexie without checking authentication or billing.
 - The service worker does not own domain state in v1. Later background sync must acquire the same Dexie
   per-auth-slot lease as the page and pass the identical protocol test suite.
+- The planner has one address for every language, so one cached shell serves them all. Its language is the
+  choice made on this device (`localStorage`, set by the homepage or Settings), else the active profile's
+  locale, else the browser's. A translated address such as `/nl/plan` redirects to `/plan` and counts as a
+  choice; offline, the service worker does the same redirect. Only the homepage has an address per language.
+- Pages the server draws for a person, such as Connect, can't read that choice and follow `Accept-Language`.
+- A household's locale is separate: it decides the names of foods and units, not the interface.
 
 ## 11. Required proof and release gates
 

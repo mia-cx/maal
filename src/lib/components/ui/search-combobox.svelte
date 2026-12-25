@@ -21,6 +21,7 @@
 
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 
 	import { Button } from '$lib/components/ui/button';
 	import * as Command from '$lib/components/ui/command';
@@ -77,7 +78,7 @@
 	let open = $state(false);
 	let search = $state('');
 	let input = $state<HTMLInputElement | null>(null);
-	/** The first letter was typed on the closed field, so the text is not a value to replace. */
+	/** The first letters were typed on the field itself, so the text is not a value to replace. */
 	let startedTyping = false;
 
 	const selectedOption = $derived(
@@ -87,16 +88,24 @@
 	const typedName = $derived(nameOf(search));
 	const typed = $derived(searchable(typedName));
 	const labelOf = (option: SearchComboboxOption) => option.label ?? option.value;
+	/** Kept between letters: there are thousands of names, and a slow phone needs a while for them. */
+	const searched = $derived(
+		options.map((option) => ({
+			option,
+			label: searchable(labelOf(option)),
+			keywords: (option.keywords ?? []).map(searchable)
+		}))
+	);
 	const shown = $derived(
 		typed === ''
 			? options.slice(0, MAX_SHOWN)
-			: options
-					.map((option) => ({
+			: searched
+					.map(({ option, label, keywords }) => ({
 						option,
 						// A name in the list goes before the same word as another name for something.
 						score: Math.max(
-							fit(searchable(labelOf(option)), typed) + 0.5,
-							...(option.keywords ?? []).map((keyword) => fit(searchable(keyword), typed))
+							fit(label, typed) + 0.5,
+							...keywords.map((keyword) => fit(keyword, typed))
 						)
 					}))
 					.filter(({ score }) => score >= 1)
@@ -105,9 +114,7 @@
 					.map(({ option }) => option)
 	);
 	const isKnown = $derived(
-		options.some((option) =>
-			[labelOf(option), ...(option.keywords ?? [])].some((name) => searchable(name) === typed)
-		)
+		searched.some(({ label, keywords }) => label === typed || keywords.includes(typed))
 	);
 	const canAdd = $derived(onadd !== undefined && typed !== '' && !isKnown);
 
@@ -154,31 +161,43 @@
 			<Button
 				{...props}
 				type="button"
-				variant="outline"
-				size="lg"
+				variant="secondary"
 				{disabled}
 				aria-label={label && (value ? `${label}: ${displayValue}` : label)}
-				class={cn('h-8 w-full justify-between px-2 font-normal', className)}
+				class={cn(
+					'w-full min-w-0 justify-between px-[min(1rem,4.5vw)] text-left text-base leading-tight font-normal',
+					className
+				)}
 				onkeydown={(event: KeyboardEvent) => {
-					const isLetter = event.key.length === 1 && event.key !== ' ';
-					if (!freeText || !isLetter || event.ctrlKey || event.metaKey || event.altKey) return;
+					if (event.key.length !== 1 || event.ctrlKey || event.metaKey || event.altKey) return;
+					// A space opens the closed field, like any button.
+					if (!open && (!freeText || event.key === ' ')) return;
 					event.preventDefault();
+					// A fast typist gets here before the focus moves to the search field.
+					start(open && startedTyping ? search + event.key : event.key);
 					startedTyping = true;
-					start(event.key);
 				}}
 			>
-				<span class={cn('truncate', !value && 'text-muted-foreground')}>{displayValue}</span>
-				<span aria-hidden="true" class="ml-2 text-muted-foreground">⌄</span>
+				<span class={cn('min-w-0', !value && 'text-muted-foreground')}>{displayValue}</span>
+				<!-- A field for text looks like the ones beside it. -->
+				{#if !freeText}<ChevronDownIcon class="text-muted-foreground" />{/if}
 			</Button>
 		{/snippet}
 	</Popover.Trigger>
 	<Popover.Content
 		align="start"
-		class="w-[var(--bits-popover-anchor-width)] min-w-56 gap-0 p-0"
+		class="w-[var(--bits-popover-anchor-width)] min-w-[min(18rem,calc(100vw-1rem))] gap-0 p-0"
 		onOpenAutoFocus={(event) => {
 			event.preventDefault();
 			input?.focus();
 			if (!startedTyping) input?.select();
+			// The list gets its height a moment after it opens. Then the current option can come into view.
+			requestAnimationFrame(() =>
+				input
+					?.closest('[data-slot="command"]')
+					?.querySelector('[aria-selected="true"]')
+					?.scrollIntoView({ block: 'nearest' })
+			);
 		}}
 	>
 		{#if step}
@@ -196,21 +215,24 @@
 						dismiss();
 					}}
 				/>
-				<Command.List>
-					{#if shown.length === 0 && !canAdd}
-						<p class="py-6 text-center text-sm">{emptyText}</p>
-					{/if}
-					{#each shown as option (option.value)}
-						<Command.Item value={option.value} onSelect={() => pick(option)}>
-							<span class="truncate">{labelOf(option)}</span>
-						</Command.Item>
-					{/each}
-					{#if canAdd}
-						<Command.Item value={`add ${typedName}`} onSelect={() => void add()}>
-							<span class="truncate">{addLabel?.(typedName) ?? typedName}</span>
-						</Command.Item>
-					{/if}
-				</Command.List>
+				{#if shown.length === 0 && !canAdd}
+					<p class="px-4 py-5 text-center text-sm text-muted-foreground" role="status">
+						{emptyText}
+					</p>
+				{:else}
+					<Command.List>
+						{#each shown as option (option.value)}
+							<Command.Item value={option.value} onSelect={() => pick(option)}>
+								<span class="min-w-0 wrap-anywhere">{labelOf(option)}</span>
+							</Command.Item>
+						{/each}
+						{#if canAdd}
+							<Command.Item value={`add ${typedName}`} onSelect={() => void add()}>
+								<span class="min-w-0 wrap-anywhere">{addLabel?.(typedName) ?? typedName}</span>
+							</Command.Item>
+						{/if}
+					</Command.List>
+				{/if}
 			</Command.Root>
 			{#if canAdd}{@render addOptions?.()}{/if}
 		{/if}

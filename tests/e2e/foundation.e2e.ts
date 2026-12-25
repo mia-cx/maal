@@ -84,7 +84,10 @@ test('links all legal policies from the homepage footer', async ({ page }) => {
 
 test('keeps the public legal policy index and privacy page available', async ({ page }) => {
 	await page.goto('/legal');
-	await page.getByRole('listitem').getByRole('link', { name: 'Privacy Policy' }).click();
+	await page
+		.getByRole('listitem')
+		.getByRole('link', { name: 'Privacy Policy', exact: true })
+		.click();
 	await expect(page).toHaveURL(/\/legal\/privacy$/);
 	await expect(page.getByRole('heading', { name: 'Privacy Policy' })).toBeVisible();
 });
@@ -115,8 +118,7 @@ test('going back from a policy keeps the homepage language', async ({ page }) =>
 test('keeps previews unavailable and opens signed-out onboarding', async ({ page }) => {
 	for (const path of ['/pantry', '/groceries']) {
 		await page.goto(path);
-		await expect(page.getByRole('heading', { name: '404' })).toBeVisible();
-		await expect(page.getByText('Feature not available.')).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'This page isn’t available' })).toBeVisible();
 	}
 	await page.goto('/onboarding');
 	await expect(page).toHaveTitle('Set up household · Maal');

@@ -46,6 +46,8 @@ import {
 	type IngredientCatalog
 } from '$lib/stores/ingredient-catalog.js';
 
+import { joinHousehold, signIn } from '../fixtures/local-member.js';
+
 const databases: MaalDatabase[] = [];
 const databaseNames = new Set<string>();
 
@@ -53,6 +55,8 @@ const openDatabase = async (): Promise<MaalDatabase> => {
 	const database = await openMaalDatabase(`taxonomy-${crypto.randomUUID()}`);
 	databases.push(database);
 	databaseNames.add(database.name);
+	await signIn(database);
+	await joinHousehold(database, 'household_one');
 	return database;
 };
 
@@ -630,21 +634,6 @@ describe('prototype display compatibility', () => {
 			householdId: 'household_one',
 			locale: 'en-US'
 		};
-		await database.memberships.put({
-			membershipId: 'alice',
-			householdId: params.householdId,
-			workosUserId: params.workosUserId,
-			roleSlug: 'admin',
-			permissions: [],
-			status: 'active',
-			directoryManaged: false,
-			workosCreatedAt: timestamp,
-			lastVerifiedAt: timestamp,
-			updatedAt: timestamp,
-			source: 'workos',
-			detachedAt: null,
-			denialCode: null
-		});
 		await addName(context, {
 			target: { kind: 'unit', id: 'grams' },
 			name: 'oma-gram',
@@ -809,6 +798,8 @@ describe('prototype display compatibility', () => {
 				}
 			);
 		await save('user_alice', 'household_one');
+		await signIn(database, 'slot-alice', 'user_carol');
+		await joinHousehold(database, 'household_two', 'user_carol');
 		await save('user_carol', 'household_two');
 
 		const names = await database.unitAliases.filter((row) => row.alias === 'house gram').toArray();
@@ -853,20 +844,8 @@ describe('prototype display compatibility', () => {
 			deletedAt: null,
 			conflictClocks: {}
 		});
-		await database.memberships.put({
-			membershipId: 'alice',
-			householdId: 'household_one',
-			workosUserId: 'user_alice',
-			roleSlug: 'member',
-			permissions: ['recipes:read', 'recipes:write', 'meals:read'],
-			status: 'active',
-			directoryManaged: false,
-			workosCreatedAt: timestamp,
-			lastVerifiedAt: timestamp,
-			updatedAt: timestamp,
-			source: 'workos',
-			detachedAt: null,
-			denialCode: null
+		await database.memberships.update('household_one:user_alice', {
+			permissions: ['recipes:read', 'recipes:write', 'meals:read']
 		});
 		await database.uiState.bulkPut([
 			{ key: 'activeProfileId', value: 'profile_alice' },
@@ -877,7 +856,9 @@ describe('prototype display compatibility', () => {
 
 		await expect.poll(() => get(ingredientCatalogStore).addFood).not.toBeNull();
 		expect(get(ingredientCatalogStore).canKeep).toBe(false);
-		await database.memberships.update('alice', { permissions: ['meals:read', 'meals:write'] });
+		await database.memberships.update('household_one:user_alice', {
+			permissions: ['meals:read', 'meals:write']
+		});
 		await expect.poll(() => get(ingredientCatalogStore).canKeep).toBe(true);
 		closeEditor();
 		unbind();
@@ -945,22 +926,7 @@ describe('prototype display compatibility', () => {
 
 	test('a unit one household keeps converts there, and shows the recipe’s words elsewhere', async () => {
 		const database = await openDatabase();
-		const member = (householdId: string) => ({
-			membershipId: `${householdId}:user_alice`,
-			householdId,
-			workosUserId: 'user_alice',
-			roleSlug: 'member' as const,
-			permissions: [],
-			status: 'active' as const,
-			directoryManaged: false,
-			workosCreatedAt: timestamp,
-			lastVerifiedAt: timestamp,
-			updatedAt: timestamp,
-			source: 'workos' as const,
-			detachedAt: null,
-			denialCode: null
-		});
-		await database.memberships.bulkPut([member('household_one'), member('household_two')]);
+		await joinHousehold(database, 'household_two');
 		const added = { locale: 'en-NL', submittedByUserId: 'user_alice', keptBy: 'household_one' };
 		const context = commandContext(database);
 		const mug = await addUnit(context, {
@@ -1006,21 +972,7 @@ describe('prototype display compatibility', () => {
 			['user_bob', 'household_one'],
 			['user_carol', 'household_two']
 		] as const) {
-			await database.memberships.put({
-				membershipId: `${householdId}:${workosUserId}`,
-				householdId,
-				workosUserId,
-				roleSlug: 'member',
-				permissions: [],
-				status: 'active',
-				directoryManaged: false,
-				workosCreatedAt: timestamp,
-				lastVerifiedAt: timestamp,
-				updatedAt: timestamp,
-				source: 'workos',
-				detachedAt: null,
-				denialCode: null
-			});
+			await joinHousehold(database, householdId, workosUserId);
 		}
 		const offered = async (workosUserId: string, householdId: string) =>
 			(
@@ -1038,6 +990,40 @@ describe('prototype display compatibility', () => {
 		await database.memberships.update('household_one:user_alice', { status: 'detached' });
 		expect(await offered('user_bob', 'household_one')).not.toContain(food.id);
 		expect(await offered('user_alice', 'household_one')).toContain(food.id);
+	});
+
+	test('foods can be found in the household’s language and in English, not in others', async () => {
+		const database = await openDatabase();
+		const shippedGarlic = (await database.foodAliases.get('food_alias_seed_en_garlic_0'))!;
+		await database.foodAliases.bulkPut([
+			{ ...shippedGarlic, id: 'food_alias_seed_da_garlic_0', locale: 'da', alias: 'hvidløg' },
+			{
+				...shippedGarlic,
+				...inReview(),
+				id: uuidv7(),
+				locale: 'nl',
+				alias: 'bolletje geluk',
+				defaultForLocale: false
+			}
+		]);
+		const garlicIn = async (locale: string) => {
+			const { foodOptions } = await loadFoodOptions(database, {
+				workosUserId: 'user_alice',
+				householdId: 'household_one',
+				locale
+			});
+			return foodOptions.find(({ value }) => value === 'garlic');
+		};
+
+		const dutch = await garlicIn('nl-NL');
+		expect(dutch?.label).toBe('knoflook');
+		expect(dutch?.keywords).toEqual(
+			expect.arrayContaining(['bolletje geluk', 'knoflook', 'garlic'])
+		);
+		expect(dutch?.keywords).not.toContain('hvidløg');
+		expect((await garlicIn('nl-BE'))?.label).toBe('look');
+		expect((await garlicIn('en-GB'))?.label).toBe('garlic');
+		expect((await garlicIn('da-DK'))?.label).toBe('hvidløg');
 	});
 
 	test('settings offer the units amounts already show in first', async () => {
@@ -1065,6 +1051,55 @@ describe('prototype display compatibility', () => {
 			locale: 'nb-NO'
 		});
 		expect(volumePresetOptions.map(({ value }) => value)).toContain('spiseskje');
+	});
+
+	test('units save from a form filled before the name of a chosen food was installed', async () => {
+		const database = await openMaalDatabase(`taxonomy-${crypto.randomUUID()}`, {
+			waitForCatalog: false
+		});
+		databases.push(database);
+		databaseNames.add(database.name);
+		// The foods never finish, so a save that waits for them never does either.
+		vi.spyOn(database.foods, 'bulkPut').mockReturnValue(
+			Dexie.Promise.resolve(new Promise(() => {}))
+		);
+		await signIn(database);
+		await joinHousehold(database, 'household_one');
+		const params = { workosUserId: 'user_alice', householdId: 'household_one', locale: 'en-US' };
+		await database.householdFoodDisplayPreferences.put({
+			id: uuidv7(),
+			householdId: params.householdId,
+			foodId: tomatoAlias.foodId,
+			locale: params.locale,
+			preferredFoodAliasId: tomatoAlias.id,
+			preferredMeasureUnitId: 'grams',
+			preferredMeasureBaseUnitId: 'grams',
+			schemaVersion: 1,
+			revision: 1,
+			createdAt: timestamp,
+			updatedAt: timestamp,
+			deletedAt: null,
+			conflictClocks: {}
+		});
+		const { ingredientOverrides } = await loadDisplayOverrideRows(
+			database,
+			params.householdId,
+			params.locale
+		);
+		await database.foodAliases.put(tomatoAlias);
+
+		await saveHouseholdDisplayOverrides(commandContext(database), params, {
+			preferredMassUnit: 'lb',
+			preferredVolumeUnit: 'cup',
+			preferredTemperatureUnit: '°F',
+			unitOverrides: [],
+			ingredientOverrides
+		});
+
+		await expect(database.householdUnitDisplayPreferences.count()).resolves.toBe(3);
+		await expect(database.householdFoodDisplayPreferences.toArray()).resolves.toMatchObject([
+			{ preferredFoodAliasId: tomatoAlias.id, revision: 1, deletedAt: null }
+		]);
 	});
 
 	test('shows the names a household chose for a unit and a food', async () => {

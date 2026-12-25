@@ -48,7 +48,9 @@ export const householdMemberships = sqliteTable(
 		directoryManaged: integer('directory_managed', { mode: 'boolean' }).notNull().default(false),
 		workosCreatedAt: text('workos_created_at').notNull(),
 		lastVerifiedAt: text('last_verified_at').notNull(),
-		updatedAt: updatedAt()
+		updatedAt: updatedAt(),
+		/** Rises with every write, so an answer from before a write can be told from one after it. */
+		revision: integer('revision').notNull().default(1)
 	},
 	(table) => [
 		uniqueIndex('household_memberships_household_user_unique').on(

@@ -20,6 +20,10 @@ import {
 } from '$lib/domain/contracts/primitives.js';
 import { CURRENT_SCHEMA_VERSION } from '$lib/domain/contracts/versions.js';
 import {
+	hasCachedPermission,
+	householdWritePermission
+} from '$lib/domain/household/permissions.js';
+import {
 	copyRecipeIntoMeal,
 	planRecipeFollowingMeal,
 	type PlanMealOptions
@@ -48,7 +52,7 @@ import {
 	isRecipeAggregate,
 	type RecipeAggregate
 } from '$lib/domain/recipes/schema.js';
-import type { ContentVersion } from '$lib/domain/recipes/versions.js';
+import { justAfter, type ContentVersion } from '$lib/domain/recipes/versions.js';
 
 import { loadMealResolution, resolveLocalMeal, resolveLocalMealVersion } from './resolution.js';
 import { mealTombstone } from './retention.js';
@@ -103,6 +107,20 @@ const commandTime = (context: Pick<MealCommandContext, 'occurredAt'>): UtcInstan
 		UtcInstantSchema,
 		context.occurredAt ?? new Date().toISOString(),
 		'decode meal mutation time'
+	);
+
+/**
+ * The time of a change that has to count as later than the ones it follows (spec §8.2). It is after
+ * them, also when one came from a device whose clock runs ahead.
+ */
+const timeAfter = (
+	context: Pick<MealCommandContext, 'occurredAt'>,
+	...changed: readonly (string | undefined)[]
+): UtcInstant =>
+	changed.reduce<UtcInstant>(
+		(time, seen) =>
+			seen !== undefined && Date.parse(seen) >= Date.parse(time) ? justAfter(seen) : time,
+		commandTime(context)
 	);
 
 const requireMeal = (record: unknown, householdId: string, operation: string): LiveMeal => {
@@ -456,7 +474,12 @@ export const setMealStatus = async (
 	mealId: string,
 	statusInput: MealStatus
 ): Promise<MealAggregate> => {
-	const occurredAt = commandTime(context);
+	const before = requireMeal(
+		await database.meals.get(mealId),
+		context.householdId,
+		'update meal status'
+	);
+	const occurredAt = timeAfter(context, before.conflictClocks.status?.occurredAt);
 	const status = decode(MealStatusSchema, statusInput, 'decode meal status');
 	const result = await executeLocalCommand(database, {
 		authSlotId: context.authSlotId,
@@ -497,15 +520,19 @@ export const saveMealCheckIn = async (
 		reason?: string | null;
 	}
 ): Promise<{ meal: MealAggregate; checkIn: MealCheckIn }> => {
-	const occurredAt = commandTime(context);
 	const existing = await database.mealCheckIns
 		.where('[mealId+reporterUserId]')
 		.equals([mealId, context.reporterUserId])
 		.first();
 	const checkInId = existing?.id ?? uuidv7();
+	const meal = requireMeal(await database.meals.get(mealId), context.householdId, 'check in meal');
+	const occurredAt = timeAfter(
+		context,
+		existing?.updatedAt,
+		meal.conflictClocks.status?.occurredAt
+	);
 	// A check-in on a recipe-following meal pins the version it shows, so history keeps what was
 	// cooked whatever happens to the date or the recipe later (spec §5.4).
-	const meal = requireMeal(await database.meals.get(mealId), context.householdId, 'check in meal');
 	const recipeVersionId = isRecipeFollowingMeal(meal)
 		? (await requireResolvedVersion(database, meal, 'pin cooked version')).id
 		: null;
@@ -556,7 +583,8 @@ export const saveMealCheckIn = async (
 					entityKind: 'meal',
 					aggregateId: mealId,
 					conflictGroup: 'status',
-					operation: 'upsert'
+					operation: 'upsert',
+					withoutNotice: true
 				}
 			],
 			payload,
@@ -609,23 +637,30 @@ export const deleteMeal = async (
 	context: MealCommandContext,
 	mealId: string
 ): Promise<StoredMeal> => {
-	const occurredAt = commandTime(context);
 	const { enabled: synced } = await resolveLocalHouseholdSyncCapability(
 		database,
 		context.reporterUserId,
 		context.householdId,
-		new Date(occurredAt)
+		new Date(commandTime(context))
 	);
+	const meal = requireMeal(await database.meals.get(mealId), context.householdId, 'delete meal');
 	// Only a check-in's reporter may upload it, so only those get a clock and an outbox row. Other
 	// reporters' check-ins are detached locally; the server nulls their meal reference on delete.
 	// A damaged check-in stays as it is, so it cannot keep its meal from being deleted.
-	const checkIns = decodeRows(
+	const { decoded } = decodeRows(
 		MealCheckInSchema,
 		await database.mealCheckIns.where('mealId').equals(mealId).toArray()
-	).decoded.map(({ id, reporterUserId }) => ({
+	);
+	const checkIns = decoded.map(({ id, reporterUserId }) => ({
 		id,
 		mutationId: reporterUserId === context.reporterUserId ? uuidv7() : undefined
 	}));
+	// After every change to the meal here, or one that is still to be sent would bring it back.
+	const occurredAt = timeAfter(
+		context,
+		...Object.values(meal.conflictClocks).map((clock) => clock.occurredAt),
+		...decoded.map(({ updatedAt }) => updatedAt)
+	);
 	const result = await executeLocalCommand(database, {
 		authSlotId: context.authSlotId,
 		scopeKind: 'household',
@@ -722,13 +757,14 @@ export const recipeProvenanceDetachCommands = async (
 	context: Omit<MealCommandContext, 'householdId'>,
 	recipeId: string
 ): Promise<LocalCommand[]> => {
-	// Detached snapshots are read-only and never upload, so only active memberships are touched.
+	// Purging your own recipe is yours to do, but not every household is yours to change. A meal copy
+	// holds its content, so where you may only read, it just keeps the purged recipe's ID.
 	const households = new Set(
 		(
 			await database.memberships
 				.where('workosUserId')
 				.equals(context.reporterUserId)
-				.filter(({ status }) => status === 'active')
+				.filter((membership) => hasCachedPermission(membership, householdWritePermission('meal')))
 				.toArray()
 		).map(({ householdId }) => householdId)
 	);

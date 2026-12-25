@@ -3,16 +3,26 @@ import { readFile } from 'node:fs/promises';
 import { describe, expect, test } from 'vitest';
 
 describe('local release automation', () => {
-	test('runs the D1 migration chain after the application validation gate', async () => {
-		const workflow = await readFile(
-			new URL('../../.github/workflows/ci.yml', import.meta.url),
-			'utf8'
+	test('pull requests run every check of `pnpm validate`, and the last job waits for them all', async () => {
+		const [workflow, packageSource] = await Promise.all([
+			readFile('.github/workflows/ci.yml', 'utf8'),
+			readFile('package.json', 'utf8')
+		]);
+		const { scripts } = JSON.parse(packageSource) as { scripts: { validate: string } };
+		const run = [...workflow.matchAll(/^ +- run: (pnpm \S+)/gm)].map(([, command]) => command);
+		expect(run).toEqual(
+			expect.arrayContaining([
+				...scripts.validate.split(' && '),
+				'pnpm test:d1-schema',
+				'pnpm test:release'
+			])
 		);
-		const validation = workflow.indexOf('- run: pnpm validate');
-		const migrations = workflow.indexOf('- run: pnpm test:d1-schema');
 
-		expect(validation).toBeGreaterThan(-1);
-		expect(migrations).toBeGreaterThan(validation);
+		const jobs = [...workflow.slice(workflow.indexOf('\njobs:')).matchAll(/^ {2}(\w+):$/gm)].map(
+			([, job]) => job
+		);
+		const awaited = workflow.match(/^ {4}needs: \[(.+)\]$/m)?.[1]?.split(', ') ?? [];
+		expect([...awaited, 'validate'].toSorted()).toEqual(jobs.toSorted());
 	});
 
 	test('keeps the cookie security override in pnpm workspace configuration and lockfile', async () => {

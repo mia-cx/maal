@@ -17,6 +17,7 @@ import {
 	sealSlotIdentity,
 	taggedErrorResponse
 } from '$lib/server/auth-slots';
+import { rememberConnectIdentity } from '$lib/server/mcp/oauth/consent.js';
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = async (event) => {
@@ -48,6 +49,20 @@ export const GET: RequestHandler = async (event) => {
 				await adapter.revoke(session.sessionId);
 				throw cause;
 			}
+		}
+
+		if (flow.purpose === 'connect-agent') {
+			await rememberConnectIdentity(
+				event.cookies,
+				{
+					requestId: flow.authSlotId,
+					userId: session.user.id,
+					email: session.user.email,
+					expiresAt: flow.expiresAt
+				},
+				config.cookiePassword
+			);
+			redirect(303, flow.returnTo);
 		}
 
 		const slotId = flow.authSlotId;

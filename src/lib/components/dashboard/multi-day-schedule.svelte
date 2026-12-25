@@ -15,7 +15,7 @@
 		addDays,
 		dateFromKey,
 		dateKey,
-		isoWeekNumber,
+		formatWeek,
 		startOfDay,
 		startOfWeek
 	} from './schedule-date';
@@ -24,7 +24,12 @@
 	import type { Meal, MealCheckInHandler, MealDropTarget } from './schedule-types';
 
 	const pageSize = 21;
-	const minDayColumnWidth = 160;
+	/** 10rem, so large text gets fewer days instead of meals over each other. */
+	const minDayColumnWidth =
+		10 *
+		(typeof document === 'undefined'
+			? 16
+			: parseFloat(getComputedStyle(document.documentElement).fontSize) || 16);
 	const trackpadInputActiveMs = 360;
 	const trackpadTailSnapIdleMs = 96;
 	const touchPanThresholdPx = 6;
@@ -134,10 +139,6 @@
 
 	const dayName = (date: Date): string =>
 		new Intl.DateTimeFormat('en', { weekday: 'long' }).format(date);
-	const fastScrollMonthFormatter = new Intl.DateTimeFormat('en', {
-		month: 'long',
-		year: 'numeric'
-	});
 	const mealsForDate = (date: Date): Meal[] => {
 		const key = dateKey(date);
 		return sortScheduledMeals(
@@ -155,7 +156,7 @@
 
 	const fastScrollGate = createFastScrollGate<Date>({
 		debugName: 'multi-day',
-		label: (date) => `Week ${isoWeekNumber(date)}, ${fastScrollMonthFormatter.format(date)}`,
+		label: formatWeek,
 		onOverlayChange: ({ visible, label }) => {
 			fastScrollOverlayVisible = visible;
 			fastScrollOverlayLabel = label;
@@ -387,6 +388,15 @@
 		if (!snapTimeout) return;
 		clearTimeout(snapTimeout);
 		snapTimeout = undefined;
+	};
+
+	/** Keeps the week with the Tab key. A snap that still runs would pull it back to the last day. */
+	const followFocus = (event: FocusEvent) => {
+		if (!(event.target instanceof Element) || !event.target.matches(':focus-visible')) return;
+		clearPendingSnap();
+		cancelProgrammaticScroll();
+		suppressAnchorUpdate = false;
+		event.target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 	};
 
 	const clearTouchInput = () => {
@@ -745,6 +755,7 @@
 			role="region"
 			aria-label={m.app_multi_day_schedule()}
 			onscroll={handleScroll}
+			onfocusin={followFocus}
 			onpointerdown={startDragScroll}
 			onpointermove={dragScroll}
 			onpointerup={stopDragScroll}

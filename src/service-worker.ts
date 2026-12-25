@@ -2,6 +2,7 @@
 
 import { build, files, prerendered, version } from '$service-worker';
 
+import { untranslatedAddress } from '$lib/language.js';
 import { isServiceWorkerCommand } from '$lib/pwa/messages.js';
 
 const worker = self as unknown as ServiceWorkerGlobalScope;
@@ -20,7 +21,7 @@ const installAssets = [...new Set([...build, ...shellFiles])];
  */
 const critical = import.meta.env.VITE_MAAL_CRITICAL_UPDATE === 'true';
 const excludedPath =
-	/^\/(?:api\/(?:auth|auth-slots|billing|households\/[^/]+\/invites|sync|recipes\/import|mcp)|mcp)(?:\/|$)/;
+	/^\/(?:api\/(?:auth|auth-slots|billing|households\/[^/]+\/invites|sync|recipes\/import|mcp)|mcp|authorize)(?:\/|$)/;
 
 const absoluteRequest = (path: string): Request =>
 	new Request(new URL(path, worker.location.origin), { credentials: 'same-origin' });
@@ -114,7 +115,13 @@ worker.addEventListener('fetch', (event) => {
 	}
 
 	if (request.mode === 'navigate') {
-		event.respondWith(networkFirst(request, SHELL_CACHE, SHELL_URL));
+		// The stored page only finds its scripts at an address without a language, like the server's.
+		const untranslated = untranslatedAddress(url);
+		event.respondWith(
+			untranslated
+				? fetch(request).catch(() => Response.redirect(untranslated.href, 307))
+				: networkFirst(request, SHELL_CACHE, SHELL_URL)
+		);
 		return;
 	}
 

@@ -7,10 +7,11 @@
 		readUnseenRejections,
 		type RejectionNotice
 	} from '$lib/client/sync/rejections.js';
+	import NoticeCard from '$lib/components/notice-card.svelte';
 	import { Button } from '$lib/components/ui/button/index.js';
+	import * as m from '$lib/paraglide/messages.js';
 
-	const visibleMessages = 3;
-
+	/** Says which of this person's changes the server refused, one after the other. */
 	let { database }: { database: MaalDatabase } = $props();
 
 	let notices = $state<RejectionNotice[]>([]);
@@ -24,42 +25,30 @@
 		return () => subscription.unsubscribe();
 	});
 
-	const shown = $derived(notices.slice(0, visibleMessages));
-	const hiddenCount = $derived(notices.length - shown.length);
+	const dismiss = (dismissed: readonly RejectionNotice[]) =>
+		void markRejectionsSeen(
+			database,
+			dismissed.map(({ mutationId }) => mutationId)
+		);
 </script>
 
-{#if notices.length > 0}
-	<aside
-		class="fixed right-3 bottom-3 z-[100] grid w-[min(24rem,calc(100vw-1.5rem))] gap-3 rounded-xl border bg-popover p-3 text-popover-foreground shadow-lg"
-		aria-live="polite"
+{#if notices[0]}
+	{@const notice = notices[0]}
+	<NoticeCard
+		title={m.notice_change_not_saved()}
+		count={notices.length}
 		data-testid="sync-rejection-notice"
 	>
-		<div class="grid gap-1">
-			<p class="text-sm font-medium">
-				{notices.length === 1 ? 'Change not saved' : `${notices.length} changes not saved`}
-			</p>
-			{#each shown as notice (notice.mutationId)}
-				<p class="text-xs text-muted-foreground">{notice.message}</p>
-			{/each}
-			{#if hiddenCount > 0}
-				<p class="text-xs text-muted-foreground">
-					{hiddenCount === 1
-						? '1 more change wasn’t saved.'
-						: `${hiddenCount} more changes weren’t saved.`}
-				</p>
+		<p>{notice.message}</p>
+		{#snippet actions()}
+			<Button variant="secondary" size="sm" onclick={() => dismiss([notice])}>
+				{m.notice_dismiss()}
+			</Button>
+			{#if notices.length > 1}
+				<Button variant="ghost" size="sm" onclick={() => dismiss(notices)}>
+					{m.notice_dismiss_all()}
+				</Button>
 			{/if}
-		</div>
-		<!-- Dismissing marks only the shown messages, so the hidden ones show next. -->
-		<Button
-			variant="outline"
-			size="sm"
-			onclick={() =>
-				void markRejectionsSeen(
-					database,
-					shown.map(({ mutationId }) => mutationId)
-				)}
-		>
-			Dismiss
-		</Button>
-	</aside>
+		{/snippet}
+	</NoticeCard>
 {/if}

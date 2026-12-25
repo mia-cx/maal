@@ -5,6 +5,7 @@
 	let {
 		ref = $bindable(null),
 		class: className,
+		children,
 		...restProps
 	}: CommandPrimitive.ListProps = $props();
 </script>
@@ -13,8 +14,11 @@
 	bind:ref
 	data-slot="command-list"
 	class={cn(
-		'no-scrollbar max-h-72 scroll-py-1 outline-none overflow-x-hidden overflow-y-auto',
+		'max-h-72 min-h-0 scroll-py-1 overflow-x-hidden overflow-y-auto outline-none',
 		className
 	)}
 	{...restProps}
-/>
+>
+	<!-- The viewport links the search field to its options, so screen readers follow the highlight. -->
+	<CommandPrimitive.Viewport>{@render children?.()}</CommandPrimitive.Viewport>
+</CommandPrimitive.List>

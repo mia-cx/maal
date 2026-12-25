@@ -1,5 +1,7 @@
 <script lang="ts">
+	import { browser } from '$app/environment';
 	import * as m from '$lib/paraglide/messages';
+	import { textScale } from '$lib/components/text-scale';
 	import {
 		createFastScrollGate,
 		createGridSnapper,
@@ -17,15 +19,19 @@
 		addMonths,
 		dateFromKey,
 		dateKey,
+		formatMonth,
 		startOfDay,
-		startOfWeek
+		startOfWeek,
+		weekdayNames
 	} from './schedule-date';
 	import { sortScheduledMeals } from './schedule-ordering';
 	import type { Meal, MealCheckInHandler, MealDropTarget } from './schedule-types';
-	import { scheduleDaysFor } from './schedule-types';
 
 	const pageSizeWeeks = 6;
 	const visibleWeekCount = 5;
+	/** Room for the day's number and one meal. */
+	const minWeekRowHeight = 104;
+	const scale = browser ? textScale() : 1;
 	const trackpadInputActiveMs = 360;
 	const trackpadTailSnapIdleMs = 96;
 	const touchPanThresholdPx = 6;
@@ -126,10 +132,6 @@
 
 	const dayName = (date: Date): string =>
 		new Intl.DateTimeFormat('en', { weekday: 'long' }).format(date);
-	const fastScrollMonthFormatter = new Intl.DateTimeFormat('en', {
-		month: 'long',
-		year: 'numeric'
-	});
 	const mealsForDate = (date: Date): Meal[] => {
 		const key = dateKey(date);
 		return sortScheduledMeals(
@@ -147,7 +149,7 @@
 
 	const fastScrollGate = createFastScrollGate<Date>({
 		debugName: 'monthly',
-		label: (date) => fastScrollMonthFormatter.format(date),
+		label: formatMonth,
 		onOverlayChange: ({ visible, label }) => {
 			fastScrollOverlayVisible = visible;
 			fastScrollOverlayLabel = label;
@@ -241,7 +243,9 @@
 		return key ? dateFromKey(key) : undefined;
 	};
 
-	const weekRowHeight = $derived(Math.max(104, contentHeight / visibleWeekCount || 104));
+	const weekRowHeight = $derived(
+		Math.max(minWeekRowHeight * scale, contentHeight / visibleWeekCount || 0)
+	);
 	const rowHeight = (): number => weekRowHeight;
 
 	const loadMoreWeeks = () => {
@@ -362,6 +366,18 @@
 		if (!snapTimeout) return;
 		clearTimeout(snapTimeout);
 		snapTimeout = undefined;
+	};
+
+	/**
+	 * Keeps the month with the Tab key. A snap that still runs would pull it back, and so would the
+	 * next one if only the day's number were in view, so the whole week comes along.
+	 */
+	const followFocus = (event: FocusEvent) => {
+		if (!(event.target instanceof Element) || !event.target.matches(':focus-visible')) return;
+		clearPendingSnap();
+		cancelProgrammaticScroll();
+		suppressAnchorUpdate = false;
+		event.target.closest('[data-week-start]')?.scrollIntoView({ block: 'nearest' });
 	};
 
 	const clearTouchInput = () => {
@@ -667,9 +683,9 @@
 
 <div class="@container/month flex h-full min-w-0 flex-col overflow-hidden px-1 md:px-3">
 	<div class="grid grid-cols-[repeat(7,minmax(0,1fr))]">
-		{#each scheduleDaysFor(weekStartsOn) as day (day)}
+		{#each weekdayNames(weekStartsOn) as day (day)}
 			<div
-				class="min-w-0 py-2 text-center text-[0.8125rem] font-semibold text-muted-foreground @min-[49rem]/month:pl-3.5 @min-[49rem]/month:text-left"
+				class="min-w-0 py-2 text-center text-[min(0.8125rem,5vw)] font-semibold text-muted-foreground @min-[49rem]/month:pl-3.5 @min-[49rem]/month:text-left"
 			>
 				{day}
 			</div>
@@ -683,6 +699,7 @@
 			role="region"
 			aria-label={m.app_monthly_schedule()}
 			onscroll={handleScroll}
+			onfocusin={followFocus}
 			onpointerdown={startDragScroll}
 			onpointermove={dragScroll}
 			onpointerup={stopDragScroll}

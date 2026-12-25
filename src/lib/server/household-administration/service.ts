@@ -75,6 +75,7 @@ export class HouseholdAdministrationService {
 
 		let membership: IdentityMembership | null = null;
 		let createdMembership = false;
+		const asked = await this.repository.storedMemberships(household.id);
 		try {
 			membership = await this.identity.findMembership(household.id, input.actor.workosUserId);
 			if (!membership) {
@@ -94,6 +95,7 @@ export class HouseholdAdministrationService {
 				workosUserId: input.actor.workosUserId,
 				householdId: household.id,
 				membership: membership!,
+				asked,
 				settings: input.request,
 				now: this.now()
 			});
@@ -133,6 +135,7 @@ export class HouseholdAdministrationService {
 			const invite = await this.repository.inviteByCodeHash(codeHash);
 			if (!invite) throw new HouseholdAdministrationError({ code: 'invite_invalid' });
 
+			const asked = await this.repository.storedMemberships(invite.household_id);
 			let existing: IdentityMembership | null;
 			try {
 				existing = await this.identity.findMembership(
@@ -143,7 +146,7 @@ export class HouseholdAdministrationService {
 				throw asHouseholdAdministrationError(cause, 'workos_unavailable');
 			}
 			if (existing) {
-				await this.repository.projectMembership(existing, this.now());
+				await this.repository.projectMembership(existing, asked, this.now());
 				return this.loadProjectionWithoutPriorIntersection(
 					input.actor.workosUserId,
 					await this.identityHousehold(invite.household_id),
@@ -172,7 +175,7 @@ export class HouseholdAdministrationService {
 			}
 
 			try {
-				await this.repository.projectMembership(membership!, this.now());
+				await this.repository.projectMembership(membership!, asked, this.now());
 			} catch (cause) {
 				await this.compensate(
 					[
@@ -253,6 +256,7 @@ export class HouseholdAdministrationService {
 	}): Promise<Membership> {
 		return this.repository.withMembershipMutationLock(input.householdId, async () => {
 			await this.requireIntersection(input.actor, input.householdId, 'households:write');
+			const asked = await this.repository.storedMemberships(input.householdId);
 			const [target, members] = await Promise.all([
 				this.identityMembership(input.membershipId),
 				this.identityMemberships(input.householdId)
@@ -276,7 +280,7 @@ export class HouseholdAdministrationService {
 				throw new HouseholdAdministrationError({ code: 'last_admin' });
 			}
 			if (target.roleSlug === input.roleSlug) {
-				await this.repository.projectMembership(target, this.now());
+				await this.repository.projectMembership(target, asked, this.now());
 				return (await this.repository.membershipById(target.id))!;
 			}
 
@@ -287,7 +291,7 @@ export class HouseholdAdministrationService {
 				throw asHouseholdAdministrationError(cause, 'workos_unavailable');
 			}
 			try {
-				await this.repository.projectMembership(updated, this.now());
+				await this.repository.projectMembership(updated, asked, this.now());
 			} catch (cause) {
 				await this.compensate(
 					[
@@ -386,11 +390,12 @@ export class HouseholdAdministrationService {
 		identityHousehold: IdentityHousehold,
 		actorMembership: IdentityMembership
 	): Promise<HouseholdAdministrationProjection> {
+		const asked = await this.repository.storedMemberships(identityHousehold.id);
 		const members = await this.identityMemberships(identityHousehold.id);
 		if (!members.some(({ id }) => id === actorMembership.id)) {
 			throw new HouseholdAdministrationError({ code: 'membership_inactive' });
 		}
-		await this.repository.projectMemberships(identityHousehold.id, members, this.now());
+		await this.repository.projectMemberships(members, asked, this.now());
 		const [storedHousehold, invites, identities] = await Promise.all([
 			this.repository.household(identityHousehold.id),
 			this.repository.invites(identityHousehold.id),
@@ -404,12 +409,15 @@ export class HouseholdAdministrationService {
 				this.repository.membership(identityHousehold.id, workosUserId)
 			)
 		);
-		const memberProjections = projectedMemberships.map((membership, index) => {
-			if (!membership) {
-				throw new HouseholdAdministrationError({ code: 'projection_write_failed' });
-			}
-			return { membership, user: identities[index]! };
-		});
+		const memberProjections = projectedMemberships
+			.map((membership, index) => {
+				if (!membership) {
+					throw new HouseholdAdministrationError({ code: 'projection_write_failed' });
+				}
+				return { membership, user: identities[index]! };
+			})
+			// Someone can leave after WorkOS made the list. Devices take whoever is missing as gone.
+			.filter(({ membership }) => membership.status === 'active');
 		const actor = memberProjections.find(
 			({ membership }) => membership.workosUserId === actorUserId
 		)?.membership;
@@ -555,14 +563,15 @@ export class HouseholdAdministrationService {
 		} catch (cause) {
 			await this.compensate(
 				[
-					() =>
-						this.identity
-							.createMembership({
-								householdId: target.householdId,
-								workosUserId: target.workosUserId,
-								roleSlug: target.roleSlug
-							})
-							.then((restored) => this.repository.projectMembership(restored, this.now()))
+					async () => {
+						const asked = await this.repository.storedMemberships(target.householdId);
+						const restored = await this.identity.createMembership({
+							householdId: target.householdId,
+							workosUserId: target.workosUserId,
+							roleSlug: target.roleSlug
+						});
+						await this.repository.projectMembership(restored, asked, this.now());
+					}
 				],
 				cause
 			);

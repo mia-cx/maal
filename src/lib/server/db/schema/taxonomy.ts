@@ -220,6 +220,8 @@ export const userFoodPreferences = sqliteTable(
 		foodId: text('food_id')
 			.notNull()
 			.references(() => foods.id, { onDelete: 'cascade' }),
+		/** The name of a food that a household keeps to itself. It outlives that household (spec §4.3). */
+		foodName: text('food_name'),
 		preference: text('preference', { enum: foodPreferenceValues }).notNull(),
 		reason: text('reason'),
 		...mutableColumns()

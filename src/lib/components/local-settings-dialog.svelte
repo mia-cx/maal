@@ -19,8 +19,6 @@
 		activeHouseholdKey,
 		clearProfilePin,
 		lockProfile,
-		ProfilePinFormatInvalid,
-		ProfilePinRequired,
 		setProfilePin,
 		switchActiveProfile
 	} from '$lib/client/local/profiles.js';
@@ -28,12 +26,16 @@
 	import AccountDeletionSection from '$lib/components/settings/account-deletion-section.svelte';
 	import AccountSettingsSection from '$lib/components/settings/account-settings-section.svelte';
 	import BillingSettingsSection from '$lib/components/settings/billing-settings-section.svelte';
+	import LanguageSetting from '$lib/components/settings/language-setting.svelte';
 	import { mcpKeyErrorMessage, mcpKeyLabelError } from '$lib/components/settings/mcp-key-errors.js';
 	import McpSettingsSection from '$lib/components/settings/mcp-settings-section.svelte';
+	import { pinChangeErrorMessage } from '$lib/components/settings/pin-errors.js';
 	import SecuritySettingsSection from '$lib/components/settings/security-settings-section.svelte';
 	import SettingsCategoryNav from '$lib/components/settings/settings-category-nav.svelte';
-	import SettingsSectionHeading from '$lib/components/settings/settings-section-heading.svelte';
 	import DeleteConfirmDialog from '$lib/components/delete-confirm-dialog.svelte';
+	import EmptyPlace from '$lib/components/empty-place.svelte';
+	import SignInPlace from '$lib/components/sign-in-place.svelte';
+	import { Button } from '$lib/components/ui/button/index.js';
 	import * as Dialog from '$lib/components/ui/dialog/index.js';
 	import type { BillingCapability } from '$lib/domain/billing/contracts.js';
 	import * as m from '$lib/paraglide/messages';
@@ -85,6 +87,8 @@
 		mcpPaidAccess: false,
 		transferCandidates: []
 	});
+	let viewLoaded = $state(false);
+	let categoryNav = $state<HTMLElement | null>(null);
 	let navigationError = $state<string | null>(null);
 	let lastSettingsUrlParam = $state<string | null>(null);
 	let categoryNavigationRequestId = 0;
@@ -244,6 +248,7 @@
 					: Promise.resolve());
 			}
 			view = next;
+			viewLoaded = true;
 			if (mcpKeyHouseholdIds.length === 0 && next.mcpHouseholds[0]) {
 				mcpKeyHouseholdIds = [next.mcpHouseholds[0].id];
 			}
@@ -276,6 +281,12 @@
 
 	$effect(() => {
 		const raw = page.url.searchParams.get('settings');
+		if (!raw && lastSettingsUrlParam) {
+			// A link in the settings, or the back button, went to another screen.
+			lastSettingsUrlParam = null;
+			open = false;
+			return;
+		}
 		const category = settingsCategoryFromParam(raw);
 		if (!category || raw === lastSettingsUrlParam) return;
 		activeCategory = category;
@@ -283,9 +294,16 @@
 		lastSettingsUrlParam = raw;
 	});
 
+	// However the settings close, a new key and the words about it go. That includes a key that only
+	// arrives after they closed: nobody would expect it on the screen later.
+	$effect(() => {
+		if (open || !createdMcpKey) return;
+		createdMcpKey = null;
+		mcpMessage = null;
+	});
+
 	$effect(() => {
 		if (open || !lastSettingsUrlParam) return;
-		createdMcpKey = null;
 		const nextUrl = new URL(page.url);
 		nextUrl.searchParams.delete('settings');
 		lastSettingsUrlParam = null;
@@ -306,7 +324,7 @@
 			profileError =
 				profile.lockPolicy === 'pin'
 					? 'Open this locked profile from the sidebar and enter its PIN.'
-					: 'This profile could not be opened.';
+					: m.app_profile_could_not_open();
 		} finally {
 			switchingProfileId = null;
 		}
@@ -323,12 +341,7 @@
 			currentPin = '';
 			securityMessage = done;
 		} catch (cause) {
-			securityError =
-				cause instanceof ProfilePinFormatInvalid
-					? 'Use four to eight numbers for the profile PIN.'
-					: cause instanceof ProfilePinRequired
-						? 'Enter the current PIN.'
-						: 'The current PIN did not match.';
+			securityError = pinChangeErrorMessage(cause);
 		} finally {
 			securityBusy = false;
 		}
@@ -346,8 +359,14 @@
 
 	const lockActiveProfile = async () => {
 		if (!view.activeProfile) return;
-		await lockProfile(database, view.activeProfile.profileId);
-		open = false;
+		securityMessage = null;
+		securityError = null;
+		try {
+			await lockProfile(database, view.activeProfile.profileId);
+			open = false;
+		} catch (cause) {
+			securityError = pinChangeErrorMessage(cause);
+		}
 	};
 
 	const loadMcpKeys = async (force = false) => {
@@ -446,10 +465,12 @@
 
 	const copyCreatedMcpKey = async () => {
 		if (!createdMcpKey) return;
+		mcpError = null;
 		try {
 			await navigator.clipboard.writeText(createdMcpKey);
 			mcpMessage = 'Copied MCP key.';
 		} catch {
+			mcpMessage = null;
 			mcpError = 'Could not copy the MCP key. Select and copy it manually.';
 		}
 	};
@@ -461,19 +482,24 @@
 
 	const revokeMcpAccessKey = async () => {
 		if (!view.activeProfile || !mcpKeyToRevoke) return;
-		const keyId = mcpKeyToRevoke.id;
+		const { id: keyId, label, signedIn } = mcpKeyToRevoke;
 		revokingMcpKeyId = keyId;
 		mcpError = null;
 		try {
 			await revokeMcpKey(database, view.activeProfile.profileId, keyId);
-			mcpKeys = mcpKeys.map((key) =>
-				key.id === keyId ? { ...key, revokedAt: new Date().toISOString() } : key
-			);
+			mcpKeys = signedIn
+				? mcpKeys.filter((key) => key.id !== keyId)
+				: mcpKeys.map((key) =>
+						key.id === keyId ? { ...key, revokedAt: new Date().toISOString() } : key
+					);
 			mcpRevokeOpen = false;
 			mcpKeyToRevoke = null;
-			mcpMessage = 'MCP key revoked.';
+			mcpMessage = signedIn ? m.settings_agent_disconnected({ label }) : 'MCP key revoked.';
 		} catch (cause) {
-			mcpError = mcpKeyErrorMessage(cause, m.settings_mcp_key_could_not_revoke);
+			mcpError = mcpKeyErrorMessage(
+				cause,
+				signedIn ? m.settings_agent_could_not_disconnect : m.settings_mcp_key_could_not_revoke
+			);
 		} finally {
 			revokingMcpKeyId = null;
 		}
@@ -481,29 +507,61 @@
 </script>
 
 <Dialog.Root bind:open>
+	<!-- One size for every category, so nothing jumps between them. A phone gives it the whole screen. -->
 	<Dialog.Content
-		class="max-h-[min(36rem,calc(100svh-2rem))] gap-0 overflow-hidden p-0 sm:max-w-3xl"
+		class="flex h-dvh max-h-none max-w-none flex-col gap-0 overflow-hidden rounded-none p-0 sm:max-w-none md:h-[min(42rem,calc(100svh-3rem))] md:w-[calc(100%-3rem)] md:max-w-4xl md:flex-row md:rounded-surface"
+		onOpenAutoFocus={(event) => {
+			event.preventDefault();
+			categoryNav?.querySelector<HTMLElement>('[aria-current]')?.focus();
+		}}
+		onCloseAutoFocus={(event) => {
+			// The menu item that opened the settings is gone. Its menu, or the way to it, is still there.
+			event.preventDefault();
+			const menu = document.querySelector<HTMLElement>('[data-profile-menu]');
+			(menu ?? document.querySelector<HTMLElement>('[data-sidebar="trigger"]'))?.focus();
+		}}
 	>
-		<div
-			class="grid max-h-[min(36rem,calc(100svh-2rem))] min-h-[26rem] overflow-hidden md:grid-cols-[12rem_minmax(0,1fr)]"
-		>
+		<div bind:this={categoryNav} class="shrink-0 md:w-60 md:overflow-y-auto">
+			<!-- As tall as the close button's place, so the two line up. -->
+			<Dialog.Title class="flex h-19 items-center px-5 text-2xl md:px-7">
+				{m.settings_settings()}
+			</Dialog.Title>
 			<SettingsCategoryNav
 				{activeCategory}
 				{categories}
 				onchoose={(category) => void chooseCategory(category)}
 			/>
-			<section class="min-h-0 overflow-y-auto p-4">
-				<SettingsSectionHeading category={activeCategoryDetails} />
-				{#if navigationError}<p class="mb-4 text-xs text-destructive">{navigationError}</p>{/if}
+		</div>
+		<section class="flex min-h-0 min-w-0 flex-1 flex-col">
+			<!-- On a phone the pill above already says it. -->
+			<h2 class="flex h-19 shrink-0 items-center px-6 pr-16 text-2xl tracking-tight max-md:sr-only">
+				{activeCategoryDetails.label()}
+			</h2>
+			<div
+				class="grid min-h-0 flex-1 grid-cols-1 content-start gap-12 overflow-y-auto px-5 pt-5 pb-10 md:px-6 md:pt-2"
+			>
+				{#if navigationError}
+					<p class="text-sm text-destructive" role="alert">{navigationError}</p>
+				{/if}
 
-				{#if activeCategory === 'account'}
-					<AccountSettingsSection
-						profiles={view.profiles}
-						activeProfileId={view.activeProfile?.profileId ?? null}
-						busyProfileId={switchingProfileId}
-						error={profileError}
-						onswitch={switchProfile}
-					/>
+				{#if !viewLoaded}
+					<!-- Reading this device takes a moment. Nothing is said about it. -->
+				{:else if !view.activeProfile && activeCategory !== 'account'}
+					<SignInPlace title={m.settings_sign_in_first()} {database} class="self-center" />
+				{:else if activeCategory === 'account'}
+					{#if view.profiles.length === 0}
+						<SignInPlace title={m.settings_sign_in_first()} {database} />
+					{:else}
+						<AccountSettingsSection
+							profiles={view.profiles}
+							activeProfileId={view.activeProfile?.profileId ?? null}
+							busyProfileId={switchingProfileId}
+							error={profileError}
+							{addProfileHref}
+							onswitch={switchProfile}
+						/>
+					{/if}
+					<LanguageSetting />
 					{#if view.activeProfile && view.activeSlot}
 						<AccountDeletionSection
 							{database}
@@ -512,7 +570,7 @@
 							signInHref={reauthHref}
 						/>
 					{/if}
-				{:else if activeCategory === 'security'}
+				{:else if activeCategory === 'security' && view.activeProfile}
 					<SecuritySettingsSection
 						profile={view.activeProfile}
 						slot={view.activeSlot}
@@ -522,7 +580,6 @@
 						message={securityMessage}
 						error={securityError}
 						{reauthHref}
-						{addProfileHref}
 						onsavepin={savePin}
 						onremovepin={removePin}
 						onlock={lockActiveProfile}
@@ -561,15 +618,9 @@
 							{createMcpAccessKey}
 						/>
 					{:else}
-						<div class="grid max-w-lg gap-3 text-sm">
-							<p class="text-xs text-muted-foreground">
-								MCP needs an active Maal plan on at least one household. Free local meal planning
-								stays available.
-							</p>
-							<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-							<a class="w-fit text-xs font-medium underline underline-offset-4" href="/subscribe"
-								>See Maal plans</a
-							>
+						<div class="grid justify-items-start gap-5">
+							<p class="max-w-prose text-base text-pretty">{m.settings_mcp_needs_a_plan()}</p>
+							<Button href={resolve('/subscribe')}>{m.billing_see_plans()}</Button>
 						</div>
 					{/if}
 				{:else if activeCategory === 'billing'}
@@ -582,26 +633,37 @@
 							workosUserId={view.activeProfile.workosUserId}
 							localOnly={view.activeHousehold.localOnly}
 							transferCandidates={view.transferCandidates}
-							showHeading={false}
 						/>
 					{:else}
-						<p class="text-xs text-muted-foreground">Choose a local profile and household first.</p>
+						<EmptyPlace title={m.settings_billing_needs_household()} class="self-center">
+							<Button href={`${resolve('/household')}?create=1`}>{m.app_create_household()}</Button>
+						</EmptyPlace>
 					{/if}
 				{/if}
-			</section>
-		</div>
+			</div>
+		</section>
 	</Dialog.Content>
 </Dialog.Root>
 
 <DeleteConfirmDialog
 	bind:open={mcpRevokeOpen}
-	title="Revoke MCP key?"
-	description={mcpKeyToRevoke
-		? `Clients using “${mcpKeyToRevoke.label}” will lose access immediately.`
-		: 'Clients using this MCP key will lose access immediately.'}
-	confirmLabel="Revoke key"
-	confirmingLabel="Revoking…"
-	cancelLabel="Keep key"
+	{...mcpKeyToRevoke?.signedIn
+		? {
+				title: m.settings_disconnect_agent_title({ label: mcpKeyToRevoke.label }),
+				description: m.settings_disconnect_agent_description({ label: mcpKeyToRevoke.label }),
+				confirmLabel: m.settings_disconnect(),
+				confirmingLabel: m.settings_disconnecting(),
+				cancelLabel: m.settings_keep_connected()
+			}
+		: {
+				title: 'Revoke MCP key?',
+				description: mcpKeyToRevoke
+					? `Clients using “${mcpKeyToRevoke.label}” will lose access immediately.`
+					: 'Clients using this MCP key will lose access immediately.',
+				confirmLabel: 'Revoke key',
+				confirmingLabel: 'Revoking…',
+				cancelLabel: 'Keep key'
+			}}
 	busy={Boolean(revokingMcpKeyId)}
 	error={mcpError}
 	onconfirm={revokeMcpAccessKey}

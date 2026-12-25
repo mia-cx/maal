@@ -17,7 +17,12 @@ import {
 	isAllowedHouseholdConflictGroup
 } from '$lib/sync/household-entities.js';
 
-import { ServerSyncBootstrapRequired, ServerSyncMalformedRequest } from './errors.js';
+import {
+	RECIPE_VERSION_PENDING,
+	ServerSyncBootstrapRequired,
+	ServerSyncMalformedRequest,
+	ServerSyncUnavailable
+} from './errors.js';
 import {
 	householdReconciliationInstructions,
 	type HouseholdSyncRepository
@@ -54,6 +59,42 @@ const assertMutation = (
 	}
 };
 
+/** Commits the mutations of one push or backfill in order, and returns their receipts. */
+const commitMutations = async (
+	repository: HouseholdSyncRepository,
+	householdId: string,
+	actorUserId: string,
+	request: HouseholdPushRequest | HouseholdBackfillRequest,
+	mode: 'live' | 'backfill',
+	now: () => Date
+): Promise<MutationReceipt[]> => {
+	const receipts: MutationReceipt[] = [];
+	// A request arrives once, whatever else D1 gets while its changes are committed.
+	const receivedAt = now().toISOString();
+	for (const mutation of request.mutations) assertMutation(householdId, actorUserId, mutation);
+	for (const mutation of request.mutations) {
+		try {
+			receipts.push(
+				await repository.commit({
+					householdId,
+					actorUserId,
+					deviceId: request.deviceId,
+					mutation,
+					mode,
+					receivedAt
+				})
+			);
+		} catch (error) {
+			// It gets no receipt, so the device sends it again later. The version may take long, and
+			// nothing else in the request depends on this check-in.
+			if (!(error instanceof ServerSyncUnavailable) || error.code !== RECIPE_VERSION_PENDING) {
+				throw error;
+			}
+		}
+	}
+	return receipts;
+};
+
 export const pullHouseholdSync = async (
 	repository: HouseholdSyncRepository,
 	householdId: string,
@@ -85,20 +126,14 @@ export const pushHouseholdSync = async (
 	request: HouseholdPushRequest,
 	now: () => Date = () => new Date()
 ): Promise<HouseholdPushResponse> => {
-	const receipts: MutationReceipt[] = [];
-	for (const mutation of request.mutations) assertMutation(householdId, actorUserId, mutation);
-	for (const mutation of request.mutations) {
-		receipts.push(
-			await repository.commit({
-				householdId,
-				actorUserId,
-				deviceId: request.deviceId,
-				mutation,
-				mode: 'live',
-				receivedAt: now().toISOString()
-			})
-		);
-	}
+	const receipts = await commitMutations(
+		repository,
+		householdId,
+		actorUserId,
+		request,
+		'live',
+		now
+	);
 	const state = await repository.readScopeState(householdId);
 	return {
 		protocolVersion: CURRENT_PROTOCOL_VERSION,
@@ -142,20 +177,14 @@ export const backfillHouseholdSync = async (
 	request: HouseholdBackfillRequest,
 	now: () => Date = () => new Date()
 ): Promise<HouseholdBackfillResponse> => {
-	const receipts: MutationReceipt[] = [];
-	for (const mutation of request.mutations) assertMutation(householdId, actorUserId, mutation);
-	for (const mutation of request.mutations) {
-		receipts.push(
-			await repository.commit({
-				householdId,
-				actorUserId,
-				deviceId: request.deviceId,
-				mutation,
-				mode: 'backfill',
-				receivedAt: now().toISOString()
-			})
-		);
-	}
+	const receipts = await commitMutations(
+		repository,
+		householdId,
+		actorUserId,
+		request,
+		'backfill',
+		now
+	);
 	const state = await repository.readScopeState(householdId);
 	const lastMutation = request.mutations.at(-1);
 	return {
