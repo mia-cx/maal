@@ -1034,7 +1034,6 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 	}
 
 	async pull(householdId: string, after: number, limit: number): Promise<HouseholdServerSyncPage> {
-		const state = await scopeState(this.database, householdId);
 		const rows = (
 			await this.database
 				.prepare(
@@ -1045,6 +1044,8 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 				.bind(householdId, after, limit + 1)
 				.all<ChangeRow>()
 		).results;
+		// Read the floor after the rows, so it covers any change the nightly cleanup removed meanwhile.
+		const state = await scopeState(this.database, householdId);
 		const hasMore = rows.length > limit;
 		const selected = rows.slice(0, limit);
 		return {
