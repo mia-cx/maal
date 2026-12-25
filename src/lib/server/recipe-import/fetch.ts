@@ -143,9 +143,8 @@ export const fetchRecipePage = async (
 	for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects += 1) {
 		const controller = new AbortController();
 		const timeout = setTimeout(() => controller.abort(), timeoutMs);
-		let response: Response;
 		try {
-			response = await fetcher(url, {
+			const response = await fetcher(url, {
 				redirect: 'manual',
 				signal: controller.signal,
 				headers: {
@@ -153,6 +152,18 @@ export const fetchRecipePage = async (
 					'user-agent': 'Maal recipe importer/1.0'
 				}
 			});
+			if (response.status >= 300 && response.status < 400) {
+				const location = response.headers.get('location');
+				if (!location) throw new RecipeImportFetchError('fetch_failed');
+				if (redirects === MAX_REDIRECTS) {
+					throw new RecipeImportFetchError('too_many_redirects');
+				}
+				url = assertPublicRecipeUrl(new URL(location, url).toString());
+				continue;
+			}
+			if (!response.ok) throw new RecipeImportFetchError('fetch_failed');
+			// Read the body before the timer clears: a host can also stall after its headers.
+			return { html: await readLimitedText(response, maxBytes), finalUrl: url.toString() };
 		} catch (cause) {
 			if (cause instanceof RecipeImportFetchError) throw cause;
 			if (controller.signal.aborted) throw new RecipeImportFetchError('timeout');
@@ -160,17 +171,6 @@ export const fetchRecipePage = async (
 		} finally {
 			clearTimeout(timeout);
 		}
-		if (response.status >= 300 && response.status < 400) {
-			const location = response.headers.get('location');
-			if (!location) throw new RecipeImportFetchError('fetch_failed');
-			if (redirects === MAX_REDIRECTS) {
-				throw new RecipeImportFetchError('too_many_redirects');
-			}
-			url = assertPublicRecipeUrl(new URL(location, url).toString());
-			continue;
-		}
-		if (!response.ok) throw new RecipeImportFetchError('fetch_failed');
-		return { html: await readLimitedText(response, maxBytes), finalUrl: url.toString() };
 	}
 	throw new RecipeImportFetchError('too_many_redirects');
 };
