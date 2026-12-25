@@ -120,7 +120,7 @@
 	"plan_cook": "Hvem laver mad",
 	"plan_unassigned": "Ingen endnu",
 	"plan_meal_name": "Måltidets navn",
-	"plan_adjusted": "Justeret:",
+	"plan_in_your_household": "I din husstand:",
 	"plan_week_number": "Uge {number}",
 	"plan_serves": "Personer",
 	"plan_ingredients_are_not_saved_yet": "Ingen ingredienser",
