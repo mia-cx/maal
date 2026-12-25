@@ -1,13 +1,17 @@
 import { Schema } from 'effect';
 import { derived, writable, type Readable } from 'svelte/store';
 
-import { catalogReady, type MaalDatabase } from '$lib/client/local/database.js';
+import { catalogReady, unitsReady, type MaalDatabase } from '$lib/client/local/database.js';
 import { createDecodedLiveQuery } from '$lib/client/local/live-query.js';
 import { activeHouseholdKey, signedOutAuthSlotId } from '$lib/client/local/profiles.js';
 import { addFood, addUnit, type UnitSize } from '$lib/client/taxonomy/add-entries.js';
 import type { TaxonomyCommandContext } from '$lib/client/taxonomy/commands.js';
-import { TaxonomyOptionsSchema } from '$lib/client/taxonomy/display-overrides.js';
-import { loadTaxonomyOptions, type TaxonomyOption } from '$lib/client/taxonomy/queries.js';
+import { FoodOptionsSchema, UnitOptionsSchema } from '$lib/client/taxonomy/display-overrides.js';
+import {
+	loadFoodOptions,
+	loadUnitOptions,
+	type TaxonomyOption
+} from '$lib/client/taxonomy/queries.js';
 import { hasCachedPermission } from '$lib/domain/household/permissions.js';
 
 interface NewEntry {
@@ -24,7 +28,10 @@ export interface IngredientCatalog {
 	readonly sizeUnits: readonly TaxonomyOption[];
 	/** Whether the person is in a household that can keep an entry to itself. */
 	readonly canKeep: boolean;
-	/** Each saves the entry and returns its ID. Null until a profile is open. */
+	/**
+	 * Each saves the entry and returns its ID. Null until a profile is open and there are foods or
+	 * units to pick from: someone could otherwise add "flour" again.
+	 */
 	readonly addFood: ((entry: NewEntry) => Promise<string>) | null;
 	readonly addUnit: ((entry: NewEntry) => Promise<string>) | null;
 }
@@ -39,18 +46,23 @@ const EMPTY: IngredientCatalog = {
 	addUnit: null
 };
 
-const ViewSchema = Schema.NullOr(
-	Schema.Struct({
-		profileId: Schema.String,
-		workosUserId: Schema.String,
-		householdId: Schema.NullOr(Schema.String),
-		locale: Schema.String,
-		options: TaxonomyOptionsSchema
-	})
-);
+/** Who picks: the active profile, in the household it has open, or '' without one. */
+const ReaderSchema = Schema.Struct({
+	profileId: Schema.String,
+	workosUserId: Schema.String,
+	householdId: Schema.String,
+	canKeep: Schema.Boolean,
+	locale: Schema.String
+});
+type Reader = typeof ReaderSchema.Type;
+const isSameReader = Schema.equivalence(ReaderSchema);
 
-/** The active profile, the household it can keep entries in, if any, and what it can pick. */
-const readView = async (database: MaalDatabase): Promise<unknown> => {
+const viewOf = <A>(options: Schema.Schema<A>) =>
+	Schema.NullOr(Schema.Struct({ reader: ReaderSchema, options }));
+const UnitsViewSchema = viewOf(UnitOptionsSchema);
+const FoodsViewSchema = viewOf(FoodOptionsSchema);
+
+const readReader = async (database: MaalDatabase): Promise<Reader | null> => {
 	const activeId = (await database.uiState.get('activeProfileId'))?.value;
 	const profile = typeof activeId === 'string' ? await database.profiles.get(activeId) : undefined;
 	if (!profile) return null;
@@ -64,47 +76,88 @@ const readView = async (database: MaalDatabase): Promise<unknown> => {
 				.equals([household.householdId, workosUserId])
 				.first()
 		: undefined;
-	const locale = household?.locale ?? profile.locale;
 	return {
 		profileId,
 		workosUserId,
+		householdId: household?.householdId ?? '',
 		// Keeping an entry changes the household. Sync stops for someone who sends what they may not.
-		householdId: hasCachedPermission(membership, 'meals:write') ? membership!.householdId : null,
-		locale,
-		options: await loadTaxonomyOptions(database, {
-			workosUserId,
-			householdId: household?.householdId ?? '',
-			locale
-		})
+		canKeep: hasCachedPermission(membership, 'meals:write'),
+		locale: household?.locale ?? profile.locale
 	};
 };
 
-const toCatalog = (database: MaalDatabase, view: typeof ViewSchema.Type): IngredientCatalog => {
-	if (view === null) return EMPTY;
-	const { profileId, workosUserId, householdId, locale, options } = view;
+/** Calls `show` with what the active reader can pick, once it is `ready`, and after each change. */
+const follow = <A>(
+	database: MaalDatabase,
+	{
+		ready,
+		schema,
+		load,
+		show
+	}: {
+		ready: (database: MaalDatabase) => Promise<void>;
+		schema: Schema.Schema<A | null>;
+		load: (database: MaalDatabase, reader: Reader) => Promise<unknown>;
+		show: (view: A | null) => void;
+	}
+): (() => void) => {
+	let stopped = false;
+	let stop = () => {};
+	void ready(database).then(() => {
+		if (stopped) return;
+		stop = createDecodedLiveQuery<A | null>({
+			database,
+			schema,
+			initialValue: null,
+			query: async () => {
+				const reader = await readReader(database);
+				return reader && { reader, options: await load(database, reader) };
+			}
+		}).subscribe(show);
+	});
+	return () => {
+		stopped = true;
+		stop();
+	};
+};
+
+const toCatalog = (
+	database: MaalDatabase,
+	units: typeof UnitsViewSchema.Type,
+	foods: typeof FoodsViewSchema.Type
+): IngredientCatalog => {
+	if (units === null) return EMPTY;
+	const { reader, options } = units;
+	// After a switch of household, one of the two arrives first.
+	const foodOptions =
+		foods !== null && isSameReader(foods.reader, reader) ? foods.options.foodOptions : [];
 	const context = async (): Promise<TaxonomyCommandContext> => {
-		const slot = await database.authSlots.where('profileId').equals(profileId).first();
+		const slot = await database.authSlots.where('profileId').equals(reader.profileId).first();
 		const device = await database.meta.get('deviceId');
 		return {
 			database,
-			authSlotId: slot?.authSlotId ?? signedOutAuthSlotId(profileId),
+			authSlotId: slot?.authSlotId ?? signedOutAuthSlotId(reader.profileId),
 			originDeviceId: String(device?.value)
 		};
 	};
 	const entry = ({ name, householdOnly }: NewEntry) => ({
 		name,
-		locale,
-		submittedByUserId: workosUserId,
-		keptBy: householdOnly ? householdId : null
+		locale: reader.locale,
+		submittedByUserId: reader.workosUserId,
+		keptBy: householdOnly && reader.canKeep ? reader.householdId : null
 	});
 	return {
-		locale,
-		foods: options.foodOptions,
+		locale: reader.locale,
+		foods: foodOptions,
 		units: options.ingredientUnitOptions,
 		sizeUnits: options.sizeUnitOptions,
-		canKeep: householdId !== null,
-		addFood: async (added) => addFood(await context(), entry(added)),
-		addUnit: async (added) => addUnit(await context(), { ...entry(added), size: added.size })
+		canKeep: reader.canKeep,
+		addFood:
+			foodOptions.length === 0 ? null : async (added) => addFood(await context(), entry(added)),
+		addUnit:
+			options.ingredientUnitOptions.length === 0
+				? null
+				: async (added) => addUnit(await context(), { ...entry(added), size: added.size })
 	};
 };
 
@@ -112,28 +165,38 @@ const boundDatabase = writable<MaalDatabase | null>(null);
 
 /**
  * Follows the active profile and household of the bound database. It reads the whole catalog, so it
- * does so only while an editor subscribes. It stays empty until the shipped foods are installed:
- * someone could otherwise add "flour" again.
+ * does so only while an editor subscribes. The units come first, because the foods can take seconds
+ * to install.
  */
 export const ingredientCatalogStore: Readable<IngredientCatalog> = derived(
 	boundDatabase,
 	(database, set) => {
 		set(EMPTY);
 		if (database === null) return;
-		let stop: (() => void) | null = null;
-		let stopped = false;
-		void catalogReady(database).then(() => {
-			if (stopped) return;
-			stop = createDecodedLiveQuery({
-				database,
-				schema: ViewSchema,
-				initialValue: null,
-				query: () => readView(database)
-			}).subscribe((view) => set(toCatalog(database, view)));
+		let units: typeof UnitsViewSchema.Type = null;
+		let foods: typeof FoodsViewSchema.Type = null;
+		const show = () => set(toCatalog(database, units, foods));
+		const stopUnits = follow(database, {
+			ready: unitsReady,
+			schema: UnitsViewSchema,
+			load: loadUnitOptions,
+			show: (view) => {
+				units = view;
+				show();
+			}
+		});
+		const stopFoods = follow(database, {
+			ready: catalogReady,
+			schema: FoodsViewSchema,
+			load: loadFoodOptions,
+			show: (view) => {
+				foods = view;
+				show();
+			}
 		});
 		return () => {
-			stopped = true;
-			stop?.();
+			stopUnits();
+			stopFoods();
 		};
 	},
 	EMPTY

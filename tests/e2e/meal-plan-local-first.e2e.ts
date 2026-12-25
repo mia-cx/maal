@@ -1,5 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
+import { isSlotRead } from './slot-reads';
+
 const resetDatabase = async () => {
 	await new Promise<void>((resolve, reject) => {
 		const request = indexedDB.deleteDatabase('maal-v2:production');
@@ -256,6 +258,10 @@ const planRecipeOn = async (page: Page, date: string) => {
 	const targetDay = page.locator(`[data-meal-drop-date="${date}"]`).first();
 	await dragTo(page, recipeCard, targetDay);
 	await expect(targetDay).toContainText('Gingery chicken rice bowls');
+	// The day shows the meal before it is saved, and a reload in between would lose it.
+	await expect
+		.poll(async () => (await readStore(page, 'meals')).some((meal) => meal.date === date))
+		.toBe(true);
 	return { targetDay };
 };
 
@@ -305,7 +311,9 @@ test('plans while offline and reloads from Dexie without content API requests', 
 			path: url.pathname,
 			resourceType: request.resourceType()
 		});
-		if (/^\/(?:api|mcp)(?:\/|$)/.test(url.pathname)) d1CapableRequests.push(request.url());
+		if (/^\/(?:api|mcp)(?:\/|$)/.test(url.pathname) && !isSlotRead(request)) {
+			d1CapableRequests.push(request.url());
+		}
 	});
 	await page.setViewportSize({ width: 1280, height: 820 });
 	await seed(page);

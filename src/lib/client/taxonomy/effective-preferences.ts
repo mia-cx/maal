@@ -1,7 +1,7 @@
 import { showsInHousehold } from '$lib/client/local/catalog-usage.js';
 import { catalogReady, type MaalDatabase } from '$lib/client/local/database.js';
 import { regionalUnitsFor } from '$lib/domain/taxonomy/regional-units.js';
-import type { FoodWeight, UnitAlias } from '$lib/domain/taxonomy/schema.js';
+import type { CatalogRow, FoodWeight, UnitAlias } from '$lib/domain/taxonomy/schema.js';
 import type { RecipeCatalog } from '$lib/recipes/source-normalization.js';
 import { localeRank, normalizedAlias } from '$lib/taxonomy/aliases.js';
 import type { EffectiveTaxonomyPreferences, FoodMeasures } from '$lib/taxonomy/preferences.js';
@@ -53,6 +53,7 @@ export const loadEffectiveTaxonomyPreferences = async (
 	}: { workosUserId: string; householdId: string; locale: string }
 ): Promise<EffectiveTaxonomyPreferences> => {
 	const showsHere = showsInHousehold(householdId);
+	const activeHere = <T extends CatalogRow>(rows: readonly T[]) => active(rows).filter(showsHere);
 	const [
 		memberships,
 		units,
@@ -66,10 +67,11 @@ export const loadEffectiveTaxonomyPreferences = async (
 		tastes
 	] = await Promise.all([
 		database.memberships.where('householdId').equals(householdId).toArray(),
-		database.units.filter(showsHere).toArray().then(active),
-		database.unitAliases.filter(showsHere).toArray().then(active),
-		database.foods.filter(showsHere).toArray().then(active),
-		database.foodWeights.filter(showsHere).toArray(),
+		// Filtering in the database reads one row at a time, which is slow for this many.
+		database.units.toArray().then(activeHere),
+		database.unitAliases.toArray().then(activeHere),
+		database.foods.toArray().then(activeHere),
+		database.foodWeights.toArray().then((rows) => rows.filter(showsHere)),
 		database.userUnitDisplayPreferences.where({ workosUserId }).toArray().then(active),
 		database.householdUnitDisplayPreferences.where({ householdId }).toArray().then(active),
 		database.userFoodDisplayPreferences.where({ workosUserId }).toArray().then(active),
@@ -153,9 +155,13 @@ export const loadEffectiveTaxonomyPreferences = async (
 			}
 		)
 	);
-	const foodAliases = await database.foodAliases.bulkGet(
-		[...chosenFoods.values()].map(({ preferredFoodAliasId }) => preferredFoodAliasId ?? '')
-	);
+	// Even an empty read of the food names waits for the batch that is installing.
+	const foodAliases =
+		chosenFoods.size === 0
+			? []
+			: await database.foodAliases.bulkGet(
+					[...chosenFoods.values()].map(({ preferredFoodAliasId }) => preferredFoodAliasId ?? '')
+				);
 	const foodNameById = new Map(
 		foodAliases.flatMap((row) =>
 			row && row.deletedAt === null && showsHere(row) ? [[row.id, row.alias]] : []

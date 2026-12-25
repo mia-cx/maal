@@ -13,27 +13,14 @@ interface NewEntry {
 	readonly keptBy: string | null;
 }
 
-/** Runs one gesture's writes in one transaction, so nothing is left without its name. */
-const together = <T>({ database }: TaxonomyCommandContext, add: () => Promise<T>): Promise<T> =>
-	database.transaction(
-		'rw',
-		[
-			database.units,
-			database.unitAliases,
-			database.foods,
-			database.foodAliases,
-			database.foodWeights,
-			database.outbox
-		],
-		add
-	);
-
-/** Adds a food and its first name, and returns the food's ID. */
+/** Adds a food and its first name together, and returns the food's ID. */
 export const addFood = (
 	context: TaxonomyCommandContext,
 	{ name, locale, ...owner }: NewEntry
-): Promise<string> =>
-	together(context, async () => {
+): Promise<string> => {
+	const { units, unitAliases, foods, foodAliases, outbox } = context.database;
+	const tables = [units, unitAliases, foods, foodAliases, outbox];
+	return context.database.transaction('rw', tables, async () => {
 		const noMeasure = { defaultMeasureUnitId: null, defaultMeasureBaseUnitId: null };
 		const food = await submitCatalogRow(context, 'food', {
 			...owner,
@@ -52,6 +39,7 @@ export const addFood = (
 		});
 		return food.id;
 	});
+};
 
 /** How much one of a new unit is: 1 mug is 300 milliliters. */
 export interface UnitSize {
@@ -60,14 +48,15 @@ export interface UnitSize {
 }
 
 /**
- * Adds a unit and its first name, and returns the unit's ID. Without a size it is a family of its
- * own, so it never converts.
+ * Adds a unit and its first name together, and returns the unit's ID. Without a size it is a family
+ * of its own, so it never converts. It leaves the foods alone, so it is quick while they install.
  */
 export const addUnit = (
 	context: TaxonomyCommandContext,
 	{ name, locale, size, ...owner }: NewEntry & { readonly size: UnitSize | null }
-): Promise<string> =>
-	together(context, async () => {
+): Promise<string> => {
+	const { units, unitAliases, outbox } = context.database;
+	return context.database.transaction('rw', [units, unitAliases, outbox], async () => {
 		const id = uuidv7();
 		const measure = size === null ? undefined : await context.database.units.get(size.unitId);
 		if (size !== null && !measure) {
@@ -97,6 +86,7 @@ export const addUnit = (
 		});
 		return id;
 	});
+};
 
 /** Adds another name for a food or unit. */
 export const addName = async (

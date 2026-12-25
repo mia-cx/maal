@@ -5,7 +5,9 @@ import type {
 	BillingProjectionEnvelope,
 	StripeSubscriptionStatus
 } from '$lib/domain/billing/contracts.js';
+import type { PlanGrant } from '$lib/domain/billing/grants.js';
 
+import { effectiveGrant } from './entitlement.js';
 import { BillingConflictError, TrialUnavailableError } from './errors.js';
 import { listMaalPrices } from './pricing.js';
 import type {
@@ -104,6 +106,8 @@ export const loadBillingProjection = async (input: {
 	productId: string;
 	householdId: string;
 	workosUserId: string;
+	/** The actor's WorkOS metadata grant; see `BillingActor.billingGrant`. */
+	billingGrant: PlanGrant | undefined;
 	now: string;
 }): Promise<BillingProjectionEnvelope> => {
 	const [subscription, availability, prices] = await Promise.all([
@@ -133,6 +137,7 @@ export const loadBillingProjection = async (input: {
 	return {
 		schemaVersion: 1,
 		capability,
+		planGrant: effectiveGrant(input.billingGrant, deletion?.state ?? null),
 		prices,
 		trialAvailable: !alreadySubscribed && availability === 'available',
 		trialUnavailableReason: alreadySubscribed

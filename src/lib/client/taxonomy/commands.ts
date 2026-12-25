@@ -141,18 +141,31 @@ const validateDraft = async (
 	}
 };
 
+/** The kinds whose rows never name a food. */
+const namesOnlyUnits: ReadonlySet<TaxonomyEditableEntityKind> = new Set([
+	'unit',
+	'unitAlias',
+	'userUnitDisplayPreference',
+	'householdUnitDisplayPreference'
+]);
+
 /**
  * What a household keeps to itself stays there: only its own rows and preferences may name it, or
  * that name would reach other people. Someone's personal preferences are theirs alone, so they may.
  */
 const requireOwnHousehold = async (
 	database: MaalDatabase,
+	kind: TaxonomyEditableEntityKind,
 	row: Record<string, unknown>
 ): Promise<void> => {
 	if (typeof row.workosUserId === 'string') return;
 	const named = new Set<string>();
 	collectCatalogIds(row, named);
-	for (const store of ['units', 'unitAliases', 'foods', 'foodAliases'] as const) {
+	// Even an empty read of the foods waits for the batch that is installing.
+	const mayName = namesOnlyUnits.has(kind)
+		? (['units', 'unitAliases'] as const)
+		: (['units', 'unitAliases', 'foods', 'foodAliases'] as const);
+	for (const store of mayName) {
 		for (const other of await database.table(store).bulkGet([...named])) {
 			if (typeof other?.householdId === 'string' && other.householdId !== row.householdId) {
 				invariant('Only the household that keeps a food or unit can say something about it.');
@@ -200,7 +213,7 @@ export const upsertTaxonomyRecord = async <K extends TaxonomyEditableEntityKind>
 		await requireEditable(context.database, kind, id, scope);
 	}
 	await validateDraft(context.database, kind, row);
-	await requireOwnHousehold(context.database, row);
+	await requireOwnHousehold(context.database, kind, row);
 
 	const result = await executeLocalCommand(context.database, {
 		authSlotId: context.authSlotId,

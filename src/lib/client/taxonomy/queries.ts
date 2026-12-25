@@ -19,7 +19,7 @@ export interface TaxonomyOption {
 	of?: string;
 }
 
-export interface TaxonomyOptions {
+export interface UnitOptions {
 	weightPresetOptions: readonly TaxonomyOption[];
 	volumePresetOptions: readonly TaxonomyOption[];
 	temperaturePresetOptions: readonly TaxonomyOption[];
@@ -30,27 +30,19 @@ export interface TaxonomyOptions {
 	ingredientUnitOptions: readonly TaxonomyOption[];
 	/** The volumes and weights this person uses, to say how much a new unit is. */
 	sizeUnitOptions: readonly TaxonomyOption[];
+}
+
+export interface FoodOptions {
 	foodOptions: readonly TaxonomyOption[];
 	foodAliasOptions: readonly TaxonomyOption[];
 }
 
-export const emptyTaxonomyOptions = (): TaxonomyOptions => ({
-	weightPresetOptions: [],
-	volumePresetOptions: [],
-	temperaturePresetOptions: [],
-	baseUnitOptions: [],
-	unitAliasOptions: [],
-	measureUnitOptions: [],
-	ingredientUnitOptions: [],
-	sizeUnitOptions: [],
-	foodOptions: [],
-	foodAliasOptions: []
-});
+type Ranks = ReturnType<typeof localeRank>;
 
 const bestByKey = <T extends { locale: string; scopeRank: number }, K>(
 	rows: readonly T[],
 	key: (row: T) => K,
-	ranks: Map<string, number>
+	ranks: Ranks
 ): Map<K, T> => {
 	const result = new Map<K, T>();
 	for (const row of [...rows].sort(byScopeAndLocale(ranks))) {
@@ -85,80 +77,85 @@ export const PRESET_BASE_UNIT_IDS: ReadonlySet<string> = new Set([
 	TEMPERATURE_FAMILY
 ]);
 
-export const loadTaxonomyOptions = async (
+type HouseholdReader = { workosUserId: string; householdId: string; locale: string };
+
+/** A saved name must be in a language this household reads, so names in others are no choice. */
+const isOffered =
+	(ranks: Ranks) =>
+	(row: { sourceDomain: string | null; locale: string }): boolean =>
+		row.sourceDomain === null && ranks.has(row.locale);
+
+/**
+ * The names of each food or unit: the one to show, and all to search by. A housemate can add one in
+ * another language, and any name says more than an ID.
+ */
+const namesOf = <T extends UnitAlias | FoodAlias>(
+	aliases: readonly T[],
+	idOf: (row: T) => string,
+	ranks: Ranks
+) => {
+	const names = aliases
+		// Shipped names come in every language, so the ones nobody here reads would only cost time.
+		.filter(
+			(row) => row.sourceDomain === null && (ranks.has(row.locale) || row.status === 'in_review')
+		)
+		.map((row) => ({
+			id: idOf(row),
+			alias: row.alias,
+			pluralAlias: row.pluralAlias,
+			locale: row.locale,
+			scopeRank: row.defaultForLocale ? 0 : 1
+		}));
+	const spoken = names.filter(({ locale }) => ranks.has(locale));
+	const inLanguage = bestByKey(spoken, ({ id }) => id, ranks);
+	const inAny = bestByKey(names, ({ id }) => id, ranks);
+	const all = Map.groupBy(spoken, ({ id }) => id);
+	return {
+		label: (id: string) => (inLanguage.get(id) ?? inAny.get(id))?.alias ?? labelFromId(id),
+		keywords: (id: string) =>
+			(all.get(id) ?? []).flatMap(({ alias, pluralAlias }) => [alias, pluralAlias ?? alias])
+	};
+};
+
+const byLabel = (left: TaxonomyOption, right: TaxonomyOption) =>
+	left.label.localeCompare(right.label);
+
+/** One option for each name of each food or unit. */
+const nameOptions = <T extends UnitAlias | FoodAlias>(
+	aliases: readonly T[],
+	idOf: (row: T) => string
+): TaxonomyOption[] =>
+	[...new Map(aliases.map((row) => [`${idOf(row)}\u0000${row.alias}`, row])).values()]
+		.map((row) => ({ value: row.alias, label: row.alias, of: idOf(row) }))
+		.toSorted(byLabel);
+
+/** The units people can pick. It reads no food names, so it is quick, also while they install. */
+export const loadUnitOptions = async (
 	database: MaalDatabase,
-	params: { workosUserId: string; householdId: string; locale: string }
-): Promise<TaxonomyOptions> => {
+	params: HouseholdReader
+): Promise<UnitOptions> => {
 	const effective = await loadEffectiveTaxonomyPreferences(database, params);
 	const ranks = localeRank(params.locale);
 	const usable = await usableInHousehold(database, params);
-	// A saved name must be in a language this household reads, so names in others are no choice.
-	const isOffered = ({ locale }: { locale: string }) => ranks.has(locale);
-	// Shipped names come in every language, so read only the names that can label something here.
-	const canLabel = (row: UnitAlias | FoodAlias) =>
-		row.sourceDomain === null && (isOffered(row) || row.status === 'in_review');
-	const [units, globalUnitAliases, foods, globalFoodAliases] = await Promise.all([
+	const [units, unitAliases] = await Promise.all([
 		database.units.toArray().then(usable),
-		database.unitAliases.filter(canLabel).toArray().then(usable),
-		database.foods
-			.filter((food) => food.mergedIntoId === null)
-			.toArray()
-			.then(usable),
-		database.foodAliases.filter(canLabel).toArray().then(usable)
+		database.unitAliases.toArray().then(usable)
 	]);
-	const offeredUnitAliases = globalUnitAliases.filter(isOffered);
-	/**
-	 * The names of each food or unit: the one to show, and all to search by. A housemate can add one
-	 * in another language, and any name says more than an ID.
-	 */
-	const namesOf = (
-		aliases: readonly Pick<UnitAlias, 'alias' | 'pluralAlias' | 'locale' | 'defaultForLocale'>[],
-		ids: readonly string[]
-	) => {
-		const names = aliases.map(({ alias, pluralAlias, locale, defaultForLocale }, index) => ({
-			id: ids[index]!,
-			alias,
-			pluralAlias,
-			locale,
-			scopeRank: defaultForLocale ? 0 : 1
-		}));
-		const spoken = names.filter(isOffered);
-		const inLanguage = bestByKey(spoken, ({ id }) => id, ranks);
-		const inAny = bestByKey(names, ({ id }) => id, ranks);
-		const all = Map.groupBy(spoken, ({ id }) => id);
-		return {
-			label: (id: string) => (inLanguage.get(id) ?? inAny.get(id))?.alias ?? labelFromId(id),
-			keywords: (id: string) =>
-				(all.get(id) ?? []).flatMap(({ alias, pluralAlias }) => [alias, pluralAlias ?? alias])
-		};
-	};
-	const unitNames = namesOf(
-		globalUnitAliases,
-		globalUnitAliases.map(({ unitId }) => unitId)
-	);
-	const foodNames = namesOf(
-		globalFoodAliases,
-		globalFoodAliases.map(({ foodId }) => foodId)
-	);
+	const offeredAliases = unitAliases.filter(isOffered(ranks));
+	const names = namesOf(unitAliases, ({ unitId }) => unitId, ranks);
 	const unitOption = ({ id, baseUnitId }: { id: string; baseUnitId: string }): TaxonomyOption => ({
 		value: id,
-		label: unitNames.label(id),
-		keywords: [...wordsOfId(id), ...wordsOfId(baseUnitId), ...unitNames.keywords(id)]
+		label: names.label(id),
+		keywords: [...wordsOfId(id), ...wordsOfId(baseUnitId), ...names.keywords(id)]
 	});
-	const byLabel = (left: TaxonomyOption, right: TaxonomyOption) =>
-		left.label.localeCompare(right.label);
 	const measureUnitOptions = units.map(unitOption).toSorted(byLabel);
-	const nameOptions = (names: readonly { alias: string; of: string }[]): TaxonomyOption[] =>
-		[...new Map(names.map((name) => [`${name.of}\u0000${name.alias}`, name])).values()]
-			.map(({ alias, of }) => ({ value: alias, label: alias, of }))
-			.toSorted(byLabel);
 	// The form shows the first option until someone picks one, so the units amounts already show in
 	// go first.
 	const preset = (baseUnitId: string) => {
 		const regional = effective.regionalUnits[baseUnitId] ?? [];
 		const order = (unitId: string) =>
 			regional.includes(unitId) ? regional.indexOf(unitId) : regional.length;
-		return offeredUnitAliases
+		return offeredAliases
 			.filter((alias) => alias.baseUnitId === baseUnitId)
 			.toSorted((left, right) => order(left.unitId) - order(right.unitId))
 			.map((alias) => ({ value: alias.alias, label: alias.alias }))
@@ -166,13 +163,6 @@ export const loadTaxonomyOptions = async (
 				(option, index, rows) => rows.findIndex(({ value }) => value === option.value) === index
 			);
 	};
-	const foodOptions = foods
-		.map(({ id }) => ({
-			value: id,
-			label: effective.foods[id]?.name ?? foodNames.label(id),
-			keywords: [...wordsOfId(id), ...foodNames.keywords(id)]
-		}))
-		.toSorted(byLabel);
 	const sizeUnitIds = new Set(
 		[VOLUME_FAMILY, WEIGHT_FAMILY].flatMap((family) => [
 			...(effective.unitChoices[family]?.unitIds ?? []),
@@ -190,9 +180,7 @@ export const loadTaxonomyOptions = async (
 				!PRESET_BASE_UNIT_IDS.has(unit.value) &&
 				units.some((row) => row.id === unit.value && row.id === row.baseUnitId)
 		),
-		unitAliasOptions: nameOptions(
-			offeredUnitAliases.map(({ alias, baseUnitId }) => ({ alias, of: baseUnitId }))
-		),
+		unitAliasOptions: nameOptions(offeredAliases, ({ baseUnitId }) => baseUnitId),
 		measureUnitOptions,
 		ingredientUnitOptions: measureUnitOptions.filter(({ value }) => {
 			const family = families.get(value);
@@ -201,10 +189,32 @@ export const loadTaxonomyOptions = async (
 		sizeUnitOptions: [...sizeUnitIds].flatMap((id) => {
 			const baseUnitId = families.get(id);
 			return baseUnitId === undefined ? [] : [unitOption({ id, baseUnitId })];
-		}),
-		foodOptions,
-		foodAliasOptions: nameOptions(
-			globalFoodAliases.filter(isOffered).map(({ alias, foodId }) => ({ alias, of: foodId }))
-		)
+		})
+	};
+};
+
+/** The foods people can pick. It reads thousands of names, so nothing else should wait for it. */
+export const loadFoodOptions = async (
+	database: MaalDatabase,
+	params: HouseholdReader
+): Promise<FoodOptions> => {
+	const effective = await loadEffectiveTaxonomyPreferences(database, params);
+	const ranks = localeRank(params.locale);
+	const usable = await usableInHousehold(database, params);
+	const [foods, foodAliases] = await Promise.all([
+		database.foods.toArray().then(usable),
+		database.foodAliases.toArray().then(usable)
+	]);
+	const names = namesOf(foodAliases, ({ foodId }) => foodId, ranks);
+	return {
+		foodOptions: foods
+			.filter((food) => food.mergedIntoId === null)
+			.map(({ id }) => ({
+				value: id,
+				label: effective.foods[id]?.name ?? names.label(id),
+				keywords: [...wordsOfId(id), ...names.keywords(id)]
+			}))
+			.toSorted(byLabel),
+		foodAliasOptions: nameOptions(foodAliases.filter(isOffered(ranks)), ({ foodId }) => foodId)
 	};
 };

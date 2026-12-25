@@ -384,7 +384,8 @@ export const endedMembershipIds = async (database: MaalDatabase): Promise<Readon
  * over every table. Someone who is a member again sees the live household, so the copy they kept
  * goes, and so does their earlier membership, which had another ID. Someone who was removed while no
  * member used this device still has the live rows as their snapshot, so they get their own copy
- * before those rows change again.
+ * before those rows change again. Those rows were frozen when they left, so the household loses its
+ * sync cursor: the next sync fetches everything again and keeps only edits that were never sent.
  */
 export const separateSnapshots = async (
 	database: MaalDatabase,
@@ -395,6 +396,9 @@ export const separateSnapshots = async (
 		({ status, workosUserId }) => status === 'active' && localUsers.has(workosUserId)
 	);
 	for (const { householdId, workosUserId, membershipId } of arriving) {
+		if (!(await hasActiveLocalMember(database, householdId))) {
+			await database.syncScopes.update(['household', householdId], { cursor: null });
+		}
 		await discardSnapshot(database, householdId, workosUserId);
 		await database.memberships
 			.where('[householdId+workosUserId]')

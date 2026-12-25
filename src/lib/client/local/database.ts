@@ -223,29 +223,34 @@ export const openMaalDatabase = async (
 	}
 };
 
-/** Few enough rows to write between two frames. */
-const SEED_BATCH_ROWS = 500;
+/** Everything someone saves during the install waits for the batch before it, several times over. */
+const SEED_BATCH_ROWS = 100;
 
-/**
- * Brings this device's catalog up to the one this version of the app ships. It writes in batches, so
- * the page stays responsive, and records the version last, so an interrupted install starts over.
- */
-export const installGlobalTaxonomySeed = async (database: MaalDatabase): Promise<void> => {
-	const installed = await database.meta.get('taxonomySeedVersion');
-	if (installed?.value === GLOBAL_TAXONOMY_SEED_VERSION) return;
+/** Writes in batches, so the page stays responsive. */
+const installRows = async <T>(table: Table<T, string>, rows: readonly T[]): Promise<void> => {
+	for (let start = 0; start < rows.length; start += SEED_BATCH_ROWS) {
+		await table.bulkPut(rows.slice(start, start + SEED_BATCH_ROWS));
+	}
+};
 
+const hasCurrentCatalog = async (database: MaalDatabase): Promise<boolean> =>
+	(await database.meta.get('taxonomySeedVersion'))?.value === GLOBAL_TAXONOMY_SEED_VERSION;
+
+const installUnits = async (database: MaalDatabase): Promise<void> => {
+	if (await hasCurrentCatalog(database)) return;
+	const seed = await import('$lib/domain/taxonomy/seed/units.js');
+	await installRows(database.units, seed.GLOBAL_UNIT_SEED);
+	await installRows(database.unitAliases, seed.GLOBAL_UNIT_ALIAS_SEED);
+};
+
+/** Call it after the units. It records the version last, so an interrupted install starts over. */
+const installFoods = async (database: MaalDatabase): Promise<void> => {
+	if (await hasCurrentCatalog(database)) return;
 	// The seed holds thousands of names, so a device downloads it only to install it.
 	const seed = await import('$lib/domain/taxonomy/global-seed.js');
-	const install = async <T>(table: Table<T, string>, rows: readonly T[]): Promise<void> => {
-		for (let start = 0; start < rows.length; start += SEED_BATCH_ROWS) {
-			await table.bulkPut(rows.slice(start, start + SEED_BATCH_ROWS));
-		}
-	};
-	await install(database.units, seed.GLOBAL_UNIT_SEED);
-	await install(database.unitAliases, seed.GLOBAL_UNIT_ALIAS_SEED);
-	await install(database.foods, seed.GLOBAL_FOOD_SEED);
-	await install(database.foodWeights, seed.GLOBAL_FOOD_WEIGHT_SEED);
-	await install(database.foodAliases, seed.GLOBAL_FOOD_ALIAS_SEED);
+	await installRows(database.foods, seed.GLOBAL_FOOD_SEED);
+	await installRows(database.foodWeights, seed.GLOBAL_FOOD_WEIGHT_SEED);
+	await installRows(database.foodAliases, seed.GLOBAL_FOOD_ALIAS_SEED);
 	await database.meta.put({
 		key: 'taxonomySeedVersion',
 		value: GLOBAL_TAXONOMY_SEED_VERSION,
@@ -253,21 +258,42 @@ export const installGlobalTaxonomySeed = async (database: MaalDatabase): Promise
 	});
 };
 
-const runningInstalls = new WeakMap<MaalDatabase, Promise<void>>();
+/** Brings this device's catalog up to the one this version of the app ships. */
+export const installGlobalTaxonomySeed = async (database: MaalDatabase): Promise<void> => {
+	await installUnits(database);
+	await installFoods(database);
+};
+
+type Install = { readonly units: Promise<void>; readonly catalog: Promise<void> };
+const runningInstalls = new WeakMap<MaalDatabase, Install>();
+
+/** Joins an install that is running, and retries one that failed. */
+const installInBackground = (database: MaalDatabase): Install => {
+	const running = runningInstalls.get(database);
+	if (running) return running;
+	const units = installUnits(database);
+	const install: Install = {
+		// `catalog` reports this failure too.
+		units: units.catch(() => undefined),
+		catalog: units
+			.then(() => installFoods(database))
+			.catch((error: unknown) => {
+				console.warn('The foods and units are not installed yet.', error);
+			})
+			.finally(() => runningInstalls.delete(database))
+	};
+	runningInstalls.set(database, install);
+	return install;
+};
 
 /**
  * Waits until the foods and units are on this device. Call it before anything that stores what it
- * found in the catalog: a recipe read too early would keep missing its foods. It joins an install
- * that is running and retries one that failed. Offline, it goes on with what is there.
+ * found in the catalog: a recipe read too early would keep missing its foods. Offline, it goes on
+ * with what is there.
  */
-export const catalogReady = (database: MaalDatabase): Promise<void> => {
-	const running = runningInstalls.get(database);
-	if (running) return running;
-	const installing = installGlobalTaxonomySeed(database)
-		.catch((error: unknown) => {
-			console.warn('The foods and units are not installed yet.', error);
-		})
-		.finally(() => runningInstalls.delete(database));
-	runningInstalls.set(database, installing);
-	return installing;
-};
+export const catalogReady = (database: MaalDatabase): Promise<void> =>
+	installInBackground(database).catalog;
+
+/** Like `catalogReady`, but does not wait for the foods, which take seconds on a slow phone. */
+export const unitsReady = (database: MaalDatabase): Promise<void> =>
+	installInBackground(database).units;

@@ -1,6 +1,6 @@
 import Dexie from 'dexie';
 import { uuidv7 } from 'uuidv7';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 
@@ -16,9 +16,16 @@ afterEach(async () => {
 	databases.length = 0;
 });
 
-const openSettings = async () => {
-	const database = await openMaalDatabase(`taxonomy-browser-${crypto.randomUUID()}`);
+const openSettings = async ({ foodsArrive = true } = {}) => {
+	const database = await openMaalDatabase(`taxonomy-browser-${crypto.randomUUID()}`, {
+		waitForCatalog: foodsArrive
+	});
 	databases.push(database);
+	if (!foodsArrive) {
+		vi.spyOn(database.foods, 'bulkPut').mockReturnValue(
+			Dexie.Promise.resolve(new Promise(() => {}))
+		);
+	}
 	const props = {
 		database,
 		authSlotId: 'slot-alice',
@@ -76,6 +83,20 @@ test('a name can stay in the household, and is shared unless someone says so', a
 	await expect(database.outbox.toArray()).resolves.toMatchObject([
 		{ scopeKind: 'household', scopeId: 'household_one', entityKind: 'unitAlias' }
 	]);
+});
+
+test('offers and saves units while the foods are still installing', async () => {
+	const { database, screen } = await openSettings({ foodsArrive: false });
+
+	await expect
+		.element(screen.getByTestId('weight-unit').getByRole('button'))
+		.toHaveTextContent('oz');
+	await screen.getByTestId('weight-unit').getByRole('button').click();
+	await page.getByText('lb', { exact: true }).click();
+	await screen.getByRole('button', { name: 'Save overrides' }).click();
+
+	await expect.poll(async () => database.householdUnitDisplayPreferences.count()).toBe(3);
+	await expect(database.foods.count()).resolves.toBe(0);
 });
 
 test('draws one focus ring around the whole search field, inside its own edges', async () => {

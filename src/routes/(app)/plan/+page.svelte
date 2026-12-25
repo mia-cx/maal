@@ -266,6 +266,7 @@
 
 	onMount(() => {
 		let subscription: { unsubscribe: () => void } | undefined;
+		let viewFailed = false;
 		void getBrowserDatabase()
 			.then((opened) => {
 				database = opened;
@@ -300,14 +301,18 @@
 					next: (nextView) => {
 						const previousScope = view ? `${view.profileId}:${view.householdId}` : null;
 						const nextScope = nextView ? `${nextView.profileId}:${nextView.householdId}` : null;
-						if (previousScope !== nextScope) {
+						const scopeChanged = previousScope !== nextScope;
+						if (scopeChanged) {
 							rangeMeals = noMeals;
 							renderedMealRange = null;
 						}
 						view = nextView;
-						error = null;
+						// Meals or schedule state that could not be read stay unread when only a profile changes.
+						if (scopeChanged || viewFailed || error !== readError) error = null;
+						viewFailed = false;
 					},
 					error: () => {
+						viewFailed = true;
 						error = readError;
 					}
 				});

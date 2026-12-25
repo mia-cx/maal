@@ -564,6 +564,13 @@ One Stripe Product is named `Maal`; weekly, monthly, and yearly Prices all grant
 webhooks and the D1 projection are canonical. A WorkOS entitlement named `maal` may mirror this state if the
 staging proof succeeds, but it is an optimization and never a correctness dependency.
 
+WorkOS metadata can grant the plan without Stripe, on an organization for every member of that household or on
+a user for that person only (`src/lib/domain/billing/grants.ts` lists the values). The Worker reads it live on
+every request and never stores it in D1. The device keeps a grant on the person's `authSlots` row, apart from
+the household's `billingCapabilities`, so profiles in one household never share a personal grant and a grant
+never hides who pays. It has no expiry there: a refused request removes it. A household being deleted gets no
+grant.
+
 The billing owner cannot leave an active household without transfer or cancellation. `active` and `trialing`
 enable remote service. `past_due` or intentional pause starts one continuous 30-day grace window, reset only
 after a successfully paid period. Other statuses disable remote service.
@@ -647,7 +654,9 @@ domain D1 tables, and rejects owner/audience mismatch. Mutation IDs make retries
 
 ### 8.3 Cost, scheduling, and backfill
 
-Local capability defaults to remote-disabled. Free profiles do not poll. Checkout or explicit plan refresh may
+Local capability defaults to remote-disabled. Free profiles do not poll. Opening a signed-in profile re-reads
+its slot once in the background, so household, role, and plan changes arrive without a new sign-in; a late
+answer never changes which profile is open. Checkout or explicit plan refresh may
 contact the Worker. Paid/stale profiles perform one reachability/status refresh at initial load, then sync
 responses maintain capability state; the Worker still checks every request.
 

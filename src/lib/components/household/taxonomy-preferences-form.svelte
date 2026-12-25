@@ -7,6 +7,7 @@
 		HouseholdTaxonomyEditorView,
 		SaveHouseholdDisplayOverridesInput
 	} from '$lib/client/taxonomy/display-overrides.js';
+	import type { FoodOptions } from '$lib/client/taxonomy/queries.js';
 	import {
 		TEMPERATURE_FAMILY,
 		VOLUME_FAMILY,
@@ -15,6 +16,7 @@
 
 	let {
 		view,
+		foods,
 		locale,
 		canManageHousehold,
 		saving = false,
@@ -22,6 +24,8 @@
 		onaddname
 	}: {
 		view: HouseholdTaxonomyEditorView;
+		/** Empty until the foods are installed. */
+		foods: FoodOptions;
 		locale: string;
 		canManageHousehold: boolean;
 		saving?: boolean;
@@ -95,7 +99,7 @@
 		);
 	const changed = $derived(currentValues() !== initialValues);
 	const applyView = (nextView: HouseholdTaxonomyEditorView) => {
-		const { displayOverrideRows: rows, taxonomyOptions: options } = nextView;
+		const { displayOverrideRows: rows, unitOptions: options } = nextView;
 		const persisted = serializeValues(
 			rows.preferredMassUnit ?? '',
 			rows.preferredVolumeUnit ?? '',
@@ -186,7 +190,7 @@
 						{locale}
 						canKeep
 						bind:value={preferredMassUnit}
-						options={view.taxonomyOptions.weightPresetOptions}
+						options={view.unitOptions.weightPresetOptions}
 						disabled={fieldDisabled}
 						placeholder={m.household_select_weight_unit()}
 						searchPlaceholder={m.household_search_units()}
@@ -200,7 +204,7 @@
 						{locale}
 						canKeep
 						bind:value={preferredVolumeUnit}
-						options={view.taxonomyOptions.volumePresetOptions}
+						options={view.unitOptions.volumePresetOptions}
 						disabled={fieldDisabled}
 						placeholder={m.household_select_volume_unit()}
 						searchPlaceholder={m.household_search_units()}
@@ -214,7 +218,7 @@
 						{locale}
 						canKeep
 						bind:value={preferredTemperatureUnit}
-						options={view.taxonomyOptions.temperaturePresetOptions}
+						options={view.unitOptions.temperaturePresetOptions}
 						disabled={fieldDisabled}
 						placeholder={m.household_select_temperature_unit()}
 						searchPlaceholder={m.household_search_units()}
@@ -230,7 +234,7 @@
 							{m.household_base_unit()}
 							<SearchCombobox
 								bind:value={override.baseUnit}
-								options={view.taxonomyOptions.baseUnitOptions}
+								options={view.unitOptions.baseUnitOptions}
 								disabled={fieldDisabled}
 								placeholder={m.household_base_unit_2()}
 								searchPlaceholder={m.household_search_units()}
@@ -243,7 +247,7 @@
 								{locale}
 								canKeep
 								bind:value={override.preferredUnitAlias}
-								options={view.taxonomyOptions.unitAliasOptions.filter(
+								options={view.unitOptions.unitAliasOptions.filter(
 									({ of }) => of === override.baseUnit
 								)}
 								disabled={fieldDisabled}
@@ -285,7 +289,7 @@
 							{m.household_base_food()}
 							<SearchCombobox
 								bind:value={override.baseFood}
-								options={view.taxonomyOptions.foodOptions}
+								options={foods.foodOptions}
 								disabled={fieldDisabled}
 								placeholder={m.household_base_food_2()}
 								searchPlaceholder={m.household_search_foods()}
@@ -298,20 +302,20 @@
 								{locale}
 								canKeep
 								bind:value={override.preferredFoodAlias}
-								options={view.taxonomyOptions.foodAliasOptions.filter(
-									({ of }) => of === override.baseFood
-								)}
+								options={foods.foodAliasOptions.filter(({ of }) => of === override.baseFood)}
 								disabled={fieldDisabled}
 								placeholder={m.household_alias_placeholder()}
 								searchPlaceholder={m.household_search_foods()}
-								onadd={override.baseFood ? addNameFor('food', override.baseFood) : undefined}
+								onadd={override.baseFood && foods.foodOptions.length > 0
+									? addNameFor('food', override.baseFood)
+									: undefined}
 							/>
 						</label>
 						<label class="grid min-w-0 gap-1 text-xs font-medium">
 							{m.household_measure_unit()}
 							<SearchCombobox
 								bind:value={override.preferredMeasureUnit}
-								options={view.taxonomyOptions.measureUnitOptions}
+								options={view.unitOptions.measureUnitOptions}
 								disabled={fieldDisabled}
 								placeholder={m.household_unit_placeholder()}
 								searchPlaceholder={m.household_search_units()}

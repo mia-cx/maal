@@ -593,8 +593,9 @@ describe('recovery archive reference closure', () => {
 			expect(archive.taxonomy.foods.map(({ id }) => id)).toEqual([foodId]);
 			const target = await restoreFresh(archive, exported.workosUserId);
 			// The importer can only sync a row that is their own, so another member's comes in as theirs.
-			const [imported] = await target.foods.toArray();
-			expect(imported?.submittedByUserId).toBe(exported.workosUserId);
+			const inReview = await target.foods.filter(({ status }) => status === 'in_review').toArray();
+			expect(inReview).toMatchObject([{ submittedByUserId: exported.workosUserId }]);
+			const [imported] = inReview;
 			const restored = (await target.recipes.toArray())[0]?.ingredients as { foodId: string }[];
 			if (exported.workosUserId === userId) expect(restored[0]?.foodId).toBe(imported?.id);
 		}

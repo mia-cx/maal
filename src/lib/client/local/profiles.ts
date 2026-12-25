@@ -236,23 +236,32 @@ export const readLockedActiveProfile = async (database: MaalDatabase): Promise<P
 /**
  * Called when the server rejects a slot's session. The slot's profile turns `reauthRequired` so the
  * switcher and settings offer Reauthenticate; local data stays usable (spec §4.1).
+ *
+ * Pass `verifiedAt`, the slot's `lastVerifiedAt` when the rejected request was sent, for an answer
+ * that may arrive late. A slot verified since then has a newer session that this rejection says
+ * nothing about: it stays, and the result is `false`.
  */
 export const markProfileReauthRequired = async (
 	database: MaalDatabase,
 	authSlotId: string,
-	/** Set when the server refused because the account is being deleted. */
-	accountRecoverableUntil?: UtcInstant
-): Promise<void> => {
-	await database.transaction('rw', database.profiles, database.authSlots, async () => {
+	refusal: {
+		readonly verifiedAt?: string | null;
+		/** Set when the server refused because the account is being deleted. */
+		readonly accountRecoverableUntil?: UtcInstant | undefined;
+	} = {}
+): Promise<boolean> =>
+	database.transaction('rw', database.profiles, database.authSlots, async () => {
+		const { verifiedAt, accountRecoverableUntil } = refusal;
 		const slot = await database.authSlots.get(authSlotId);
-		if (!slot) return;
+		if (!slot) return true;
+		if (verifiedAt !== undefined && slot.lastVerifiedAt !== verifiedAt) return false;
 		await database.authSlots.update(authSlotId, {
 			sessionState: 'reauthRequired',
 			...(accountRecoverableUntil ? { accountRecoverableUntil } : {})
 		});
 		await database.profiles.update(slot.profileId, { authState: 'reauthRequired' });
+		return true;
 	});
-};
 
 export const finalizeProfileSignOut = async (
 	database: MaalDatabase,

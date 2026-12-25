@@ -268,6 +268,10 @@ const dump = async (): Promise<Record<string, unknown[]>> =>
 		)
 	);
 
+/** The foods and names people added: the migrations also fill the catalog with the shipped ones. */
+const fromPeople = (rows: unknown[] | undefined) =>
+	(rows as { source: string }[]).filter(({ source }) => source === 'community');
+
 /** Every table with a value, JSON included, that names the user. */
 const tablesNaming = async (userId: string): Promise<string[]> =>
 	Object.entries(await dump())
@@ -377,7 +381,9 @@ describe('purging a deleted account', () => {
 		expect([...fakes.members.keys()]).toEqual([shared]);
 		const after = await dump();
 		expect(after.households).toMatchObject([{ household_id: shared, created_by_user_id: null }]);
-		expect(after.foods).toMatchObject([{ id: 'food_production', submitted_by_user_id: null }]);
+		expect(fromPeople(after.foods)).toMatchObject([
+			{ id: 'food_production', submitted_by_user_id: null }
+		]);
 		expect(after.household_invites).toMatchObject([{ id: 'invite', created_by_user_id: null }]);
 		// Bob's device was up to date, and still reloads the household without her.
 		await expect(pullShared(cursor)).rejects.toMatchObject({ _tag: 'SyncBootstrapRequired' });
@@ -484,12 +490,12 @@ describe('purging a deleted account', () => {
 		await purgeDeletedAccounts({ database, ...providers(), now: afterDeadline });
 
 		const { foods, food_aliases: names } = await dump();
-		expect(foods).toMatchObject([
+		expect(fromPeople(foods)).toMatchObject([
 			{ id: 'food_meal', submitted_by_user_id: null },
 			{ id: 'food_recipe', submitted_by_user_id: null },
 			{ id: 'food_version', submitted_by_user_id: null }
 		]);
-		expect(names).toMatchObject([
+		expect(fromPeople(names)).toMatchObject([
 			{ id: 'food_meal_name' },
 			{ id: 'food_recipe_name' },
 			{ id: 'food_version_name' }
@@ -641,6 +647,63 @@ describe('the 30 days before the purge', () => {
 		await expect((await pull()).json()).resolves.toMatchObject({
 			error: { code: 'no_active_household' }
 		});
+	});
+
+	test('end remote access for someone whose plan is a personal grant', async () => {
+		await addHousehold(solo, [alice]);
+		const granted = [
+			{
+				membershipId: `membership_${solo}_${alice}`,
+				householdId: solo,
+				householdName: solo,
+				roleSlug: 'admin',
+				permissions: ['households:write', 'recipes:read', 'meals:read'] as const,
+				billingGrant: 'personal' as const
+			}
+		];
+		listActiveMemberships.mockResolvedValue(granted);
+		const { key } = await new McpKeyRepository(database).create({
+			ownerUserId: alice,
+			label: 'Assistant',
+			preset: null,
+			grantMode: 'all',
+			scopes: ['meals:read']
+		});
+		const sync = async () =>
+			(
+				await handleUserSyncRequest(
+					slotEvent({
+						protocolVersion: 1,
+						deviceId,
+						audience: { kind: 'user', id: alice },
+						after: 0,
+						limit: 10
+					}),
+					'pull'
+				)
+			).status;
+		const mcp = () =>
+			authorizeMcpRequest({
+				request: new Request('https://maal.test/mcp', {
+					headers: { authorization: `Bearer ${key}` }
+				}),
+				environment: { DB: database } as Env,
+				membershipProvider: { listActiveMemberships: async () => granted }
+			});
+		const billing = () => requireBillingActor(slotEvent(), solo, null);
+		try {
+			expect(await sync()).toBe(200);
+			await expect(mcp()).resolves.toMatchObject({ ownerUserId: alice });
+			await expect(billing()).resolves.toMatchObject({ billingGrant: 'personal' });
+
+			await requestAccountDeletion(database, alice, requestedAt);
+
+			expect(await sync()).toBe(401);
+			await expect(mcp()).rejects.toMatchObject({ code: 'account_deletion_pending' });
+			await expect(billing()).rejects.toMatchObject({ reason: 'account_deletion_pending' });
+		} finally {
+			listActiveMemberships.mockResolvedValue([]);
+		}
 	});
 
 	test('end for good at the deadline', async () => {

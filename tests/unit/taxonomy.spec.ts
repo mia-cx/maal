@@ -4,7 +4,7 @@ import Dexie from 'dexie';
 import { Schema } from 'effect';
 import { get } from 'svelte/store';
 import { uuidv7 } from 'uuidv7';
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import { openMaalDatabase, type MaalDatabase } from '$lib/client/local/database.js';
 import {
@@ -17,7 +17,8 @@ import {
 	encodeTaxonomyRecord,
 	loadDisplayOverrideRows,
 	loadEffectiveTaxonomyPreferences,
-	loadTaxonomyOptions,
+	loadFoodOptions,
+	loadUnitOptions,
 	saveHouseholdDisplayOverrides,
 	submitCatalogRow,
 	upsertTaxonomyRecord,
@@ -34,6 +35,7 @@ import { GLOBAL_TAXONOMY_SEED_VERSION } from '$lib/domain/taxonomy/seed/version.
 import {
 	FoodAliasSchema,
 	HouseholdFoodDisplayPreferenceSchema,
+	type Food,
 	type TaxonomyEditableEntityKind
 } from '$lib/domain/taxonomy/schema.js';
 import { displayIngredients } from '$lib/recipes/ingredient-display.js';
@@ -727,7 +729,7 @@ describe('prototype display compatibility', () => {
 			householdId: 'household_one',
 			locale: 'en-US'
 		};
-		const { baseUnitOptions } = await loadTaxonomyOptions(database, params);
+		const { baseUnitOptions } = await loadUnitOptions(database, params);
 		const offered = baseUnitOptions.map(({ value }) => value);
 		expect(offered).toContain('each');
 		expect(offered).not.toContain('milliliters');
@@ -881,7 +883,7 @@ describe('prototype display compatibility', () => {
 		unbind();
 	});
 
-	test('nothing can be added before the shipped foods are there to pick', async () => {
+	test('a unit can be added while the foods install, and a food once they are there to pick', async () => {
 		const database = await openDatabase();
 		await database.profiles.put({
 			profileId: 'profile_alice',
@@ -898,19 +900,38 @@ describe('prototype display compatibility', () => {
 			authState: 'authenticated'
 		});
 		await database.uiState.put({ key: 'activeProfileId', value: 'profile_alice' });
-		// As on a device that opens an editor before the install is done.
+		// As on a device that opens an editor before the foods are installed.
 		await Promise.all([database.foods.clear(), database.foodAliases.clear()]);
 		await database.meta.delete('taxonomySeedVersion');
+		const downloaded = Promise.withResolvers<void>();
+		const install = database.foods.bulkPut.bind(database.foods);
+		vi.spyOn(database.foods, 'bulkPut').mockImplementation(((rows: Food[]) =>
+			Dexie.Promise.resolve(downloaded.promise).then(() =>
+				install(rows)
+			)) as typeof database.foods.bulkPut);
 		const unbind = bindIngredientCatalog(database);
+		const seen: IngredientCatalog[] = [];
+		const closeEditor = ingredientCatalogStore.subscribe((catalog) => seen.push(catalog));
 
-		const first = await new Promise<IngredientCatalog>((resolve) => {
-			const closeEditor = ingredientCatalogStore.subscribe((catalog) => {
-				if (catalog.addFood === null) return;
-				resolve(catalog);
-				queueMicrotask(() => closeEditor());
-			});
+		await expect.poll(() => get(ingredientCatalogStore).addUnit).not.toBeNull();
+		expect(get(ingredientCatalogStore)).toMatchObject({ foods: [], addFood: null });
+		// A batch of foods that is being written does not hold the unit up.
+		const written = Promise.withResolvers<void>();
+		const batch = database.transaction('rw', [database.foods, database.foodAliases], () =>
+			Dexie.waitFor(written.promise)
+		);
+		const mug = await get(ingredientCatalogStore).addUnit!({
+			name: 'mug',
+			householdOnly: false,
+			size: { quantity: 300, unitId: 'milliliters' }
 		});
+		written.resolve();
+		await batch;
+		await expect(database.units.get(mug)).resolves.toMatchObject({ status: 'in_review' });
 
+		downloaded.resolve();
+		await expect.poll(() => get(ingredientCatalogStore).addFood).not.toBeNull();
+		const first = seen.find(({ addFood }) => addFood !== null)!;
 		expect(first.foods).toContainEqual(
 			expect.objectContaining({
 				value: 'flour',
@@ -918,6 +939,7 @@ describe('prototype display compatibility', () => {
 				keywords: expect.arrayContaining(['flour'])
 			})
 		);
+		closeEditor();
 		unbind();
 	});
 
@@ -1002,7 +1024,7 @@ describe('prototype display compatibility', () => {
 		}
 		const offered = async (workosUserId: string, householdId: string) =>
 			(
-				await loadTaxonomyOptions(database, { workosUserId, householdId, locale: 'en-US' })
+				await loadFoodOptions(database, { workosUserId, householdId, locale: 'en-US' })
 			).foodOptions.map(({ value }) => value);
 
 		expect(await offered('user_bob', 'household_one')).toContain(food.id);
@@ -1021,7 +1043,7 @@ describe('prototype display compatibility', () => {
 	test('settings offer the units amounts already show in first', async () => {
 		const database = await openDatabase();
 		const firstChoices = async (locale: string) => {
-			const options = await loadTaxonomyOptions(database, {
+			const options = await loadUnitOptions(database, {
 				workosUserId: 'user_alice',
 				householdId: 'household_one',
 				locale
@@ -1037,7 +1059,7 @@ describe('prototype display compatibility', () => {
 	});
 
 	test('a Bokmål household gets the Norwegian names', async () => {
-		const { volumePresetOptions } = await loadTaxonomyOptions(await openDatabase(), {
+		const { volumePresetOptions } = await loadUnitOptions(await openDatabase(), {
 			workosUserId: 'user_alice',
 			householdId: 'household_one',
 			locale: 'nb-NO'
