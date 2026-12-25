@@ -17,7 +17,7 @@ import {
 	schemaFingerprint
 } from './d1-test-migrations.js';
 
-const SCHEMA_FINGERPRINT = '59d0173b7b465776c41c26643e8b5c00424dd5c2400cc7087384297717d39ec3';
+const SCHEMA_FINGERPRINT = '3e14a27c963d05e237f778acb5316ba327d484d9ee8f4c15d4ec3c43f336902b';
 
 const instances: Miniflare[] = [];
 
@@ -43,7 +43,7 @@ describe('rewrite D1 migration baseline', () => {
 			'0005_mcp_oauth.sql',
 			'0006_membership_revision.sql',
 			'0007_food_preference_name.sql',
-			'0008_preferences_without_rows.sql'
+			'0008_catalog_ids_without_keys.sql'
 		]);
 
 		const database = await createDatabase();
@@ -152,18 +152,55 @@ describe('rewrite D1 migration baseline', () => {
 		);
 	});
 
-	test('keeps every preference when they stop needing their food or unit', async () => {
+	test('keeps every row, column, index and check when the catalog keys go', async () => {
 		const database = await createDatabase();
 		const migrations = await readD1MigrationFiles();
-		const at = migrations.findIndex(({ name }) => name.endsWith('_preferences_without_rows.sql'));
+		const at = migrations.findIndex(({ name }) => name.endsWith('_catalog_ids_without_keys.sql'));
 		await applyD1Migrations(database, migrations.slice(0, at));
+		const parts = ['recipe', 'meal'].flatMap((owner) => [
+			`${owner}_ingredients`,
+			`${owner}_instruction_events`,
+			`${owner}_nutrition_facts`
+		]);
 		const tables = [
 			'user_food_preferences',
 			'user_food_display_overrides',
 			'user_unit_display_overrides',
 			'household_food_display_overrides',
-			'household_unit_display_overrides'
+			'household_unit_display_overrides',
+			...parts
 		];
+		/** The columns with their types and defaults, the indexes, and the checks of every table. */
+		const shape = async () =>
+			Object.fromEntries(
+				await Promise.all(
+					tables.map(async (table) => {
+						const [columns, objects] = await Promise.all([
+							database
+								.prepare(
+									`SELECT name, type, "notnull", dflt_value, pk
+								FROM pragma_table_info('${table}') WHERE name <> 'food_household_id'
+								ORDER BY name`
+								)
+								.all(),
+							database
+								.prepare('SELECT type, sql FROM sqlite_schema WHERE tbl_name = ? ORDER BY name')
+								.bind(table)
+								.all<{ type: string; sql: string | null }>()
+						]);
+						const sql = objects.results.flatMap((row) => row.sql ?? []);
+						const checks = sql.join('\n').match(/CONSTRAINT "?`?\w+"?`? CHECK.*/g) ?? [];
+						return [
+							table,
+							{
+								columns: columns.results,
+								indexes: sql.filter((text) => /^CREATE (UNIQUE )?INDEX/.test(text)),
+								checks: checks.map((text) => text.replace(/,$/, '')).toSorted()
+							}
+						];
+					})
+				)
+			);
 		const run = (...statements: string[]) =>
 			database.batch(statements.map((statement) => database.prepare(statement)));
 		await run(
@@ -191,7 +228,27 @@ describe('rewrite D1 migration baseline', () => {
 					 (id, ${owner[0]}, base_unit_id, locale, preferred_unit_id, preferred_unit_alias_id, revision)
 					 VALUES ('unit', '${owner[1]}', 'mug', 'en', 'mug', 'mug-name', 4)`
 				];
-			})
+			}),
+			"INSERT INTO recipes (id, owner_user_id, title) VALUES ('soup', 'alice', 'Soup'), ('stew', 'bob', 'Stew')",
+			"INSERT INTO meals (id, household_id, title) VALUES ('soup', 'home', 'Soup')",
+			...['recipe', 'meal'].flatMap((owner) => [
+				`INSERT INTO ${owner}_ingredients
+				 (id, ${owner}_id, line_index, original_text, source_food_label, food_id, quantity,
+				  quantity_max, unit_id, base_unit_id, optional, confidence)
+				 VALUES ('line', 'soup', 0, '1–2 mugs crisp', 'crisp', 'crisp', 1, 2.5, 'mug', 'mug', 1, 0.5),
+				  ('bare', 'soup', 1, 'salt', 'salt', NULL, NULL, NULL, NULL, NULL, 0, 0)`,
+				`INSERT INTO ${owner}_instructions (id, ${owner}_id, step_index, text)
+				 VALUES ('step', 'soup', 0, 'Rest for a mug.')`,
+				`INSERT INTO ${owner}_instruction_events
+				 (id, ${owner}_instruction_id, kind, source_text, value, unit_id, base_value, base_unit_id)
+				 VALUES ('rest', 'step', 'duration', 'a mug', 1, 'mug', 1, 'mug')`,
+				`INSERT INTO ${owner}_nutrition_facts
+				 (id, ${owner}_id, nutrient, schema_org_property, original_text, amount, unit_id,
+				  base_amount, base_unit_id)
+				 VALUES ('fat', 'soup', 'fat', 'fatContent', '1 mug', 1, 'mug', 1, 'mug')`
+			]),
+			`INSERT INTO recipe_ingredients (id, recipe_id, line_index, original_text, source_food_label)
+			 VALUES ('kept', 'stew', 0, 'beef', 'beef')`
 		);
 		const rows = async () =>
 			Object.fromEntries(
@@ -202,16 +259,26 @@ describe('rewrite D1 migration baseline', () => {
 					])
 				)
 			);
-		const before = await rows();
+		const [before, shapeBefore] = [await rows(), await shape()];
+		// The preference that has a name also gets the household it comes from.
+		const after = {
+			...before,
+			user_food_preferences: before.user_food_preferences.map((row: { id: string }) => ({
+				...row,
+				food_household_id: row.id === 'p1' ? 'home' : null
+			}))
+		};
 
 		await applyD1Migrations(database, migrations.slice(at));
 
-		await expect(rows()).resolves.toEqual(before);
+		await expect(rows()).resolves.toEqual(after);
+		await expect(shape()).resolves.toEqual(shapeBefore);
+		expect(shapeBefore.recipe_ingredients.checks).toHaveLength(4);
 		await run(
 			'DELETE FROM foods WHERE household_id IS NOT NULL',
 			"DELETE FROM units WHERE id = 'mug'"
 		);
-		await expect(rows()).resolves.toEqual(before);
+		await expect(rows()).resolves.toEqual(after);
 		// They still go with their owner, and one person still has one preference for a food.
 		await expect(
 			run(
@@ -221,7 +288,8 @@ describe('rewrite D1 migration baseline', () => {
 		await run("DELETE FROM users WHERE workos_user_id = 'alice'", 'DELETE FROM households');
 		await expect(rows()).resolves.toEqual({
 			...Object.fromEntries(tables.map((table) => [table, []])),
-			user_food_preferences: [expect.objectContaining({ id: 'p2' })]
+			user_food_preferences: [expect.objectContaining({ id: 'p2' })],
+			recipe_ingredients: [expect.objectContaining({ id: 'kept' })]
 		});
 	});
 

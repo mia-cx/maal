@@ -137,8 +137,7 @@ describe('scheduled household purge', () => {
 		).resolves.toEqual({ kept: 0, shipped: 1 });
 		await expect(
 			database.prepare('SELECT original_text, food_id, unit_id FROM recipe_ingredients').first()
-		).resolves.toEqual({ original_text: '1 mug chili crisp', food_id: null, unit_id: null });
-		// An amount in a step can't lose its unit, so only the step's words stay.
+		).resolves.toEqual({ original_text: '1 mug chili crisp', food_id: 'crisp', unit_id: 'mug' });
 		for (const [owner, text] of [
 			['recipe', 'Rest for half a mug.'],
 			['meal', 'Rest for a mug.']
@@ -150,7 +149,7 @@ describe('scheduled household purge', () => {
 						 FROM ${owner}_instructions`
 					)
 					.first()
-			).resolves.toEqual({ text, measured: 0 });
+			).resolves.toEqual({ text, measured: 1 });
 		}
 	});
 
@@ -196,7 +195,7 @@ describe('scheduled household purge', () => {
 			}
 		});
 		expect(second).toMatchObject({ purged: ['org_due'], pending: [] });
-		expect(second.rowsDeleted).toBe(3);
+		expect(second.rowsDeleted).toBe(2);
 		expect(deletedOrganizations).toEqual(['org_due', 'org_due']);
 		await expect(
 			database.prepare("SELECT * FROM households WHERE household_id = 'org_due'").first()

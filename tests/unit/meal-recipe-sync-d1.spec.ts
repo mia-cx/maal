@@ -149,16 +149,13 @@ describe('what outlives a purged household whose unit it used', () => {
 				await held.sync();
 				const after = await heldRecipe(held, recipe.id);
 				const planned = (await held.database.meals.get(meal.id)) as unknown as typeof meal;
+				// The IDs of the unit stay too. Nobody has a unit for them, so the words show.
 				for (const record of [after, planned]) {
 					expect(record.ingredients).toMatchObject([
-						{
-							originalText: recipe.ingredients[0]!.originalText,
-							unitId: null,
-							baseUnitId: null
-						}
+						{ originalText: recipe.ingredients[0]!.originalText, ...mug }
 					]);
 					expect(record.instructions).toMatchObject([{ text: recipe.instructions[0]!.text }]);
-					expect(record.instructionEvents).toEqual([]);
+					expect(record.instructionEvents).toMatchObject([{ sourceText: 'a mug', ...mug }]);
 				}
 				expect(after.savedFromHouseholdId).toBeNull();
 				expect(after.deletedAt === null).toBe(state === 'in use');
@@ -198,64 +195,55 @@ describe('what outlives a purged household whose unit it used', () => {
 		await expect(port().getUserRecipe(alice.userId, recipe.id)).resolves.toMatchObject({
 			title: 'Tomato soup',
 			savedFromHouseholdId: null,
-			ingredients: [{ originalText: '2 mugs of tomatoes', unitId: null }],
-			instructionEvents: []
+			ingredients: [{ originalText: '2 mugs of tomatoes', ...mug }],
+			instructionEvents: [mug]
 		});
 	});
 
-	test('a household waits for the next night when a recipe can’t be written', async () => {
+	test('a recipe that can’t be written doesn’t hold up the purge', async () => {
 		const { recipe } = await recipeWithMug();
 		await d1
 			.prepare(
-				`CREATE TRIGGER broken BEFORE UPDATE ON recipes
+				`CREATE TRIGGER broken BEFORE INSERT ON sync_changes WHEN NEW.entity_kind = 'recipe'
 				 BEGIN SELECT RAISE(ABORT, 'broken'); END`
 			)
 			.run();
+		const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
-		await expect(purge()).resolves.toMatchObject({ purged: [], pending: ['org_gone'] });
-		await expect(d1.prepare("SELECT id FROM units WHERE id = 'mug'").first('id')).resolves.toBe(
-			'mug'
-		);
-		await expect(port().getUserRecipe(alice.userId, recipe.id)).resolves.toMatchObject({
-			ingredients: [mug]
-		});
-
-		await d1.prepare('DROP TRIGGER broken').run();
 		await expect(purge()).resolves.toMatchObject({ purged: ['org_gone'] });
+
+		error.mockRestore();
+		await expect(
+			d1
+				.prepare('SELECT title, saved_from_household_id FROM recipes WHERE id = ?')
+				.bind(recipe.id)
+				.first()
+		).resolves.toEqual({ title: recipe.title, saved_from_household_id: null });
 	});
 
-	test('a device drops a link only when the purge took it, not when the server never had it', async () => {
-		const { device, recipe } = await recipeWithMug();
-		await device.sync();
-		await expect(heldRecipe(device, recipe.id)).resolves.toMatchObject({ ingredients: [mug] });
-		// Another device rewrote the lines without a link that it couldn't send.
-		await writeRecipe(
-			{ ...recipe, ingredients: [{ ...recipe.ingredients[0]!, unitId: null, baseUnitId: null }] },
-			['ingredients']
+	test.each([1, 2, 3])('keeps to its limit of %i rows a night, also for names', async (limit) => {
+		const name = (id: string, corrects: string | null) =>
+			`INSERT INTO food_aliases (id, food_id, corrects_id, alias, locale, source, household_id)
+			 VALUES ('${id}', 'dip', ${corrects}, '${id}', 'en', 'community', 'org_gone')`;
+		await storeExpiredHousehold(
+			`INSERT INTO foods (id, source, household_id) VALUES ('dip', 'community', 'org_gone')`,
+			`INSERT INTO foods (id, source, household_id, merged_into_id)
+			 VALUES ('same dip', 'community', 'org_gone', 'dip')`,
+			name('one', null),
+			name('better', "'one'"),
+			name('two', null)
 		);
-		await device.sync();
-		await expect(heldRecipe(device, recipe.id)).resolves.toMatchObject({ ingredients: [mug] });
-
-		// Another line has a food that only this device knows, from a household that doesn't sync.
-		const [line] = recipe.ingredients;
-		const other = {
-			...line!,
-			id: uuidv7(),
-			lineIndex: 1,
-			foodId: null,
-			unitId: null,
-			baseUnitId: null
-		};
-		await writeRecipe({ ...recipe, ingredients: [line!, other] }, ['ingredients']);
-		await device.sync();
-		await device.database.recipes.update(recipe.id, {
-			ingredients: [line!, { ...other, foodId: 'crisp' }]
-		});
-		await purge();
-		await device.sync();
-		await expect(heldRecipe(device, recipe.id)).resolves.toMatchObject({
-			ingredients: [{ unitId: null, baseUnitId: null }, { foodId: 'crisp' }]
-		});
+		const nights: number[] = [];
+		for (let done = false; !done && nights.length < 10;) {
+			const { purged, rowsDeleted } = await purge(d1, undefined, limit);
+			nights.push(rowsDeleted);
+			done = purged.length > 0;
+		}
+		expect(Math.max(...nights)).toBeLessThanOrEqual(limit);
+		expect(nights.length).toBeLessThan(10);
+		await expect(
+			d1.prepare("SELECT 1 FROM foods WHERE household_id = 'org_gone'").first()
+		).resolves.toBeNull();
 	});
 
 	describe('a food someone can’t eat', () => {
@@ -540,6 +528,26 @@ describe('what outlives a purged household whose unit it used', () => {
 			await expect(ask('get_food_profile', [householdId])).resolves.toContain('Peanut crisp');
 		});
 
+		test('isn’t named to an agent when its household never synced', async () => {
+			const phone = await openDevice(alice);
+			await holdCrisp(phone);
+			await avoid(phone, alice, 'Allergy');
+			await phone.sync();
+			const names = async (households: readonly string[]) =>
+				(await avoided(alice.userId, households)).map(({ foodName, reason }) => [foodName, reason]);
+
+			await expect(names([householdId])).resolves.toEqual([[null, 'Allergy']]);
+			await expect(names([householdId, 'org_gone'])).resolves.toEqual([
+				['Peanut crisp', 'Allergy']
+			]);
+			// Her own devices know it.
+			const laptop = await openDevice(alice);
+			await laptop.sync();
+			await expect(laptop.database.userFoodPreferences.toArray()).resolves.toMatchObject([
+				{ foodName: 'Peanut crisp', foodHouseholdId: 'org_gone' }
+			]);
+		});
+
 		test('gets its name while the household is only half deleted', async () => {
 			await storeCrisp(alice.userId);
 			await d1
@@ -659,38 +667,7 @@ describe('what outlives a purged household whose unit it used', () => {
 		});
 	});
 
-	test('a household that waits says why, and lets the others go first', async () => {
-		await recipeWithMug();
-		await d1.batch(
-			[
-				"INSERT INTO households (household_id, name) VALUES ('org_free', 'Free')",
-				`INSERT INTO household_deletion_requests
-				 (household_id, requester_user_id, state, refunded_amount_minor, requested_at, recoverable_until)
-				 VALUES ('org_free', '${alice.userId}', 'recoverable', 0, '2000-01-02T00:00:00.000Z',
-				  '2000-02-02T00:00:00.000Z')`,
-				`CREATE TRIGGER broken BEFORE UPDATE ON recipes
-				 BEGIN SELECT RAISE(ABORT, 'broken'); END`
-			].map((statement) => d1.prepare(statement))
-		);
-		const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-
-		// One household a night, and the one that waits is the oldest.
-		await expect(purge(d1, 1)).resolves.toMatchObject({ purged: [], pending: ['org_gone'] });
-		expect(warn.mock.calls.map(([line]) => JSON.parse(String(line)))).toEqual([
-			{
-				event: 'household_purge_waits',
-				householdId: 'org_gone',
-				since: '2000-02-01T00:00:00.000Z',
-				recipes: 1,
-				meals: 0
-			}
-		]);
-		await expect(purge(d1, 1)).resolves.toMatchObject({ purged: ['org_free'], pending: [] });
-		await expect(purge(d1, 1)).resolves.toMatchObject({ purged: [], pending: ['org_gone'] });
-		warn.mockRestore();
-	});
-
-	test('a household waits when an edit uses its unit again right after the cleanup', async () => {
+	test('an edit that names the household again right after the cleanup stays', async () => {
 		const { device, recipe } = await recipeWithMug();
 		const claimed = async () =>
 			(await d1
@@ -704,48 +681,19 @@ describe('what outlives a purged household whose unit it used', () => {
 			]);
 		}, claimed);
 
-		await expect(purge(editing)).resolves.toMatchObject({ purged: [], pending: ['org_gone'] });
-		const agree = async () => {
-			const row = (await port().getUserRecipe(alice.userId, recipe.id))!;
-			const payload = await d1
-				.prepare(
-					`SELECT payload FROM sync_changes WHERE audience_kind = 'user' AND entity_id = ?
-					 ORDER BY seq DESC LIMIT 1`
-				)
-				.bind(recipe.id)
-				.first<string>('payload');
-			const logged = (JSON.parse(payload!) as { payload: { aggregate: RecipeAggregate } }).payload
-				.aggregate;
-			for (const { ingredients, instructionEvents, savedFromHouseholdId } of [row, logged]) {
-				expect([
-					ingredients.map(({ unitId }) => unitId),
-					instructionEvents.map(({ unitId }) => unitId),
-					savedFromHouseholdId
-				]).toEqual([
-					row.ingredients.map(({ unitId }) => unitId),
-					row.instructionEvents.map(({ unitId }) => unitId),
-					row.savedFromHouseholdId
-				]);
-			}
-			return row;
-		};
-		await expect(agree()).resolves.toMatchObject({
-			ingredients: [mug],
-			instructionEvents: [mug],
-			savedFromHouseholdId: 'org_gone'
-		});
+		await expect(purge(editing)).resolves.toMatchObject({ purged: ['org_gone'] });
 
-		await expect(purge()).resolves.toMatchObject({ purged: ['org_gone'] });
-		await expect(agree()).resolves.toMatchObject({
-			title: 'By the mug',
-			ingredients: [{ unitId: null }],
-			instructionEvents: [],
-			savedFromHouseholdId: null
-		});
+		const kept = { title: 'By the mug', ingredients: [mug], instructionEvents: [mug] };
 		await device.sync();
-		await expect(heldRecipe(device, recipe.id)).resolves.toMatchObject({
-			title: 'By the mug',
-			ingredients: [{ unitId: null }]
+		await expect(heldRecipe(device, recipe.id)).resolves.toMatchObject(kept);
+		// The household is gone, and the recipe can still be written.
+		await writeRecipe({ ...(await heldRecipe(device, recipe.id)), title: 'By the cup' }, [
+			'header'
+		]);
+		await expect(port().getUserRecipe(alice.userId, recipe.id)).resolves.toMatchObject({
+			...kept,
+			title: 'By the cup',
+			savedFromHouseholdId: null
 		});
 	});
 });

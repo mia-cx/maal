@@ -8,7 +8,6 @@
 import { Schema } from 'effect';
 import { uuidv7 } from 'uuidv7';
 
-import type { MealAggregate } from '$lib/domain/meals/schema.js';
 import {
 	CATALOG_ENTITY_KINDS,
 	CatalogSchemas,
@@ -20,7 +19,7 @@ import {
 } from '$lib/domain/taxonomy/schema.js';
 import { CATALOG_ROW_NOT_EDITABLE, REFERENCE_MISSING } from '$lib/sync/contracts.js';
 
-import { JSON_IDS, camelize, queryAll } from './d1-snapshot.js';
+import { camelize, queryAll } from './d1-snapshot.js';
 import { sharedChangeStatements, type SharedEntity } from './shared-changes.js';
 
 export const CATALOG_TABLES = {
@@ -101,15 +100,16 @@ const hasRowsFor = async (
 };
 
 /**
- * SQL for the name that a household gave food `?1`, which it keeps to itself, or null. Only for its
- * member `?2`: anyone else can meet the food's ID in a recipe, and may not learn its name.
+ * SQL for the name that a household gave food `?1`, which it keeps to itself, and that household. Only
+ * for its member `?2`: anyone else can meet the food's ID in a recipe, and may not learn its name.
  */
-export const KEPT_FOOD_NAME_SQL = `(SELECT name.alias FROM food_aliases name
+export const KEPT_FOOD_SQL = `SELECT name.alias AS foodName, food.household_id AS foodHouseholdId
+	FROM food_aliases name
 	JOIN foods food ON food.id = name.food_id
 	JOIN household_memberships member ON member.household_id = food.household_id
 	WHERE name.food_id = ?1 AND name.deleted_at IS NULL
 	AND member.workos_user_id = ?2 AND member.status = 'active'
-	ORDER BY name.default_for_locale DESC, name.created_at, name.id LIMIT 1)`;
+	ORDER BY name.default_for_locale DESC, name.created_at, name.id LIMIT 1`;
 
 /** The foods and units a catalog row says something about, or is based on. */
 const describedRows = (kind: CatalogEntityKind, row: CatalogRow) => {
@@ -170,77 +170,6 @@ export const refuseCatalogWrite = async (
 	const { foodIds, unitIds } = describedRows(kind, row);
 	// The same answer for a row that another household keeps, or this would tell that it exists.
 	return (await hasRowsFor(database, row.householdId, foodIds, unitIds)) ? null : REFERENCE_MISSING;
-};
-
-interface MeasuredPart {
-	readonly unitId: string | null;
-	readonly baseUnitId: string | null;
-}
-
-/** The parts of a recipe or meal that can name a food or a unit. */
-interface CatalogParts {
-	readonly ingredients: readonly (MeasuredPart & { readonly foodId: string | null })[];
-	readonly instructionEvents: readonly MeasuredPart[];
-	readonly nutritionFacts: readonly MeasuredPart[];
-}
-
-/** `aggregate` with only the foods and units that `keeps` accepts. The words of the others stay. */
-export const keepingCatalogRows = <A extends CatalogParts>(
-	aggregate: A,
-	keeps: {
-		readonly food: (id: string) => boolean;
-		readonly unit: (id: string, baseId?: string | null) => boolean;
-	}
-): A => {
-	const isKept = ({ unitId, baseUnitId }: MeasuredPart) =>
-		unitId === null || keeps.unit(unitId, baseUnitId);
-	const withKeptUnit = <B extends MeasuredPart>(part: B): B =>
-		isKept(part) ? part : { ...part, unitId: null, baseUnitId: null };
-	return {
-		...aggregate,
-		ingredients: aggregate.ingredients.map((line) => ({
-			...withKeptUnit(line),
-			foodId: line.foodId !== null && keeps.food(line.foodId) ? line.foodId : null
-		})),
-		// An amount in a step can't lose its unit, so the step keeps only its text.
-		instructionEvents: aggregate.instructionEvents.filter(isKept),
-		nutritionFacts: aggregate.nutritionFacts.map(withKeptUnit)
-	};
-};
-
-/**
- * `meals` without the foods and units D1 does not hold; their words stay. A recipe version is stored
- * as it came, so it can name one. For copies the Worker makes itself, which have to succeed: a
- * member's departure waits for them.
- */
-export const withStoredCatalogRows = async (
-	database: D1Database,
-	meals: readonly MealAggregate[]
-): Promise<MealAggregate[]> => {
-	const foods = meals.flatMap(({ ingredients }) =>
-		ingredients.flatMap(({ foodId }) => foodId ?? [])
-	);
-	const units = meals
-		.flatMap((meal) => [...meal.ingredients, ...meal.instructionEvents, ...meal.nutritionFacts])
-		.flatMap(({ unitId }: MeasuredPart) => unitId ?? []);
-	const [storedFoods, storedUnits] = await Promise.all([
-		queryAll<{ id: string }>(
-			database,
-			`SELECT id FROM foods WHERE id IN (${JSON_IDS})`,
-			JSON.stringify([...new Set(foods)])
-		).then((rows) => new Set(rows.map(({ id }) => id))),
-		queryAll<{ id: string; base_unit_id: string }>(
-			database,
-			`SELECT id, base_unit_id FROM units WHERE id IN (${JSON_IDS})`,
-			JSON.stringify([...new Set(units)])
-		).then((rows) => new Map(rows.map((row) => [row.id, row.base_unit_id])))
-	]);
-	return meals.map((meal) =>
-		keepingCatalogRows(meal, {
-			food: (id) => storedFoods.has(id),
-			unit: (id, baseId) => storedUnits.get(id) === baseId
-		})
-	);
 };
 
 export const activeHouseholdIds = async (

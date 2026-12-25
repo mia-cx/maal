@@ -15,6 +15,8 @@ import {
 	exportPortableArchive,
 	planPortableImport
 } from '$lib/client/portability/index.js';
+import { deleteRecipe } from '$lib/client/recipes/index.js';
+import { MISSING_REFERENCE_TRIES } from '$lib/client/sync/outbox.js';
 import { readUnseenRejections } from '$lib/client/sync/rejections.js';
 import { submitCatalogRow, upsertTaxonomyRecord } from '$lib/client/taxonomy/commands.js';
 import type { RecipeAggregate } from '$lib/domain/recipes/schema.js';
@@ -206,8 +208,11 @@ describe('a record the server refuses', () => {
 		const recipe = await saveRecipe(device);
 
 		await device.sync();
-
 		await expect(inD1('recipes', recipe.id)).resolves.toBe(true);
+		await expect(statuses(device, 'foodAlias')).resolves.toEqual(['pending']);
+		await expect(readUnseenRejections(device.database)).resolves.toEqual([]);
+
+		await syncOften(device, MISSING_REFERENCE_TRIES);
 		await expect(statuses(device, 'foodAlias')).resolves.toEqual(['rejected']);
 		await expect(readUnseenRejections(device.database)).resolves.toMatchObject([
 			{ message: 'Your change to a food or unit wasn’t saved.' }
@@ -216,6 +221,35 @@ describe('a record the server refuses', () => {
 			alias: 'My name for it'
 		});
 	});
+
+	test.each(['recipes', 'meals'] as const)(
+		'one of the %s that is malformed doesn’t hold up a backfill',
+		async (kind) => {
+			const device = await openDevice(alice);
+			const ids: string[] = [];
+			for (let count = 0; count < 3; count += 1) {
+				const recipe = await saveRecipe(device);
+				const { id } =
+					kind === 'recipes'
+						? recipe
+						: await planRecipeAsMeal(device.database, device.context, recipe.id, {
+								date: '2099-01-01'
+							});
+				ids.push(id);
+			}
+			// Such as a field that a newer app has added.
+			const clock = { occurredAt: joinedAt, originDeviceId: uuidv7(), mutationId: uuidv7() };
+			await device.database[kind].update(ids[1]!, { conflictClocks: { unknown: clock } });
+			await device.database.outbox.clear();
+
+			await syncOften(device, 6);
+
+			const stored = await Promise.all(ids.map((id) => inD1(kind, id)));
+			expect(stored).toEqual([true, false, true]);
+			await expect(readUnseenRejections(device.database)).resolves.toHaveLength(1);
+			await expect(device.database[kind].get(ids[1]!)).resolves.toBeDefined();
+		}
+	);
 
 	test('says nothing about a food that another household keeps', async () => {
 		await d1.batch([
@@ -297,47 +331,159 @@ describe('a record that names what is still on its way', () => {
 		await expect(readUnseenRejections(device.database)).resolves.toEqual([]);
 	});
 
-	test('a recipe goes up without a link that never arrives, and keeps it here', async () => {
-		const { device, crisp } = await deviceWithCrisp();
-		const { id } = await saveRecipe(device);
-		await linkTo(device.database.recipes, id, crisp);
+	test('two foods merged into each other are refused in the end', async () => {
+		const device = await openDevice(alice);
+		const [one, two] = [uuidv7(), uuidv7()];
+		await holdFood(device, one, 'One', { submittedByUserId: alice.userId });
+		await holdFood(device, two, 'Two', { submittedByUserId: alice.userId });
+		await device.database.foods.update(one, { mergedIntoId: two });
+		await device.database.foods.update(two, { mergedIntoId: one });
+		const pauses: number[] = [];
 
-		await syncOften(device);
+		await syncOften(device, 2);
+		for (let count = 0; count < 2; count += 1) {
+			await device.sync();
+			const row = (await device.database.outbox.where('aggregateId').equals(one).first())!;
+			pauses.push(Date.parse(row.nextAttemptAt) - Date.now());
+			await syncOften(device, 5);
+		}
+		expect(pauses[1]).toBeGreaterThan(pauses[0]! * 2);
+		await syncOften(device, 2 * MISSING_REFERENCE_TRIES);
 
-		await expect(inD1('recipes', id)).resolves.toBe(true);
-		await expect(
-			d1.prepare('SELECT food_id FROM recipe_ingredients WHERE recipe_id = ?').bind(id).first()
-		).resolves.toEqual({ food_id: null });
-		await expect(device.database.recipes.get(id)).resolves.toMatchObject({
-			ingredients: [{ foodId: crisp }]
-		});
-		await expect(readUnseenRejections(device.database)).resolves.toEqual([]);
+		await expect(statuses(device, 'food')).resolves.toEqual(['rejected', 'rejected']);
+		await expect(statuses(device, 'foodAlias')).resolves.toEqual(['rejected', 'rejected']);
+		await expect(readUnseenRejections(device.database)).resolves.toHaveLength(4);
 	});
 
-	const mealWithCrisp = async () => {
-		const { device, crisp } = await deviceWithCrisp();
+	/** A meal that is a copy, with ingredients of its own that use this food. */
+	const saveMealWith = async (device: Device, foodId: string) => {
 		const recipe = await saveRecipe(device);
 		const planned = await planRecipeAsMeal(device.database, device.context, recipe.id, {
 			date: '2099-01-01'
 		});
-		// An edit makes it a copy, with ingredients of its own.
 		const meal = await updateMealHeader(device.database, device.context, planned.id, {
 			title: 'Our soup',
 			description: null,
 			cookTimeMinutes: null
 		});
-		await linkTo(device.database.meals, meal.id, crisp);
+		await linkTo(device.database.meals, meal.id, foodId);
+		return meal;
+	};
+	const foodsInD1 = async (kind: 'recipe' | 'meal', id: string) =>
+		(
+			await d1
+				.prepare(`SELECT food_id FROM ${kind}_ingredients WHERE ${kind}_id = ?`)
+				.bind(id)
+				.all<{ food_id: string | null }>()
+		).results.map(({ food_id }) => food_id);
+
+	test.each([
+		['a food that never syncs', async (crisp: string) => crisp],
+		['a damaged ID', async () => 'Not a food!']
+	])('a recipe and a meal go up at once with %s, and keep it', async (_name, idOf) => {
+		const { device, crisp } = await deviceWithCrisp();
+		const foodId = await idOf(crisp);
+		const recipe = await saveRecipe(device);
+		await linkTo(device.database.recipes, recipe.id, foodId);
+		const meal = await saveMealWith(device, foodId);
+
+		await syncOften(device, 2);
+
+		await expect(foodsInD1('recipe', recipe.id)).resolves.toEqual([foodId]);
+		await expect(foodsInD1('meal', meal.id)).resolves.toEqual([foodId]);
+		const other = await openDevice(alice);
+		await other.sync();
+		for (const { database } of [device, other]) {
+			for (const record of [
+				await database.recipes.get(recipe.id),
+				await database.meals.get(meal.id)
+			]) {
+				expect(record).toMatchObject({ ingredients: [{ foodId, originalText: '800 g tomatoes' }] });
+			}
+		}
+		await expect(readUnseenRejections(device.database)).resolves.toEqual([]);
+	});
+
+	test('a recipe keeps its food when that arrives long after it', async () => {
+		const device = await openDevice(alice);
+		const { id } = await saveRecipe(device);
+		const late = uuidv7();
+		await linkTo(device.database.recipes, id, late);
+		await syncOften(device);
+
+		await submitCatalogRow(contextOf(device), 'food', {
+			id: late,
+			submittedByUserId: alice.userId,
+			keptBy: householdId,
+			mergedIntoId: null,
+			defaultMeasureUnitId: null,
+			defaultMeasureBaseUnitId: null
+		});
+		await syncOften(device);
+
+		await expect(inD1('foods', late)).resolves.toBe(true);
+		await expect(foodsInD1('recipe', id)).resolves.toEqual([late]);
+	});
+
+	test.each(['recipes', 'meals'] as const)(
+		'big %s that wait go up a few at a time',
+		async (kind) => {
+			const { device, crisp } = await deviceWithCrisp();
+			const ids: string[] = [];
+			for (let count = 0; count < 6; count += 1) {
+				const { id } =
+					kind === 'meals' ? await saveMealWith(device, crisp) : await saveRecipe(device);
+				await device.database[kind].update(id, { description: 'x'.repeat(200_000) });
+				ids.push(id);
+			}
+			// Each came from a backfill batch of its own, and got no answer.
+			const [any] = await device.database.outbox.toArray();
+			await device.database.outbox.clear();
+			for (const id of ids) {
+				await device.database.outbox.add({
+					...any!,
+					mutationId: uuidv7(),
+					scopeKind: kind === 'meals' ? 'household' : 'user',
+					scopeId: kind === 'meals' ? householdId : alice.userId,
+					entityKind: kind === 'meals' ? 'meal' : 'recipe',
+					aggregateId: id,
+					nextAttemptAt: joinedAt,
+					backfill: true,
+					backfillWaiting: true,
+					backfillConflictGroups: ['header'],
+					snapshot: await device.database[kind].get(id)
+				});
+			}
+			await device.database.backfillCheckpoints.clear();
+
+			await syncOften(device, 30);
+
+			await expect(
+				d1
+					.prepare(`SELECT COUNT(*) AS stored FROM ${kind} WHERE length(description) > 1000`)
+					.first()
+			).resolves.toEqual({ stored: 6 });
+		}
+	);
+
+	/** A meal that follows a recipe that D1 has yet to receive. */
+	const mealBeforeItsRecipe = async () => {
+		const device = await openDevice(alice);
+		const recipe = await saveRecipe(device);
+		const meal = await planRecipeAsMeal(device.database, device.context, recipe.id, {
+			date: '2099-01-01'
+		});
 		return { device, meal };
 	};
 
 	test('a check-in waits with its meal', async () => {
-		const { device, meal } = await mealWithCrisp();
+		const { device, meal } = await mealBeforeItsRecipe();
 		const { checkIn } = await saveMealCheckIn(device.database, device.context, meal.id, {
-			status: 'cooked',
-			verdict: 'repeat'
+			status: 'skipped',
+			verdict: 'neutral'
 		});
 
-		await device.sync();
+		await device.syncHousehold();
 		await expect(statuses(device, 'meal_check_in')).resolves.toEqual(['pending']);
 		await syncOften(device);
 
@@ -346,24 +492,50 @@ describe('a record that names what is still on its way', () => {
 		await expect(readUnseenRejections(device.database)).resolves.toEqual([]);
 	});
 
+	const isLive = async (table: 'recipes' | 'meals', id: string) =>
+		(await d1
+			.prepare(`SELECT 1 FROM ${table} WHERE id = ? AND deleted_at IS NULL`)
+			.bind(id)
+			.first()) !== null;
+
 	test('an edit that waited doesn’t bring a deleted meal back', async () => {
-		const { device, meal } = await mealWithCrisp();
-		await device.sync();
+		const { device, meal } = await mealBeforeItsRecipe();
+		await device.syncHousehold();
 		await deleteMeal(device.database, device.context, meal.id);
 
 		await syncOften(device);
 
-		await expect(
-			d1
-				.prepare('SELECT 1 AS present FROM meals WHERE id = ? AND deleted_at IS NULL')
-				.bind(meal.id)
-				.first()
-		).resolves.toBeNull();
+		await expect(isLive('meals', meal.id)).resolves.toBe(false);
+	});
+
+	test('a backfill that waited doesn’t bring a deleted recipe back', async () => {
+		let failing = true;
+		const database = new Proxy(d1, {
+			get(target, key) {
+				const value = Reflect.get(target, key);
+				if (key === 'batch' && failing) {
+					return async () => {
+						throw new Error('D1_ERROR: Network connection lost.');
+					};
+				}
+				return typeof value === 'function' ? value.bind(target) : value;
+			}
+		});
+		const device = await openDevice(alice, undefined, database);
+		const recipe = await saveRecipe(device);
+		await device.database.recipeVersions.clear();
+		await device.database.outbox.clear();
+		await device.syncUser().catch(() => undefined);
+		await expect(statuses(device, 'recipe')).resolves.toEqual(['pending']);
+
+		failing = false;
+		await deleteRecipe(device.database, device.recipeContext(), recipe.id);
+		await syncOften(device);
+
+		await expect(isLive('recipes', recipe.id)).resolves.toBe(false);
+		await expect(readUnseenRejections(device.database)).resolves.toEqual([]);
 		const other = await openDevice(alice);
 		await other.sync();
-		expect((await other.database.meals.toArray()).filter((row) => row.deletedAt === null)).toEqual(
-			[]
-		);
-		expect(meal.householdId).toBe(householdId);
+		expect((await other.database.recipes.toArray()).filter((row) => !row.deletedAt)).toEqual([]);
 	});
 });

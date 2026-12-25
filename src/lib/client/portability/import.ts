@@ -137,7 +137,14 @@ const portableValue = (value: unknown): unknown => {
 		Object.entries(value)
 			.filter(
 				([key]) =>
-					!['conflictClocks', 'revision', 'schemaVersion', 'searchTokens', 'foodName'].includes(key)
+					![
+						'conflictClocks',
+						'revision',
+						'schemaVersion',
+						'searchTokens',
+						'foodName',
+						'foodHouseholdId'
+					].includes(key)
 			)
 			.toSorted(([left], [right]) => left.localeCompare(right))
 			.map(([key, field]) => [key, portableValue(field)])
@@ -330,6 +337,7 @@ const remapTaxonomyRow = (
 	row.id = newId;
 	if (row.workosUserId === exporterWorkosUserId) row.workosUserId = importerWorkosUserId;
 	row.householdId = mapId(householdIds, row.householdId);
+	row.foodHouseholdId = mapId(householdIds, row.foodHouseholdId);
 	for (const field of [
 		'foodId',
 		'unitId',

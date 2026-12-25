@@ -15,7 +15,8 @@ import {
 	type CatalogEntityKind,
 	type CatalogOwner,
 	type CatalogRow,
-	type TaxonomyEditableEntityKind
+	type TaxonomyEditableEntityKind,
+	type UserFoodPreference
 } from '$lib/domain/taxonomy/schema.js';
 
 type MutableKeys =
@@ -104,13 +105,17 @@ const requireUnitPair = async (
 	}
 };
 
-/** The name this preference already has for the same food, or null. */
-const storedFoodName = async (
+/** The name of a food that a household keeps to itself, and that household. */
+type KeptFood = Required<Pick<UserFoodPreference, 'foodName' | 'foodHouseholdId'>>;
+
+/** What this preference already says about the same food, or null when it has no name. */
+const storedFood = async (
 	database: MaalDatabase,
 	{ id, foodId }: Record<string, unknown>
-): Promise<string | null> => {
+): Promise<KeptFood | null> => {
 	const stored = await database.userFoodPreferences.get(id as string);
-	return (stored?.foodId === foodId && stored?.foodName) || null;
+	if (stored?.foodId !== foodId || !stored?.foodName) return null;
+	return { foodName: stored.foodName, foodHouseholdId: stored.foodHouseholdId ?? null };
 };
 
 const validateDraft = async (
@@ -122,7 +127,7 @@ const validateDraft = async (
 		typeof row.foodId === 'string' &&
 		!(await database.foods.get(row.foodId)) &&
 		// A preference with the name of its food outlives that food.
-		!(kind === 'userFoodPreference' && (await storedFoodName(database, row)) !== null)
+		!(kind === 'userFoodPreference' && (await storedFood(database, row)) !== null)
 	) {
 		invariant('The referenced food does not exist.');
 	}
@@ -209,13 +214,13 @@ const requireEditable = async (
 };
 
 /**
- * The name of a food that a household of this person keeps to itself, or null. The server may lose it
- * before a sync. Someone else on this device can be in the household that keeps it.
+ * What to remember of a food that a household of this person keeps to itself, or null. The server may
+ * lose it before a sync. Someone else on this device can be in the household that keeps it.
  */
-const keptFoodName = async (
+const keptFood = async (
 	database: MaalDatabase,
 	{ foodId, workosUserId }: Record<string, unknown>
-): Promise<string | null> => {
+): Promise<KeptFood | null> => {
 	const food = await database.foods.get(foodId as string);
 	if (typeof food?.householdId !== 'string') return null;
 	const membership = await database.memberships
@@ -226,7 +231,8 @@ const keptFoodName = async (
 	const names = await database.foodAliases
 		.filter((alias) => alias.foodId === foodId && alias.deletedAt === null)
 		.toArray();
-	return (names.find(({ defaultForLocale }) => defaultForLocale) ?? names[0])?.alias ?? null;
+	const name = names.find(({ defaultForLocale }) => defaultForLocale) ?? names[0];
+	return name ? { foodName: name.alias, foodHouseholdId: food.householdId } : null;
 };
 
 export const upsertTaxonomyRecord = async <K extends TaxonomyEditableEntityKind>(
@@ -249,9 +255,10 @@ export const upsertTaxonomyRecord = async <K extends TaxonomyEditableEntityKind>
 	}
 	await validateDraft(context.database, kind, row);
 	await requireOwnHousehold(context.database, kind, row);
-	if (kind === 'userFoodPreference') {
-		row.foodName ??=
-			(await keptFoodName(context.database, row)) ?? (await storedFoodName(context.database, row));
+	if (kind === 'userFoodPreference' && !row.foodName) {
+		const known =
+			(await keptFood(context.database, row)) ?? (await storedFood(context.database, row));
+		Object.assign(row, known ?? { foodName: null, foodHouseholdId: null });
 	}
 
 	const result = await executeLocalCommand(context.database, {

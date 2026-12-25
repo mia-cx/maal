@@ -76,8 +76,7 @@ import {
 	RECIPE_VERSION_PENDING,
 	SOURCE_RECIPE_PENDING,
 	ServerSyncUnavailable,
-	refusalAfter,
-	requireBasis
+	refusalAfter
 } from './errors.js';
 import {
 	guardsHold,
@@ -108,8 +107,7 @@ import {
 	activeMemberIds,
 	catalogRowFromD1,
 	readHouseholdCatalog,
-	refuseCatalogWrite,
-	withStoredCatalogRows
+	refuseCatalogWrite
 } from './catalog.js';
 import {
 	incomingWinsHistoricalConflict,
@@ -1123,15 +1121,12 @@ export const departureCopies = async (
 	);
 	const copies = await withFreePartIds(
 		database,
-		await withStoredCatalogRows(
-			database,
-			meals.map((meal) => {
-				const recipe = recipeOf(meal);
-				return recipe
-					? copyRecipeIntoMeal(meal, recipe)
-					: mealWithoutRecipe(meal, titles.get(meal.id) ?? UNTITLED_MEAL);
-			})
-		)
+		meals.map((meal) => {
+			const recipe = recipeOf(meal);
+			return recipe
+				? copyRecipeIntoMeal(meal, recipe)
+				: mealWithoutRecipe(meal, titles.get(meal.id) ?? UNTITLED_MEAL);
+		})
 	);
 	const statements = [
 		...meals.flatMap((meal, index) => {
@@ -1177,10 +1172,7 @@ export const departureCopies = async (
 	return { statements, guard };
 };
 
-type HouseholdCommitInput = Parameters<HouseholdSyncRepository['commit']>[0] & {
-	/** The sequence of the record's last change when the writer read it. See {@link requireBasis}. */
-	readonly basedOn?: number;
-};
+type HouseholdCommitInput = Parameters<HouseholdSyncRepository['commit']>[0];
 
 export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 	constructor(private readonly database: D1Database) {}
@@ -1443,7 +1435,6 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 			input.mutation.entityKind,
 			input.mutation.entityId
 		);
-		requireBasis(input.basedOn, versions);
 		const activeTombstone = await this.database
 			.prepare(
 				`SELECT 1 AS present FROM sync_tombstones

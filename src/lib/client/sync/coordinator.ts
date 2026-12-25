@@ -45,9 +45,10 @@ import { resolveLocalUserSyncCapability, type LocalUserSyncCapability } from './
 import {
 	coalesceOutbox,
 	coveredRows,
-	dueRecords,
 	deletionGroupFor,
+	dueRecords,
 	expandReceipts,
+	finalReceipts,
 	firstRejectionCode,
 	markSending,
 	pushIsolatingRejections,
@@ -59,9 +60,14 @@ import {
 	type OutboxAggregate,
 	type PushOutcome
 } from './outbox.js';
-import { backfillIneligibleKeys, claimBackfillSlot, mealPriorityKey } from './backfill.js';
+import {
+	backfillIneligibleKeys,
+	claimBackfillSlot,
+	mealPriorityKey,
+	rowsForOneRequest,
+	withoutOutdatedRows
+} from './backfill.js';
 import type { UserSyncTransport } from './transport.js';
-import { withoutMissingLinks, withoutWaiting } from './missing-references.js';
 
 export const BACKFILL_BATCH_SIZE = 25;
 export const BACKFILL_MAX_BYTES = 256 * 1024;
@@ -173,8 +179,7 @@ const selectInteractiveOutbox = async (
 const loadAggregate = async (
 	database: MaalDatabase,
 	workosUserId: string,
-	row: OutboxRecord,
-	now: Date
+	row: OutboxRecord
 ): Promise<OutboxAggregate | null> => {
 	const entityKind = Schema.decodeUnknownSync(UserSyncEntityKindSchema)(row.entityKind);
 	const descriptor = USER_SYNC_ENTITY_DESCRIPTORS[entityKind];
@@ -184,7 +189,7 @@ const loadAggregate = async (
 	);
 	if (decoded === null) return null;
 	return {
-		aggregate: await withoutMissingLinks(row, decoded.aggregate, { database, workosUserId, now }),
+		aggregate: decoded.aggregate,
 		deletionGroup: deletionGroupFor(descriptor.conflictGroups)
 	};
 };
@@ -210,8 +215,7 @@ const toMutation = ({
 const hydrateMutation = async (
 	database: MaalDatabase,
 	workosUserId: string,
-	row: OutboxRecord,
-	now: Date
+	row: OutboxRecord
 ): Promise<SyncMutation> => {
 	const entityKind = Schema.decodeUnknownSync(UserSyncEntityKindSchema)(row.entityKind);
 	const source =
@@ -234,7 +238,7 @@ const hydrateMutation = async (
 		conflictGroups: [...conflictGroups] as [string, ...string[]],
 		operation: row.operation,
 		occurredAt: row.occurredAt,
-		aggregate: await withoutMissingLinks(row, decoded.aggregate, { database, workosUserId, now })
+		aggregate: decoded.aggregate
 	};
 };
 
@@ -288,8 +292,12 @@ const existingBackfillRows = async (
 	authSlotId: string,
 	workosUserId: string
 ): Promise<OutboxRecord[]> =>
-	(await scopeOutbox(database, 'user', workosUserId)).filter(
-		(row) => row.authSlotId === authSlotId && backfillFlag(row)
+	withoutOutdatedRows(
+		database,
+		(await scopeOutbox(database, 'user', workosUserId)).filter(
+			(row) => row.authSlotId === authSlotId && backfillFlag(row)
+		),
+		(entityKind) => USER_SYNC_ENTITY_DESCRIPTORS[entityKind as UserSyncEntityKind].store
 	);
 
 const prepareBackfill = async (
@@ -305,7 +313,7 @@ const prepareBackfill = async (
 		const [first] = due;
 		if (!first) return null;
 		return {
-			rows: due.slice(0, BACKFILL_BATCH_SIZE),
+			rows: rowsForOneRequest(due, BACKFILL_BATCH_SIZE, BACKFILL_MAX_BYTES),
 			checkpoint: {
 				entityKind: Schema.decodeUnknownSync(UserSyncEntityKindSchema)(first.entityKind),
 				lastAggregateId: (first.backfillPreviousId as string | null | undefined) ?? null,
@@ -503,11 +511,6 @@ export const createUserSyncCoordinator = (
 	let timerDueAt = 0;
 	let unsubscribe: (() => void)[] = [];
 	const applyScope = { authSlotId: options.authSlotId, workosUserId: options.workosUserId };
-	const sender = () => ({
-		database: options.database,
-		workosUserId: options.workosUserId,
-		now: now()
-	});
 
 	const deviceId = async (): Promise<string> => {
 		const record = await options.database.meta.get('deviceId');
@@ -583,7 +586,7 @@ export const createUserSyncCoordinator = (
 		if (rows.length === 0) return null;
 		const planned = await coalesceOutbox(
 			rows,
-			(row) => loadAggregate(options.database, options.workosUserId, row, now()),
+			(row) => loadAggregate(options.database, options.workosUserId, row),
 			aggregates
 		);
 		if (planned.length === 0) return null;
@@ -600,16 +603,13 @@ export const createUserSyncCoordinator = (
 					mutations: [...mutations]
 				})
 			);
-			const receipts = await withoutWaiting(
-				sent,
-				expandReceipts(planned, pushed.receipts),
-				sender()
-			);
-			await applyUserMutationReceipts(options.database, options.workosUserId, receipts, now());
+			const receipts = expandReceipts(planned, pushed.receipts);
+			const final = finalReceipts(sent, receipts);
+			await applyUserMutationReceipts(options.database, options.workosUserId, final, now());
 			await requeueUnanswered(options.database, sent, receipts, now(), BACKFILL_INTERVAL_MS);
 			return {
 				committedThrough: pushed.committedThrough,
-				rejectionCode: firstRejectionCode(receipts)
+				rejectionCode: firstRejectionCode(final)
 			};
 		} catch (error) {
 			await requeue(options.database, sent, now(), BACKFILL_INTERVAL_MS);
@@ -631,25 +631,29 @@ export const createUserSyncCoordinator = (
 			return 'waiting';
 		}
 		const mutations = await Promise.all(
-			prepared.rows.map((row) =>
-				hydrateMutation(options.database, options.workosUserId, row, now())
-			)
+			prepared.rows.map((row) => hydrateMutation(options.database, options.workosUserId, row))
 		);
 		await markSending(options.database, prepared.rows);
 		try {
-			const response = await options.transport.backfill(options.authSlotId, {
-				protocolVersion: CURRENT_PROTOCOL_VERSION,
-				deviceId: id,
-				audience: { kind: 'user', id: options.workosUserId },
-				checkpoint: prepared.checkpoint,
-				mutations
-			});
-			const receipts = await withoutWaiting(prepared.rows, response.receipts, sender());
-			await applyUserMutationReceipts(options.database, options.workosUserId, receipts, now());
+			const sent = await pushIsolatingRejections(mutations, (batch) =>
+				options.transport.backfill(options.authSlotId, {
+					protocolVersion: CURRENT_PROTOCOL_VERSION,
+					deviceId: id,
+					audience: { kind: 'user', id: options.workosUserId },
+					checkpoint: prepared.checkpoint,
+					mutations: [...batch]
+				})
+			);
+			await applyUserMutationReceipts(
+				options.database,
+				options.workosUserId,
+				finalReceipts(prepared.rows, sent.receipts),
+				now()
+			);
 			await requeueUnanswered(
 				options.database,
 				prepared.rows,
-				receipts,
+				sent.receipts,
 				now(),
 				BACKFILL_INTERVAL_MS
 			);
@@ -664,7 +668,7 @@ export const createUserSyncCoordinator = (
 				state: 'pending',
 				lastAttemptAt: utc(now())
 			});
-			return response.committedThrough;
+			return sent.committedThrough ?? 'waiting';
 		} catch (error) {
 			await requeue(options.database, prepared.rows, now(), BACKFILL_INTERVAL_MS);
 			throw error;

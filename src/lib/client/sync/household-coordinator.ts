@@ -52,16 +52,22 @@ import {
 	resolveLocalHouseholdSyncCapability,
 	type LocalHouseholdSyncCapability
 } from './household-capability.js';
-import { backfillIneligibleKeys, claimBackfillSlot, mealPriorityKey } from './backfill.js';
+import {
+	backfillIneligibleKeys,
+	claimBackfillSlot,
+	mealPriorityKey,
+	rowsForOneRequest,
+	withoutOutdatedRows
+} from './backfill.js';
 import type { HouseholdSyncTransport } from './household-transport.js';
-import { withoutMissingLinks, withoutWaiting } from './missing-references.js';
 import { FOREGROUND_PULL_INTERVAL_MS, type UserSyncEnvironment } from './coordinator.js';
 import {
 	coalesceOutbox,
 	coveredRows,
-	dueRecords,
 	deletionGroupFor,
+	dueRecords,
 	expandReceipts,
+	finalReceipts,
 	firstRejectionCode,
 	markSending,
 	pushIsolatingRejections,
@@ -199,8 +205,7 @@ const loadAggregate = async (
 	database: MaalDatabase,
 	householdId: string,
 	workosUserId: string,
-	row: OutboxRecord,
-	now: Date
+	row: OutboxRecord
 ): Promise<OutboxAggregate | null> => {
 	const entityKind = Schema.decodeUnknownSync(HouseholdSyncEntityKindSchema)(row.entityKind);
 	const descriptor = HOUSEHOLD_SYNC_ENTITY_DESCRIPTORS[entityKind];
@@ -212,7 +217,7 @@ const loadAggregate = async (
 	assertHouseholdMutationActor(entityKind, workosUserId, decoded.aggregate);
 	if (await waitsForDamagedMeal(database, householdId, entityKind, decoded.aggregate)) return null;
 	return {
-		aggregate: await withoutMissingLinks(row, decoded.aggregate, { database, workosUserId, now }),
+		aggregate: decoded.aggregate,
 		deletionGroup: deletionGroupFor(descriptor.conflictGroups)
 	};
 };
@@ -239,8 +244,7 @@ const hydrateMutation = async (
 	database: MaalDatabase,
 	householdId: string,
 	workosUserId: string,
-	row: OutboxRecord,
-	now: Date
+	row: OutboxRecord
 ): Promise<HouseholdSyncMutation> => {
 	const entityKind = Schema.decodeUnknownSync(HouseholdSyncEntityKindSchema)(row.entityKind);
 	const source =
@@ -278,7 +282,7 @@ const hydrateMutation = async (
 		conflictGroups: conflictGroups as [string, ...string[]],
 		operation: row.operation,
 		occurredAt: row.occurredAt,
-		aggregate: await withoutMissingLinks(row, decoded.aggregate, { database, workosUserId, now })
+		aggregate: decoded.aggregate
 	};
 };
 
@@ -340,8 +344,12 @@ const prepareBackfill = async (
 	permissions: readonly HouseholdPermission[],
 	now: Date
 ): Promise<{ rows: OutboxRecord[]; checkpoint: HouseholdBackfillCheckpoint } | null> => {
-	const existing = (await scopeOutbox(database, 'household', householdId)).filter(
-		(row) => row.authSlotId === authSlotId && backfillFlag(row)
+	const existing = await withoutOutdatedRows(
+		database,
+		(await scopeOutbox(database, 'household', householdId)).filter(
+			(row) => row.authSlotId === authSlotId && backfillFlag(row)
+		),
+		(entityKind) => HOUSEHOLD_SYNC_ENTITY_DESCRIPTORS[entityKind as HouseholdSyncEntityKind].store
 	);
 	const dueOf = (rows: readonly OutboxRecord[]) => {
 		const due = rows
@@ -352,7 +360,7 @@ const prepareBackfill = async (
 		const [first] = due;
 		if (!first) return null;
 		return {
-			rows: due.slice(0, HOUSEHOLD_BACKFILL_BATCH_SIZE),
+			rows: rowsForOneRequest(due, HOUSEHOLD_BACKFILL_BATCH_SIZE, HOUSEHOLD_BACKFILL_MAX_BYTES),
 			checkpoint: {
 				entityKind: Schema.decodeUnknownSync(HouseholdSyncEntityKindSchema)(first.entityKind),
 				lastAggregateId: (first.backfillPreviousId as string | null | undefined) ?? null,
@@ -561,11 +569,6 @@ export const createHouseholdSyncCoordinator = (
 	let timerDueAt = 0;
 	let unsubscribe: (() => void)[] = [];
 	const applyScope = { authSlotId: options.authSlotId, householdId: options.householdId };
-	const sender = () => ({
-		database: options.database,
-		workosUserId: options.workosUserId,
-		now: now()
-	});
 
 	const deviceId = async (): Promise<string> => {
 		const record = await options.database.meta.get('deviceId');
@@ -700,8 +703,7 @@ export const createHouseholdSyncCoordinator = (
 		).values()) {
 			planned = await coalesceOutbox(
 				batch,
-				(row) =>
-					loadAggregate(options.database, options.householdId, options.workosUserId, row, now()),
+				(row) => loadAggregate(options.database, options.householdId, options.workosUserId, row),
 				aggregates
 			);
 			if (planned.length > 0) break;
@@ -720,12 +722,9 @@ export const createHouseholdSyncCoordinator = (
 					mutations: [...mutations]
 				})
 			);
-			const receipts = await withoutWaiting(
-				sent,
-				expandReceipts(planned, pushed.receipts),
-				sender()
-			);
-			await applyHouseholdMutationReceipts(options.database, options.householdId, receipts, now());
+			const receipts = expandReceipts(planned, pushed.receipts);
+			const final = finalReceipts(sent, receipts);
+			await applyHouseholdMutationReceipts(options.database, options.householdId, final, now());
 			await requeueUnanswered(
 				options.database,
 				sent,
@@ -735,7 +734,7 @@ export const createHouseholdSyncCoordinator = (
 			);
 			return {
 				committedThrough: pushed.committedThrough,
-				rejectionCode: firstRejectionCode(receipts)
+				rejectionCode: firstRejectionCode(final)
 			};
 		} catch (error) {
 			await requeue(options.database, sent, now(), HOUSEHOLD_BACKFILL_INTERVAL_MS);
@@ -767,24 +766,30 @@ export const createHouseholdSyncCoordinator = (
 		}
 		const mutations = await Promise.all(
 			prepared.rows.map((row) =>
-				hydrateMutation(options.database, options.householdId, options.workosUserId, row, now())
+				hydrateMutation(options.database, options.householdId, options.workosUserId, row)
 			)
 		);
 		await markSending(options.database, prepared.rows);
 		try {
-			const response = await options.transport.backfill(options.authSlotId, {
-				protocolVersion: CURRENT_PROTOCOL_VERSION,
-				deviceId: id,
-				audience: { kind: 'household', id: options.householdId },
-				checkpoint: prepared.checkpoint,
-				mutations
-			});
-			const receipts = await withoutWaiting(prepared.rows, response.receipts, sender());
-			await applyHouseholdMutationReceipts(options.database, options.householdId, receipts, now());
+			const sent = await pushIsolatingRejections(mutations, (batch) =>
+				options.transport.backfill(options.authSlotId, {
+					protocolVersion: CURRENT_PROTOCOL_VERSION,
+					deviceId: id,
+					audience: { kind: 'household', id: options.householdId },
+					checkpoint: prepared.checkpoint,
+					mutations: [...batch]
+				})
+			);
+			await applyHouseholdMutationReceipts(
+				options.database,
+				options.householdId,
+				finalReceipts(prepared.rows, sent.receipts),
+				now()
+			);
 			await requeueUnanswered(
 				options.database,
 				prepared.rows,
-				receipts,
+				sent.receipts,
 				now(),
 				HOUSEHOLD_BACKFILL_INTERVAL_MS
 			);
@@ -799,7 +804,7 @@ export const createHouseholdSyncCoordinator = (
 				state: 'pending',
 				lastAttemptAt: utc(now())
 			});
-			return response.committedThrough;
+			return sent.committedThrough ?? 'waiting';
 		} catch (error) {
 			await requeue(options.database, prepared.rows, now(), HOUSEHOLD_BACKFILL_INTERVAL_MS);
 			if (await takeBackRefused(error, prepared.checkpoint.entityKind, id, renewLease)) return null;

@@ -47,7 +47,7 @@ import {
 import {
 	CATALOG_TABLES,
 	CATALOG_TABLE_COLUMNS,
-	KEPT_FOOD_NAME_SQL,
+	KEPT_FOOD_SQL,
 	activeHouseholdIds,
 	catalogRowFromD1,
 	refuseCatalogWrite
@@ -172,6 +172,7 @@ const USER_TABLE_COLUMNS = {
 		'workosUserId',
 		'foodId',
 		'foodName',
+		'foodHouseholdId',
 		'preference',
 		'reason',
 		'schemaVersion',
@@ -1053,22 +1054,27 @@ export class D1UserSyncRepository implements UserSyncRepository {
 	}
 
 	/**
-	 * The name a preference is stored with, so its food stays known once its household is gone. A
-	 * device that sends none, such as an older app, doesn't take it away.
+	 * The name a preference is stored with, so its food stays known once its household is gone, and
+	 * that household. A writer that sends none, such as an agent, doesn't take them away.
 	 */
-	private async preferredFoodName({
+	private async keptFood({
 		id,
 		workosUserId,
 		foodId,
-		foodName
-	}: UserFoodPreference): Promise<string | null> {
-		return this.database
+		foodName,
+		foodHouseholdId
+	}: UserFoodPreference): Promise<Pick<UserFoodPreference, 'foodName' | 'foodHouseholdId'>> {
+		const kept = await this.database
 			.prepare(
-				`SELECT COALESCE(${KEPT_FOOD_NAME_SQL}, ?3,
-				  (SELECT food_name FROM user_food_preferences WHERE id = ?4 AND food_id = ?1)) AS name`
+				`SELECT * FROM (${KEPT_FOOD_SQL})
+				 UNION ALL SELECT ?3, ?4 WHERE ?3 IS NOT NULL
+				 UNION ALL SELECT food_name, food_household_id FROM user_food_preferences
+				  WHERE id = ?5 AND food_id = ?1
+				 LIMIT 1`
 			)
-			.bind(foodId, workosUserId, foodName ?? null, id)
-			.first<string>('name');
+			.bind(foodId, workosUserId, foodName ?? null, foodHouseholdId ?? null, id)
+			.first<{ foodName: string | null; foodHouseholdId: string | null }>();
+		return kept ?? { foodName: null, foodHouseholdId: null };
 	}
 
 	/** True when another commit moved the entity head or a guard, or stored this mutation first. */
@@ -1303,11 +1309,8 @@ export class D1UserSyncRepository implements UserSyncRepository {
 				)
 			: {
 					...decodedIncoming.aggregate,
-					...(entityKind === 'userFoodPreference' && {
-						foodName: await this.preferredFoodName(
-							decodedIncoming.aggregate as unknown as UserFoodPreference
-						)
-					}),
+					...(entityKind === 'userFoodPreference' &&
+						(await this.keptFood(decodedIncoming.aggregate as unknown as UserFoodPreference))),
 					revision,
 					updatedAt: input.mutation.occurredAt,
 					conflictClocks: Object.fromEntries(acceptedGroups.map((group) => [group, clock]))

@@ -317,6 +317,24 @@ describe('recipes in their own language', () => {
 	});
 });
 
+test('a line whose food and unit are not in the catalog shows its own words', async () => {
+	const line = {
+		originalText: '2 mugs chili crisp',
+		sourceUnitLabel: 'mugs',
+		sourceFoodLabel: 'chili crisp',
+		foodId: uuidv7(),
+		quantity: 2,
+		quantityMax: null,
+		unitId: uuidv7()
+	};
+	const cups = { ...line, originalText: '2 cups milk', sourceUnitLabel: 'cups', foodId: null };
+	const options = { preferences: await reader('nl-NL'), language: 'en-US', scale: 2 };
+
+	expect(
+		displayIngredients([line, { ...line, sourceUnitLabel: null }, { ...cups }], options)
+	).toEqual(['4 mugs chili crisp', '4 chili crisp', '950 ml chili crisp']);
+});
+
 test('shows temperatures in the reader’s unit', async () => {
 	const dutch = await reader('nl-NL');
 	expect(

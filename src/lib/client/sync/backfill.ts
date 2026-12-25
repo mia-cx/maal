@@ -1,4 +1,5 @@
 import type { MaalDatabase } from '$lib/client/local/database.js';
+import type { OutboxRecord } from '$lib/client/local/records.js';
 import type { ScopeKind } from '$lib/domain/contracts/primitives.js';
 
 import { scopeOutbox } from './outbox.js';
@@ -47,6 +48,56 @@ export const claimBackfillSlot = (
 		await database.meta.put({ key: WAITERS_KEY, value: waiters, updatedAt: at });
 		return available;
 	});
+
+/**
+ * The rows that still have something to add. A backfill row carries the record as it was, and can wait
+ * long. Once the record is gone here, or has another change that carries it or came from the server,
+ * the row would only bring back the old one, so it is dropped.
+ */
+export const withoutOutdatedRows = async (
+	database: MaalDatabase,
+	rows: readonly OutboxRecord[],
+	storeOf: (entityKind: string) => string
+): Promise<OutboxRecord[]> => {
+	const current: OutboxRecord[] = [];
+	for (const row of rows) {
+		const record: Record<string, unknown> | undefined = await database
+			.table(storeOf(row.entityKind))
+			.get(row.aggregateId);
+		const isDeleted = row.operation === 'upsert' && typeof record?.deletedAt === 'string';
+		const newer = await database.outbox
+			.where('aggregateId')
+			.equals(row.aggregateId)
+			.filter(
+				({ mutationId, scopeId, entityKind, status }) =>
+					mutationId !== row.mutationId &&
+					scopeId === row.scopeId &&
+					entityKind === row.entityKind &&
+					['pending', 'sending', 'acknowledged'].includes(status)
+			)
+			.first();
+		if (record !== undefined && !isDeleted && newer === undefined) current.push(row);
+		else await database.outbox.delete(row.mutationId);
+	}
+	return current;
+};
+
+/**
+ * The first of these rows that fit in one request, and always at least one. Rows that wait can come
+ * from different batches, so together they can be more than the server takes.
+ */
+export const rowsForOneRequest = (
+	rows: readonly OutboxRecord[],
+	maxRows: number,
+	maxBytes: number
+): OutboxRecord[] => {
+	let bytes = 0;
+	const end = rows.findIndex(({ snapshot }, index) => {
+		bytes += new TextEncoder().encode(JSON.stringify(snapshot)).byteLength;
+		return index > 0 && (index >= maxRows || bytes > maxBytes);
+	});
+	return rows.slice(0, end === -1 ? undefined : end);
+};
 
 /**
  * Sort key for a meal's place in backfill: upcoming meals soonest first, then past meals most recent

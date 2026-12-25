@@ -954,6 +954,7 @@ test.each(['before it starts', 'right before it is written'])(
 test('nobody can hold up a member’s departure with foods and units nobody has', async () => {
 	const hers = recipe('alice');
 	const unknown = { unitId: uuidv7(), baseUnitId: 'grams' };
+	const foodId = uuidv7();
 	const withUnknown = (property: string, fields: Record<string, unknown>) => ({
 		[property]: (hers.aggregate[property] as object[]).map((part) => ({ ...part, ...fields }))
 	});
@@ -961,7 +962,7 @@ test('nobody can hold up a member’s departure with foods and units nobody has'
 		...hers,
 		aggregate: {
 			...hers.aggregate,
-			...withUnknown('ingredients', { ...unknown, foodId: uuidv7() }),
+			...withUnknown('ingredients', { ...unknown, foodId }),
 			...withUnknown('nutritionFacts', unknown),
 			...withUnknown('instructionEvents', {
 				...unknown,
@@ -988,7 +989,9 @@ test('nobody can hold up a member’s departure with foods and units nobody has'
 			)
 			.all()
 			.then(({ results }) => results)
-	).resolves.toEqual([{ original_text: 'alice', food_id: null, unit_id: null, status: 'revoked' }]);
+	).resolves.toEqual([
+		{ original_text: 'alice', food_id: foodId, unit_id: unknown.unitId, status: 'revoked' }
+	]);
 });
 
 test('naming someone’s record in a request reads nothing of it', async () => {

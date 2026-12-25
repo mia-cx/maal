@@ -211,9 +211,9 @@ export const foodWeights = sqliteTable(
 );
 
 /*
- * The preferences below name foods, units and their aliases without a foreign key. What someone can't
- * eat has to be stored even when D1 doesn't know the food, and stays when the food goes. A choice of
- * name or unit for something that is not there changes nothing.
+ * The preferences below, and the parts of recipes and meals, name foods, units and their aliases
+ * without a foreign key (spec §5.5). What someone can't eat has to be stored even when D1 doesn't know
+ * the food, and stays when the food goes. An ID that is not there changes nothing.
  */
 
 export const userFoodPreferences = sqliteTable(
@@ -226,6 +226,8 @@ export const userFoodPreferences = sqliteTable(
 		foodId: text('food_id').notNull(),
 		/** The name of a food that a household keeps to itself. It outlives that household (spec §4.3). */
 		foodName: text('food_name'),
+		/** That household. It has no foreign key either: D1 may not know it, and it can be gone. */
+		foodHouseholdId: text('food_household_id'),
 		preference: text('preference', { enum: foodPreferenceValues }).notNull(),
 		reason: text('reason'),
 		...mutableColumns()

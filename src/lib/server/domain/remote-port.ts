@@ -477,23 +477,27 @@ export class D1RemoteDomainPort implements RemoteDomainPort {
 		return result;
 	}
 
-	/** Takes out the name of a food that a household outside `householdIds` still keeps to itself. */
+	/**
+	 * Takes out the name of a food that a household outside `householdIds` keeps to itself, unless that
+	 * household was purged. D1 doesn't know every household, such as one without sync, and then the name
+	 * stays out too.
+	 */
 	private async withReadableNames(
 		preferences: readonly UserFoodPreference[],
 		householdIds: readonly string[]
 	): Promise<UserFoodPreference[]> {
-		const elsewhere = new Set(
-			(
-				await queryAll<{ id: string }>(
-					this.database,
-					`SELECT id FROM foods WHERE id IN (${JSON_IDS})
-					 AND household_id IS NOT NULL AND household_id NOT IN (${JSON_IDS})`,
-					JSON.stringify(preferences.map(({ foodId }) => foodId)),
-					JSON.stringify(householdIds)
-				)
-			).map(({ id }) => id)
+		const purged = await queryAll<{ id: string }>(
+			this.database,
+			`SELECT household_id AS id FROM household_deletion_requests
+			 WHERE state = 'purged' AND household_id IN (${JSON_IDS})`,
+			JSON.stringify(preferences.flatMap(({ foodHouseholdId }) => foodHouseholdId ?? []))
 		);
-		return preferences.map((row) => (elsewhere.has(row.foodId) ? { ...row, foodName: null } : row));
+		const readable = new Set([...householdIds, ...purged.map(({ id }) => id)]);
+		return preferences.map((row) =>
+			readable.has(row.foodHouseholdId ?? '')
+				? row
+				: { ...row, foodName: null, foodHouseholdId: null }
+		);
 	}
 
 	async getUserFoodProfile(

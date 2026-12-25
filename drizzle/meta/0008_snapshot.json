@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "6ff49924-10a9-4dbd-9124-5eac7173fdac",
+  "id": "5c6e2aab-2d1b-4536-a30e-67bb423c058c",
   "prevId": "ffaf538e-0e10-4d37-9bb5-be59b3936aac",
   "tables": {
     "household_appliances": {
@@ -1244,34 +1244,6 @@
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
-        },
-        "meal_ingredients_food_id_foods_id_fk": {
-          "name": "meal_ingredients_food_id_foods_id_fk",
-          "tableFrom": "meal_ingredients",
-          "tableTo": "foods",
-          "columnsFrom": [
-            "food_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "meal_ingredients_unit_base_fk": {
-          "name": "meal_ingredients_unit_base_fk",
-          "tableFrom": "meal_ingredients",
-          "tableTo": "units",
-          "columnsFrom": [
-            "unit_id",
-            "base_unit_id"
-          ],
-          "columnsTo": [
-            "id",
-            "base_unit_id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1391,21 +1363,6 @@
             "id"
           ],
           "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "meal_instruction_events_unit_base_fk": {
-          "name": "meal_instruction_events_unit_base_fk",
-          "tableFrom": "meal_instruction_events",
-          "tableTo": "units",
-          "columnsFrom": [
-            "unit_id",
-            "base_unit_id"
-          ],
-          "columnsTo": [
-            "id",
-            "base_unit_id"
-          ],
-          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
@@ -1787,21 +1744,6 @@
             "id"
           ],
           "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "meal_nutrition_facts_unit_base_fk": {
-          "name": "meal_nutrition_facts_unit_base_fk",
-          "tableFrom": "meal_nutrition_facts",
-          "tableTo": "units",
-          "columnsFrom": [
-            "unit_id",
-            "base_unit_id"
-          ],
-          "columnsTo": [
-            "id",
-            "base_unit_id"
-          ],
-          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
@@ -4323,34 +4265,6 @@
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
-        },
-        "recipe_ingredients_food_id_foods_id_fk": {
-          "name": "recipe_ingredients_food_id_foods_id_fk",
-          "tableFrom": "recipe_ingredients",
-          "tableTo": "foods",
-          "columnsFrom": [
-            "food_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "recipe_ingredients_unit_base_fk": {
-          "name": "recipe_ingredients_unit_base_fk",
-          "tableFrom": "recipe_ingredients",
-          "tableTo": "units",
-          "columnsFrom": [
-            "unit_id",
-            "base_unit_id"
-          ],
-          "columnsTo": [
-            "id",
-            "base_unit_id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -4478,21 +4392,6 @@
             "id"
           ],
           "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "recipe_instruction_events_unit_base_fk": {
-          "name": "recipe_instruction_events_unit_base_fk",
-          "tableFrom": "recipe_instruction_events",
-          "tableTo": "units",
-          "columnsFrom": [
-            "unit_id",
-            "base_unit_id"
-          ],
-          "columnsTo": [
-            "id",
-            "base_unit_id"
-          ],
-          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
@@ -4881,21 +4780,6 @@
             "id"
           ],
           "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "recipe_nutrition_facts_unit_base_fk": {
-          "name": "recipe_nutrition_facts_unit_base_fk",
-          "tableFrom": "recipe_nutrition_facts",
-          "tableTo": "units",
-          "columnsFrom": [
-            "unit_id",
-            "base_unit_id"
-          ],
-          "columnsTo": [
-            "id",
-            "base_unit_id"
-          ],
-          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
@@ -6940,6 +6824,13 @@
         },
         "food_name": {
           "name": "food_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "food_household_id": {
+          "name": "food_household_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
