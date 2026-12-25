@@ -52,7 +52,7 @@ let port: D1RemoteDomainPort;
 
 beforeEach(async () => {
 	({ miniflare, database } = await createMcpTestDatabase());
-	bucket = (await miniflare.getR2Bucket('IMAGES')) as unknown as R2Bucket;
+	bucket = (await miniflare.getR2Bucket('UGC')) as unknown as R2Bucket;
 	port = new D1RemoteDomainPort(database, MCP_TEST_DEVICE);
 });
 
@@ -474,7 +474,7 @@ describe('what Sentry hears of an upload', () => {
 		vi.mocked(authenticateSyncSlot).mockResolvedValue(as('alice', ['org_home'], id).actor);
 		vi.stubGlobal('fetch', send);
 		const waiting: Promise<unknown>[] = [];
-		const env = { DB: database, IMAGES: images, SENTRY_DSN: 'https://key@sentry.example/1' };
+		const env = { DB: database, UGC: images, SENTRY_DSN: 'https://key@sentry.example/1' };
 		const { status } = await withErrorReports(
 			{ env: env as never, ctx: { waitUntil: (promise) => void waiting.push(promise) } },
 			() =>

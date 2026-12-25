@@ -83,9 +83,9 @@ describe('Cloudflare deployment resource names', () => {
 				(environment) => environment?.r2_buckets
 			)
 		).toEqual([
-			[{ binding: 'IMAGES', bucket_name: 'maal-local-images' }],
-			[{ binding: 'IMAGES', bucket_name: 'maal-staging-images' }],
-			[{ binding: 'IMAGES', bucket_name: 'maal-images' }]
+			[{ binding: 'UGC', bucket_name: 'maal-local-ugc' }],
+			[{ binding: 'UGC', bucket_name: 'maal-staging-ugc' }],
+			[{ binding: 'UGC', bucket_name: 'maal-production-ugc' }]
 		]);
 	});
 
