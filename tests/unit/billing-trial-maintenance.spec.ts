@@ -7,7 +7,7 @@ import {
 	reconcileStaleTrialClaims,
 	startMaalTrial
 } from '$lib/server/billing/index.js';
-import { applyD1Migrations, readD1MigrationFiles } from './d1-test-migrations.js';
+import { D1_TEST_WORKER, applyD1Migrations, readD1MigrationFiles } from './d1-test-migrations.js';
 
 let miniflare: Miniflare;
 let database: D1Database;
@@ -53,13 +53,7 @@ const stripePrice = (): Stripe.Price =>
 	}) as Stripe.Price;
 
 beforeEach(async () => {
-	miniflare = new Miniflare({
-		modules: true,
-		script: 'export default { fetch() { return new Response("ok") } }',
-		compatibilityDate: '2026-07-15',
-		compatibilityFlags: ['nodejs_compat'],
-		d1Databases: ['DB']
-	});
+	miniflare = new Miniflare(D1_TEST_WORKER);
 	database = await miniflare.getD1Database('DB');
 	await applyD1Migrations(database, await readD1MigrationFiles());
 	await database
