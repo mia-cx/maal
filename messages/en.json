@@ -12,6 +12,7 @@
 	"app_log_out": "Log out",
 	"app_no_household_yet": "No household yet",
 	"app_new_household": "New household",
+	"app_profile_could_not_open": "This profile could not be opened.",
 	"settings_copy_this_mcp_key_now_it_will_not_be_shown_a": "Copy this MCP key now. It will not be shown again.",
 	"settings_copy_mcp_key": "Copy MCP key",
 	"settings_loading_billing": "Loading billing…",
@@ -766,5 +767,12 @@
 	"household_leave_or_delete": "Leave or delete",
 	"household_leave_managed_elsewhere": "Your organization manages your membership, so you can only leave there.",
 	"household_leave_last_manager": "You’re the only manager. To leave, make someone else a manager first.",
-	"household_copy_explained": "You’re no longer in this household. This copy doesn’t change anymore, and you can still read and export it."
+	"household_copy_explained": "You’re no longer in this household. This copy doesn’t change anymore, and you can still read and export it.",
+	"household_invite_expired": "Expired",
+	"notice_change_not_saved": "Change not saved",
+	"notice_dismiss": "Dismiss",
+	"notice_dismiss_all": "Dismiss all",
+	"notice_one_of": "1 of {count}",
+	"billing_start_trial": "Start trial",
+	"billing_best_value": "Best value"
 }

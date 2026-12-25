@@ -47,7 +47,7 @@
 		<ul class="grid gap-6 @min-[38rem]:grid-cols-3 @min-[38rem]:gap-4">
 			{#each pricing as price (price.id)}
 				<li
-					class="flex items-center justify-between gap-x-4 @min-[38rem]:flex-col @min-[38rem]:justify-start @min-[38rem]:gap-5"
+					class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 @min-[38rem]:flex-col @min-[38rem]:justify-start @min-[38rem]:gap-5"
 				>
 					<p
 						id={`${id}-${price.id}`}
@@ -59,7 +59,7 @@
 						>
 						<span class="text-base text-muted-foreground">{period(price)}</span>
 						{#if price.interval === 'year'}
-							<Badge variant="secondary" class="self-center">Best value</Badge>
+							<Badge variant="secondary" class="self-center">{m.billing_best_value()}</Badge>
 						{/if}
 					</p>
 					<Button
@@ -69,7 +69,7 @@
 						{disabled}
 						onclick={() => (startsTrial(price) ? ontrial(price.id) : onselect(price.id))}
 					>
-						{startsTrial(price) ? 'Start trial' : 'Start subscription'}
+						{startsTrial(price) ? m.billing_start_trial() : m.landing_subscribe()}
 					</Button>
 				</li>
 			{/each}
