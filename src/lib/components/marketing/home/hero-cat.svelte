@@ -7,7 +7,7 @@ motion she keeps both paws on the table and watches the dish.
 	import { quadInOut } from 'svelte/easing';
 	import { prefersReducedMotion, Spring } from 'svelte/motion';
 	import { trackCursorScale } from './cursors';
-	import { createPlay, pawOffset, paws, reach, table, upReach } from './hero-cat-motion';
+	import { createPlay, pawOffset, paws, stance, table, upReach } from './hero-cat-motion';
 
 	const eyes = { x: 119, y: 73 };
 	const rest = { x: 0, y: 7 };
@@ -32,22 +32,12 @@ motion she keeps both paws on the table and watches the dish.
 	let slow = false;
 	let second = false;
 	const awake = $derived(visible && !hidden && !prefersReducedMotion.current);
-	const { extension, pull, recoil } = $derived(strike);
-	const lean = $derived(extension - pull - recoil * 0.3);
-	const side = $derived(strike.paw === paws[0] ? -1 : 1);
-	const stretch = $derived(strike.over ? 0 : Math.max(0, -strike.y / upReach));
-	const sideways = $derived(Math.max(0, strike.x - 20) / 98);
-	const shift = $derived(23 * sideways);
-	const lift = $derived(
-		19 * stretch + 18 * sideways + (strike.over ? 8 * extension : 11 * Math.min(1, sideways * 2))
+	const { extension, pull, shift, turn, lift, headX, headY, angle } = $derived(
+		stance(strike, other)
 	);
-	const balance = $derived(side * (1 - other.extension));
-	const headX = $derived(balance * (lean + shift - 16 * stretch));
-	const headY = $derived(-2 + 3 * pull + (3 * extension * strike.y) / reach - recoil - lift);
-	const angle = $derived(balance * (lean * 2.5 - 6 * stretch + 6 * sideways));
 	const head = $derived(`translate(${headX} ${headY}) rotate(${angle} 119 113)`);
-	const left = $derived(side < 0 ? strike : other);
-	const right = $derived(side > 0 ? strike : other);
+	const left = $derived(strike.paw === paws[0] ? strike : other);
+	const right = $derived(strike.paw === paws[1] ? strike : other);
 	function twitch(paw: typeof strike) {
 		return (
 			1.5 * (paw.pull + paw.extension - paw.recoil) +
@@ -74,7 +64,8 @@ motion she keeps both paws on the table and watches the dish.
 		awake ? Math.max(-14, Math.min(14, (whiskers.current.y - headY) * 0.7)) : 0
 	);
 	const tilt = $derived(awake ? whiskers.current.tilt - angle : 0);
-	const legs = $derived([other, strike].map(pose));
+	const legs = $derived((left.catch === 'top' ? [right, left] : [left, right]).map(pose));
+	const squash = $derived(Math.max(left.squash, right.squash));
 	const mirror = 'translate(238 0) scale(-1 1)';
 
 	$effect(() => {
@@ -92,7 +83,7 @@ motion she keeps both paws on the table and watches the dish.
 		};
 	});
 
-	// The page hides the real pointer over the whole hero while the paw holds the drawn one.
+	// Only swap the pointer for the copy behind her paws during contact.
 	$effect(() => {
 		const hero = drawing.closest('.hero')!;
 		hero.toggleAttribute('data-under-paw', underPaw);
@@ -141,9 +132,12 @@ motion she keeps both paws on the table and watches the dish.
 	function pose(strike: typeof other) {
 		const { over } = strike;
 		const [dx, dy] = pawOffset(strike, unit);
-		const x = paws[1] + strike.x - dx;
-		const y = table + strike.y - dy;
-		const shoulderX = paws[1] + (strike.paw === other.paw ? -shift : shift);
+		const x = paws[1] + strike.x + dx;
+		const y = table + strike.y + dy;
+		const side = strike.paw === paws[0] ? -1 : 1;
+		const stretch = Math.max(0, -strike.y / upReach);
+		const sideways = Math.max(0, strike.x - 20) / 98;
+		const shoulderX = paws[1] + side * shift;
 		const shoulderY = over ? table - 4 : table - 10 * stretch;
 		const length = Math.hypot(x - shoulderX, y - shoulderY);
 		const direction = Math.atan2(y - shoulderY, x - shoulderX);
@@ -156,7 +150,10 @@ motion she keeps both paws on the table and watches the dish.
 			pawId: strike.paw,
 			extension: strike.extension,
 			pressure: strike.pressure,
-			paw: `translate(${x} ${y}) rotate(${strike.wrist})`
+			pads: over ? 0 : Math.min(1, Math.max(0, (-strike.wrist - 65) / 45)),
+			paw: `translate(${x} ${y}) rotate(${strike.wrist})`,
+			width: 1 + (over ? 0.05 * strike.pressure : strike.extension * 0.1) + 0.09 * squash,
+			height: 1 - 0.08 * strike.pressure - 0.1 * squash
 		};
 
 		// The underside meets the edge of the cloth. Leave the shoulder open into the chest.
@@ -226,20 +223,24 @@ motion she keeps both paws on the table and watches the dish.
 		look = { x: (dx / distance) * 7.5, y: (dy / distance) * 8 };
 		lastMove = performance.now();
 		const clearance = (top - button.getBoundingClientRect().bottom - 6) * scale;
-		// Reserve the rotated paw and the offset that exposes the cursor tail.
+		// Keep the paw and its offset inside the viewport.
 		const edge = 32 / scale;
 		const safeX = Math.max(
 			edge,
 			Math.min(document.documentElement.clientWidth - edge, event.clientX)
 		);
-		play.aim(
-			x + (safeX - event.clientX) * scale,
-			y,
-			lastMove,
-			touch,
-			pixel,
-			Math.min(upReach, table + clearance - 22)
-		);
+		const control =
+			event.target instanceof Element &&
+			event.target.closest('a,button,input,label,[role="button"]');
+		if (!touch && (control || safeX !== event.clientX)) play.release(lastMove);
+		else
+			play.aim(
+				x + (safeX - event.clientX) * scale,
+				y,
+				lastMove,
+				touch,
+				Math.min(upReach, table + clearance - 22)
+			);
 		underPaw = play.underPaw;
 		if (play.moving) {
 			clearTimeout(timer);
@@ -310,8 +311,7 @@ motion she keeps both paws on the table and watches the dish.
 	<g clip-path="url(#{clip})">
 		<path
 			fill="var(--fur)"
-			transform="translate({side * shift} 0) rotate({side *
-				(4 * sideways - 2 * extension)} 119 113)"
+			transform="translate({shift} 0) rotate({turn} 119 113)"
 			d="M54 140Q54 {94 - lift} 82 {90 - lift}H156Q185 {93 - lift} 184 140Z"
 		/>
 	</g>
@@ -413,13 +413,12 @@ motion she keeps both paws on the table and watches the dish.
 		<g transform={leg.pawId === paws[0] ? mirror : undefined}>
 			<g
 				transform={t
-					? leg.paw +
-						` scale(${1 + (leg.over ? 0.05 * leg.pressure : t * 0.1)} ${1 - 0.08 * leg.pressure})`
+					? leg.paw + ` scale(${leg.width} ${leg.height})`
 					: `translate(${paws[1]} ${table + 1.5 * extension})`}
 			>
 				<path fill="#fff" d="M-19 3c-2-26 37-29 38-4q1 14-12 12-6 6-13 1-11 3-13-9Z" />
 				<path d="M-7 12l-1-5m15 4-1-5" stroke-width="3" />
-				<g opacity={leg.over ? 0 : Math.max(0, t * 2 - 1)} stroke="none" fill="#ff9e90">
+				<g opacity={leg.pads * Math.max(0, t * 2 - 1)} stroke="none" fill="#ff9e90">
 					<path d="M-9 -5Q-10 -10 -4 -9Q0 -8 4 -9Q10 -10 9 -5Q8 -2 4 -2Q0 3 -4 -2Q-8 -2 -9 -5" />
 					<circle cx="-12" cy="4" r="3" />
 					<circle cy="7" r="3.5" />
