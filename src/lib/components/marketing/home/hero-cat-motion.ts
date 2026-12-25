@@ -6,13 +6,13 @@ const shoulderHeight = 16;
 const armLength = 118;
 export const upReach = shoulderHeight + armLength;
 
-type Target = { x: number; y: number; over: boolean; touch: boolean };
+type Catch = 'single' | 'bottom' | 'top' | 'eyes';
+type Target = { x: number; y: number; over: boolean; touch: boolean; catch: Catch };
 type Phase = 'rest' | 'wind-up' | 'hover' | 'reach' | 'hold' | 'return';
 
-const cursorSize = 28;
-const pawRadius = 22;
 const centre = (paws[0] + paws[1]) / 2;
-const padWidth = 36;
+const slapDelay = 80;
+const squashTime = 120;
 const resting = {
 	x: 0,
 	y: 0,
@@ -22,40 +22,113 @@ const resting = {
 	pull: 0,
 	pressure: 0,
 	recoil: 0,
-	wrist: 0
+	wrist: 0,
+	catch: 'single' as Catch,
+	squash: 0
 };
 const wait = (min: number, max: number) => min + Math.random() * (max - min);
 const distance = (a: typeof resting | Target, b: Target) => Math.hypot(a.x - b.x, a.y - b.y);
-// Critically damped step response, normalised so the paw lands exactly on the tip.
+
+function effort({ x, y, extension, pull, recoil }: typeof resting) {
+	const stretch = Math.max(0, -y / upReach);
+	const sideways = Math.max(0, x - 20) / 98;
+	const lean = extension - pull - recoil * 0.3;
+	// Blend through the cloth edge instead of switching lift when the paw turns over.
+	const down = Math.max(0, 1 + Math.min(0, y) / 30);
+	const lift =
+		19 * stretch +
+		18 * sideways +
+		8 * extension * down +
+		11 * Math.min(1, sideways * 2) * (1 - down);
+	return {
+		lift,
+		rise: lift - (3 * extension * y) / reach + recoil,
+		x: lean + 23 * sideways - 16 * stretch,
+		angle: lean * 2.5 - 6 * stretch + 6 * sideways,
+		turn: 4 * sideways - 2 * extension,
+		shift: 23 * sideways
+	};
+}
+
+// A rounded maximum lets the higher paw take over without a corner at equal heights.
+const higher = (a: number, b: number) => (a + b + Math.hypot(a - b, 2)) / 2 - 1;
+
+/** Blend both shoulders in drawing space, independent of which paw catches first. */
+export function stance(a: typeof resting, b: typeof resting) {
+	const left = effort(a.paw === paws[0] ? a : b);
+	const right = effort(a.paw === paws[0] ? b : a);
+	const pull = Math.max(a.pull, b.pull);
+	return {
+		pull,
+		extension: Math.max(a.extension, b.extension),
+		headX: right.x - left.x,
+		headY: -2 + 3 * pull - higher(left.rise, right.rise),
+		angle: right.angle - left.angle,
+		lift: higher(left.lift, right.lift),
+		shift: right.shift - left.shift,
+		turn: right.turn - left.turn
+	};
+}
+
+// Critically damped step response, normalised to reach the final pose exactly.
 function spring(t: number) {
 	return (1 - (1 + 6 * t) * Math.exp(-6 * t)) / (1 - 7 * Math.exp(-6));
 }
 
-/** Shift the pad along the arrow shaft so its coral tail stays clear of either paw. */
+/** Aim at the white body for a single pat. The lower paw also covers the tail. */
 export function pawOffset(pose: typeof resting, scale: number) {
+	const unit = scale * pose.pressure;
 	const side = pose.paw === paws[0] ? -1 : 1;
-	const direction = Math.atan(0.5) + (side * pose.wrist * Math.PI) / 180;
-	const radius = Math.hypot(pawRadius * Math.sin(direction), 16 * Math.cos(direction));
-	const offset = scale ? (Math.max(0, radius - 12 * scale) * pose.pressure) / Math.sqrt(5) : 0;
-	return [side * offset, 2 * offset];
+	const x = side * 5 * unit;
+	const y = 9 * unit;
+	if (pose.catch === 'bottom') return [side * 6 * unit, 12 * unit];
+	if (pose.catch === 'top') return [x + 12 * pose.pressure, y - 6 * pose.pressure];
+	return [x, y];
 }
 
-/** The nearer paw pins the tip. Within shared reach the other closes alongside it. */
+function canReach(x: number, y: number, height: number) {
+	// The outer dishes come closer to the edge of the cloth than the centre dish.
+	const depth = reach - Math.min(38, Math.max(0, x - 42));
+	return Math.hypot(x, y + shoulderHeight) <= armLength && y >= -height && y <= depth;
+}
+
+function wristAngle(goal: Target) {
+	if (goal.catch === 'eyes') return -195;
+	if (goal.catch !== 'single') return 0;
+	return goal.over ? Math.atan2(-goal.x, goal.y) * 42 : -180 + Math.atan2(goal.x, -goal.y) * 35;
+}
+
+/** The nearer paw pins the mouse first. The far paw lands across it a beat later. */
 export function createPlay() {
 	const arms = paws.map(createPaw);
 	let lead = 1;
 	let other = { ...resting, paw: paws[0] };
 	return {
-		aim(x: number, y: number, now: number, touch = false, scale = 1, height = upReach) {
+		release(now: number) {
+			for (const arm of arms) arm.release(now);
+		},
+		aim(x: number, y: number, now: number, touch = false, height = upReach) {
 			const nearest = x < centre ? 0 : 1;
-			// Share the gap as the pointer crosses the middle so neither paw jumps a full width.
-			const offset = Math.max(0, padWidth / 2 - Math.abs(x - centre));
-			if (arms[nearest].aim(x, y, now, touch, scale, height, offset)) lead = nearest;
-			arms[1 - nearest].aim(x, y, now, touch, scale, height, padWidth - offset);
+			const dx = [paws[0] - x, x - paws[1]];
+			const dy = y - table;
+			// Above the chin each arm stays on its side, including during peekaboo.
+			const chin = 82;
+			const eyes = Math.abs(x - centre) <= 30 && y >= 28 && y <= chin;
+			const reachable = dx.map(
+				(d, i) => (i === nearest || eyes || y > chin) && canReach(d, dy, height)
+			);
+			if (reachable[nearest]) lead = nearest;
+			const pair = reachable[0] && reachable[1];
+			arms.forEach((arm, i) => {
+				if (!reachable[i]) return arm.release(now);
+				const kind = !pair ? 'single' : eyes ? 'eyes' : i === lead ? 'bottom' : 'top';
+				arm.aim({ x: dx[i], y: dy, over: dy >= 0, touch, catch: kind }, now);
+			});
 		},
 		step(now: number) {
-			other = arms[1 - lead].step(now);
-			return arms[lead].step(now);
+			const bat = arms.some((arm) => arm.ready(now));
+			other = arms[1 - lead].step(now, bat);
+			return arms[lead].step(now, bat);
 		},
 		get other() {
 			return other;
@@ -86,69 +159,58 @@ function createPaw(paw: number) {
 	let escaped = Infinity;
 	let slow = false;
 	let double = false;
-	let near = false;
-	let grip = 0;
 
 	function enter(next: Phase, now: number) {
 		phase = next;
-		started = now;
+		started = now + (next === 'reach' && goal.catch === 'top' && !pose.pressure ? slapDelay : 0);
 		from = pose;
 		due = Infinity;
 	}
 
-	function aim(
-		x: number,
-		y: number,
-		now: number,
-		touch: boolean,
-		scale: number,
-		height: number,
-		offset: number
-	) {
-		const left = paw === paws[0];
-		const target = { x: (x - paw) * (left ? -1 : 1), y: y - table, over: y >= table, touch };
-		// Allow for the tail of the arrow while it is passing beneath an extended paw.
-		const span = Math.hypot(target.x, target.y + shoulderHeight);
-		near =
-			!touch &&
-			span <= armLength + pawRadius + cursorSize * scale &&
-			target.y <= reach + pawRadius + cursorSize * scale;
-		grip = 2 * scale;
-		// The outer dishes come closer to the edge of the cloth than the centre dish.
-		const depth = reach - Math.min(38, Math.max(0, target.x - 42));
-		if (span > armLength || target.y < -height || target.y > depth) {
-			if (pointer && !pointer.touch) {
-				pointer = undefined;
-				escaped = now + 250;
-			}
-			return false;
-		}
-		target.x += offset;
+	function release(now: number) {
+		if (!pointer || pointer.touch) return;
+		pointer = undefined;
+		escaped = now + (pose.catch === 'top' ? 0 : 250);
+	}
+
+	function missed() {
+		return pointer && (distance(goal, pointer) > 0 || pointer.catch !== goal.catch);
+	}
+
+	function retarget(now: number) {
+		due = Math.min(due, now + (pose.catch === 'top' ? 0 : 70));
+	}
+
+	function aim(target: Target, now: number) {
 		if (phase === 'hover' && pointer && distance(pointer, target) > 8) due = now;
 		slow = false;
 		pointer = target;
 		escaped = Infinity;
 		moved = now;
-		if (phase === 'rest') return true;
-		if (phase === 'return' || target.over !== goal.over || (phase === 'hold' && touch)) {
+		if (phase === 'rest') return;
+		if (phase === 'return' || target.over !== goal.over || (phase === 'hold' && target.touch)) {
 			goal = target;
 			enter('reach', now);
 		} else if (phase === 'reach' && from.over !== goal.over) {
 			// Follow the pointer through the edge instead of landing on the edge and hopping again.
 			goal = target;
 		} else if (phase === 'hold' && !goal.touch) {
-			due = distance(pose, target) > grip ? Math.min(due, now + wait(60, 120)) : Infinity;
+			if (missed()) retarget(now);
+			else if (goal.over) due = Infinity;
 		}
-		return true;
 	}
 
-	function step(now: number) {
+	function step(now: number, bat: boolean) {
 		const age = now - started;
 		const elapsed = (duration: number) => Math.min(1, age / duration);
-		if (phase !== 'return' && phase !== 'rest' && now >= escaped) {
+		const bored = pointer && !pointer.touch && !pointer.over && now - moved >= 3000;
+		if (phase !== 'return' && phase !== 'rest' && (now >= escaped || bored)) {
+			pointer = undefined;
+			slow = !!bored;
 			enter('return', now);
 			return pose;
 		}
+		if (age < 0) return pose;
 
 		switch (phase) {
 			case 'rest':
@@ -168,13 +230,7 @@ function createPaw(paw: number) {
 				break;
 			case 'hover': {
 				if (!pointer) break;
-				if (now - moved >= 3000) {
-					pointer = undefined;
-					slow = true;
-					enter('return', now);
-					break;
-				}
-				if (now >= due || pointer.touch) {
+				if (bat || pointer.touch) {
 					goal = pointer;
 					enter('reach', now);
 					break;
@@ -201,49 +257,56 @@ function createPaw(paw: number) {
 							: pose.y + (y - pose.y) * lag,
 					wrist: pose.wrist + (wrist - pose.wrist) * lag,
 					extension: from.extension + (1 - from.extension) * t,
+					pressure: from.pressure * (1 - t),
 					pull: from.pull * (1 - t)
 				};
 				break;
 			}
 			case 'reach': {
 				const crossing = from.over !== goal.over;
-				const t = spring(
-					elapsed(crossing ? 160 : goal.over ? 120 : 120 + Math.hypot(goal.x, goal.y) * 0.35)
-				);
+				const again = goal.catch === 'top' && from.pressure > 0;
+				const raised = !goal.over && (goal.catch === 'single' || goal.catch === 'eyes');
+				const duration = 120 + (raised ? Math.hypot(goal.x, goal.y) * 0.35 : 0);
+				const t = spring(elapsed(again ? 260 : crossing ? 160 : duration));
 				const hop = 4 * t * (1 - t);
-				const y = from.y + (goal.y - from.y) * t - (goal.over && !crossing ? 15 : 2) * hop;
-				const wrist = goal.over
-					? Math.atan2(-goal.x, goal.y) * 42
-					: -180 + Math.atan2(goal.x, -goal.y) * 35;
+				const peek = goal.catch === 'eyes';
+				const targetX = peek ? -25 : goal.x;
+				const targetY = peek ? 51 - table : goal.y;
+				const y =
+					from.y + (targetY - from.y) * t - (again ? 28 : goal.over && !crossing ? 15 : 2) * hop;
 				pose = {
 					...pose,
-					x: from.x + (goal.x - from.x) * t,
+					catch: goal.catch,
+					squash: 0,
+					x: from.x + (targetX - from.x) * t,
 					y,
 					over: crossing && t < 1 ? y >= -10 : goal.over,
-					wrist: from.wrist + (wrist - from.wrist) * t,
+					wrist: from.wrist + (wristAngle(goal) - from.wrist) * t,
 					recoil: from.recoil * (1 - t),
 					extension: from.extension + (1 - from.extension) * t,
 					pull: from.pull * (1 - t),
-					pressure: goal.over ? Math.max(0, 1 - (1 - t) * 5) : from.pressure * (1 - t)
+					pressure: peek ? 0 : Math.max(from.pressure * (1 - t) ** 3, 1 - (1 - t) * 3)
 				};
 				if (t === 1) {
-					if (goal.over || goal.touch) {
-						enter('hold', now);
-						if (goal.touch) due = now + 600;
-						else if (pointer && distance(pose, pointer) > grip) due = now + wait(60, 120);
-					} else {
-						enter('hover', now);
-						double = !double && Math.random() < 0.22;
-						due = now + (double ? 240 : wait(600, 1400));
-					}
+					enter('hold', now);
+					if (goal.touch) due = now + 600;
+					else if (missed()) retarget(now);
+					else if (!goal.over) due = now + (goal.catch === 'bottom' ? 390 : 230);
 				}
 				break;
 			}
 			case 'hold':
+				if (goal.catch === 'top' && (age <= squashTime || pose.squash)) {
+					pose = { ...pose, squash: age < squashTime ? Math.sin((Math.PI * age) / squashTime) : 0 };
+				}
 				if (now >= due && pointer) {
 					if (goal.touch) {
 						pointer = undefined;
 						enter('return', now);
+					} else if (!goal.over && !missed()) {
+						enter('hover', now);
+						double = !double && Math.random() < 0.22;
+						due = now + (double ? 240 : wait(600, 1400));
 					} else {
 						goal = pointer;
 						enter('reach', now);
@@ -253,9 +316,12 @@ function createPaw(paw: number) {
 			case 'return': {
 				const progress = elapsed(slow ? 750 : 210);
 				const t = spring(progress);
+				// Bring a raised paw down around her cheek.
+				const arc = Math.max(0, -from.y - 60) * Math.max(0, 1 - from.x / 30);
 				pose = {
 					...from,
-					x: from.x * (1 - t),
+					squash: 0,
+					x: (from.x + 1.8 * arc * t * (1 - t)) * (1 - t),
 					y: from.y * (1 - t) - (from.over ? 45 : 0) * t * (1 - t),
 					wrist: from.wrist * (1 - t),
 					pressure: from.pressure * (1 - t) ** 4,
@@ -276,15 +342,25 @@ function createPaw(paw: number) {
 
 	return {
 		aim,
+		release,
+		ready: (now: number) => phase === 'hover' && !!pointer && now >= due,
 		step,
 		get sleepy() {
 			return slow;
 		},
 		get underPaw() {
-			return near && pose.over && phase !== 'rest' && !goal.touch;
+			if (!pointer || pointer.touch || !pose.pressure || missed()) return false;
+			return (
+				phase === 'hold' || (phase === 'reach' && lastFrame > started && distance(pose, goal) < 12)
+			);
 		},
 		get moving() {
-			if (phase === 'hold') return !pointer || due !== Infinity;
+			if (phase === 'hold')
+				return (
+					!pointer ||
+					due !== Infinity ||
+					(goal.catch === 'top' && (lastFrame - started < squashTime || pose.squash > 0))
+				);
 			return phase !== 'rest' || !!pointer;
 		}
 	};
