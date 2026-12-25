@@ -1063,9 +1063,9 @@ describe('prototype display compatibility', () => {
 		vi.spyOn(database.foods, 'bulkPut').mockReturnValue(
 			Dexie.Promise.resolve(new Promise(() => {}))
 		);
-		const params = { workosUserId: 'user_alice', householdId: 'household_one', locale: 'en-US' };
 		await signIn(database);
-		await joinHousehold(database, params.householdId);
+		await joinHousehold(database, 'household_one');
+		const params = { workosUserId: 'user_alice', householdId: 'household_one', locale: 'en-US' };
 		await database.householdFoodDisplayPreferences.put({
 			id: uuidv7(),
 			householdId: params.householdId,

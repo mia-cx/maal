@@ -71,7 +71,7 @@ const openSettings = async ({ foodsArrive = true, unitsArrive = true } = {}) => 
 				Dexie.Promise.resolve(promise).then(() => install(rows))) as never)
 			.mockImplementationOnce(((rows: never) => install(rows)) as never);
 	}
-	// Only now: the units install in the meantime, so anything awaited earlier lets them all in.
+	// After the holds above, or the catalog installs in the meantime.
 	await signIn(database);
 	await joinHousehold(database, 'household_one');
 	const props = {

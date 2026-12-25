@@ -7,6 +7,7 @@ export type LetterCentre = { readonly x: number; readonly y: number };
 const measuredSize = 1000;
 const font = `700 ${measuredSize}px Lexend, sans-serif`;
 const centres = new SvelteMap<string, LetterCentre>();
+// eslint-disable-next-line svelte/prefer-svelte-reactivity -- plates ask in an effect, which a reactive set would run again
 const asked = new Set<string>();
 
 /** Accents rise above the letter they belong to, so only the letter itself is centred. */
