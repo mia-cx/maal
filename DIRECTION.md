@@ -11,8 +11,13 @@ complete. A household subscription adds sync, collaboration, and MCP access.
    [v1 milestone](https://github.com/mia-cx/maal/milestones).
 2. **Unit conversion people can rely on.** Every amount shows in the units and names a person or household
    prefers, in their language. This is a key feature, not a convenience.
-3. **Community corrections**, right after the first release: anyone can correct or add foods, units, names,
+3. **A look with character.** Every meal is a plate with its own picture, and the homepage shows the real
+   planner at work ([#164](https://github.com/mia-cx/maal/issues/164)).
+4. **Community corrections**, right after the first release: anyone can correct or add foods, units, names,
    and conversions.
+5. **From plan to groceries**, built next to the first release and shipped after it, in this order: cooking
+   once and eating for days, the pantry and grocery list, sending the list to a store's app, and comparing
+   prices. The [planning map](https://github.com/mia-cx/maal/issues/206) tracks the open decisions.
 
 ## Current state
 
@@ -24,12 +29,23 @@ complete. A household subscription adds sync, collaboration, and MCP access.
 
 - **Foods, units, names, and weights are one global catalog.** People and households only store which of them
   they prefer. A contribution works at once for its submitter and their households while it is in review.
+  Sharing is the default, and people can keep a new entry to their own household instead.
+- **A meal's picture is the person's choice:** a drawing from Maal's own set, an image link, or an upload.
+  Maal never picks a drawing by itself.
 - **AI may seed the catalog in bulk.** Each row records whether it came from AI, a reference database, or the
   community.
 - **Recipes and meals keep normalized tables** instead of JSON columns, so they can be indexed and counted.
 - **One damaged record never hides the rest.** The app skips it, shows everything else, and says so.
 - **People can delete their own account in v1.**
 - **After the first release, migrations only go forward.**
+- **Sending a list to a store and comparing prices are free for everyone.** One index serves everybody, and
+  brands and stores pay for reach.
+- **A sponsored default works like a browser's default search engine.** It is there at the start, always
+  labelled as paid, and any preference replaces it for good: cheapest, best value, fairtrade, vegan, gluten
+  free, or one brand of peanut butter. Only deleting all preferences brings it back.
+- **The pantry asks for little:** have it, running low, or out, with amounts only where someone wants them.
+  Counted pantries fail in every app that tries them
+  ([research](docs/research/pantry-lists-and-meal-prep.md)).
 
 The [specification](docs/architecture/local-first-rewrite-spec.md) holds the details, and
 [CONTEXT.md](CONTEXT.md) the terms.
