@@ -167,9 +167,16 @@ test('shows no unit until all units are installed, so none stays empty', async (
 	expect(halfInstalled.unitOptions.temperaturePresetOptions).toEqual([]);
 	await tick();
 	await expect.element(weight).not.toHaveTextContent('oz');
+	// An edit made now would replace overrides that are not on screen yet.
+	const addOverride = screen.getByRole('button', { name: /^Add .* override$/ });
+	await expect.element(weight).toBeDisabled();
+	await expect.element(addOverride.nth(0)).toBeDisabled();
+	await expect.element(addOverride.nth(1)).toBeDisabled();
 
 	letUnitsArrive();
 
+	await expect.element(weight).toBeEnabled();
+	await expect.element(addOverride.nth(1)).toBeEnabled();
 	await expect.element(weight).toHaveTextContent('oz');
 	await expect.element(unitButtons.nth(1)).toHaveTextContent('cup');
 	await expect.element(unitButtons.nth(2)).toHaveTextContent('°F');
@@ -189,6 +196,19 @@ test('a food name that arrives leaves the unit someone just picked', async () =>
 
 	await expect.element(screen.getByText('all-purpose flour')).toBeVisible();
 	await expect.element(weight).toHaveTextContent('lb');
+});
+
+test('a new household language drops what was picked for the old one', async () => {
+	const { props, screen } = await openSettings();
+	const weight = screen.getByTestId('weight-unit').getByRole('button');
+	await expect.element(weight).toHaveTextContent('oz');
+	await weight.click();
+	await page.getByText('lb', { exact: true }).click();
+	await expect.element(weight).toHaveTextContent('lb');
+
+	await screen.rerender({ ...props, locale: 'nl-NL' });
+
+	await expect.element(weight).toHaveTextContent(/^g\b/);
 });
 
 test('draws one focus ring around the whole search field, inside its own edges', async () => {

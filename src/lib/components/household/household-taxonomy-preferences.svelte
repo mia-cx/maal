@@ -38,6 +38,11 @@
 	let view = $state.raw<HouseholdTaxonomyEditorView>(emptyHouseholdTaxonomyEditorView());
 	let foods = $state.raw<FoodOptions>(emptyFoodOptions());
 	let saving = $state(false);
+	/**
+	 * Every installed device has units to choose from. An earlier edit would save a list without the
+	 * household's own overrides, which deletes them, or add a name for a unit that already has it.
+	 */
+	const loaded = $derived(view.unitOptions.temperaturePresetOptions.length > 0);
 	// The units install in batches. All of them come first, or the form would open with an empty field.
 	$effect(() =>
 		subscribeWhenReady(
@@ -70,22 +75,25 @@
 	};
 </script>
 
-<TaxonomyPreferencesForm
-	{view}
-	{foods}
-	{locale}
-	{canManageHousehold}
-	{saving}
-	onsave={save}
-	onaddname={(target, name, householdOnly) =>
-		addName(
-			{ database, authSlotId, originDeviceId },
-			{
-				target,
-				name,
-				locale,
-				submittedByUserId: workosUserId,
-				keptBy: householdOnly ? householdId : null
-			}
-		)}
-/>
+<!-- Overrides belong to one household in one language, so unsaved ones never carry over to another. -->
+{#key `${householdId} ${locale}`}
+	<TaxonomyPreferencesForm
+		{view}
+		{foods}
+		{locale}
+		{canManageHousehold}
+		busy={saving || !loaded}
+		onsave={save}
+		onaddname={(target, name, householdOnly) =>
+			addName(
+				{ database, authSlotId, originDeviceId },
+				{
+					target,
+					name,
+					locale,
+					submittedByUserId: workosUserId,
+					keptBy: householdOnly ? householdId : null
+				}
+			)}
+	/>
+{/key}

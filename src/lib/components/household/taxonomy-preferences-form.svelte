@@ -21,7 +21,7 @@
 		foods,
 		locale,
 		canManageHousehold,
-		saving = false,
+		busy = false,
 		onsave,
 		onaddname
 	}: {
@@ -30,7 +30,8 @@
 		foods: FoodOptions;
 		locale: string;
 		canManageHousehold: boolean;
-		saving?: boolean;
+		/** Loading or saving. Nothing can be edited, and no new view is taken in. */
+		busy?: boolean;
 		onsave: (input: SaveHouseholdDisplayOverridesInput) => void | Promise<void>;
 		/** Adds a name for a food or unit, shared or kept in this household. */
 		onaddname: (
@@ -108,12 +109,12 @@
 	};
 
 	$effect(() => {
-		if (saving) return;
+		if (busy) return;
 		const next = view;
 		untrack(() => applyView(next));
 	});
 
-	const fieldDisabled = $derived(!canManageHousehold || saving);
+	const fieldDisabled = $derived(!canManageHousehold || busy);
 	const addUnitOverrideRow = () => {
 		unitOverrideRows = [
 			...unitOverrideRows,
@@ -240,7 +241,7 @@
 							<Button
 								type="button"
 								variant="ghost"
-								disabled={saving}
+								disabled={busy}
 								onclick={() => removeUnitOverrideRow(override.id)}
 							>
 								{m.menu_remove()}
@@ -250,7 +251,7 @@
 				{/each}
 				{#if canManageHousehold}
 					<div>
-						<Button type="button" variant="outline" disabled={saving} onclick={addUnitOverrideRow}>
+						<Button type="button" variant="outline" disabled={busy} onclick={addUnitOverrideRow}>
 							{m.household_add_unit_override()}
 						</Button>
 					</div>
@@ -305,7 +306,7 @@
 							<Button
 								type="button"
 								variant="ghost"
-								disabled={saving}
+								disabled={busy}
 								onclick={() => removeIngredientOverrideRow(override.id)}
 							>
 								{m.menu_remove()}
@@ -318,7 +319,7 @@
 						<Button
 							type="button"
 							variant="outline"
-							disabled={saving}
+							disabled={busy}
 							onclick={addIngredientOverrideRow}
 						>
 							{m.household_add_ingredient_override()}
@@ -330,7 +331,7 @@
 
 		{#if canManageHousehold}
 			<div>
-				<Button type="submit" disabled={!changed || saving}>{m.household_save_overrides()}</Button>
+				<Button type="submit" disabled={!changed || busy}>{m.household_save_overrides()}</Button>
 			</div>
 		{/if}
 	</form>
