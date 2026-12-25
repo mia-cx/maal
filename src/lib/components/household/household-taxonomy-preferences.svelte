@@ -10,7 +10,8 @@
 		type HouseholdTaxonomyEditorView,
 		type SaveHouseholdDisplayOverridesInput
 	} from '$lib/client/taxonomy/index.js';
-	import { catalogReady, type MaalDatabase } from '$lib/client/local/database.js';
+	import { catalogReady, unitsReady, type MaalDatabase } from '$lib/client/local/database.js';
+	import { subscribeWhenReady } from '$lib/client/local/live-query.js';
 
 	import TaxonomyPreferencesForm from './taxonomy-preferences-form.svelte';
 
@@ -37,25 +38,21 @@
 	let view = $state.raw<HouseholdTaxonomyEditorView>(emptyHouseholdTaxonomyEditorView());
 	let foods = $state.raw<FoodOptions>(emptyFoodOptions());
 	let saving = $state(false);
+	// The units install in batches. All of them come first, or the form would open with an empty field.
 	$effect(() =>
-		createHouseholdTaxonomyEditorLiveQuery(database, {
-			workosUserId,
-			householdId,
-			locale
-		}).subscribe((value) => (view = value))
+		subscribeWhenReady(
+			unitsReady(database),
+			createHouseholdTaxonomyEditorLiveQuery(database, { workosUserId, householdId, locale }),
+			(value) => (view = value)
+		)
 	);
-	$effect(() => {
-		const query = createFoodOptionsLiveQuery(database, { workosUserId, householdId, locale });
-		let closed = false;
-		let unsubscribe = () => {};
-		void catalogReady(database).then(() => {
-			if (!closed) unsubscribe = query.subscribe((value) => (foods = value));
-		});
-		return () => {
-			closed = true;
-			unsubscribe();
-		};
-	});
+	$effect(() =>
+		subscribeWhenReady(
+			catalogReady(database),
+			createFoodOptionsLiveQuery(database, { workosUserId, householdId, locale }),
+			(value) => (foods = value)
+		)
+	);
 
 	const save = async (input: SaveHouseholdDisplayOverridesInput) => {
 		saving = true;

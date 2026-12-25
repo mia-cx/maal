@@ -2,7 +2,7 @@ import { Schema } from 'effect';
 import { derived, writable, type Readable } from 'svelte/store';
 
 import { catalogReady, unitsReady, type MaalDatabase } from '$lib/client/local/database.js';
-import { createDecodedLiveQuery } from '$lib/client/local/live-query.js';
+import { createDecodedLiveQuery, subscribeWhenReady } from '$lib/client/local/live-query.js';
 import { activeHouseholdKey, signedOutAuthSlotId } from '$lib/client/local/profiles.js';
 import { addFood, addUnit, type UnitSize } from '$lib/client/taxonomy/add-entries.js';
 import type { TaxonomyCommandContext } from '$lib/client/taxonomy/commands.js';
@@ -100,12 +100,10 @@ const follow = <A>(
 		load: (database: MaalDatabase, reader: Reader) => Promise<unknown>;
 		show: (view: A | null) => void;
 	}
-): (() => void) => {
-	let stopped = false;
-	let stop = () => {};
-	void ready(database).then(() => {
-		if (stopped) return;
-		stop = createDecodedLiveQuery<A | null>({
+): (() => void) =>
+	subscribeWhenReady(
+		ready(database),
+		createDecodedLiveQuery<A | null>({
 			database,
 			schema,
 			initialValue: null,
@@ -113,13 +111,9 @@ const follow = <A>(
 				const reader = await readReader(database);
 				return reader && { reader, options: await load(database, reader) };
 			}
-		}).subscribe(show);
-	});
-	return () => {
-		stopped = true;
-		stop();
-	};
-};
+		}),
+		show
+	);
 
 const toCatalog = (
 	database: MaalDatabase,

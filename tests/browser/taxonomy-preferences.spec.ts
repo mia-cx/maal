@@ -1,11 +1,17 @@
 import Dexie from 'dexie';
+import { tick } from 'svelte';
 import { uuidv7 } from 'uuidv7';
 import { afterEach, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 
 import { openMaalDatabase, type MaalDatabase } from '$lib/client/local/database.js';
+import {
+	createHouseholdTaxonomyEditorLiveQuery,
+	emptyHouseholdTaxonomyEditorView
+} from '$lib/client/taxonomy/index.js';
 import HouseholdTaxonomyPreferences from '$lib/components/household/household-taxonomy-preferences.svelte';
+import { GLOBAL_FOOD_ALIAS_SEED } from '$lib/domain/taxonomy/global-seed.js';
 import '../../src/routes/layout.css';
 
 const databases: MaalDatabase[] = [];
@@ -16,7 +22,25 @@ afterEach(async () => {
 	databases.length = 0;
 });
 
-const openSettings = async ({ foodsArrive = true } = {}) => {
+/** A household's own name and unit for flour. */
+const flourChoice = () => ({
+	id: '01990c69-7f00-7000-8000-0000000000f1',
+	householdId: 'household_one',
+	foodId: 'flour',
+	locale: 'en-US',
+	preferredFoodAliasId: 'food_alias_seed_en_us_flour_0',
+	preferredMeasureUnitId: 'grams',
+	preferredMeasureBaseUnitId: 'grams',
+	schemaVersion: 1 as const,
+	revision: 1,
+	createdAt: '2026-08-21T12:00:00.000Z' as const,
+	updatedAt: '2026-08-21T12:00:00.000Z' as const,
+	deletedAt: null,
+	conflictClocks: {}
+});
+
+/** Without `unitsArrive`, only the first batch of unit names is there until `letUnitsArrive` runs. */
+const openSettings = async ({ foodsArrive = true, unitsArrive = true } = {}) => {
 	const database = await openMaalDatabase(`taxonomy-browser-${crypto.randomUUID()}`, {
 		waitForCatalog: foodsArrive
 	});
@@ -25,6 +49,14 @@ const openSettings = async ({ foodsArrive = true } = {}) => {
 		vi.spyOn(database.foods, 'bulkPut').mockReturnValue(
 			Dexie.Promise.resolve(new Promise(() => {}))
 		);
+	}
+	const { promise, resolve: letUnitsArrive } = Promise.withResolvers<void>();
+	if (!unitsArrive) {
+		const install = database.unitAliases.bulkPut.bind(database.unitAliases);
+		vi.spyOn(database.unitAliases, 'bulkPut')
+			.mockImplementation(((rows: never) =>
+				Dexie.Promise.resolve(promise).then(() => install(rows))) as never)
+			.mockImplementationOnce(((rows: never) => install(rows)) as never);
 	}
 	const props = {
 		database,
@@ -35,7 +67,8 @@ const openSettings = async ({ foodsArrive = true } = {}) => {
 		locale: 'en-US',
 		canManageHousehold: true
 	};
-	return { database, props, screen: await render(HouseholdTaxonomyPreferences, props) };
+	const screen = await render(HouseholdTaxonomyPreferences, props);
+	return { database, props, screen, letUnitsArrive };
 };
 
 test('names a gram in the weight field, and still shows it after a reload', async () => {
@@ -88,21 +121,7 @@ test('a name can stay in the household, and is shared unless someone says so', a
 test('offers and saves units while the foods are still installing', async () => {
 	const { database, screen } = await openSettings({ foodsArrive: false });
 	// Chosen on another device, so it is here before the food it is about.
-	await database.householdFoodDisplayPreferences.put({
-		id: uuidv7(),
-		householdId: 'household_one',
-		foodId: 'flour',
-		locale: 'en-US',
-		preferredFoodAliasId: 'food_alias_seed_en_us_flour_0',
-		preferredMeasureUnitId: 'grams',
-		preferredMeasureBaseUnitId: 'grams',
-		schemaVersion: 1,
-		revision: 1,
-		createdAt: '2026-08-21T12:00:00.000Z',
-		updatedAt: '2026-08-21T12:00:00.000Z',
-		deletedAt: null,
-		conflictClocks: {}
-	});
+	await database.householdFoodDisplayPreferences.put(flourChoice());
 	await expect.element(screen.getByRole('button', { name: 'Remove' })).toBeVisible();
 
 	await expect
@@ -117,6 +136,47 @@ test('offers and saves units while the foods are still installing', async () => 
 	await expect(database.householdFoodDisplayPreferences.toArray()).resolves.toMatchObject([
 		{ foodId: 'flour', deletedAt: null, revision: 1 }
 	]);
+});
+
+test('shows no unit until all units are installed, so none stays empty', async () => {
+	const { database, props, screen, letUnitsArrive } = await openSettings({
+		foodsArrive: false,
+		unitsArrive: false
+	});
+	const unitButtons = screen.getByRole('group', { name: 'Units' }).getByRole('button');
+	const weight = screen.getByTestId('weight-unit').getByRole('button');
+	// Ounces are in the first batch and Fahrenheit is not, so a form that did not wait has one of them.
+	let halfInstalled = emptyHouseholdTaxonomyEditorView();
+	const stop = createHouseholdTaxonomyEditorLiveQuery(database, props).subscribe(
+		(view) => (halfInstalled = view)
+	);
+	await expect.poll(() => halfInstalled.unitOptions.weightPresetOptions[0]?.value).toBe('oz');
+	stop();
+	expect(halfInstalled.unitOptions.temperaturePresetOptions).toEqual([]);
+	await tick();
+	await expect.element(weight).not.toHaveTextContent('oz');
+
+	letUnitsArrive();
+
+	await expect.element(weight).toHaveTextContent('oz');
+	await expect.element(unitButtons.nth(1)).toHaveTextContent('cup');
+	await expect.element(unitButtons.nth(2)).toHaveTextContent('°F');
+});
+
+test('a food name that arrives leaves the unit someone just picked', async () => {
+	const { database, screen } = await openSettings({ foodsArrive: false });
+	await database.householdFoodDisplayPreferences.put(flourChoice());
+	const weight = screen.getByTestId('weight-unit').getByRole('button');
+	await expect.element(weight).toHaveTextContent('oz');
+	await weight.click();
+	await page.getByText('lb', { exact: true }).click();
+
+	await database.foodAliases.put(
+		GLOBAL_FOOD_ALIAS_SEED.find(({ id }) => id === flourChoice().preferredFoodAliasId)!
+	);
+
+	await expect.element(screen.getByText('all-purpose flour')).toBeVisible();
+	await expect.element(weight).toHaveTextContent('lb');
 });
 
 test('draws one focus ring around the whole search field, inside its own edges', async () => {

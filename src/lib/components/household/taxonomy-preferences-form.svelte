@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
+
 	import * as m from '$lib/paraglide/messages';
 	import { Button } from '$lib/components/ui/button';
 	import CatalogCombobox, { type NewCatalogEntry } from '$lib/components/catalog-combobox.svelte';
@@ -67,70 +69,48 @@
 		);
 
 	let nextOverrideRowId = 0;
-	let appliedRows = '';
 	let preferredMassUnit = $state('');
 	let preferredVolumeUnit = $state('');
 	let preferredTemperatureUnit = $state('');
 	let unitOverrideRows = $state<UnitOverrideRow[]>([]);
 	let ingredientOverrideRows = $state<IngredientOverrideRow[]>([]);
-	let initialValues = $state('');
 
-	const serializeValues = (
-		mass: string,
-		volume: string,
-		temperature: string,
-		units: readonly UnitOverrideRow[],
-		ingredients: readonly IngredientOverrideRow[]
-	) =>
-		JSON.stringify({
-			mass,
-			volume,
-			temperature,
-			units: serializeUnitRows(units),
-			ingredients: serializeIngredientRows(ingredients)
-		});
-	const currentValues = () =>
-		serializeValues(
-			preferredMassUnit,
-			preferredVolumeUnit,
-			preferredTemperatureUnit,
-			unitOverrideRows,
-			ingredientOverrideRows
-		);
-	const changed = $derived(currentValues() !== initialValues);
-	const applyView = (nextView: HouseholdTaxonomyEditorView) => {
-		const { displayOverrideRows: rows, unitOptions: options } = nextView;
-		const persisted = serializeValues(
-			rows.preferredMassUnit ?? '',
-			rows.preferredVolumeUnit ?? '',
-			rows.preferredTemperatureUnit ?? '',
-			rows.unitOverrides,
-			rows.ingredientOverrides
-		);
-		if (persisted === appliedRows && changed) return;
-		appliedRows = persisted;
-		const mass = rows.preferredMassUnit ?? options.weightPresetOptions[0]?.value ?? '';
-		const volume = rows.preferredVolumeUnit ?? options.volumePresetOptions[0]?.value ?? '';
-		const temperature =
-			rows.preferredTemperatureUnit ?? options.temperaturePresetOptions[0]?.value ?? '';
-		const incoming = serializeValues(
-			mass,
-			volume,
-			temperature,
-			rows.unitOverrides,
-			rows.ingredientOverrides
-		);
-		if (incoming === initialValues) return;
-		preferredMassUnit = mass;
-		preferredVolumeUnit = volume;
-		preferredTemperatureUnit = temperature;
-		unitOverrideRows = cloneUnitRows(rows.unitOverrides);
-		ingredientOverrideRows = cloneIngredientRows(rows.ingredientOverrides);
-		initialValues = incoming;
+	const current = $derived({
+		mass: preferredMassUnit,
+		volume: preferredVolumeUnit,
+		temperature: preferredTemperatureUnit,
+		units: serializeUnitRows(unitOverrideRows),
+		ingredients: serializeIngredientRows(ingredientOverrideRows)
+	});
+	/** What the last view held. A field that differs from it is the person's own edit. */
+	let shown = $state({ mass: '', volume: '', temperature: '', units: '[]', ingredients: '[]' });
+	const changed = $derived(JSON.stringify(current) !== JSON.stringify(shown));
+
+	/** Follows a new view field by field, and keeps what the person changed. */
+	const applyView = ({ displayOverrideRows: rows, unitOptions: options }: typeof view) => {
+		const next = {
+			mass: rows.preferredMassUnit ?? options.weightPresetOptions[0]?.value ?? '',
+			volume: rows.preferredVolumeUnit ?? options.volumePresetOptions[0]?.value ?? '',
+			temperature:
+				rows.preferredTemperatureUnit ?? options.temperaturePresetOptions[0]?.value ?? '',
+			units: serializeUnitRows(rows.unitOverrides),
+			ingredients: serializeIngredientRows(rows.ingredientOverrides)
+		};
+		const before = current;
+		if (before.mass === shown.mass) preferredMassUnit = next.mass;
+		if (before.volume === shown.volume) preferredVolumeUnit = next.volume;
+		if (before.temperature === shown.temperature) preferredTemperatureUnit = next.temperature;
+		if (before.units === shown.units) unitOverrideRows = cloneUnitRows(rows.unitOverrides);
+		if (before.ingredients === shown.ingredients) {
+			ingredientOverrideRows = cloneIngredientRows(rows.ingredientOverrides);
+		}
+		shown = next;
 	};
 
 	$effect(() => {
-		if (!saving) applyView(view);
+		if (saving) return;
+		const next = view;
+		untrack(() => applyView(next));
 	});
 
 	const fieldDisabled = $derived(!canManageHousehold || saving);
