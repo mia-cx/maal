@@ -65,7 +65,7 @@
 	});
 </script>
 
-<svelte:head><title>Set up household · Maal</title></svelte:head>
+<svelte:head><title>{m.household_set_up_your_household()} · Maal</title></svelte:head>
 
 {#if onboarding}
 	{#key onboarding.profileId}

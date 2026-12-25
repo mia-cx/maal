@@ -1,5 +1,6 @@
 <script lang="ts">
 	import * as m from '$lib/paraglide/messages';
+	import { errorText } from '$lib/readable-error';
 	import { untrack, type ComponentProps } from 'svelte';
 	import { keyboardShortcut } from '$lib/actions/keyboard-shortcut';
 	import UnreadableRecordsNotice from '$lib/components/unreadable-records-notice.svelte';
@@ -266,7 +267,7 @@
 			addMealOpen = false;
 			addMealDate = undefined;
 		} catch (error) {
-			addMealError = error instanceof Error ? error.message : m.menu_could_not_add_that_recipe();
+			addMealError = errorText(error, m.menu_could_not_add_that_recipe());
 		} finally {
 			addMealBusy = false;
 		}
@@ -318,7 +319,7 @@
 			previewOpen = true;
 			addMealOpen = false;
 		} catch (error) {
-			addMealError = error instanceof Error ? error.message : 'Could not import that recipe.';
+			addMealError = errorText(error, m.menu_recipe_not_imported());
 		} finally {
 			addMealBusy = false;
 		}
@@ -327,7 +328,7 @@
 	/** Puts the stored meals back on screen after a failed local write and says why. */
 	const rollBackMealWrite = (error: unknown) => {
 		scheduleMeals = [...incomingMeals];
-		mealWriteError = error instanceof Error ? error.message : 'Could not save that meal.';
+		mealWriteError = errorText(error, m.plan_meal_not_saved());
 	};
 	const dropMeal = async (draggedMeal: Meal, target: MealDropTarget) => {
 		const previousById = new Map(scheduleMeals.map((meal) => [meal.id, meal]));

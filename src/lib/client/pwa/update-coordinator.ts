@@ -6,6 +6,7 @@ import {
 	waitForLocalCommitsToDrain
 } from '$lib/client/local/commit-activity.js';
 import { subscribeLocalDatabaseEvents } from '$lib/client/local/database-events.js';
+import * as m from '$lib/paraglide/messages.js';
 import {
 	isServiceWorkerEvent,
 	isUpdateChannelMessage,
@@ -200,9 +201,7 @@ export class PwaUpdateCoordinator {
 					version: this.#state.version,
 					critical: true,
 					message:
-						event.type === 'blocked'
-							? 'Another tab is waiting to finish a database upgrade.'
-							: 'Local storage changed in another tab. Reload to continue safely.'
+						event.type === 'blocked' ? m.update_other_tab_waits() : m.update_changed_in_other_tab()
 				});
 			});
 			this.#sendHeartbeat();
@@ -251,7 +250,7 @@ export class PwaUpdateCoordinator {
 	async activate(): Promise<void> {
 		if (!this.#state.version || !this.#registration) return;
 		this.#readyTabs.clear();
-		this.#setState({ ...this.#state, status: 'preparing', message: 'Finishing local changes…' });
+		this.#setState({ ...this.#state, status: 'preparing', message: m.update_finishing() });
 		const message: PrepareUpdateMessage = {
 			type: 'PREPARE_UPDATE',
 			tabId: this.tabId,
@@ -384,7 +383,7 @@ export class PwaUpdateCoordinator {
 			status: 'preparing',
 			version: message.version,
 			critical: message.critical,
-			message: 'Finishing local changes…'
+			message: m.update_finishing()
 		});
 		await this.#runtime.drainCommits();
 		if (!this.#started || lifecycle !== this.#lifecycle) return;
@@ -425,7 +424,7 @@ export class PwaUpdateCoordinator {
 			this.#setState({
 				...this.#state,
 				status: 'waiting-for-tabs',
-				message: 'Waiting for another open Maal tab…'
+				message: m.update_waiting_for_tab()
 			});
 			return;
 		}

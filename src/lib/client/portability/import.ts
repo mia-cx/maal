@@ -30,6 +30,7 @@ import {
 	HOUSEHOLD_SYNC_ENTITY_DESCRIPTORS,
 	type HouseholdSyncEntityDescriptor
 } from '$lib/sync/household-entities.js';
+import * as m from '$lib/paraglide/messages.js';
 import type { HouseholdSyncEntityKind } from '$lib/sync/household-contracts.js';
 import { localeRank } from '$lib/taxonomy/aliases.js';
 import {
@@ -967,7 +968,7 @@ export const planPortableImport = async (
 				'memberships',
 				localForkMembership(id, profile.workosUserId, archive.manifest.createdAt)
 			);
-			warnings.push(`Household ${originalId} will be restored as a local-only copy.`);
+			warnings.push(m.data_household_becomes_copy({ name: archived.name }));
 			continue;
 		}
 		if (keepsSettings(originalId)) {

@@ -336,7 +336,7 @@
 							<dd>{formatMinutes(cooking)}</dd>
 						</div>
 					{/if}
-					{#if meal.familiarity}<div><dd>{familiarityLabels[meal.familiarity]}</dd></div>{/if}
+					{#if meal.familiarity}<div><dd>{familiarityLabels[meal.familiarity]()}</dd></div>{/if}
 				</dl>
 				{#if meal.description}
 					<p class="mt-2 max-w-prose text-[0.9375rem] leading-normal">

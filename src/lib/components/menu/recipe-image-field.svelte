@@ -1,10 +1,12 @@
 <script lang="ts">
 	import * as m from '$lib/paraglide/messages';
+	import { errorText } from '$lib/readable-error';
 	import UploadIcon from '@lucide/svelte/icons/upload';
 	import { intoView } from '$lib/components/into-view.js';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
-	import { drawings, isLinkImage, recipeImageSrc } from '$lib/menu/recipe-image';
+	import { drawingNames } from '$lib/menu/drawing-names';
+	import { drawingIds, drawingImage, isLinkImage, recipeImageSrc } from '$lib/menu/recipe-image';
 
 	/** Chooses a recipe's picture: a drawing from the library, a link, or an upload. The recipe's plate shows it live. */
 	let {
@@ -28,7 +30,7 @@
 		try {
 			image = await onupload(file);
 		} catch (error) {
-			uploadError = error instanceof Error ? error.message : 'Could not upload that photo.';
+			uploadError = errorText(error, m.menu_photo_not_uploaded());
 		} finally {
 			uploading = false;
 			fileInput.value = '';
@@ -38,20 +40,21 @@
 
 <div role="group" aria-label={m.menu_picture()} class="grid gap-4">
 	<div class="grid grid-cols-[repeat(auto-fill,minmax(3.25rem,1fr))] gap-2">
-		{#each drawings as drawing (drawing.image)}
+		{#each drawingIds as id (id)}
+			{@const drawing = drawingImage(id)}
 			<button
 				type="button"
-				aria-label={drawing.name}
-				aria-pressed={image === drawing.image}
-				title={drawing.name}
+				aria-label={drawingNames[id]()}
+				aria-pressed={image === drawing}
+				title={drawingNames[id]()}
 				class={[
 					'aspect-square rounded-full bg-white p-1 ring-inset transition-shadow',
-					image === drawing.image ? 'ring-4 ring-brand' : 'ring-1 ring-border hover:ring-foreground'
+					image === drawing ? 'ring-4 ring-brand' : 'ring-1 ring-border hover:ring-foreground'
 				]}
-				onclick={() => (image = drawing.image)}
+				onclick={() => (image = drawing)}
 			>
 				<img
-					src={recipeImageSrc(drawing.image)}
+					src={recipeImageSrc(drawing)}
 					alt=""
 					loading="lazy"
 					class="size-full rounded-full object-cover"

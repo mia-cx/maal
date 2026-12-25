@@ -34,7 +34,7 @@
 					<div class="min-w-0 flex-1 leading-snug wrap-anywhere">
 						<p class="font-medium">{profile.displayName}</p>
 						<p class="text-sm text-muted-foreground">
-							{profile.email ?? 'Offline profile'}
+							{profile.email ?? m.profile_offline()}
 						</p>
 					</div>
 				</div>

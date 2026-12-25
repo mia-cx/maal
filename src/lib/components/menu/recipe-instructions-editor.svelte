@@ -81,7 +81,7 @@
 					/>
 					<button
 						type="button"
-						aria-label={`Drag instruction ${instruction.position}`}
+						aria-label={m.menu_drag_step({ number: instruction.position })}
 						class="grid size-11 cursor-grab touch-none place-items-center rounded-full text-muted-foreground transition-colors hover:bg-field active:cursor-grabbing"
 						onpointerdown={(event) => startInstructionDrag(instruction, event)}
 					>
@@ -91,7 +91,7 @@
 				<Textarea
 					value={instruction.text}
 					oninput={(event) => updateInstructionText(instruction.draftId, event.currentTarget.value)}
-					aria-label={`Instruction ${instruction.position} text`}
+					aria-label={m.menu_step_text({ number: instruction.position })}
 					class="min-h-22 @max-[16rem]/steps:order-last @max-[16rem]/steps:col-span-2"
 				/>
 				<DropdownMenu.Root>

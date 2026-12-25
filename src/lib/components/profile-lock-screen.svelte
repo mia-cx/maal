@@ -74,7 +74,7 @@
 			targetId = null;
 			removeOpen = false;
 		} catch {
-			message = 'This profile could not be removed. Check the connection and try again.';
+			message = m.profile_not_removed();
 		} finally {
 			pending = false;
 		}
@@ -83,9 +83,9 @@
 
 <DeleteConfirmDialog
 	bind:open={removeOpen}
-	title={`Remove ${removeProfile?.profile.displayName ?? 'this profile'} from this device?`}
-	description="Private recipes, preferences, and unsent work for this profile will be removed. Household data stays when another local member can access it."
-	confirmLabel="Remove profile"
+	title={m.profile_remove_title({ name: removeProfile?.profile.displayName ?? '' })}
+	description={m.profile_remove_description()}
+	confirmLabel={m.profile_remove()}
 	busy={pending}
 	error={message || null}
 	onconfirm={confirmRemoval}
@@ -103,7 +103,7 @@
 					size="lg"
 				/>
 				<h1 class="text-2xl leading-tight tracking-tight text-balance break-words">
-					Open {target.profile.displayName}
+					{m.profile_open({ name: target.profile.displayName })}
 				</h1>
 			</div>
 			<div class="grid gap-2">
@@ -120,12 +120,12 @@
 						removeOpen = true;
 					}}
 				>
-					Remove from this device
+					{m.profile_remove_from_device()}
 				</Button>
 			</div>
 			{#if others.length > 0}
 				<div class="grid gap-1">
-					<h2 class="px-2 pb-1 text-base">Other profiles</h2>
+					<h2 class="px-2 pb-1 text-base">{m.profile_others()}</h2>
 					{#each others as view (view.profile.profileId)}
 						<Button
 							variant="ghost"

@@ -215,7 +215,7 @@
 					<div class="ml-auto flex items-center gap-3">
 						<NativeSelect.Root
 							size="sm"
-							aria-label={`Role for ${member.name}`}
+							aria-label={m.household_role_for({ name: member.name })}
 							disabled={pending}
 							bind:value={
 								() => (newRole?.id === member.membershipId ? newRole.roleSlug : member.roleSlug),
@@ -234,7 +234,7 @@
 										variant="ghost"
 										size="icon-sm"
 										class="text-muted-foreground"
-										aria-label={`Actions for ${member.name}`}
+										aria-label={m.app_actions_for({ name: member.name })}
 									>
 										<EllipsisIcon />
 									</Button>
@@ -308,7 +308,7 @@
 		<Dialog.Header>
 			<Dialog.Title>{m.household_invite_people_to({ name: household.name })}</Dialog.Title>
 			{#if createdInvite}
-				<Dialog.Description>Share this code now. Maal will not store it.</Dialog.Description>
+				<Dialog.Description>{m.household_share_code_now()}</Dialog.Description>
 			{/if}
 		</Dialog.Header>
 		{#if createdInvite}

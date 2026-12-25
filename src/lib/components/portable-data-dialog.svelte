@@ -13,11 +13,13 @@
 		type PortableImportStore
 	} from '$lib/client/portability/import.js';
 	import type { MaalDatabase } from '$lib/client/local/database.js';
+	import { PortableArchiveError } from '$lib/domain/contracts/errors.js';
 	import type { PortableArchive } from '$lib/domain/portability/schema.js';
 	import { intoView } from '$lib/components/into-view.js';
 	import { Button, buttonVariants } from '$lib/components/ui/button/index.js';
 	import * as Dialog from '$lib/components/ui/dialog/index.js';
 	import * as NativeSelect from '$lib/components/ui/native-select/index.js';
+	import * as m from '$lib/paraglide/messages.js';
 
 	let {
 		database,
@@ -36,37 +38,49 @@
 	const totalWrites = $derived(
 		plan ? Object.values(plan.summary).reduce((total, count) => total + count, 0) : 0
 	);
-	const records = $derived(totalWrites === 1 ? '1 record' : `${totalWrites} records`);
+	const records = $derived(
+		totalWrites === 1 ? m.data_record() : m.data_records({ count: totalWrites })
+	);
 	const canCopyAny = $derived(
 		plan?.collisions.some(({ allowedResolutions }) =>
 			allowedResolutions.includes('import-as-copy')
 		) ?? false
 	);
 
-	const recordKind: Record<PortableImportStore, string> = {
-		households: 'Household',
-		memberships: 'Membership',
-		householdAppliances: 'Appliance',
-		recipes: 'Recipe',
-		recipeVersions: 'Recipe version',
-		meals: 'Meal',
-		mealCheckIns: 'Check-in',
-		userAttributions: 'Person',
-		foods: 'Food',
-		foodAliases: 'Food name',
-		foodWeights: 'Food weight',
-		units: 'Unit',
-		unitAliases: 'Unit name',
-		userFoodPreferences: 'Food preference',
-		userFoodDisplayPreferences: 'Food display',
-		householdFoodDisplayPreferences: 'Food display',
-		userUnitDisplayPreferences: 'Unit display',
-		householdUnitDisplayPreferences: 'Unit display',
-		remoteProjectionMeta: 'Sync record'
+	const recordKind: Record<PortableImportStore, () => string> = {
+		households: m.app_household,
+		memberships: m.data_kind_membership,
+		householdAppliances: m.data_kind_appliance,
+		recipes: m.data_kind_recipe,
+		recipeVersions: m.data_kind_recipe_version,
+		meals: m.data_kind_meal,
+		mealCheckIns: m.data_kind_check_in,
+		userAttributions: m.data_kind_person,
+		foods: m.household_food,
+		foodAliases: m.data_kind_food_name,
+		foodWeights: m.data_kind_food_weight,
+		units: m.household_unit,
+		unitAliases: m.data_kind_unit_name,
+		userFoodPreferences: m.data_kind_food_preference,
+		userFoodDisplayPreferences: m.data_kind_food_name,
+		householdFoodDisplayPreferences: m.data_kind_food_name,
+		userUnitDisplayPreferences: m.data_kind_unit_preference,
+		householdUnitDisplayPreferences: m.data_kind_unit_preference,
+		remoteProjectionMeta: m.data_kind_sync_record
 	};
 
+	const archiveErrors: Partial<Record<PortableArchiveError['code'], () => string>> = {
+		unsupported_version: m.data_newer_version,
+		resource_limit: m.data_too_large,
+		invalid_zip: m.data_damaged,
+		invalid_content: m.data_damaged,
+		commit_failed: m.data_not_saved
+	};
 	const errorMessage = (error: unknown): string =>
-		error instanceof Error ? error.message : 'That operation could not be completed.';
+		(
+			(error instanceof PortableArchiveError && archiveErrors[error.code]) ||
+			m.app_request_failed
+		)();
 
 	const exportData = async () => {
 		if (!profileId) return;
@@ -141,7 +155,7 @@
 		failed = false;
 		try {
 			await commitPortableImport(database, plan);
-			message = `Imported ${records} from ${fileName}.`;
+			message = m.data_imported({ records, file: fileName });
 			archive = null;
 			plan = null;
 			resolutions = {};
@@ -157,34 +171,33 @@
 <Dialog.Root bind:open>
 	<Dialog.Content class="gap-8 sm:max-w-lg">
 		<Dialog.Header>
-			<Dialog.Title>Import or export data</Dialog.Title>
-			<Dialog.Description>
-				An archive holds your recipes, meals, check-ins and preferences. It isn’t encrypted, so keep
-				it private.
-			</Dialog.Description>
+			<Dialog.Title>{m.data_title()}</Dialog.Title>
+			<Dialog.Description>{m.data_explained()}</Dialog.Description>
 		</Dialog.Header>
 
 		<section class="grid gap-3">
-			<h3 class="text-lg">Export this profile</h3>
+			<h3 class="text-lg">{m.data_export()}</h3>
 			<Button
 				variant="secondary"
 				class="justify-self-start"
 				disabled={pending || !profileId}
 				onclick={() => void exportData()}
 			>
-				<DownloadIcon /> Export Maal archive
+				<DownloadIcon />
+				{m.data_export_archive()}
 			</Button>
 		</section>
 
 		<section class="grid gap-3">
-			<h3 class="text-lg">Import into this profile</h3>
+			<h3 class="text-lg">{m.data_import()}</h3>
 			<label
 				class={[
 					buttonVariants({ variant: 'secondary' }),
 					'justify-self-start has-disabled:pointer-events-none has-disabled:text-muted-foreground'
 				]}
 			>
-				<UploadIcon /> Choose Maal archive
+				<UploadIcon />
+				{m.data_choose_archive()}
 				<input
 					class="sr-only"
 					type="file"
@@ -197,7 +210,7 @@
 			{#if plan}
 				<div class="grid gap-1 text-sm leading-relaxed">
 					<p class="break-words">
-						<span class="font-semibold">{fileName}</span> · {records} ready
+						<span class="font-semibold">{fileName}</span> · {m.data_ready({ records })}
 					</p>
 					{#each plan.warnings as warning, warningIndex (warningIndex)}
 						<p class="text-muted-foreground">{warning}</p>
@@ -206,44 +219,45 @@
 
 				{#if plan.collisions.length > 0}
 					<div class="grid gap-3 pt-3">
-						<h4 class="text-base">Choose how to handle matching records</h4>
+						<h4 class="text-base">{m.data_matching()}</h4>
 						<div class="flex flex-wrap gap-2">
 							<Button
 								size="sm"
 								variant="secondary"
 								disabled={pending}
-								onclick={() => void resolveAll('keep-local')}>Keep all local</Button
+								onclick={() => void resolveAll('keep-local')}>{m.data_keep_all()}</Button
 							>
 							<Button
 								size="sm"
 								variant="secondary"
 								disabled={pending}
-								onclick={() => void resolveAll('replace')}>Replace all</Button
+								onclick={() => void resolveAll('replace')}>{m.data_replace_all()}</Button
 							>
 							{#if canCopyAny}
 								<Button
 									size="sm"
 									variant="secondary"
 									disabled={pending}
-									onclick={() => void resolveAll('import-as-copy')}>Import all as copies</Button
+									onclick={() => void resolveAll('import-as-copy')}>{m.data_copy_all()}</Button
 								>
 							{/if}
 						</div>
 						{#each plan.collisions as collision (collision.collisionId)}
+							{@const kind = recordKind[collision.store]()}
 							<div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
 								<div class="grid min-w-0 flex-[1_1_7rem] leading-snug">
 									<p class="font-medium">
-										{collision.label || recordKind[collision.store]}
+										{collision.label || kind}
 									</p>
 									<p class="text-sm text-muted-foreground">
-										{recordKind[collision.store]} · {collision.kind === 'primary-id'
-											? 'same ID'
-											: 'same name'}
+										{kind} · {collision.kind === 'primary-id'
+											? m.data_same_id()
+											: m.data_same_name()}
 									</p>
 								</div>
 								<NativeSelect.Root
 									class="w-44 max-w-full"
-									aria-label={`What to do with ${collision.label || recordKind[collision.store]}`}
+									aria-label={m.data_what_to_do({ name: collision.label || kind })}
 									value={resolutions[collision.collisionId] ?? ''}
 									onchange={(event) =>
 										void resolveCollisions({
@@ -251,15 +265,15 @@
 												.value as ImportResolution
 										})}
 								>
-									<option value="" disabled>Choose…</option>
+									<option value="" disabled>{m.data_choose()}</option>
 									{#if collision.allowedResolutions.includes('keep-local')}
-										<option value="keep-local">Keep local</option>
+										<option value="keep-local">{m.data_keep()}</option>
 									{/if}
 									{#if collision.allowedResolutions.includes('replace')}
-										<option value="replace">Replace local</option>
+										<option value="replace">{m.data_replace()}</option>
 									{/if}
 									{#if collision.allowedResolutions.includes('import-as-copy')}
-										<option value="import-as-copy">Import a copy</option>
+										<option value="import-as-copy">{m.data_copy()}</option>
 									{/if}
 								</NativeSelect.Root>
 							</div>
@@ -272,7 +286,7 @@
 					disabled={pending || plan.unresolvedCollisionIds.length > 0}
 					onclick={() => void importData()}
 				>
-					Import {records}
+					{m.data_import_records({ records })}
 				</Button>
 			{/if}
 		</section>

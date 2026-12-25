@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { SidebarIcon } from '$lib/components/icons/solar-outline';
 	import { Button } from '$lib/components/ui/button/index.js';
+	import * as m from '$lib/paraglide/messages.js';
 	import { cn } from '$lib/utils.js';
 	import type { ComponentProps } from 'svelte';
 	import { useSidebar } from './context.svelte.js';
@@ -32,5 +33,5 @@
 	{...restProps}
 >
 	<SidebarIcon class="size-4" />
-	<span class="sr-only">Toggle Sidebar</span>
+	<span class="sr-only">{m.app_toggle_sidebar()}</span>
 </Button>

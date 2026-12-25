@@ -275,7 +275,7 @@
 		} catch {
 			if (requestId !== categoryNavigationRequestId) return;
 			activeCategory = previousCategory;
-			navigationError = 'Could not update the settings URL.';
+			navigationError = m.app_request_failed();
 		}
 	};
 
@@ -323,7 +323,7 @@
 		} catch {
 			profileError =
 				profile.lockPolicy === 'pin'
-					? 'Open this locked profile from the sidebar and enter its PIN.'
+					? m.profile_open_from_sidebar()
 					: m.app_profile_could_not_open();
 		} finally {
 			switchingProfileId = null;
@@ -349,12 +349,12 @@
 	const savePin = () =>
 		changePin(
 			(profileId) => setProfilePin(database, profileId, pin, currentPin),
-			'Profile PIN saved.'
+			m.settings_pin_saved()
 		);
 	const removePin = () =>
 		changePin(
 			(profileId) => clearProfilePin(database, profileId, currentPin),
-			'Profile PIN removed.'
+			m.settings_pin_removed()
 		);
 
 	const lockActiveProfile = async () => {
@@ -455,7 +455,7 @@
 						: candidate
 				)
 			];
-			mcpMessage = 'MCP key rerolled. Copy the new key now. It will not be shown again.';
+			mcpMessage = m.settings_mcp_key_rerolled();
 		} catch (cause) {
 			mcpError = mcpKeyErrorMessage(cause, m.settings_mcp_key_could_not_reroll);
 		} finally {
@@ -468,10 +468,10 @@
 		mcpError = null;
 		try {
 			await navigator.clipboard.writeText(createdMcpKey);
-			mcpMessage = 'Copied MCP key.';
+			mcpMessage = m.settings_mcp_key_copied();
 		} catch {
 			mcpMessage = null;
-			mcpError = 'Could not copy the MCP key. Select and copy it manually.';
+			mcpError = m.settings_mcp_key_copy_failed();
 		}
 	};
 
@@ -494,7 +494,9 @@
 					);
 			mcpRevokeOpen = false;
 			mcpKeyToRevoke = null;
-			mcpMessage = signedIn ? m.settings_agent_disconnected({ label }) : 'MCP key revoked.';
+			mcpMessage = signedIn
+				? m.settings_agent_disconnected({ label })
+				: m.settings_mcp_key_revoked();
 		} catch (cause) {
 			mcpError = mcpKeyErrorMessage(
 				cause,
@@ -656,13 +658,11 @@
 				cancelLabel: m.settings_keep_connected()
 			}
 		: {
-				title: 'Revoke MCP key?',
-				description: mcpKeyToRevoke
-					? `Clients using “${mcpKeyToRevoke.label}” will lose access immediately.`
-					: 'Clients using this MCP key will lose access immediately.',
-				confirmLabel: 'Revoke key',
-				confirmingLabel: 'Revoking…',
-				cancelLabel: 'Keep key'
+				title: m.settings_revoke_key_title(),
+				description: m.settings_revoke_key_description({ label: mcpKeyToRevoke?.label ?? '' }),
+				confirmLabel: m.settings_revoke_key(),
+				confirmingLabel: m.settings_revoking_key(),
+				cancelLabel: m.settings_keep_key()
 			}}
 	busy={Boolean(revokingMcpKeyId)}
 	error={mcpError}

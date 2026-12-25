@@ -352,7 +352,7 @@
 			'basics',
 			async () => {
 				await updateHouseholdSettings(database, { profileId, householdId, patch: settingsPatch });
-				return 'Household settings saved.';
+				return m.household_settings_saved();
 			},
 			m.household_could_not_update_household_settings()
 		);
@@ -400,7 +400,7 @@
 				reportCopy?.(leftOutMealCount);
 				forkOpen = false;
 			},
-			'The detached snapshot could not be copied.'
+			m.household_not_copied()
 		);
 
 	const deleteHousehold = () =>
@@ -411,7 +411,7 @@
 						await deleteLocalHousehold(database, { profileId, householdId });
 						deleteHouseholdOpen = false;
 					},
-					'The household could not be deleted from this device.'
+					m.household_not_deleted_here()
 				)
 			: run(
 					'leaving',
@@ -419,10 +419,10 @@
 						const state = await requestHouseholdDeletion(database, profileId, householdId);
 						deleteHouseholdOpen = false;
 						return state === 'recoverable'
-							? 'The subscription was cancelled and refunded. This household can be recovered for 30 days.'
-							: 'The subscription was cancelled. The household stays locked while Stripe finishes the refund.';
+							? m.household_deleted_and_refunded()
+							: m.household_deleted_refund_pending();
 					},
-					'Household deletion could not finish. No remote data was purged; retry to resume the cancellation and refund.'
+					m.household_deletion_unfinished()
 				);
 
 	const recoverDeletion = () =>
@@ -430,9 +430,9 @@
 			'leaving',
 			async () => {
 				await recoverHousehold(database, profileId, householdId);
-				return 'Household recovered. Its previous subscription was not recreated.';
+				return m.household_recovered();
 			},
-			'The household could not be recovered. The 30-day recovery window may have ended.'
+			m.household_not_recovered()
 		);
 
 	const failureIn = (group: Group): string | null =>
@@ -467,10 +467,10 @@
 	bind:open={deleteHouseholdOpen}
 	title={m.household_delete_household_2()}
 	description={household?.localOnly
-		? 'Maal will delete this household and its meals and check-ins from this device. It has no copy anywhere else.'
-		: 'Maal will cancel the subscription, issue a prorated cash refund for unused paid time, and keep the remote household recoverable for 30 days. Local data remains available.'}
+		? m.household_delete_here_explained()
+		: m.household_delete_explained()}
 	confirmLabel={m.household_delete_household()}
-	confirmingLabel={household?.localOnly ? undefined : 'Cancelling and refunding…'}
+	confirmingLabel={household?.localOnly ? undefined : m.household_cancelling()}
 	busy={pending}
 	error={failureIn('leaving')}
 	onconfirm={deleteHousehold}
@@ -485,7 +485,7 @@
 				void forkSnapshot();
 			}}
 		>
-			<Dialog.Title>Make an editable local copy?</Dialog.Title>
+			<Dialog.Title>{m.household_copy_title()}</Dialog.Title>
 			<label class="grid gap-1.5 text-sm font-semibold">
 				{m.household_household_name()}
 				<Input bind:value={forkName} />
@@ -493,7 +493,7 @@
 			{@render outcome('copy')}
 			<Dialog.Footer>
 				<Button variant="ghost" onclick={() => (forkOpen = false)}>{m.settings_cancel()}</Button>
-				<Button type="submit" disabled={pending}>Make local copy</Button>
+				<Button type="submit" disabled={pending}>{m.household_make_copy()}</Button>
 			</Dialog.Footer>
 		</form>
 	</Dialog.Content>
@@ -516,12 +516,12 @@
 						<Button
 							onclick={() => {
 								result = null;
-								forkName = `${household?.name ?? 'Household'} copy`;
+								forkName = m.household_copy_of({ name: household?.name ?? '' });
 								forkOpen = true;
-							}}>Make editable copy</Button
+							}}>{m.household_make_editable_copy()}</Button
 						>
 						<Button variant="secondary" onclick={() => void onexport?.(householdId)}
-							>Export snapshot</Button
+							>{m.household_export_copy()}</Button
 						>
 					</div>
 				</SettingsGroup>
@@ -699,7 +699,7 @@
 						{/if}
 						{#if canManage && !household.localOnly && household.deletionState === 'recoverable'}
 							<Button disabled={pending} onclick={() => void recoverDeletion()}
-								>Recover household</Button
+								>{m.household_recover()}</Button
 							>
 						{:else if canManage}
 							<Button

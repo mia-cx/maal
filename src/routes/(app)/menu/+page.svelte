@@ -162,7 +162,7 @@
 						loadError = null;
 					},
 					error: () => {
-						loadError = 'Your local recipe library could not be read.';
+						loadError = m.menu_not_read();
 					}
 				});
 				// Separate from the library query so meal changes don't re-read every recipe.
@@ -172,12 +172,12 @@
 						statisticsError = null;
 					},
 					error: () => {
-						statisticsError = 'Your local recipe library could not be read.';
+						statisticsError = m.menu_not_read();
 					}
 				});
 			})
 			.catch(() => {
-				loadError = 'Your local recipe library could not be opened.';
+				loadError = m.billing_local_data_unavailable();
 			});
 
 		return () => {

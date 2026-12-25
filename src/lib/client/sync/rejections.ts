@@ -5,6 +5,7 @@ import type { OutboxRecord } from '$lib/client/local/records.js';
 import { readActiveProfile } from '$lib/client/local/profiles.js';
 import { readRecipeVersions } from '$lib/client/recipes/versions.js';
 import { newestContentVersion } from '$lib/domain/recipes/versions.js';
+import * as m from '$lib/paraglide/messages.js';
 import { RECIPE_NOT_OWNED, RECORD_NOT_OWNED } from '$lib/sync/contracts.js';
 import { HOUSEHOLD_ROLE_REFUSED, RECIPE_NOT_SHARED } from '$lib/sync/household-contracts.js';
 
@@ -22,13 +23,13 @@ const ENTITY_STORES: Readonly<Record<string, string>> = {
 	household: 'households'
 };
 
-const ENTITY_NOUNS: Readonly<Record<string, string>> = {
-	recipe: 'a recipe',
-	recipeVersion: 'a recipe',
-	meal: 'a meal',
-	meal_check_in: 'a check-in',
-	household: 'household settings',
-	householdAppliance: 'household appliances'
+const ENTITY_NOUNS: Readonly<Record<string, () => string>> = {
+	recipe: m.sync_a_recipe,
+	recipeVersion: m.sync_a_recipe,
+	meal: m.sync_a_meal,
+	meal_check_in: m.sync_a_check_in,
+	household: m.sync_household_settings,
+	householdAppliance: m.sync_household_appliances
 };
 
 const titleOf = (value: unknown): string | null =>
@@ -61,28 +62,30 @@ const describeEntity = async (database: MaalDatabase, row: OutboxRecord): Promis
 		titleOf(await recipeOf(database, local)) ??
 		titleOf(row.payload) ??
 		titleOf(row.snapshot);
-	return title ? `“${title}”` : (ENTITY_NOUNS[row.entityKind] ?? 'a preference');
+	return title
+		? m.quoted({ text: title })
+		: (ENTITY_NOUNS[row.entityKind] ?? m.sync_a_preference)();
 };
 
 const messageFor = (code: string | undefined, name: string): string => {
 	switch (code) {
 		case 'tombstoned_entity':
-			return `Your change to ${name} wasn’t saved because it was deleted.`;
+			return m.sync_was_deleted({ name });
 		case 'historical_loser':
-			return `A newer change to ${name} replaced yours.`;
+			return m.sync_newer_change({ name });
 		case RECIPE_NOT_SHARED:
 		case RECIPE_NOT_OWNED:
-			return `Your change to ${name} wasn’t saved because its recipe belongs to someone else.`;
+			return m.sync_recipe_not_yours({ name });
 		case RECORD_NOT_OWNED:
-			return `Your change to ${name} wasn’t saved because it belongs to someone else.`;
+			return m.sync_not_yours({ name });
 		case 'planned_cook_not_member':
-			return `Your change to ${name} wasn’t saved because the cook you chose left the household.`;
+			return m.sync_cook_left({ name });
 		case HOUSEHOLD_ROLE_REFUSED:
-			return `Your change to ${name} wasn’t saved because your role doesn’t allow it.`;
+			return m.sync_role_refused({ name });
 		case 'backfill_payload_too_large':
-			return `Your copy of ${name} is too large to sync.`;
+			return m.sync_too_large({ name });
 		default:
-			return `Your change to ${name} wasn’t saved.`;
+			return m.sync_not_saved({ name });
 	}
 };
 

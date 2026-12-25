@@ -1,6 +1,7 @@
 <script lang="ts">
 	import * as m from '$lib/paraglide/messages';
 	import { getLocale } from '$lib/paraglide/runtime';
+	import { errorText } from '$lib/readable-error';
 	import * as Button from '$lib/components/ui/button';
 	import * as Calendar from '$lib/components/ui/calendar';
 	import * as Dialog from '$lib/components/ui/dialog';
@@ -92,10 +93,10 @@
 	const adjustedCookTimeMinutes = $derived(meal?.adjustedCookTimeMinutes ?? cookTimeMinutes);
 	const plannedCookName = $derived(
 		householdMembers.find((member) => member.userId === plannedCookDraft)?.name ??
-			(plannedCookDraft ? 'Unknown cook' : 'Unassigned')
+			(plannedCookDraft ? m.plan_unknown_cook() : m.plan_unassigned())
 	);
 	const plannedCookOptions = $derived<SearchComboboxOption[]>([
-		{ value: '', label: 'Unassigned', keywords: ['none', 'unassigned'] },
+		{ value: '', label: m.plan_unassigned(), keywords: [m.plan_unassigned()] },
 		...householdMembers.map((member) => ({
 			value: member.userId,
 			label: member.name,
@@ -180,7 +181,7 @@
 
 	const scheduleSummary = $derived.by(() => {
 		const date = dateFromInput(scheduledDate);
-		if (!date) return onmealchange ? 'Choose a date and time' : m.plan_no_day_yet();
+		if (!date) return onmealchange ? m.plan_choose_date() : m.plan_no_day_yet();
 
 		const formattedDate = dateFormatter.format(date);
 		if (!isMinuteTime(startCookingTime) || !isMinuteTime(startEatingTime)) return formattedDate;
@@ -204,7 +205,7 @@
 			...meal,
 			date: scheduledDate || undefined,
 			time: editedTime,
-			title: customMeal ? titleDraft.trim() || 'New meal' : meal.title,
+			title: customMeal ? titleDraft.trim() || m.plan_new_meal() : meal.title,
 			description: customMeal ? descriptionDraft.trim() : meal.description,
 			cookTimeMinutes:
 				customMeal && cookTimeEdited
@@ -228,7 +229,7 @@
 			await onmealchange?.(nextMeal);
 			open = false;
 		} catch (error) {
-			saveError = error instanceof Error ? error.message : m.notice_change_not_saved();
+			saveError = errorText(error, m.notice_change_not_saved());
 		} finally {
 			saving = false;
 		}
@@ -395,7 +396,7 @@
 				{#if meal}
 					<Sheet.Frame
 						leadIn={previewLeadIn}
-						closeLabel="Close meal preview"
+						closeLabel={m.plan_close_meal()}
 						onclose={() => (open = false)}
 						footer={onmealchange ? editFooter : undefined}
 					>
@@ -420,7 +421,7 @@
 										{meal.title}
 									</Dialog.Title>
 									{#if meal.familiarity}
-										<Badge variant="secondary">{familiarityLabels[meal.familiarity]}</Badge>
+										<Badge variant="secondary">{familiarityLabels[meal.familiarity]()}</Badge>
 									{/if}
 									<p class="text-base text-muted-foreground tabular-nums">
 										{m.plan_cook_time_2()}
