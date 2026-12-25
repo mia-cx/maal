@@ -772,19 +772,21 @@ export const createUserSyncCoordinator = (
 		try {
 			const id = await deviceId();
 			await pullAll(id);
-			// A recipe uploads as it is stored, so its foods go first.
-			await linkRecipeFoods(options.database);
-			lease = await renew(lease);
-			// Drain: every batch moves its rows out of the due set, so this ends.
 			let pushed = false;
 			let rejectionCode: string | null = null;
 			const aggregates = new Map<string, OutboxAggregate>();
-			let outcome = await pushInteractive(id, aggregates);
+			const pushNext = async () => {
+				// A recipe uploads as it is stored, so its foods go first. One can be saved during a batch.
+				await linkRecipeFoods(options.database);
+				lease = await renew(lease);
+				return pushInteractive(id, aggregates);
+			};
+			// Drain: every batch moves its rows out of the due set, so this ends.
+			let outcome = await pushNext();
 			while (outcome !== null) {
 				pushed ||= outcome.committedThrough !== null;
 				rejectionCode ??= outcome.rejectionCode;
-				lease = await renew(lease);
-				outcome = await pushInteractive(id, aggregates);
+				outcome = await pushNext();
 			}
 			if (pushed) await pullAll(id);
 			lease = await renew(lease);

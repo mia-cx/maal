@@ -17,6 +17,7 @@ import {
 	type RecipeIngredient,
 	type StoredRecipe
 } from '$lib/domain/recipes/schema.js';
+import { RecipeVersionSchema } from '$lib/domain/recipes/versions.js';
 import { createRecipeReader, type RecipeCatalog } from '$lib/recipes/source-normalization.js';
 
 const WAITING_PREFIX = 'recipeWaitingForFoods:';
@@ -28,7 +29,10 @@ export const waitingForFoods = (recipeId: string): MetaRecord => ({
 	updatedAt: new Date().toISOString() as MetaRecord['updatedAt']
 });
 
-/** Whether a write leaves a line without a food that was not there before, or not in these words. */
+/**
+ * Whether a write leaves a new or changed line without a food. A new amount or unit counts too: the
+ * catalog can know the food by now.
+ */
 export const addsUnlinkedLine = (
 	before: StoredRecipe | undefined,
 	after: StoredRecipe
@@ -36,25 +40,30 @@ export const addsUnlinkedLine = (
 	if (!isRecipeAggregate(after)) return false;
 	const known = new Map(
 		before && isRecipeAggregate(before)
-			? before.ingredients.map(({ id, sourceFoodLabel }) => [id, sourceFoodLabel])
+			? before.ingredients.map(({ id, originalText }) => [id, originalText])
 			: []
 	);
 	return after.ingredients.some(
-		({ id, foodId, sourceFoodLabel }) => foodId === null && known.get(id) !== sourceFoodLabel
+		({ id, foodId, originalText }) => foodId === null && known.get(id) !== originalText
 	);
 };
 
-/** The food each unlinked line of a recipe names, by the words of the line. */
+/**
+ * The food each line of a recipe and its versions names, by the words of the line. A version can hold
+ * words the recipe no longer has. Where both have them, the recipe decides.
+ */
 const findFoods = (
 	recipe: RecipeAggregate,
+	versions: readonly RecipeAggregate[],
 	catalog: RecipeCatalog
 ): ReadonlyMap<string, string> => {
 	const reader = createRecipeReader(catalog, {
 		language: recipe.sourceLanguage,
 		lines: recipe.ingredients.map(({ originalText }) => originalText)
 	});
+	const lines = [...versions, recipe].flatMap(({ ingredients }) => ingredients);
 	return new Map(
-		recipe.ingredients.flatMap(({ foodId, sourceFoodLabel: item }) => {
+		lines.flatMap(({ foodId, sourceFoodLabel: item }) => {
 			const found = foodId ?? reader.readParts({ amount: '', unit: '', item }).foodId;
 			return found === null ? [] : [[item, found] as const];
 		})
@@ -87,7 +96,12 @@ const linkWaiting = async (database: MaalDatabase): Promise<void> => {
 	for (const [ownerUserId, owned] of Map.groupBy(recipes, (recipe) => recipe.ownerUserId)) {
 		const catalog = await loadRecipeCatalog(database, ownerUserId);
 		for (const recipe of owned) {
-			const foods = findFoods(recipe, catalog);
+			const versions = await database.recipeVersions.where('recipeId').equals(recipe.id).toArray();
+			const contents = versions.flatMap((row) => {
+				const version = Schema.decodeUnknownOption(RecipeVersionSchema)(row);
+				return version._tag === 'Some' ? (version.value.recipe ?? []) : [];
+			});
+			const foods = findFoods(recipe, contents, catalog);
 			if (foods.size === 0) continue;
 			// Fills empty links and nothing else. The person's edit keeps its time and its clocks, so this
 			// never wins from a newer one, and a line they changed meanwhile has other words.

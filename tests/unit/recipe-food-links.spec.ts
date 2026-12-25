@@ -44,7 +44,7 @@ const context = {
 } as const;
 
 const bread = (
-	...lines: { id?: string; item: string; foodId?: string }[]
+	...lines: { id?: string; amount?: string; item: string; foodId?: string }[]
 ): RecipeEditorPatch => ({
 	title: 'Bread',
 	description: null,
@@ -57,9 +57,9 @@ const bread = (
 	prepTimeMinutes: null,
 	cookTimeMinutes: null,
 	yield: null,
-	ingredients: lines.map(({ id = null, item, foodId }) => ({
+	ingredients: lines.map(({ id = null, amount = '2', item, foodId }) => ({
 		id,
-		amount: '2',
+		amount,
 		unit: 'cups',
 		item,
 		foodId
@@ -118,6 +118,44 @@ test('links the words a person changed a line to, not the ones they replaced', a
 	const after = await stored(database, saved.id);
 	expect(foodsOf(after)).toEqual([['sugar', 'sugar']]);
 	expect(after.conflictClocks).toEqual(edited.conflictClocks);
+});
+
+test('an earlier version gets the food of its own words, also when the line changed since', async () => {
+	const { database, letFoodsArrive } = await newDevice();
+	const saved = await createRecipeFromEditor(database, context, bread({ item: 'flour' }));
+	const id = saved.ingredients[0]!.id;
+	await updateRecipeFromEditor(database, context, saved.id, bread({ id, item: 'sugar' }));
+
+	letFoodsArrive();
+	await linkRecipeFoods(database);
+
+	const versions = (await database.recipeVersions.toArray()) as unknown as RecipeVersion[];
+	expect(versions.map(({ recipe }) => foodsOf(recipe)).toSorted()).toEqual([
+		[['flour', 'flour']],
+		[['sugar', 'sugar']]
+	]);
+});
+
+test('a line without a food is looked up again when its amount changes', async () => {
+	const { database, letFoodsArrive } = await newDevice();
+	letFoodsArrive();
+	const saved = await createRecipeFromEditor(database, context, bread({ item: 'love' }));
+	await linkRecipeFoods(database);
+	expect(foodsOf(await stored(database, saved.id))).toEqual([['love', null]]);
+	const love = await addFood(
+		{ database, authSlotId: context.authSlotId, originDeviceId: context.originDeviceId },
+		{ name: 'love', locale: 'en-US', submittedByUserId: context.ownerUserId, keptBy: null }
+	);
+
+	await updateRecipeFromEditor(
+		database,
+		context,
+		saved.id,
+		bread({ id: saved.ingredients[0]!.id, amount: '3', item: 'love' })
+	);
+	await linkRecipeFoods(database);
+
+	expect(foodsOf(await stored(database, saved.id))).toEqual([['love', love]]);
 });
 
 test('a food someone picked is saved with the recipe, and linking the other lines leaves it', async () => {
