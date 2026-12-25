@@ -45,19 +45,20 @@ jobs:
           browser: true
       - run: pnpm test:unit --project '!d1'
 
-  # These files run one at a time (see vite.config.ts), so they take the longest.
+  # These files run one at a time (see vite.config.ts), so they take the longest. Vitest deals whole
+  # files out over the parts: a file that takes minutes needs splitting, not another part.
   d1:
-    name: D1 tests (${{ matrix.shard }} of 2)
+    name: D1 tests (${{ matrix.shard }} of ${{ strategy.job-total }})
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
-      - run: pnpm test:unit --project d1 --shard ${{ matrix.shard }}/2
+      - run: pnpm test:unit --project d1 --shard ${{ matrix.shard }}/${{ strategy.job-total }}
 
   build:
     name: Build and size budget
