@@ -115,15 +115,27 @@ motion she keeps both paws on the table and watches the dish.
 		const transform = `translate(${shoulderX} ${shoulderY}) rotate(${(direction * 180) / Math.PI})`;
 		const limb = { x, y, over, length, paw: `translate(${x} ${y}) rotate(${strike.wrist})` };
 
-		// On the cloth, round the top of the shoulder in front of the chest.
+		// The underside meets the edge of the cloth. Leave the shoulder open into the chest.
 		if (over) {
-			const bend = length * 0.15;
+			const horizontal = x - shoulderX;
+			const slope = Math.atan2(y - table + 20, horizontal);
+			const across = Math.cos(slope);
+			const down = Math.sin(slope);
+			const outerX = x + 13 * down;
+			const outerY = y - 13 * across;
+			const width = Math.min(18, length * 0.6);
+			const root = shoulderX - width + 32 * sideways;
+			const top = table - 11 - width / 3 - 4 * sideways;
+			const inward = Math.max(0, -across);
+			const crest = shoulderX + 3 + 16 * sideways;
 			return {
 				...limb,
-				transform: `${transform} scale(${Math.min(1, length / 19)})`,
-				stripes: `${transform} translate(${length * 0.6} ${-bend * 0.4})`,
-				outline: `M0 -17 Q${length / 2} ${-17 - bend} ${length} -13 V13
-				 Q${length / 2} ${17 - bend * 0.8} 0 17 C-20 17 -20 -17 0 -17Z`
+				stripes: `${transform} translate(${length * 0.6} ${-5 - 4 * sideways})`,
+				outline: `M${shoulderX - 12} ${top + 8}
+				 Q${crest - 10} ${top} ${crest} ${top}
+				 C${crest + 23 + 9 * inward} ${top} ${outerX - horizontal * 0.36 + 6 * down} ${outerY - length * 0.36 * down + 20 * inward} ${outerX} ${outerY}
+				 l${-26 * down} ${26 * across}
+				 Q${root + 0.45 * horizontal} ${table + (y - table) * 0.36 + 14 * sideways - 12 * inward} ${root} ${table}`
 			};
 		}
 
@@ -139,7 +151,6 @@ motion she keeps both paws on the table and watches the dish.
 		const forearm = length * 0.4;
 		return {
 			...limb,
-			transform: undefined,
 			stripes: `${transform} translate(${length * 0.6} ${1 - sideways * 9})`,
 			outline: `M${inner} ${hollow}
 				C${inner + 12 * out + 9 * up} ${hollow - 7} ${wristX - forearm * out} ${wristY + forearm * up - 10 * sideways} ${wristX} ${wristY}
@@ -323,7 +334,7 @@ motion she keeps both paws on the table and watches the dish.
 					opacity={0.2 * strike.pressure}
 				/>
 			{/if}
-			<path d={leg.outline} transform={leg.transform} fill="var(--fur)" />
+			<path d={leg.outline} fill="var(--fur)" />
 			{#if leg.length > 35}
 				<path
 					transform={leg.stripes}
