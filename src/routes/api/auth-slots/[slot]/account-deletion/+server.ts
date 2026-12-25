@@ -13,6 +13,7 @@ import {
 	authSlotCookieName,
 	routeSlotId
 } from '$lib/server/auth-slots/index.js';
+import { reportError } from '$lib/server/observability/report-error.js';
 import type { RequestHandler } from './$types';
 
 /**
@@ -60,6 +61,7 @@ const answer = async (
 				error: cause instanceof Error ? cause.name : 'UnknownError'
 			})
 		);
+		reportError(cause);
 		return json({ error: { _tag: 'AccountDeletionUnavailable' } }, { status: 503 });
 	}
 };

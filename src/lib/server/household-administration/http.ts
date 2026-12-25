@@ -14,6 +14,7 @@ import {
 	logOnboardingTrialFailure,
 	requireBillingActor
 } from '$lib/server/billing/index.js';
+import { reportError } from '$lib/server/observability/report-error.js';
 import { authenticateSyncSlot } from '$lib/server/sync/auth.js';
 
 import { HouseholdAdministrationError } from './errors.js';
@@ -132,12 +133,14 @@ export const householdAdministrationErrorResponse = (cause: unknown): Response =
 		cause instanceof HouseholdAdministrationError
 			? cause
 			: new HouseholdAdministrationError({ code: 'd1_unavailable', cause });
+	const status = statusFor(error.code);
+	if (status >= 500) reportError(error);
 	return json(
 		{
 			schemaVersion: 1,
 			error: { _tag: 'HouseholdAdministrationError', code: error.code }
 		},
-		{ status: statusFor(error.code) }
+		{ status }
 	);
 };
 

@@ -32,7 +32,17 @@ const fewerFoodNames = [
 	}
 ];
 
+/**
+ * Only a build that reports errors makes source maps. The deploy sends them to Sentry and deletes
+ * the public ones. The server's stay linked, because Wrangler reads them when it bundles the Worker.
+ */
+const reportsErrors = Boolean(process.env.VITE_SENTRY_DSN);
+
 export default defineConfig({
+	environments: {
+		client: { build: { sourcemap: reportsErrors && 'hidden' } },
+		ssr: { build: { sourcemap: reportsErrors } }
+	},
 	plugins: [
 		tailwindcss(),
 		sveltekit({
