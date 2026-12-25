@@ -8,6 +8,7 @@
 	import { untrack, type Snippet } from 'svelte';
 	import { mealFeedbackVerdictLabels } from './meal-labels';
 	import MealPlate from './meal-plate.svelte';
+	import { cookMinutes } from './meal-time';
 	import type { MealFeedbackVerdict } from '$lib/domain/meal-feedback';
 	import type { Meal, MealCheckInPayload } from './schedule-types';
 
@@ -32,7 +33,9 @@
 
 	let cooked = $state(initial.latestCheckIn ? initial.status === 'cooked' : true);
 	let verdict = $state<MealFeedbackVerdict>(initial.latestCheckIn?.verdict ?? 'repeat');
-	let cookTime = $state(String(initial.latestCheckIn?.cookTime ?? initial.cookTimeMinutes ?? ''));
+	// Starts at the time the plan showed. With the recipe's time instead, saving without a look would
+	// pull the household's own time back to it.
+	let cookTime = $state(String(initial.latestCheckIn?.cookTime ?? (cookMinutes(initial) || '')));
 	let reason = $state(initial.latestCheckIn?.reason ?? '');
 	let busy = $state(false);
 	let error = $state<string | null>(null);

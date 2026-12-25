@@ -27,11 +27,9 @@
 
 	let rangeSelection = false;
 
-	/** The household's own average, then the recipe's time. */
+	/** The household's own time, then the recipe's. */
 	const minutes = $derived(
-		Math.round(
-			recipe.averageActualMinutes ?? recipe.cookTimeMinutes ?? recipe.sourceClaimedMinutes ?? 0
-		)
+		recipe.ownCookTimeMinutes ?? recipe.cookTimeMinutes ?? recipe.sourceClaimedMinutes ?? 0
 	);
 	const facts = $derived(
 		[

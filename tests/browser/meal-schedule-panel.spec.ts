@@ -42,6 +42,44 @@ test('the date picker starts its weeks on the day the household chose', async ()
 	await expect.element(firstDay).toHaveAccessibleName(/^Sunday/);
 });
 
+test('every view, the open meal and the check-in use the household’s own time', async () => {
+	await page.viewport(1280, 900);
+	const today = dateKey(new Date());
+	const meals = [
+		{
+			id: 'today',
+			title: 'Tomato pasta',
+			date: today,
+			time: '00:20',
+			cookTimeMinutes: 20,
+			adjustedCookTimeMinutes: 35,
+			status: 'planned' as const,
+			plannedCookWorkosUserId: 'user_alice'
+		}
+	];
+	for (const scheduleMode of ['daily', 'multi-day'] as const) {
+		const { unmount } = await renderPlan({
+			meals,
+			initialUiState: { scheduleMode, scheduleAnchorDate: today, dailyScroll: null }
+		});
+		await expect.element(page.getByText('23:45').first()).toBeVisible();
+		await expect.element(page.getByText('35 min').first()).toBeVisible();
+		await unmount();
+	}
+
+	await renderPlan({
+		meals,
+		currentUserId: 'user_alice',
+		onmealcheckin: async ({ meal }) => meal
+	});
+	await page.getByRole('button', { name: 'Open Tomato pasta' }).click();
+	const dialog = page.getByRole('dialog', { name: 'Tomato pasta' });
+	await expect.element(dialog.getByRole('button', { name: '23:45–00:20' })).toBeVisible();
+	await userEvent.keyboard('{Escape}');
+	await page.getByRole('button', { name: 'Check in' }).first().click();
+	await expect.element(page.getByLabelText('Cooking time (minutes)')).toHaveValue('35');
+});
+
 test('D asks to delete the open meal, and leaves the plan behind it alone', async () => {
 	const modes: string[] = [];
 	await renderPlan({

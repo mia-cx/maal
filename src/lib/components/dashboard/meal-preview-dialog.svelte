@@ -89,7 +89,9 @@
 			convertInstructionTemperatures(instruction, unitPreferences)
 		)
 	);
-	const cookTimeMinutes = $derived(meal?.cookTimeMinutes ?? fallbackDurationMinutes);
+	const cookTimeMinutes = $derived(
+		meal?.cookTimeMinutes ?? meal?.adjustedCookTimeMinutes ?? fallbackDurationMinutes
+	);
 	const adjustedCookTimeMinutes = $derived(meal?.adjustedCookTimeMinutes ?? cookTimeMinutes);
 	const plannedCookName = $derived(
 		householdMembers.find((member) => member.userId === plannedCookDraft)?.name ??

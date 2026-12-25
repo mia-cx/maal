@@ -6,7 +6,7 @@ export type RecipeMenuStats = Pick<
 	| 'timesCooked'
 	| 'plannedCount'
 	| 'lastCookedAt'
-	| 'averageActualMinutes'
+	| 'ownCookTimeMinutes'
 	| 'latestVerdict'
 	| 'reviewSummary'
 >;

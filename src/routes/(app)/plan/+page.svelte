@@ -7,6 +7,7 @@
 		deleteMeal,
 		liveMealCalendarRange,
 		liveMealPool,
+		liveOwnCookTimes,
 		defaultScheduleUiState,
 		mealAggregateToScheduleMeal,
 		mealHeaderCommands,
@@ -77,6 +78,7 @@
 	const noMeals: MealCalendarRangeResult = {
 		meals: [],
 		checkIns: [],
+		ownContent: new Set(),
 		unreadable: { meals: [], checkIns: [], recipes: [] }
 	};
 	const readError = m.plan_not_read();
@@ -90,6 +92,8 @@
 	let uiState = $state<{ scope: string; state: ScheduleUiState } | null>(null);
 	let rangeMeals = $state<MealCalendarRangeResult>(noMeals);
 	let poolMeals = $state<MealCalendarRangeResult>(noMeals);
+	/** Null until read, so no meal first shows the recipe's time and then jumps to the household's. */
+	let ownCookTimes = $state.raw<ReadonlyMap<string, number> | null>(null);
 	let reinstatedMealIds = $state.raw<ReadonlySet<string>>(new Set());
 	let renderedMealRange = $state<MealCalendarRange | null>(null);
 	let error = $state<string | null>(null);
@@ -100,8 +104,14 @@
 	const scope = $derived(view ? `${view.profileId}:${view.householdId}` : null);
 	const householdId = $derived(view?.householdId ?? null);
 	const locale = $derived(view?.locale ?? null);
+	/** What every card needs beside its own meal. */
+	const cardContext = $derived({
+		householdTimeZone: view?.householdTimeZone,
+		ownCookTimes: ownCookTimes ?? undefined,
+		ownContent: new Set([...rangeMeals.ownContent, ...poolMeals.ownContent])
+	});
 	const dashboardMeals = $derived.by((): Meal[] => {
-		if (!view) return [];
+		if (!view || !ownCookTimes) return [];
 		// The range and pool queries re-run independently, so a meal crossing between them can
 		// briefly appear in both. The higher revision is the newer local write.
 		const latest = new Map(
@@ -110,17 +120,26 @@
 				.map((meal) => [meal.id, meal])
 		);
 		// Check-ins are unique per (meal, reporter); the card and dialog show only this profile's.
-		const { userId, householdTimeZone } = view;
+		const { userId } = view;
 		const ownCheckInByMeal = new Map(
 			[...rangeMeals.checkIns, ...poolMeals.checkIns]
 				.filter(({ mealId, reporterUserId }) => mealId !== null && reporterUserId === userId)
 				.map((checkIn) => [checkIn.mealId!, checkIn])
 		);
 		return [...latest.values()].map((meal) => ({
-			...mealAggregateToScheduleMeal(meal, ownCheckInByMeal.get(meal.id), householdTimeZone),
+			...mealAggregateToScheduleMeal(meal, {
+				...cardContext,
+				checkIn: ownCheckInByMeal.get(meal.id)
+			}),
 			reinstated: reinstatedMealIds.has(meal.id)
 		}));
 	});
+	const recipesToPlan = $derived(
+		(view?.recipes ?? []).map((recipe) => {
+			const ownCookTimeMinutes = ownCookTimes?.get(recipe.id);
+			return ownCookTimeMinutes === undefined ? recipe : { ...recipe, ownCookTimeMinutes };
+		})
+	);
 	// The three reads can meet the same damaged record, which counts once.
 	const unreadable = $derived.by(() => {
 		const [range, pool] = [rangeMeals.unreadable, poolMeals.unreadable];
@@ -164,7 +183,7 @@
 			date: date ?? null,
 			plannedYield: view.defaultMealServings
 		});
-		return mealAggregateToScheduleMeal(planned, undefined, view.householdTimeZone);
+		return mealAggregateToScheduleMeal(planned, cardContext);
 	};
 
 	const changeMeal = async (meal: Meal, previous?: Meal): Promise<void> => {
@@ -229,7 +248,7 @@
 			cookTimeMinutes: payload.cookTime ?? null,
 			reason: payload.reason ?? null
 		});
-		return mealAggregateToScheduleMeal(result.meal, result.checkIn, view?.householdTimeZone);
+		return mealAggregateToScheduleMeal(result.meal, { ...cardContext, checkIn: result.checkIn });
 	};
 
 	const createRecipeAndMeal = async (
@@ -238,7 +257,7 @@
 		date?: string
 	): Promise<Meal> => {
 		if (!database || !view) throw new Error('Local recipe storage is still opening.');
-		const { defaultMealServings, householdTimeZone } = view;
+		const { defaultMealServings } = view;
 		const opened = database;
 		const context = await commandContext();
 		pictureError = null;
@@ -253,7 +272,7 @@
 				}),
 			onfailed: (cause) => (pictureError = lostPhotoMessage(recipe.title, cause))
 		});
-		return mealAggregateToScheduleMeal(meal, undefined, householdTimeZone);
+		return mealAggregateToScheduleMeal(meal, cardContext);
 	};
 
 	const uploadPicture = async (file: File): Promise<string> => {
@@ -274,7 +293,7 @@
 				plannedYield: view.defaultMealServings
 			}
 		);
-		return mealAggregateToScheduleMeal(meal, undefined, view.householdTimeZone);
+		return mealAggregateToScheduleMeal(meal, cardContext);
 	};
 
 	const flushUiState = (): void => {
@@ -421,6 +440,24 @@
 
 	$effect(() => {
 		const opened = database;
+		if (!opened || !householdId) return;
+		const subscription = liveOwnCookTimes(opened, householdId).subscribe({
+			next: (times) => {
+				ownCookTimes = times;
+			},
+			error: () => {
+				// The plan still works with the recipes' own times.
+				ownCookTimes = new Map();
+			}
+		});
+		return () => {
+			subscription.unsubscribe();
+			ownCookTimes = null;
+		};
+	});
+
+	$effect(() => {
+		const opened = database;
 		const range = renderedMealRange;
 		if (!opened || !householdId || !range) return;
 		const subscription = liveMealCalendarRange(opened, householdId, range).subscribe({
@@ -444,7 +481,7 @@
 			{#key scope}
 				<ScheduleDashboard
 					meals={dashboardMeals}
-					recipes={view.recipes}
+					recipes={recipesToPlan}
 					weekStartsOn={view.weekStartsOn}
 					householdTimeZone={view.householdTimeZone}
 					currentUserId={view.userId}

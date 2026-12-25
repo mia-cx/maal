@@ -37,7 +37,8 @@ export type RecipeMenuItem = {
 	sourceImportedAt?: string;
 	sourceClaimedMinutes?: number;
 	archivedAt?: string;
-	averageActualMinutes?: number;
+	/** How long it takes this household, from its check-ins (see `ownCookTimes`). */
+	ownCookTimeMinutes?: number;
 	parseConfidence?: number;
 	ingredientConfidence?: number;
 	instructionConfidence?: number;

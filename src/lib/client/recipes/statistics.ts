@@ -4,6 +4,7 @@ import type { MaalDatabase } from '$lib/client/local/database.js';
 import { listHouseholdsForProfile } from '$lib/client/local/households.js';
 import { activeHouseholdKey, readActiveProfile } from '$lib/client/local/profiles.js';
 import { readHouseholdMeals, type UnreadableMealRecords } from '$lib/client/meals/queries.js';
+import { ownCookTimes } from '$lib/domain/meals/own-cook-time.js';
 import type { MealAggregate, MealCheckIn, MealVerdict } from '$lib/domain/meals/schema.js';
 import { emptyRecipeStats, type RecipeMenuStats } from '$lib/menu/recipe-defaults.js';
 
@@ -52,7 +53,6 @@ const deriveRecipeStatistics = (
 		if (!stats.lastCookedAt || cookedOn > stats.lastCookedAt) stats.lastCookedAt = cookedOn;
 	}
 
-	const actualMinutes = new Map<string, { total: number; count: number }>();
 	const chronological = checkIns.toSorted(
 		(left, right) =>
 			left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id)
@@ -64,14 +64,9 @@ const deriveRecipeStatistics = (
 		stats.reviewSummary[reviewCounter[checkIn.verdict]] += 1;
 		if (checkIn.reason) stats.reviewSummary.notes.push(checkIn.reason);
 		stats.latestVerdict = checkIn.verdict;
-		if (checkIn.cookTimeMinutes === null) continue;
-		const minutes = actualMinutes.get(recipeId) ?? { total: 0, count: 0 };
-		minutes.total += checkIn.cookTimeMinutes;
-		minutes.count += 1;
-		actualMinutes.set(recipeId, minutes);
 	}
-	for (const [recipeId, { total, count }] of actualMinutes) {
-		statsByRecipeId.get(recipeId)!.averageActualMinutes = total / count;
+	for (const [recipeId, minutes] of ownCookTimes(recipeIdByMealId, checkIns)) {
+		statsByRecipeId.get(recipeId)!.ownCookTimeMinutes = minutes;
 	}
 	return statsByRecipeId;
 };

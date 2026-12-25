@@ -439,6 +439,13 @@ Verdict is exactly `repeat`, `neutral`, or `avoid`; `(mealId, reporterUserId)` i
 title, multi-question review, or stored `cooked` flag is added. Meal deletion nulls the meal reference and
 retains the reporter's historical response.
 
+**The household's own time.** `cookTimeMinutes` is how long cooking took, without preparing. For each recipe, the
+median of the last five that the household reported says how long it takes them, so one odd check-in changes
+little. `ownCookTimes` (`src/lib/domain/meals/own-cook-time.ts`) is the only place with this rule. It is worked
+out on the device and never stored, so the recipe keeps its own time. My Menu shows it, and the plan uses it for
+the start time, the ring and the minutes of every meal that follows its recipe. A meal copy (§5.3) with a time of
+its own keeps that. The start time counts back only the cooking; the preparation time stands beside it.
+
 A check-in on a recipe-following meal pins the version the meal resolves to as it is checked in:
 `recipeVersionId` records it, and is null on a meal copy. The check-in is the person's own explicit write,
 and nothing else pins. From then on the meal resolves to that version (§5.3), whatever later happens to its

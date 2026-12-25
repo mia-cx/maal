@@ -10,6 +10,7 @@ import {
 	MealCheckInSchema,
 	StoredMealSchema,
 	isLiveMeal,
+	isRecipeFollowingMeal,
 	type LiveMeal,
 	type MealAggregate,
 	type MealCheckIn
@@ -40,6 +41,8 @@ export type UnreadableMealRecords = Readonly<{
 export type MealCalendarRangeResult = Readonly<{
 	meals: MealAggregate[];
 	checkIns: MealCheckIn[];
+	/** The meals that hold content of their own and don't follow their recipe (spec §5.3). */
+	ownContent: ReadonlySet<string>;
 	unreadable: UnreadableMealRecords;
 }>;
 
@@ -102,6 +105,7 @@ const readMealsWithCheckIns = async (
 		checkIns: checkIns.decoded.filter(
 			({ deletedAt, mealId }) => deletedAt === null && shown.has(mealId)
 		),
+		ownContent: new Set(live.filter((meal) => !isRecipeFollowingMeal(meal)).map(({ id }) => id)),
 		unreadable: {
 			meals: stored.damaged.map(({ id }) => id),
 			recipes: resolution.unreadableRecipeIds,
@@ -142,8 +146,8 @@ export const readHouseholdMeals = async (
 	householdId: string
 ): Promise<MealCalendarRangeResult> => {
 	const rows = await database.meals.where('householdId').equals(householdId).toArray();
-	const { meals, checkIns, unreadable } = await readMealsWithCheckIns(database, rows);
-	return { meals, checkIns, unreadable };
+	const { meals, checkIns, ownContent, unreadable } = await readMealsWithCheckIns(database, rows);
+	return { meals, checkIns, ownContent, unreadable };
 };
 
 export const readMealCalendarRange = async (
@@ -193,11 +197,11 @@ export const readMealPool = async (
 	const dated = new Set(datedKeys);
 	const undatedKeys = householdKeys.filter((key) => !dated.has(key));
 	const rows = await database.meals.bulkGet(undatedKeys);
-	const { meals, checkIns, unreadable } = await readMealsWithCheckIns(
+	const { meals, checkIns, ownContent, unreadable } = await readMealsWithCheckIns(
 		database,
 		rows.filter((row) => row !== undefined)
 	);
-	return { meals, checkIns, unreadable };
+	return { meals, checkIns, ownContent, unreadable };
 };
 
 export const liveMealPool = (database: MaalDatabase, householdId: string) =>
