@@ -23,6 +23,9 @@
 	);
 	const choiceClass =
 		'flex min-h-11 cursor-pointer items-center gap-3 px-3 py-2 has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring';
+	// The browser's own controls. The whole row shows focus, so the control needs no ring of its own.
+	const inputClass =
+		'size-4 shrink-0 appearance-auto accent-primary focus:ring-0 focus:ring-offset-0';
 </script>
 
 <svelte:head><title>{m.connect_title({ client: data.clientName })} · Maal</title></svelte:head>
@@ -59,7 +62,7 @@
 							name="household"
 							value={household.id}
 							checked={chosenHouseholds.includes(household.id)}
-							class="size-4 shrink-0 accent-primary"
+							class={inputClass}
 						/>
 						<span class="text-sm wrap-anywhere">{household.name}</span>
 					</label>
@@ -76,7 +79,7 @@
 							name="access"
 							value={level}
 							checked={level === access}
-							class="size-4 shrink-0 accent-primary"
+							class={inputClass}
 						/>
 						<span class="grid text-sm">
 							{accessText[level].label()}
