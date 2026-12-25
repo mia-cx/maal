@@ -369,6 +369,19 @@ describe('background refresh of the open profile', () => {
 			expect((await database.profiles.get(alice.profileId))?.authState).toBe(authState);
 		}
 	);
+
+	test('an accepted refresh does not replace what a newer sign-in in another tab stored', async () => {
+		const { database, alice } = await refreshDuring((database) =>
+			database.authSlots.update(ALICE_SLOT, {
+				lastVerifiedAt: '2026-08-22T09:00:01.000Z',
+				planGrants: { org_family: 'personal' }
+			})
+		);
+		expect((await database.authSlots.get(ALICE_SLOT))?.planGrants).toEqual({
+			org_family: 'personal'
+		});
+		expect((await database.profiles.get(alice.profileId))?.displayName).toBe('Alice');
+	});
 });
 
 describe('auth callback projection', () => {

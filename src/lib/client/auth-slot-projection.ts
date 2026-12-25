@@ -123,9 +123,14 @@ const safeTimeZone = (value: string | null): string | null =>
 type ProjectionPurpose = 'signIn' | 'refresh';
 
 /**
- * Marks the slot and its profile. A `refresh` that was asked about a slot verified at `askedAt`
- * says nothing about one that signed out or was verified since, so it leaves that alone and returns
- * `null`.
+ * Whether a refresh that was asked about a slot verified at `askedAt` came too late: the slot signed
+ * out or was verified since, for instance by a sign-in in another tab, and what is stored is newer.
+ */
+const refreshIsOutdated = (slot: AuthSlotRecord | undefined, askedAt: string | null): boolean =>
+	!slot || slot.sessionState === 'revoked' || slot.lastVerifiedAt !== askedAt;
+
+/**
+ * Marks the slot and its profile. An outdated `refresh` leaves them alone and returns `null`.
  */
 const markSlotState = async (
 	database: MaalDatabase,
@@ -138,9 +143,7 @@ const markSlotState = async (
 	let outdated = false;
 	await database.transaction('rw', database.profiles, database.authSlots, async () => {
 		const slot = await database.authSlots.get(authSlotId);
-		outdated =
-			purpose === 'refresh' &&
-			(!slot || slot.sessionState === 'revoked' || slot.lastVerifiedAt !== askedAt);
+		outdated = purpose === 'refresh' && refreshIsOutdated(slot, askedAt);
 		if (outdated) return;
 		if (!slot) return;
 		profileId = slot.profileId;
@@ -163,6 +166,7 @@ const upsertAuthenticatedSlot = async (
 	metadata: Extract<AuthSlotMetadataType, { status: 'authenticated' }>,
 	options: { readonly locale: string; readonly timezone: string | null; readonly now: string },
 	purpose: ProjectionPurpose,
+	askedAt: string | null,
 	/** The memberships that had ended on this device before the server was asked. */
 	endedBefore: ReadonlySet<string>
 ): Promise<AuthProjectionOutcome | null> => {
@@ -186,7 +190,7 @@ const upsertAuthenticatedSlot = async (
 		}
 
 		const profileForSlot = slot ? await database.profiles.get(slot.profileId) : null;
-		if (purpose === 'refresh' && (!profileForSlot || slot?.sessionState === 'revoked')) return;
+		if (purpose === 'refresh' && (!profileForSlot || refreshIsOutdated(slot, askedAt))) return;
 		const existing = profileForSlot ?? profileForUser ?? null;
 		const slotByProfile = new Map(slots.map((record) => [record.profileId, record]));
 		const priorSlot = existing ? slotByProfile.get(existing.profileId) : undefined;
@@ -439,6 +443,7 @@ const projectAuthSlot = async (
 				now: options.now ?? new Date().toISOString()
 			},
 			purpose,
+			askedAt,
 			endedBefore
 		);
 	} catch (cause) {
