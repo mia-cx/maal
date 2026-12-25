@@ -1,6 +1,7 @@
 import { uuidv7 } from 'uuidv7';
 
 import { CURRENT_SCHEMA_VERSION } from '$lib/domain/contracts/versions.js';
+import type { Household } from '$lib/domain/household/contracts.js';
 import {
 	DEFAULT_STALENESS_THRESHOLD_MINUTES,
 	isRecentEdit
@@ -1326,6 +1327,10 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 					? mergeMeal(current, decodedIncoming.aggregate, acceptedGroups, revision, clock)
 					: {
 							...decodedIncoming.aggregate,
+							// A device can still name a creator whose account has been deleted since.
+							...(input.mutation.entityKind === 'household' && current
+								? { createdByUserId: (current as Household).createdByUserId }
+								: {}),
 							revision,
 							updatedAt: input.mutation.occurredAt,
 							conflictClocks: {

@@ -164,6 +164,10 @@ export const syncErrorResponse = (error: unknown): Response => {
 		tagged && 'bootstrapGeneration' in error && typeof error.bootstrapGeneration === 'number'
 			? error.bootstrapGeneration
 			: undefined;
+	const recoverableUntil =
+		tagged && 'recoverableUntil' in error && typeof error.recoverableUntil === 'string'
+			? error.recoverableUntil
+			: undefined;
 	return json(
 		{
 			protocolVersion: CURRENT_PROTOCOL_VERSION,
@@ -171,7 +175,8 @@ export const syncErrorResponse = (error: unknown): Response => {
 				_tag: tag,
 				code,
 				...(retainedFloor === undefined ? {} : { retainedFloor }),
-				...(bootstrapGeneration === undefined ? {} : { bootstrapGeneration })
+				...(bootstrapGeneration === undefined ? {} : { bootstrapGeneration }),
+				...(recoverableUntil === undefined ? {} : { recoverableUntil })
 			}
 		},
 		{ status: statusFor(tag) }

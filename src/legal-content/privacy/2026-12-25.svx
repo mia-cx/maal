@@ -1,0 +1,77 @@
+<script module lang="ts">
+	export const meta = {
+		title: 'Privacy Policy',
+		description: 'How Maal collects, uses, and protects household meal planning data.',
+		effectiveDate: '2026-12-25',
+		summary: 'Deleting your account, shared foods and names, and a new contact address.'
+	};
+</script>
+
+## Overview
+
+Maal helps households manage recipes, meal plans, subscriptions, and related account settings. This policy explains what we collect, why we collect it, which service providers process it, how to delete your account, and how to contact us about your data.
+
+## Information we collect and why
+
+- Account information, such as your name, email address, user ID, email verification status, profile image, authentication sessions, and organization memberships. We use this to sign you in, secure your account, provision household access, and enforce permissions.
+- Household information, such as household names, members, roles, active household selection, invite links, invite usage, locale, and household preferences. We use this to share meal planning data with the right people and manage household-level settings.
+- Meal planning and recipe information, such as recipes, imported recipe sources, meal plans, scheduled meals, floating meals, meal check-ins, cook-time notes, statuses, and data exports. We use this to provide Maal’s recipe, planning, history, and export features.
+- Foods, units, and names you add. We use these to show the right ingredients to you and others, as described below.
+- MCP access information, such as MCP key metadata, scopes, labels, and last-used timestamps. We use this to let authorized assistants access Maal on your behalf and to help you audit or revoke that access.
+- Billing information, such as Stripe customer IDs, subscription IDs, subscription status, checkout sessions, portal sessions, trial status, product and price IDs, and payment-related webhook metadata. We use this to provide trials, subscriptions, billing management, and entitlement checks.
+- Technical and security information, such as request metadata, server logs, error details, webhook delivery data, and security events. We use this to operate, debug, secure, and improve Maal.
+
+## Foods, units, and names you add
+
+Maal has one list of foods, units, and their names for everyone. When you add to it and sync, your households can use your entry right away, and it goes into review. Once we approve an entry, everyone who uses Maal can see it.
+
+## Service providers
+
+Maal uses external service providers to store, process, or route information needed to operate the service:
+
+- WorkOS provides user management, authentication, identity provisioning, organization membership, and session handling. WorkOS processes account information, authentication events, and organization membership data.
+- Stripe provides payment processing, checkout, customer billing portals, subscription management, trials, invoices, and billing webhooks. Stripe processes billing information and payment-related metadata. Maal does not store full card numbers.
+- Cloudflare Workers Platform provides application compute, hosting, request routing, and storage. Maal uses Cloudflare Workers for server-side compute and Cloudflare D1 for application data.
+
+## How we use information
+
+- To provide household meal planning, recipe management, invite links, and MCP access.
+- To authenticate users, manage household membership, and enforce permissions.
+- To process subscriptions, trials, and billing status.
+- To secure, debug, maintain, and improve Maal.
+- To respond to support, privacy, and data export requests.
+
+## Deleting your account
+
+You can delete your account in Settings, under Account. If you pay for a household, cancel its plan or transfer billing first. If you are the only admin of a household with other members, make someone else an admin first.
+
+Sync and MCP access stop at once. For 30 days, nothing is removed and you can restore your account. After that, we start removing it, and it can no longer be restored.
+
+We remove:
+
+- Your recipes and their earlier versions, your food and unit preferences, and your check-ins.
+- Your MCP keys, the list of your devices, your household memberships, and your sync history.
+- Your sign-in account at WorkOS and your customer record at Stripe. A plan you canceled that is still running ends then.
+- Households that have no other members, with their meal plans.
+- Foods, units, and names of yours that are still in review and that nobody else uses.
+
+We keep, without your name or user ID:
+
+- Meals in households you shared with others. A meal planned from your recipe becomes the household’s own copy, so the other members keep their plan.
+- Foods, units, and names that we approved, or that someone else still uses.
+
+We keep these billing records with your user ID, to account for payments and refunds and to limit free trials:
+
+- Which household you started a free trial for, and when.
+- A log of billing changes, such as trials, billing transfers, and household deletions.
+- Household deletions that canceled a plan, with the refunded amount.
+
+Stripe keeps its own records of past payments. Cloudflare keeps database backups for up to 30 days, so removed data can stay in those until they expire. Data on your own devices stays there until you remove your profile from them.
+
+## Your choices
+
+You can export your data in Maal at any time. You can also ask us for access, correction, deletion, or export of your data by emailing [support@maal.is](mailto:support@maal.is). Some requests may require identity verification.
+
+## Contact
+
+For privacy questions or data requests, email [support@maal.is](mailto:support@maal.is).

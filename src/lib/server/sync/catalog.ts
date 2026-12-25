@@ -207,6 +207,86 @@ export const readHouseholdCatalog = (database: D1Database, householdId: string) 
 		householdId
 	);
 
+/** Whether any row of `table` that passes `condition` names this submission in `column`. */
+const namedIn = (table: string, column: string, condition = '1 = 1'): string =>
+	`EXISTS (SELECT 1 FROM ${table} n WHERE n.${column} = shared.id AND ${condition})`;
+
+/** A household the purge has claimed keeps nothing. */
+const remainingHousehold = (alias: string): string =>
+	`${alias}.household_id NOT IN (
+	  SELECT household_id FROM household_deletion_requests WHERE state = 'requested')`;
+const REMAINING_HOUSEHOLD = remainingHousehold('n');
+const REMAINING_MEAL = `EXISTS (SELECT 1 FROM meals m
+	WHERE m.id = n.meal_id AND ${remainingHousehold('m')})`;
+const SOMEONE_ELSE = 'n.submitted_by_user_id IS NOT ?1';
+
+/** The submitter's own food or unit in review that this row describes is still there. */
+const describesKept = (table: 'units' | 'foods', reference: string): string =>
+	`EXISTS (SELECT 1 FROM ${table} parent WHERE parent.id = shared.${reference}
+	  AND parent.status = 'in_review' AND parent.submitted_by_user_id = ?1)`;
+
+/** What still uses a submission once the submitter's own recipes and preferences are gone. */
+const stillUsed: Record<CatalogEntityKind, readonly string[]> = {
+	food: [
+		namedIn('meal_ingredients', 'food_id', REMAINING_MEAL),
+		namedIn('recipe_ingredients', 'food_id'),
+		namedIn('user_food_preferences', 'food_id'),
+		namedIn('user_food_display_overrides', 'food_id'),
+		namedIn('household_food_display_overrides', 'food_id', REMAINING_HOUSEHOLD),
+		namedIn('food_aliases', 'food_id', SOMEONE_ELSE),
+		namedIn('food_weights', 'food_id', SOMEONE_ELSE)
+	],
+	foodAlias: [
+		describesKept('foods', 'food_id'),
+		namedIn('user_food_display_overrides', 'preferred_food_alias_id'),
+		namedIn('household_food_display_overrides', 'preferred_food_alias_id', REMAINING_HOUSEHOLD)
+	],
+	foodWeight: [describesKept('foods', 'food_id')],
+	// Any use keeps a unit, because an instruction's amount can't lose its unit in D1.
+	unit: [
+		...['meal', 'recipe'].flatMap((owner) =>
+			['ingredients', 'instruction_events', 'nutrition_facts'].map((part) =>
+				namedIn(`${owner}_${part}`, 'unit_id')
+			)
+		),
+		namedIn('units', 'base_unit_id', 'n.id <> shared.id'),
+		namedIn('foods', 'default_measure_unit_id'),
+		namedIn('food_aliases', 'default_measure_unit_id'),
+		namedIn('food_weights', 'unit_id'),
+		namedIn('unit_aliases', 'unit_id', SOMEONE_ELSE),
+		namedIn('user_food_display_overrides', 'preferred_measure_unit_id'),
+		namedIn('household_food_display_overrides', 'preferred_measure_unit_id'),
+		namedIn('user_unit_display_overrides', 'preferred_unit_id'),
+		namedIn('household_unit_display_overrides', 'preferred_unit_id')
+	],
+	unitAlias: [
+		describesKept('units', 'unit_id'),
+		namedIn('user_unit_display_overrides', 'preferred_unit_alias_id'),
+		namedIn('household_unit_display_overrides', 'preferred_unit_alias_id', REMAINING_HOUSEHOLD)
+	]
+};
+
+/**
+ * Statements that delete what someone has in review, except what another person or a remaining
+ * household still uses (spec §5.5). Put them in the batch that deletes the `users` row, which clears
+ * the submitter from every row that stays. A unit goes only after the units based on it, so units
+ * run twice.
+ */
+export const forgetSubmitterStatements = (
+	database: D1Database,
+	workosUserId: string
+): D1PreparedStatement[] =>
+	(['food', 'foodAlias', 'foodWeight', 'unit', 'unit', 'unitAlias'] as const).map((kind) =>
+		database
+			.prepare(
+				`DELETE FROM ${CATALOG_TABLES[kind]} AS shared
+				 WHERE submitted_by_user_id = ?1 AND status = 'in_review'
+				 AND NOT ${namedIn(CATALOG_TABLES[kind], 'corrects_id', SOMEONE_ELSE)}
+				 AND NOT (${stillUsed[kind].join(' OR ')})`
+			)
+			.bind(workosUserId)
+	);
+
 /**
  * Statements that share what someone already has in review with the households they are joining.
  * Put them in the batch that records the memberships. Households they were already in get nothing.

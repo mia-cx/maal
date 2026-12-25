@@ -719,7 +719,7 @@ export const createHouseholdSyncCoordinator = (
 		terminalBlocked = true;
 		if (error instanceof SyncUnauthenticated) {
 			currentState = 'reauthRequired';
-			await markProfileReauthRequired(options.database, options.authSlotId);
+			await markProfileReauthRequired(options.database, options.authSlotId, error.recoverableUntil);
 		} else {
 			currentState = 'blocked';
 			if (error.code === 'membership_required' || error.code === 'workos_membership_missing') {

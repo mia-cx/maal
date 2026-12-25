@@ -84,7 +84,7 @@ export class McpAuthenticationError extends Data.TaggedError('McpAuthenticationE
 }> {}
 
 export class McpAuthorizationError extends Data.TaggedError('McpAuthorizationError')<{
-	readonly code: 'no_remote_service';
+	readonly code: 'no_remote_service' | 'account_deletion_pending';
 }> {}
 
 export class McpAuthorizationUnavailable extends Data.TaggedError('McpAuthorizationUnavailable')<{
