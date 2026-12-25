@@ -62,6 +62,8 @@ evidence. The committed `wrangler.jsonc` must keep these contracts:
 - custom domain route: `staging.maal.is` only, matching `MAAL_STAGING_BASE_URL`; deploy attaches it in the
   active `maal.is` zone
 - D1 binding/name: `DB` / `maal-staging`
+- R2 binding/bucket: `IMAGES` / `maal-staging-images`, which must exist before the deploy and stays without
+  public access
 - migration directory: `drizzle`
 - rate-limit binding: `RECIPE_URL_RATE_LIMIT`
 - cron: `17 3 * * *` (03:17 UTC)
@@ -366,8 +368,8 @@ Production keeps separate provider objects from staging and uses the existing `m
 
 1. Obtain a fully passing sanitized staging proof.
 2. Set `CLOUDFLARE_ACCOUNT_ID` and confirm `wrangler.jsonc` matches the candidate commit and its
-   `--env production` resolves Worker `maal` and D1 `maal-prod`. Keep raw resource IDs only in the private
-   operations record.
+   `--env production` resolves Worker `maal`, D1 `maal-prod`, and the existing R2 bucket `maal-images` without
+   public access. Keep raw resource IDs only in the private operations record.
 3. Stop production traffic, scheduled work, and Stripe webhook delivery. Inspect the database, capture its
    Time Travel bookmark, export its schema, and generate the private reset file:
 

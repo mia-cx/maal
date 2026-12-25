@@ -2,6 +2,7 @@ import { uploadedPictureId } from '$lib/domain/pictures';
 import { recipeImageSrc } from '$lib/menu/recipe-image';
 
 /** Browser addresses of the uploads shown so far. A picture never changes, so its address stays valid. */
+// eslint-disable-next-line svelte/prefer-svelte-reactivity -- `loaded` below carries each change.
 const uploads = new Map<string, string>();
 
 /**

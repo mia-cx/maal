@@ -4,7 +4,11 @@ import Dexie from 'dexie';
 import { uuidv7 } from 'uuidv7';
 import { afterEach, expect, test, vi } from 'vitest';
 
-import { openMaalDatabase, type MaalDatabase } from '$lib/client/local/database.js';
+import {
+	getMaalDatabaseName,
+	openMaalDatabase,
+	type MaalDatabase
+} from '$lib/client/local/database.js';
 import { removeUnusedPictures } from '$lib/client/pictures/store.js';
 import { startPictureSync } from '$lib/client/pictures/sync.js';
 import {
@@ -141,6 +145,21 @@ const restore = async (blob: Blob, target: Awaited<ReturnType<typeof openDevice>
 		await planPortableImport(target.database, archive, target.profileId)
 	);
 };
+
+test('a device from before pictures keeps its recipes', async () => {
+	const environment = `pictures-${crypto.randomUUID()}`;
+	const before = new Dexie(getMaalDatabaseName(environment));
+	before.version(1).stores({ meta: '&key', recipes: '&id,ownerUserId,*searchTokens' });
+	await before.table('recipes').put({ id: 'soup', imageUrl: 'https://example.test/soup.jpg' });
+	before.close();
+
+	const database = await openMaalDatabase(environment);
+	databases.push(database);
+	expect(await database.recipes.where('imageUrl').startsWith('https:').primaryKeys()).toEqual([
+		'soup'
+	]);
+	expect(await database.pictures.count()).toBe(0);
+});
 
 test('a backup restored on an empty device brings the picture back', async () => {
 	const source = await openDevice('user_alice');
