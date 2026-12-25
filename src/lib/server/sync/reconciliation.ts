@@ -20,6 +20,18 @@ export const timeSinceWinner = (
 	happenedAt(winner.winning_occurred_at, winner.winning_received_at);
 
 /**
+ * Whether a record made elsewhere replaces the stored one that it merges into (spec §8.2). At the same
+ * time the stored one stays, unless it came from the same device: that sends its oldest change first.
+ */
+export const winsMerge = (
+	incoming: Parameters<typeof timeSinceWinner>[0] & { readonly originDeviceId: string },
+	winner: Parameters<typeof timeSinceWinner>[1] & { readonly winning_origin_device_id: string }
+): boolean => {
+	const later = timeSinceWinner(incoming, winner);
+	return later === 0 ? incoming.originDeviceId === winner.winning_origin_device_id : later > 0;
+};
+
+/**
  * Whether a backfilled contender beats the stored winner of one conflict group. Event times further
  * apart than the audience's staleness threshold resolve by `occurredAt`; closer ones are possible
  * clock skew, so the next D1 commit wins.
