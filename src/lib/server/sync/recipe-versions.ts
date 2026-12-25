@@ -162,9 +162,13 @@ export const VERSION_HEAD_SQL = `(SELECT COALESCE(MAX(v.last_sequence), 0) FROM 
 export const ACTIVE_MEMBER_SQL = `(EXISTS (SELECT 1 FROM household_memberships
 	WHERE workos_user_id = ? AND household_id = ? AND status = 'active'))`;
 
-/** 1 when a live meal in the household bound to the first `?` follows the recipe bound to the second. */
-export const HOUSEHOLD_FOLLOWS_SQL = `(EXISTS (SELECT 1 FROM meals
-	WHERE household_id = ? AND followed_recipe_id = ? AND deleted_at IS NULL))`;
+/**
+ * 1 when a live meal in the household bound to the first `?` follows the recipe bound to the second,
+ * other than the meal bound to the third. A meal that starts following is no proof that the
+ * household received the recipe before.
+ */
+export const OTHER_MEAL_FOLLOWS_SQL = `(EXISTS (SELECT 1 FROM meals
+	WHERE household_id = ? AND followed_recipe_id = ? AND id <> ? AND deleted_at IS NULL))`;
 
 /** How many households in the JSON list bound to the second `?` the first `?` is an active member of. */
 export const ACTIVE_MEMBERSHIPS_SQL = `(SELECT COUNT(*) FROM household_memberships

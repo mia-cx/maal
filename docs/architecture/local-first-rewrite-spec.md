@@ -172,8 +172,8 @@ units, whatever their role there. Without a plan or grant, nothing syncs.
   write committing in between makes it read again, and household sync sends them to the remaining
   members. An edit the leaver made offline before leaving but uploaded after does not reach the copies.
   The batch commits only once no live meal there follows a leaver's recipe any more, and only with whole
-  copies. A departure never waits for content: without the version a check-in names, a meal copies the one it
-  would show otherwise, and a meal whose recipe has no content left in D1 is deleted.
+  copies. A departure never waits for content: a check-in whose version D1 lacks doesn't count, and a meal
+  whose recipe has no content left in D1 is deleted.
 - **Membership revoked on this device:** retain a read-only detached snapshot. It can be exported or
   explicitly forked with new IDs; it never uploads under the former household identity. When a local
   profile's membership ends, the device copies that household's meals of the profile's recipes, locally

@@ -18,7 +18,11 @@ import {
 	type RecipeFollowingMeal,
 	type StoredMeal
 } from '$lib/domain/meals/schema.js';
-import { newestContentVersion, type RecipeVersion } from '$lib/domain/recipes/versions.js';
+import {
+	isContentVersion,
+	newestContentVersion,
+	type RecipeVersion
+} from '$lib/domain/recipes/versions.js';
 import { isCatalogEntityKind, type CatalogRow } from '$lib/domain/taxonomy/schema.js';
 import {
 	CATALOG_ROW_NOT_EDITABLE,
@@ -70,7 +74,7 @@ import {
 } from './owned-rows.js';
 import {
 	ACTIVE_MEMBER_SQL,
-	HOUSEHOLD_FOLLOWS_SQL,
+	OTHER_MEAL_FOLLOWS_SQL,
 	VERSION_HEAD_SQL,
 	loadMealResolution,
 	readHouseholdRecipeVersions,
@@ -979,8 +983,9 @@ export interface DepartureCopies {
  * returned guard. The batch fails when another household write lands first, when a copy could not be
  * stored whole, and when any link to a leaver's recipe would remain. Then it is planned again.
  *
- * A departure never waits for content. Without the version a check-in names, a meal gets the one it
- * would show otherwise. One whose recipe has no content left shows nothing to anyone, and goes.
+ * A departure never waits for content. A check-in that names no version D1 can show doesn't count,
+ * and the others choose as always. A meal whose recipe has no content left shows nothing to anyone,
+ * and goes.
  */
 export const departureCopies = async (
 	database: D1Database,
@@ -1033,10 +1038,12 @@ export const departureCopies = async (
 	const empty: RecipeFollowingMeal[] = [];
 	for (const meal of meals) {
 		const context = contextOf(meal);
+		const shown = new Set(context.versions.filter(isContentVersion).map(({ id }) => id));
+		const checkIns = context.checkIns.filter(
+			({ recipeVersionId }) => recipeVersionId !== null && shown.has(recipeVersionId)
+		);
 		const version =
-			resolveMealVersion(meal, context) ??
-			resolveMealVersion(meal, { ...context, checkIns: [] }) ??
-			newestContentVersion(context.versions);
+			resolveMealVersion(meal, { ...context, checkIns }) ?? newestContentVersion(context.versions);
 		if (version) resolved.push({ meal, copy: copyRecipeIntoMeal(meal, version.recipe) });
 		else empty.push(meal);
 	}
@@ -1771,9 +1778,10 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 		if (member.value === 0) return { refusal: RECIPE_NOT_SHARED };
 		const follows = await readCommitGuard(
 			this.database,
-			HOUSEHOLD_FOLLOWS_SQL,
+			OTHER_MEAL_FOLLOWS_SQL,
 			input.householdId,
-			recipeId
+			recipeId,
+			input.mutation.entityId
 		);
 		if (follows.value === 1) return { versions: [], guards: [member, follows] };
 		if (owner !== input.actorUserId) return { refusal: RECIPE_NOT_SHARED };

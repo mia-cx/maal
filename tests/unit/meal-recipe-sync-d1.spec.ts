@@ -1089,11 +1089,44 @@ describe('a member leaving the household', () => {
 		expect(aggregates.map(({ entityKind }) => entityKind)).toEqual(['meal']);
 	});
 
-	test('an edit racing the last meal of its recipe stays private', async () => {
+	test('the copy shows what the next check-in was cooked with when the first names no version', async () => {
 		const { device, recipe, meal } = await planned();
-		await editRecipe(device, recipe.id, 'Private again');
+		const bobDevice = await openDevice(bob);
+		await bobDevice.sync();
+		await saveMealCheckIn(device.database, device.context, meal.id, {
+			status: 'cooked',
+			verdict: 'repeat'
+		});
+		await device.sync();
+		await d1.prepare('UPDATE meal_check_ins SET recipe_version_id = ?').bind(uuidv7()).run();
+		await editRecipe(device, recipe.id, 'With cream');
+		await device.syncUser();
+		const { checkIn } = await saveMealCheckIn(bobDevice.database, bobDevice.context, meal.id, {
+			status: 'cooked',
+			verdict: 'repeat'
+		});
+
+		// Bob’s arrives after the departure was planned, right before it is written.
+		await revoke(
+			alice.userId,
+			beforeNextBatch(() => pushCheckIn(bob.userId, checkIn))
+		);
+		await bobDevice.sync();
+
+		await expect(bobDevice.database.meals.get(meal.id)).resolves.toMatchObject({
+			title: 'Sunday soup',
+			sourceRecipeId: recipe.id
+		});
+	});
+
+	/** An edit of the recipe that only Alice’s device has, and a way to delete the meal. */
+	const editAndUnplan = async (
+		{ device, recipe, meal }: Awaited<ReturnType<typeof planned>>,
+		title: string
+	) => {
+		await editRecipe(device, recipe.id, title);
 		const edit = (await device.database.recipeVersions.toArray()).find(
-			(version) => (version.recipe as { title: string }).title === 'Private again'
+			(version) => (version.recipe as { title: string }).title === title
 		)!;
 		const stored = await device.database.meals.get(meal.id);
 		const unplan = () =>
@@ -1104,6 +1137,36 @@ describe('a member leaving the household', () => {
 				conflictGroups: ['deletion'],
 				operation: 'delete'
 			});
+		return { edit, unplan };
+	};
+
+	test('a new meal brings an edit that landed after the last other meal went', async () => {
+		const start = await planned();
+		const bobDevice = await openDevice(bob);
+		await bobDevice.sync();
+		const { edit, unplan } = await editAndUnplan(start, 'Edited in between');
+		const next = planRecipeFollowingMeal({
+			recipe: start.recipe,
+			householdId,
+			mealId: uuidv7(),
+			occurredAt: new Date().toISOString(),
+			options: { date: '2099-01-01' }
+		});
+
+		const between = beforeNextBatch(async () => {
+			await unplan();
+			await pushVersions(alice.userId, [edit]);
+		});
+		await expect(pushMeal(alice.userId, next, undefined, between)).resolves.toMatchObject({
+			status: 'accepted'
+		});
+		await bobDevice.sync();
+
+		expect(await titles(bobDevice.database)).toEqual(new Map([[next.id, 'Edited in between']]));
+	});
+
+	test('an edit racing the last meal of its recipe stays private', async () => {
+		const { edit, unplan } = await editAndUnplan(await planned(), 'Private again');
 
 		await expect(
 			pushVersions(alice.userId, [edit], beforeNextBatch(unplan))
