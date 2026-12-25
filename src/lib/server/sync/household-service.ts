@@ -17,7 +17,12 @@ import {
 	isAllowedHouseholdConflictGroup
 } from '$lib/sync/household-entities.js';
 
-import { ServerSyncBootstrapRequired, ServerSyncMalformedRequest } from './errors.js';
+import {
+	RECIPE_VERSION_PENDING,
+	ServerSyncBootstrapRequired,
+	ServerSyncMalformedRequest,
+	ServerSyncUnavailable
+} from './errors.js';
 import {
 	householdReconciliationInstructions,
 	type HouseholdSyncRepository
@@ -88,16 +93,24 @@ export const pushHouseholdSync = async (
 	const receipts: MutationReceipt[] = [];
 	for (const mutation of request.mutations) assertMutation(householdId, actorUserId, mutation);
 	for (const mutation of request.mutations) {
-		receipts.push(
-			await repository.commit({
-				householdId,
-				actorUserId,
-				deviceId: request.deviceId,
-				mutation,
-				mode: 'live',
-				receivedAt: now().toISOString()
-			})
-		);
+		try {
+			receipts.push(
+				await repository.commit({
+					householdId,
+					actorUserId,
+					deviceId: request.deviceId,
+					mutation,
+					mode: 'live',
+					receivedAt: now().toISOString()
+				})
+			);
+		} catch (error) {
+			// It gets no receipt, so the device sends it again later. The version may take long, and
+			// nothing else in the request depends on this check-in.
+			if (!(error instanceof ServerSyncUnavailable) || error.code !== RECIPE_VERSION_PENDING) {
+				throw error;
+			}
+		}
 	}
 	const state = await repository.readScopeState(householdId);
 	return {

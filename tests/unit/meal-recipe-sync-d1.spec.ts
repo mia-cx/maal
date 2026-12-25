@@ -234,6 +234,9 @@ const openDevice = async (
 		syncUser: async () => {
 			expect(await userSync.syncNow()).toBe('complete');
 		},
+		syncHousehold: async () => {
+			expect(await householdSync.syncNow()).toBe('complete');
+		},
 		/** User sync first, as the app does, so a meal's recipe versions reach D1 before the meal. */
 		sync: async () => {
 			expect(await userSync.syncNow()).toBe('complete');
@@ -272,12 +275,17 @@ const editRecipe = (device: Device, recipeId: string, title: string, occurredAt?
 		instructions: [{ id: null, position: 1, text: 'Simmer.' }]
 	});
 
+/** Pushes one check-in straight to the household sync service. */
+const pushCheckIn = (actorUserId: string, checkIn: unknown) =>
+	pushMeal(actorUserId, checkIn, ['response'], d1, 'meal_check_in');
+
 /** Pushes one meal mutation straight to the household sync service. */
 const pushMeal = async (
 	actorUserId: string,
 	meal: unknown,
 	groups: readonly string[] = MEAL_CONFLICT_GROUPS,
-	database: D1Database = d1
+	database: D1Database = d1,
+	entityKind: 'meal' | 'meal_check_in' = 'meal'
 ) =>
 	(
 		await pushHouseholdSync(new D1HouseholdSyncRepository(database), householdId, actorUserId, {
@@ -290,7 +298,7 @@ const pushMeal = async (
 					schemaVersion: CURRENT_SCHEMA_VERSION,
 					mutationId: uuidv7(),
 					originDeviceId: uuidv7(),
-					entityKind: 'meal',
+					entityKind,
 					entityId: (meal as { id: string }).id,
 					conflictGroups: [...groups] as [string, ...string[]],
 					operation: 'upsert',
@@ -959,6 +967,152 @@ describe('a member leaving the household', () => {
 			title: 'Sunday soup',
 			followsRecipe: false
 		});
+	});
+
+	/** Alice’s recipe, planned and in D1, with one version. */
+	const planned = async () => {
+		const device = await openDevice(alice);
+		const recipe = await saveRecipe(device);
+		const meal = await planRecipeAsMeal(device.database, device.context, recipe.id, {
+			date: '2099-01-01'
+		});
+		await device.sync();
+		return { device, recipe, meal };
+	};
+	const storedMeal = (mealId: string) =>
+		d1
+			.prepare('SELECT title, followed_recipe_id AS follows FROM meals WHERE id = ?')
+			.bind(mealId)
+			.first();
+
+	test('a check-in waits for the version it was cooked with, and the copy then shows that one', async () => {
+		const { device, recipe, meal } = await planned();
+		await editRecipe(device, recipe.id, 'Offline edit');
+		await saveMealCheckIn(device.database, device.context, meal.id, {
+			status: 'cooked',
+			verdict: 'repeat'
+		});
+		const later = await planRecipeAsMeal(device.database, device.context, recipe.id);
+		const checkIns = () =>
+			d1.prepare('SELECT COUNT(*) AS count FROM meal_check_ins').first('count');
+
+		// The household syncs before the person does. Only the check-in stays behind.
+		await device.syncHousehold();
+		await expect(checkIns()).resolves.toBe(0);
+		await expect(storedMeal(later.id)).resolves.toEqual({ title: null, follows: recipe.id });
+		await device.database.outbox
+			.filter(({ status }) => status === 'pending')
+			.modify({ nextAttemptAt: joinedAt });
+		await device.sync();
+		await expect(checkIns()).resolves.toBe(1);
+		await editRecipe(device, recipe.id, 'After cooking');
+		await device.syncUser();
+		await revoke(alice.userId);
+
+		await expect(storedMeal(meal.id)).resolves.toEqual({ title: 'Offline edit', follows: null });
+	});
+
+	test('a check-in names no version of another recipe, nor one its meal can’t have', async () => {
+		const { device, meal } = await planned();
+		const other = await saveRecipe(device);
+		await device.syncUser();
+		const [version] = await storedVersionIds(other.id);
+		const pins = async (mealId: string | null, id: string = uuidv7()) => {
+			const { checkIn } = await saveMealCheckIn(device.database, device.context, meal.id, {
+				status: 'cooked',
+				verdict: 'repeat'
+			});
+			await expect(
+				pushCheckIn(alice.userId, { ...checkIn, id, mealId, recipeVersionId: version })
+			).resolves.toMatchObject({ status: 'accepted' });
+			return d1
+				.prepare('SELECT recipe_version_id FROM meal_check_ins WHERE id = ?')
+				.bind(id)
+				.first('recipe_version_id');
+		};
+
+		await expect(pins(meal.id)).resolves.toBeNull();
+		await expect(pins(null)).resolves.toBeNull();
+	});
+
+	test.each([
+		['the version its check-in names is not in D1', 'pin'],
+		['only the deletion of its recipe is left', 'content']
+	] as const)('ends the link of a meal when %s', async (_name, missing) => {
+		const { device, recipe, meal } = await planned();
+		await saveMealCheckIn(device.database, device.context, meal.id, {
+			status: 'cooked',
+			verdict: 'repeat'
+		});
+		await device.sync();
+		if (missing === 'pin') {
+			await d1.prepare('UPDATE meal_check_ins SET recipe_version_id = ?').bind(uuidv7()).run();
+		} else {
+			await d1.prepare('UPDATE recipe_versions SET recipe = NULL').run();
+		}
+
+		await revoke(alice.userId);
+
+		await expect(followers(recipe.id)).resolves.toEqual([]);
+		await expect(storedMeal(meal.id)).resolves.toEqual(
+			missing === 'pin' ? { title: 'Sunday soup', follows: null } : null
+		);
+		await expect(
+			d1
+				.prepare('SELECT status FROM household_memberships WHERE workos_user_id = ?')
+				.bind(alice.userId)
+				.first()
+		).resolves.toEqual({ status: 'revoked' });
+	});
+
+	test('a link that a departure left behind shares nothing', async () => {
+		const { device, recipe } = await planned();
+		await d1
+			.prepare("UPDATE household_memberships SET status = 'revoked' WHERE workos_user_id = ?")
+			.bind(alice.userId)
+			.run();
+		await editRecipe(device, recipe.id, 'Private after leaving');
+		await device.syncUser();
+
+		const { aggregates } = await bootstrapHouseholdSync(
+			new D1HouseholdSyncRepository(d1),
+			householdId,
+			{
+				protocolVersion: 1,
+				deviceId: uuidv7(),
+				audience: { kind: 'household', id: householdId },
+				manifest: [],
+				afterEntityKey: null,
+				limit: 100
+			}
+		);
+		expect(aggregates.map(({ entityKind }) => entityKind)).toEqual(['meal']);
+	});
+
+	test('an edit racing the last meal of its recipe stays private', async () => {
+		const { device, recipe, meal } = await planned();
+		await editRecipe(device, recipe.id, 'Private again');
+		const edit = (await device.database.recipeVersions.toArray()).find(
+			(version) => (version.recipe as { title: string }).title === 'Private again'
+		)!;
+		const stored = await device.database.meals.get(meal.id);
+		const unplan = () =>
+			new D1RemoteDomainPort(d1, MCP_TEST_DEVICE).writeHouseholdMeal({
+				actorUserId: bob.userId,
+				householdId,
+				aggregate: { ...stored, deletedAt: new Date().toISOString() } as never,
+				conflictGroups: ['deletion'],
+				operation: 'delete'
+			});
+
+		await expect(
+			pushVersions(alice.userId, [edit], beforeNextBatch(unplan))
+		).resolves.toMatchObject([{ status: 'accepted' }]);
+
+		const { results } = await d1
+			.prepare("SELECT payload FROM sync_changes WHERE audience_kind = 'household'")
+			.all<{ payload: string }>();
+		expect(JSON.stringify(results)).not.toContain('Private again');
 	});
 });
 

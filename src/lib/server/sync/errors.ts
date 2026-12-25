@@ -26,6 +26,9 @@ export class ServerSyncBootstrapRequired extends Data.TaggedError('SyncBootstrap
 export class ServerSyncMalformedRequest extends Data.TaggedError(
 	'SyncMalformedRequest'
 )<ServerSyncErrorFields> {}
+/** A check-in names a recipe version that has not reached D1 yet (spec §8.7). */
+export const RECIPE_VERSION_PENDING = 'recipe_version_pending' as const;
+
 export class ServerSyncUnavailable extends Data.TaggedError(
 	'SyncUnavailable'
 )<ServerSyncErrorFields> {}

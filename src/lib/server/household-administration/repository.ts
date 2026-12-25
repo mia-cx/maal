@@ -10,11 +10,7 @@ import { expandWorkOSPermissions } from '$lib/domain/household/permissions.js';
 import { BillingRepository } from '$lib/server/billing/repository.js';
 import { billingOwnerMayLeave } from '$lib/server/billing/transfer.js';
 import { newMemberCatalogStatements } from '$lib/server/sync/catalog.js';
-import {
-	MAX_COMMIT_ATTEMPTS,
-	readCommitGuard,
-	type CommitGuard
-} from '$lib/server/sync/d1-snapshot.js';
+import { MAX_COMMIT_ATTEMPTS, type CommitGuard } from '$lib/server/sync/d1-snapshot.js';
 import { departureCopies } from '$lib/server/sync/household-d1-repository.js';
 
 import { HouseholdAdministrationError, asHouseholdAdministrationError } from './errors.js';
@@ -413,8 +409,8 @@ export class HouseholdAdministrationRepository {
 
 	/**
 	 * Ends the leavers' memberships with `revocation` and, in the same batch, turns the household's
-	 * meals that follow their recipes into meal copies (spec §4.3). The batch holds only while no
-	 * household write landed since those meals were read; otherwise it reads them again.
+	 * meals that follow their recipes into meal copies (spec §4.3). When anything the copies were
+	 * planned from changed before the batch, in this household or outside it, they are planned again.
 	 */
 	private async revokeCopyingMeals(
 		householdId: string,
@@ -422,7 +418,7 @@ export class HouseholdAdministrationRepository {
 		now: string,
 		revocation: (guard: CommitGuard) => D1PreparedStatement[]
 	): Promise<void> {
-		for (let attempt = 1; attempt <= MAX_COMMIT_ATTEMPTS; attempt += 1) {
+		for (let attempt = 1; ; attempt += 1) {
 			const copies = await departureCopies(this.database, {
 				householdId,
 				leaverUserIds,
@@ -432,14 +428,11 @@ export class HouseholdAdministrationRepository {
 				await this.database.batch([...revocation(copies.guard), ...copies.statements]);
 				return;
 			} catch (cause) {
-				const { guard } = copies;
-				const current = await readCommitGuard(this.database, guard.sql, ...guard.binds);
-				if (current.value === guard.value) {
+				if (attempt === MAX_COMMIT_ATTEMPTS) {
 					throw asHouseholdAdministrationError(cause, 'projection_write_failed');
 				}
 			}
 		}
-		throw new HouseholdAdministrationError({ code: 'projection_write_failed' });
 	}
 
 	/** The billing owner who must transfer billing or schedule cancellation before leaving. */

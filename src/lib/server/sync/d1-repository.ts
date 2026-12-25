@@ -76,8 +76,6 @@ import {
 } from './owned-rows.js';
 import {
 	ACTIVE_MEMBERSHIPS_SQL,
-	FOLLOWING_MEAL_WRITTEN_SINCE_SQL,
-	LATEST_SEQUENCE_SQL,
 	VERSION_HEAD_SQL,
 	householdsReceivingRecipe,
 	readRecipeVersions,
@@ -1413,24 +1411,14 @@ export class D1UserSyncRepository implements UserSyncRepository {
 
 	/**
 	 * The households a new version of `recipeId` reaches, and the guards that hold its batch while
-	 * no recipe-following meal of the recipe was written since they were listed and the owner still
-	 * belongs to each of them (spec §8.7). A member's departure copies the household's meals in the
-	 * same batch that ends the membership, so a version listed for it before then never reaches it.
+	 * those are still the ones that receive it (spec §8.7). A member's departure copies the
+	 * household's meals in the same batch that ends the membership, so a version listed for it before
+	 * then never reaches it.
 	 */
 	private async shareVersion(actorUserId: string, recipeId: string): Promise<CommittedVersion> {
-		const since = await readCommitGuard(this.database, LATEST_SEQUENCE_SQL);
-		const householdIds = await householdsReceivingRecipe(this.database, recipeId, actorUserId);
 		return {
 			version: null,
-			householdIds,
-			guards: [
-				{ sql: FOLLOWING_MEAL_WRITTEN_SINCE_SQL, binds: [recipeId, since.value], value: 0 },
-				{
-					sql: ACTIVE_MEMBERSHIPS_SQL,
-					binds: [actorUserId, JSON.stringify(householdIds)],
-					value: householdIds.length
-				}
-			]
+			...(await householdsReceivingRecipe(this.database, recipeId, actorUserId))
 		};
 	}
 

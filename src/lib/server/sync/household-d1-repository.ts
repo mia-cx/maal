@@ -6,17 +6,19 @@ import {
 	DEFAULT_STALENESS_THRESHOLD_MINUTES,
 	isRecentEdit
 } from '$lib/domain/household/staleness.js';
-import { resolveMeal } from '$lib/domain/meals/recipe-following.js';
+import { copyRecipeIntoMeal, resolveMealVersion } from '$lib/domain/meals/recipe-following.js';
 import {
 	MEAL_CONTENT_GROUPS,
 	MEAL_COPY_GROUPS,
 	isLiveMeal,
 	isMealAggregate,
 	isRecipeFollowingMeal,
+	type MealAggregate,
+	type MealCheckIn,
 	type RecipeFollowingMeal,
 	type StoredMeal
 } from '$lib/domain/meals/schema.js';
-import type { RecipeVersion } from '$lib/domain/recipes/versions.js';
+import { newestContentVersion, type RecipeVersion } from '$lib/domain/recipes/versions.js';
 import { isCatalogEntityKind, type CatalogRow } from '$lib/domain/taxonomy/schema.js';
 import {
 	CATALOG_ROW_NOT_EDITABLE,
@@ -55,7 +57,7 @@ import {
 	type EntityIdentity,
 	type SqlValue
 } from './d1-snapshot.js';
-import { ServerSyncUnavailable } from './errors.js';
+import { RECIPE_VERSION_PENDING, ServerSyncUnavailable } from './errors.js';
 import {
 	guardsHold,
 	ownPartsGuards,
@@ -68,6 +70,7 @@ import {
 } from './owned-rows.js';
 import {
 	ACTIVE_MEMBER_SQL,
+	HOUSEHOLD_FOLLOWS_SQL,
 	VERSION_HEAD_SQL,
 	loadMealResolution,
 	readHouseholdRecipeVersions,
@@ -904,9 +907,64 @@ const changeStatements = (
 	];
 };
 
+/** A deleted entity's tombstone. Run it after the change that deletes it. */
+const tombstoneStatement = (
+	database: D1Database,
+	deletion: {
+		readonly householdId: string;
+		readonly entityKind: HouseholdSyncEntityKind;
+		readonly entityId: string;
+		readonly clock: WinningClock;
+		readonly expiresAt: string;
+	}
+): D1PreparedStatement =>
+	database
+		.prepare(
+			`INSERT INTO sync_tombstones
+			 (audience_kind, audience_id, entity_kind, entity_id, deletion_sequence, deleted_at,
+			  expires_at, previous_server_ack)
+			 VALUES ('household', ?, ?, ?, (SELECT seq FROM sync_changes WHERE mutation_id = ?), ?, ?, 1)
+			 ON CONFLICT(audience_kind, audience_id, entity_kind, entity_id) DO UPDATE SET
+			  deletion_sequence = excluded.deletion_sequence, deleted_at = excluded.deleted_at,
+			  expires_at = excluded.expires_at, previous_server_ack = 1`
+		)
+		.bind(
+			deletion.householdId,
+			deletion.entityKind,
+			deletion.entityId,
+			deletion.clock.mutationId,
+			deletion.clock.occurredAt,
+			deletion.expiresAt
+		);
+
+/** What is left of a deleted meal. */
+const mealPurge = (input: {
+	readonly householdId: string;
+	readonly mealId: string;
+	readonly createdAt: unknown;
+	readonly revision: number;
+	readonly clock: WinningClock;
+	readonly receivedAt: string;
+	readonly expiresAt: string;
+}) => ({
+	schemaVersion: CURRENT_SCHEMA_VERSION,
+	revision: input.revision,
+	createdAt: input.createdAt,
+	updatedAt: input.clock.occurredAt,
+	deletedAt: input.clock.occurredAt,
+	conflictClocks: { deletion: input.clock },
+	id: input.mealId,
+	householdId: input.householdId,
+	purgedAt: input.receivedAt,
+	retainUntil: input.expiresAt
+});
+
+const yearAfter = (instant: string): string =>
+	new Date(Date.parse(instant) + 365 * 86_400_000).toISOString();
+
 /** What a revocation commits with when members leave a household (spec §4.3). */
 export interface DepartureCopies {
-	/** The statements that turn the leavers' followed meals into meal copies, as household changes. */
+	/** The statements that end the leavers' followed meals' links, as household changes. */
 	readonly statements: readonly D1PreparedStatement[];
 	/** The household's head when its meals were read. The revocation commits only while it holds. */
 	readonly guard: CommitGuard;
@@ -918,7 +976,11 @@ export interface DepartureCopies {
  * Each copy is a household change from the leaver, and reaches the remaining members through
  * household sync. Everything is read at the household's head, which a meal, check-in, timezone, or
  * shared-version write moves; the revocation commits these statements in its own batch, under the
- * returned guard, and reads again when another household write lands first.
+ * returned guard. The batch fails when another household write lands first, when a copy could not be
+ * stored whole, and when any link to a leaver's recipe would remain. Then it is planned again.
+ *
+ * A departure never waits for content. Without the version a check-in names, a meal gets the one it
+ * would show otherwise. One whose recipe has no content left shows nothing to anyone, and goes.
  */
 export const departureCopies = async (
 	database: D1Database,
@@ -931,13 +993,17 @@ export const departureCopies = async (
 	const { householdId, receivedAt } = input;
 	const guard = await readCommitGuard(database, HOUSEHOLD_HEAD_SQL, householdId);
 	if (input.leaverUserIds.length === 0) return { statements: [], guard };
+	const leavers = JSON.stringify(input.leaverUserIds);
+	const theirs = `SELECT recipe_id, owner_user_id FROM recipe_versions
+		 WHERE owner_user_id IN (${JSON_IDS})
+		UNION SELECT id, owner_user_id FROM recipes WHERE owner_user_id IN (${JSON_IDS})`;
 	const followed = await queryAll<{ id: string; owner_user_id: string }>(
 		database,
-		`SELECT m.id, v.owner_user_id FROM meals m
-		 JOIN (SELECT DISTINCT recipe_id, owner_user_id FROM recipe_versions
-		  WHERE owner_user_id IN (${JSON_IDS})) v ON v.recipe_id = m.followed_recipe_id
+		`SELECT m.id, theirs.owner_user_id FROM meals m
+		 JOIN (${theirs}) theirs ON theirs.recipe_id = m.followed_recipe_id
 		 WHERE m.household_id = ? AND m.deleted_at IS NULL`,
-		JSON.stringify(input.leaverUserIds),
+		leavers,
+		leavers,
 		householdId
 	);
 	if (followed.length === 0) return { statements: [], guard };
@@ -953,7 +1019,9 @@ export const departureCopies = async (
 		.filter(isLiveMeal)
 		.filter(isRecipeFollowingMeal);
 	const [contextOf, liveRecipes] = await Promise.all([
-		loadMealResolution(database, householdId, meals),
+		loadMealResolution(database, householdId, meals, (recipeIds) =>
+			readRecipeVersions(database, recipeIds)
+		),
 		queryAll<{ id: string }>(
 			database,
 			`SELECT id FROM recipes WHERE id IN (${JSON_IDS})`,
@@ -961,11 +1029,17 @@ export const departureCopies = async (
 		).then((rows) => new Set(rows.map(({ id }) => id)))
 	]);
 	const originDeviceId = uuidv7();
-	const resolved = meals.flatMap((meal) => {
-		const copy = resolveMeal(meal, contextOf(meal));
-		// D1 holds a version of every recipe a meal follows (spec §8.7), so this is not reached.
-		return copy === null ? [] : [{ meal, copy }];
-	});
+	const resolved: { meal: RecipeFollowingMeal; copy: MealAggregate }[] = [];
+	const empty: RecipeFollowingMeal[] = [];
+	for (const meal of meals) {
+		const context = contextOf(meal);
+		const version =
+			resolveMealVersion(meal, context) ??
+			resolveMealVersion(meal, { ...context, checkIns: [] }) ??
+			newestContentVersion(context.versions);
+		if (version) resolved.push({ meal, copy: copyRecipeIntoMeal(meal, version.recipe) });
+		else empty.push(meal);
+	}
 	const copies = await withFreePartIds(
 		database,
 		await withStoredCatalogRows(
@@ -973,35 +1047,91 @@ export const departureCopies = async (
 			resolved.map(({ copy }) => copy)
 		)
 	);
-	const statements = resolved.flatMap(({ meal }, index) => {
-		const clock = { occurredAt: receivedAt, originDeviceId, mutationId: uuidv7() };
-		const revision = meal.revision + 1;
-		const merged = mergeMeal(meal, copies[index], MEAL_COPY_GROUPS, revision, clock);
-		// A purged recipe leaves no row for the copy's provenance to name (spec §5.3).
-		const aggregate = decodeHouseholdSyncAggregate('meal', meal.id, householdId, {
-			...(merged as object),
-			sourceRecipeId: liveRecipes.has(meal.sourceRecipeId) ? meal.sourceRecipeId : null
-		}).aggregate;
+	const change = (
+		meal: RecipeFollowingMeal,
+		clock: WinningClock,
+		aggregateInput: unknown,
+		groups: readonly string[],
+		tombstoneExpiresAt: string | null
+	): D1PreparedStatement[] => {
+		const { aggregate } = decodeHouseholdSyncAggregate(
+			'meal',
+			meal.id,
+			householdId,
+			aggregateInput
+		);
+		// A part of the copy whose ID another meal took meanwhile is not stored.
+		const parts = commitGuardSql(ownPartsGuards('meal', aggregate));
 		return [
 			...normalizedStatements(database, householdId, 'meal', aggregate),
 			...changeStatements(database, {
 				householdId,
 				entityKind: 'meal',
 				entityId: meal.id,
-				groups: MEAL_COPY_GROUPS,
-				operation: 'upsert',
-				revision,
+				groups,
+				operation: tombstoneExpiresAt === null ? 'upsert' : 'delete',
+				revision: meal.revision + 1,
 				actorUserId: owners.get(meal.id)!,
 				clock,
 				receivedAt,
 				payload: JSON.stringify({
 					schemaVersion: CURRENT_SCHEMA_VERSION,
-					payload: { conflictGroups: MEAL_COPY_GROUPS, aggregate }
+					payload: { conflictGroups: groups, aggregate }
 				}),
-				tombstoneExpiresAt: null
+				tombstoneExpiresAt,
+				condition: { sql: `1 = 1${parts.sql}`, binds: parts.binds }
 			})
 		];
-	});
+	};
+	const newClock = () => ({ occurredAt: receivedAt, originDeviceId, mutationId: uuidv7() });
+	const statements = [
+		...resolved.flatMap(({ meal }, index) => {
+			const clock = newClock();
+			const merged = mergeMeal(meal, copies[index], MEAL_COPY_GROUPS, meal.revision + 1, clock);
+			return change(
+				meal,
+				clock,
+				{
+					...(merged as object),
+					// A purged recipe leaves no row for the copy's provenance to name (spec §5.3).
+					sourceRecipeId: liveRecipes.has(meal.sourceRecipeId) ? meal.sourceRecipeId : null
+				},
+				MEAL_COPY_GROUPS,
+				null
+			);
+		}),
+		...empty.flatMap((meal) => {
+			const [clock, expiresAt] = [newClock(), yearAfter(receivedAt)];
+			const purge = mealPurge({
+				householdId,
+				mealId: meal.id,
+				createdAt: meal.createdAt,
+				revision: meal.revision + 1,
+				clock,
+				receivedAt,
+				expiresAt
+			});
+			return [
+				...change(meal, clock, purge, ['deletion'], expiresAt),
+				tombstoneStatement(database, {
+					householdId,
+					entityKind: 'meal',
+					entityId: meal.id,
+					clock,
+					expiresAt
+				})
+			];
+		}),
+		// Fails NOT NULL, and with it the batch, while a live meal still follows a leaver's recipe.
+		database
+			.prepare(
+				`UPDATE household_memberships SET status = NULL
+				 WHERE household_id = ? AND workos_user_id IN (${JSON_IDS})
+				 AND EXISTS (SELECT 1 FROM meals m WHERE m.household_id = ? AND m.deleted_at IS NULL
+				  AND m.followed_recipe_id IN (SELECT recipe_id FROM (${theirs})))`
+			)
+			.bind(householdId, leavers, householdId, leavers, leavers)
+	];
 	return { statements, guard };
 };
 
@@ -1317,23 +1447,18 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 			mutationId: input.mutation.mutationId
 		};
 		const tombstoneExpiresAt =
-			input.mutation.operation === 'delete'
-				? new Date(Date.parse(input.receivedAt) + 365 * 86_400_000).toISOString()
-				: null;
+			input.mutation.operation === 'delete' ? yearAfter(input.receivedAt) : null;
 		const result =
-			input.mutation.operation === 'delete' && input.mutation.entityKind === 'meal'
-				? {
-						schemaVersion: CURRENT_SCHEMA_VERSION,
-						revision,
-						createdAt: decodedIncoming.aggregate.createdAt,
-						updatedAt: input.mutation.occurredAt,
-						deletedAt: input.mutation.occurredAt,
-						conflictClocks: { deletion: clock },
-						id: input.mutation.entityId,
+			tombstoneExpiresAt !== null && input.mutation.entityKind === 'meal'
+				? mealPurge({
 						householdId: input.householdId,
-						purgedAt: input.receivedAt,
-						retainUntil: tombstoneExpiresAt!
-					}
+						mealId: input.mutation.entityId,
+						createdAt: decodedIncoming.aggregate.createdAt,
+						revision,
+						clock,
+						receivedAt: input.receivedAt,
+						expiresAt: tombstoneExpiresAt
+					})
 				: input.mutation.entityKind === 'meal'
 					? mergeMeal(current, decodedIncoming.aggregate, acceptedGroups, revision, clock)
 					: {
@@ -1341,6 +1466,14 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 							// A device can still name a creator whose account has been deleted since.
 							...(input.mutation.entityKind === 'household' && current
 								? { createdByUserId: (current as Household).createdByUserId }
+								: {}),
+							...(input.mutation.entityKind === 'meal_check_in'
+								? {
+										recipeVersionId: await this.cookedVersion(
+											input.householdId,
+											decodedIncoming.aggregate as unknown as MealCheckIn
+										)
+									}
 								: {}),
 							revision,
 							updatedAt: input.mutation.occurredAt,
@@ -1472,24 +1605,13 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 		);
 		if (tombstoneExpiresAt) {
 			statements.push(
-				this.database
-					.prepare(
-						`INSERT INTO sync_tombstones
-						 (audience_kind, audience_id, entity_kind, entity_id, deletion_sequence, deleted_at,
-						  expires_at, previous_server_ack)
-						 VALUES ('household', ?, ?, ?, (SELECT seq FROM sync_changes WHERE mutation_id = ?), ?, ?, 1)
-						 ON CONFLICT(audience_kind, audience_id, entity_kind, entity_id) DO UPDATE SET
-						  deletion_sequence = excluded.deletion_sequence, deleted_at = excluded.deleted_at,
-						  expires_at = excluded.expires_at, previous_server_ack = 1`
-					)
-					.bind(
-						input.householdId,
-						input.mutation.entityKind,
-						input.mutation.entityId,
-						input.mutation.mutationId,
-						input.mutation.occurredAt,
-						tombstoneExpiresAt
-					)
+				tombstoneStatement(this.database, {
+					householdId: input.householdId,
+					entityKind: input.mutation.entityKind,
+					entityId: input.mutation.entityId,
+					clock,
+					expiresAt: tombstoneExpiresAt
+				})
 			);
 		} else {
 			statements.push(
@@ -1558,16 +1680,46 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 		return row !== null && (row.head !== head || row.stored === 1 || row.guarded === 0);
 	}
 
-	/** True when a live recipe-following meal in the household follows the recipe. */
-	private async householdFollows(householdId: string, recipeId: string): Promise<boolean> {
+	/**
+	 * The recipe version a check-in is stored with (spec §5.4): the one it names, when its meal can
+	 * show that one. A meal that follows a recipe waits for a version of it that has not arrived, so
+	 * the device retries. Any other name is left out, unless the check-in was stored with it before
+	 * its meal became a copy or went.
+	 */
+	private async cookedVersion(
+		householdId: string,
+		{ id, mealId, recipeVersionId, deletedAt }: MealCheckIn
+	): Promise<string | null> {
+		if (recipeVersionId === null) return null;
 		const row = await this.database
 			.prepare(
-				`SELECT 1 AS present FROM meals WHERE household_id = ? AND followed_recipe_id = ?
-				 AND deleted_at IS NULL LIMIT 1`
+				`SELECT m.followed_recipe_id AS follows, m.source_recipe_id AS copied,
+				 v.recipe_id AS versioned, v.recipe IS NOT NULL AS shows,
+				 (SELECT c.recipe_version_id FROM meal_check_ins c
+				  WHERE c.id = ?1 AND c.household_id = ?4) AS stored
+				 FROM (SELECT 1) LEFT JOIN meals m ON m.id = ?2 AND m.household_id = ?4
+				 LEFT JOIN recipe_versions v ON v.id = ?3`
 			)
-			.bind(householdId, recipeId)
-			.first();
-		return row !== null;
+			.bind(id, mealId, recipeVersionId, householdId)
+			.first<{
+				follows: string | null;
+				copied: string | null;
+				versioned: string | null;
+				shows: number;
+				stored: string | null;
+			}>();
+		if (!row) return null;
+		const { follows, copied, versioned, shows, stored } = row;
+		if (follows !== null && versioned === null && deletedAt === null) {
+			throw new ServerSyncUnavailable({
+				code: RECIPE_VERSION_PENDING,
+				message: 'The recipe version this check-in names is not in D1 yet.'
+			});
+		}
+		if (versioned !== null && shows === 1 && versioned === (follows ?? copied)) {
+			return recipeVersionId;
+		}
+		return follows === null && stored === recipeVersionId ? recipeVersionId : null;
 	}
 
 	/**
@@ -1617,9 +1769,15 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 			input.householdId
 		);
 		if (member.value === 0) return { refusal: RECIPE_NOT_SHARED };
-		const follows = await this.householdFollows(input.householdId, recipeId);
-		if (owner !== input.actorUserId && !follows) return { refusal: RECIPE_NOT_SHARED };
-		return follows ? { versions: [], guards: [member] } : { versions, guards: [guard, member] };
+		const follows = await readCommitGuard(
+			this.database,
+			HOUSEHOLD_FOLLOWS_SQL,
+			input.householdId,
+			recipeId
+		);
+		if (follows.value === 1) return { versions: [], guards: [member, follows] };
+		if (owner !== input.actorUserId) return { refusal: RECIPE_NOT_SHARED };
+		return { versions, guards: [guard, member] };
 	}
 
 	async prune(input: { now: string; changeCutoff: string }): Promise<void> {
