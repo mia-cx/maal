@@ -174,11 +174,12 @@ export const openStripeSubscriptions = async (
 		await stripe.subscriptions.list({ customer: customerId, status: 'all', limit: 100 })
 	).data.filter((subscription) => subscriptionIsOpen(subscription.status));
 
-export const assertTrialAvailable = async (
+/** Whether this person can start this household's trial now, or why not. */
+export const trialAvailability = async (
 	repository: BillingRepository,
 	workosUserId: string,
 	householdId: string
-): Promise<void> => {
+): Promise<'available' | TrialUnavailableError['reason']> => {
 	const [subscription, deletion] = await Promise.all([
 		repository.subscription(householdId),
 		repository.deletionRequest(householdId)
@@ -186,10 +187,16 @@ export const assertTrialAvailable = async (
 	if (deletion !== null && deletion.state !== 'recovered') {
 		throw new BillingConflictError('household_deletion_pending');
 	}
-	if (householdHasOpenSubscription(subscription, deletion)) {
-		throw new TrialUnavailableError('already_subscribed');
-	}
-	const availability = await repository.trialClaimAvailability(workosUserId, householdId);
+	if (householdHasOpenSubscription(subscription, deletion)) return 'already_subscribed';
+	return repository.trialClaimAvailability(workosUserId, householdId);
+};
+
+export const assertTrialAvailable = async (
+	repository: BillingRepository,
+	workosUserId: string,
+	householdId: string
+): Promise<void> => {
+	const availability = await trialAvailability(repository, workosUserId, householdId);
 	if (availability !== 'available') throw new TrialUnavailableError(availability);
 };
 
