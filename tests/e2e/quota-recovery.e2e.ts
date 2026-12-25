@@ -52,7 +52,9 @@ const seedLocalProfile = async (name: string) => {
 const createRecipe = async (page: Page, title: string): Promise<void> => {
 	await page.getByRole('button', { name: 'Add recipe' }).click();
 	await page.getByLabel('Title').fill(title);
-	await page.getByRole('textbox', { name: 'Ingredient 1', exact: true }).fill('lentils');
+	await page.getByRole('button', { name: 'Ingredient 1', exact: true }).click();
+	await page.getByPlaceholder('Search foods').fill('lentils');
+	await page.keyboard.press('Escape');
 	await page.getByRole('button', { name: 'Save recipe' }).click();
 };
 
@@ -137,7 +139,7 @@ test('quota aborts a command atomically and leaves recovery export usable', asyn
 	await page.evaluate((key) => localStorage.setItem(key, '1'), quotaFailureKey);
 	await createRecipe(page, 'Must not partially save');
 	await expect(
-		page.getByText('The device has no storage available. No local changes were saved.')
+		page.getByText('This device has no storage left, so nothing was saved.')
 	).toBeVisible();
 	await expect
 		.poll(() => page.evaluate(localCommandCounts, databaseName))

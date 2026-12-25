@@ -19,7 +19,7 @@ test('creates and reloads a recipe without content API requests', async ({
 	});
 
 	await page.goto('/menu');
-	await expect(page.getByRole('button', { name: 'Add recipe' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Sign in to save your recipes' })).toBeVisible();
 	await page.waitForFunction(async () =>
 		(await indexedDB.databases()).some((candidate) => candidate.name?.startsWith('maal-v2:'))
 	);
@@ -67,7 +67,9 @@ test('creates and reloads a recipe without content API requests', async ({
 	await page.reload();
 	await page.getByRole('button', { name: 'Add recipe' }).click();
 	await page.getByLabel('Title').fill('Offline tomato soup');
-	await page.getByRole('textbox', { name: 'Ingredient 1', exact: true }).fill('tomatoes');
+	await page.getByRole('button', { name: 'Ingredient 1', exact: true }).click();
+	await page.getByPlaceholder('Search foods').fill('tomatoes');
+	await page.keyboard.press('Escape');
 
 	await context.setOffline(true);
 	await page.getByRole('button', { name: 'Save recipe' }).click();

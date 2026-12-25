@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { animateCursors } from '$lib/components/marketing/home/cursors';
 	import { resolve } from '$app/paths';
 	import AgentScene from '$lib/components/marketing/home/agent-scene.svelte';
 	import CheckInScene from '$lib/components/marketing/home/check-in-scene.svelte';
@@ -11,39 +12,26 @@
 	import TimerScene from '$lib/components/marketing/home/timer-scene.svelte';
 	import ZoomOut from '$lib/components/marketing/home/zoom-out.svelte';
 	import PricingTable from '$lib/components/marketing/pricing-table.svelte';
+	import SiteHeader from '$lib/components/marketing/site-header.svelte';
 	import PublicHead from '$lib/components/public-head.svelte';
-	import WordmarkLogo from '$lib/components/wordmark-logo.svelte';
 	import * as m from '$lib/paraglide/messages';
-	import { getLocale, localizeHref } from '$lib/paraglide/runtime';
+	import { rememberLanguage } from '$lib/current-language.svelte.js';
+	import { languageNames } from '$lib/language.js';
+	import { getLocale } from '$lib/paraglide/runtime';
 	import { alternatesFor, canonicalOrigin } from '$lib/public-site';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
 	let signedIn = $state(false);
+	let carrying = $state(false);
 
 	const readSignedIn = async () => {
-		const [{ getBrowserDatabase }, { readActiveProfile }] = await Promise.all([
-			import('$lib/client/local/browser.js'),
-			import('$lib/client/local/profiles.js')
-		]);
-		const profile = await readActiveProfile(await getBrowserDatabase());
-		signedIn = profile?.authState === 'authenticated';
+		const { isSignedInOnThisDevice } = await import('$lib/client/local/browser.js');
+		signedIn = await isSignedInOnThisDevice();
 	};
 	// Without local data the subscribe link goes through sign-in, which is right for a new visitor.
 	onMount(() => void readSignedIn().catch(() => {}));
 
-	const languages = {
-		en: 'English',
-		nl: 'Nederlands',
-		de: 'Deutsch',
-		sv: 'Svenska',
-		da: 'Dansk',
-		no: 'Norsk',
-		es: 'Español',
-		fr: 'Français',
-		it: 'Italiano',
-		pt: 'Português'
-	};
 	const locale = getLocale();
 	const alternates = alternatesFor('/');
 	const canonical = alternates.find((alternate) => alternate.locale === locale)!.url;
@@ -102,31 +90,25 @@
 
 <PublicHead {title} {description} {canonical} {alternates} {structuredData} />
 
-<div class="home">
-	<header>
-		<a class="logo" href={resolve(localizeHref('/') as '/')} aria-label={m.landing_home()}>
-			<WordmarkLogo class="h-6 w-20" />
-		</a>
-		<nav aria-label={m.landing_nav()}>
-			<a href="#pricing">{m.landing_pricing()}</a>
-			<a class="open" href={resolve('/plan')} data-sveltekit-reload>{m.landing_open()}</a>
-		</nav>
-	</header>
+<div class="home" class:carrying {@attach animateCursors}>
+	<SiteHeader pricingHref="#pricing" />
 
 	<main>
 		<Hero />
-		<TimerScene />
 
+		<!-- The week calendar comes first, because it is what Maal is. The pinned scenes (the crooked
+		     week, the timer and the month) each have an ordinary one between them. -->
 		<section class="board">
 			<div class="copy">
 				<h2>{m.landing_board_title()}</h2>
 				<p>{m.landing_board_body({ tray: m.plan_no_day_yet() })}</p>
 			</div>
-			<DemoBoard />
+			<DemoBoard oncarry={(held) => (carrying = held)} />
 		</section>
 
 		<CrookedWeek />
 		<CheckInScene />
+		<TimerScene />
 		<ServingsScene />
 		<ZoomOut />
 
@@ -186,8 +168,9 @@
 						hreflang={language}
 						aria-current={language === locale ? 'page' : undefined}
 						data-sveltekit-reload
+						onclick={() => rememberLanguage(language)}
 					>
-						{languages[language]}
+						{languageNames[language]}
 					</a>
 				{/if}
 			{/each}
@@ -208,45 +191,42 @@
 		}
 	}
 
-	header {
-		position: fixed;
-		z-index: 50;
-		top: 0.75rem;
-		right: 0;
-		left: 0;
-		display: flex;
-		width: min(100% - 1.5rem, 85.5rem);
-		align-items: center;
-		justify-content: space-between;
-		margin-inline: auto;
-		border-radius: 999px;
-		background: var(--background);
-		box-shadow: 0 0 0 1px var(--border);
-		padding: 0.4rem 0.4rem 0.4rem 1.4rem;
-	}
-	.logo {
-		display: inline-flex;
-		min-height: 2.75rem;
-		align-items: center;
-		color: var(--brand-salmon);
-	}
-	header nav {
-		display: flex;
-		align-items: center;
-		gap: 0.25rem;
-		font-size: 0.9375rem;
-		font-weight: 600;
-	}
-	header nav a {
-		display: inline-flex;
-		min-height: 2.75rem;
-		align-items: center;
-		border-radius: 999px;
-		padding-inline: 1.1rem;
-	}
-	.open {
-		background: var(--brand-salmon);
-		color: #fff;
+	@media (hover: hover) and (pointer: fine) and (prefers-contrast: no-preference) and (forced-colors: none) {
+		.home {
+			--pose: arrow;
+			cursor: var(--arrow, auto);
+		}
+		.home
+			:global(
+				:is(a[href], button, [role='button'], .choice label, .serve):not(
+					:disabled,
+					[aria-disabled='true'],
+					[data-meal-card-id]
+				)
+			) {
+			--pose: point;
+			cursor: var(--point, pointer);
+		}
+		/* The cat and the board set these two themselves. A rule that looks for them with `:has()` makes
+		   the browser style the whole page again for every step of the cat. */
+		.home :global(.hero[data-under-paw]),
+		.home :global(.hero[data-under-paw] *) {
+			--draw-pointer: inline;
+			cursor: none !important;
+		}
+		.home .board :global(.cursor-grab) {
+			cursor: inherit;
+		}
+		.home .board :global([data-meal-card-id]) {
+			--pose: grab;
+			cursor: var(--grab, grab);
+		}
+		.home.carrying :global(*) {
+			cursor: var(--grip, grabbing) !important;
+		}
+		.home .board :global([data-meal-card-id]:active) {
+			cursor: var(--grip, grabbing);
+		}
 	}
 
 	/* Plates roll and tip past the edges. `clip` keeps the pinned scenes pinned. */

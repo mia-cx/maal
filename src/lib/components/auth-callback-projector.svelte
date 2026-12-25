@@ -11,6 +11,10 @@
 	import { getBrowserDatabase } from '$lib/client/local/browser.js';
 	import { readActiveProfile, readLockedActiveProfile } from '$lib/client/local/profiles.js';
 
+	import NoticeCard from '$lib/components/notice-card.svelte';
+	import { Button } from '$lib/components/ui/button/index.js';
+	import * as m from '$lib/paraglide/messages.js';
+
 	let message = $state<string | null>(null);
 
 	onMount(() => {
@@ -30,16 +34,14 @@
 					.then((db) => projectAuthCallback(db, marker, options))
 					.then((outcome) => {
 						if (outcome.state === 'reauthRequired') {
-							message = 'This profile needs to sign in again. Your local data is still available.';
+							message = m.auth_sign_in_again();
 						} else if (outcome.state === 'stale') {
-							message = 'Maal could not verify this profile. Your local data is still available.';
+							message = m.auth_not_verified();
 						}
 					})
 					.catch((cause) => {
 						message =
-							cause instanceof AuthSlotCapacityExceeded
-								? 'Eight profiles are already signed in on this device. Sign out of one, then add this profile again.'
-								: 'Maal could not finish this sign-in. Your local data is still available.';
+							cause instanceof AuthSlotCapacityExceeded ? m.profile_limit() : m.auth_not_finished();
 					})
 					.then(async () => {
 						const slot = await (await database).authSlots.get(marker.authSlotId);
@@ -82,10 +84,11 @@
 </script>
 
 {#if message}
-	<div
-		class="fixed right-4 bottom-4 z-100 max-w-sm rounded-lg border border-border bg-background px-4 py-3 text-sm text-foreground shadow-lg"
-		role="alert"
-	>
-		{message}
-	</div>
+	<NoticeCard title={message} role="alert">
+		{#snippet actions()}
+			<Button variant="secondary" size="sm" onclick={() => (message = null)}
+				>{m.notice_dismiss()}</Button
+			>
+		{/snippet}
+	</NoticeCard>
 {/if}

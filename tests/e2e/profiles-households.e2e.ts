@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { holdSlotReads, isSlotRead } from './slot-reads';
 
@@ -159,7 +159,7 @@ const seedProfilesAndHousehold = async (page: Page) => {
 					request.onsuccess = () => resolve(request.result);
 				});
 				const ready =
-					database.version === 10 &&
+					database.version === 20 &&
 					['profiles', 'authSlots', 'households', 'memberships', 'uiState'].every((store) =>
 						database.objectStoreNames.contains(store)
 					);
@@ -193,10 +193,10 @@ test('switches real local profiles with a PIN and changes household data without
 	await seedProfilesAndHousehold(page);
 
 	await expect(page.getByRole('heading', { name: 'Household settings' })).toBeVisible();
-	await expect(page.getByLabel('Name')).toHaveValue('Canal kitchen');
+	await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Canal kitchen');
 
 	await page.getByRole('button', { name: /AD Alice de Vries alice@example\.test/ }).click();
-	await page.getByRole('menuitem', { name: /Set profile PIN/ }).click();
+	await page.getByRole('menuitem', { name: 'Set PIN' }).click();
 	await page.getByPlaceholder('4 to 8 numbers').fill('4826');
 	await page.getByRole('button', { name: 'Save PIN' }).click();
 
@@ -214,7 +214,7 @@ test('switches real local profiles with a PIN and changes household data without
 		page.getByRole('button', { name: /AD Alice de Vries alice@example\.test/ })
 	).toBeVisible();
 
-	const name = page.getByLabel('Name');
+	const name = page.getByLabel('Name', { exact: true });
 	await name.fill('Friday table');
 	await page.getByRole('button', { name: 'Save household' }).click();
 	await expect(name).toHaveValue('Friday table');
@@ -239,7 +239,7 @@ test('a locked profile hides its data until its PIN or a fresh sign-in opens it'
 	};
 
 	await alice.click();
-	await page.getByRole('menuitem', { name: /Set profile PIN/ }).click();
+	await page.getByRole('menuitem', { name: 'Set PIN' }).click();
 	await setPin('4826');
 	await lock();
 	await expect(page.getByTestId('shared-app-shell')).toHaveCount(0);
@@ -252,10 +252,10 @@ test('a locked profile hides its data until its PIN or a fresh sign-in opens it'
 	await expect(page.getByText('That PIN did not match.')).toBeVisible();
 	await page.getByLabel('Profile PIN').fill('4826');
 	await page.getByRole('button', { name: 'Open profile' }).click();
-	await expect(page.getByLabel('Name')).toHaveValue('Canal kitchen');
+	await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Canal kitchen');
 
 	await alice.click();
-	await page.getByRole('menuitem', { name: /Change profile PIN/ }).click();
+	await page.getByRole('menuitem', { name: 'Change PIN' }).click();
 	await setPin('1234');
 	await expect(page.getByText('Enter the current PIN.')).toBeVisible();
 	await page.getByLabel('Current PIN').fill('4826');
@@ -295,7 +295,7 @@ test('removes the only local profile from the lock screen only after confirmatio
 
 	const alice = page.getByRole('button', { name: /AD Alice de Vries alice@example\.test/ });
 	await alice.click();
-	await page.getByRole('menuitem', { name: /Set profile PIN/ }).click();
+	await page.getByRole('menuitem', { name: 'Set PIN' }).click();
 	await page.getByPlaceholder('4 to 8 numbers').fill('4826');
 	await page.getByRole('button', { name: 'Save PIN' }).click();
 	await alice.click();
@@ -326,7 +326,7 @@ test('removes the only local profile from the lock screen only after confirmatio
 	expect(removalRequests).toBe(0);
 
 	await remove.click();
-	await dialog.getByRole('button', { name: 'Remove from this device' }).click();
+	await dialog.getByRole('button', { name: 'Remove profile' }).click();
 	await expect(dialog.getByRole('alert')).toHaveText(
 		'This profile could not be removed. Check the connection and try again.'
 	);
@@ -334,12 +334,16 @@ test('removes the only local profile from the lock screen only after confirmatio
 	await expect(dialog).toHaveCount(0);
 	await expect(page.getByRole('heading', { name: 'Open Alice de Vries' })).toBeVisible();
 	await remove.click();
-	await dialog.getByRole('button', { name: 'Remove from this device' }).click();
+	await dialog.getByRole('button', { name: 'Remove profile' }).click();
 	await expect(dialog).toHaveCount(0);
-	await expect(page.getByRole('heading', { name: 'Add a profile' })).toBeVisible();
+	await expect(
+		page.getByRole('heading', { name: 'Sign in to set up your household' })
+	).toBeVisible();
 	expect(removalRequests).toBe(2);
 	await page.reload();
-	await expect(page.getByRole('heading', { name: 'Add a profile' })).toBeVisible();
+	await expect(
+		page.getByRole('heading', { name: 'Sign in to set up your household' })
+	).toBeVisible();
 });
 
 test('keeps the approved household layout usable at kitchen-tablet and phone widths', async ({
@@ -351,8 +355,90 @@ test('keeps the approved household layout usable at kitchen-tablet and phone wid
 	await expect(page.getByRole('heading', { name: 'Members' })).toBeVisible();
 
 	await page.setViewportSize({ width: 390, height: 844 });
-	await expect(page.getByRole('heading', { name: 'Household settings' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Canal kitchen' })).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Save household' })).toBeVisible();
+});
+
+test('signing out while offline says so in the menu that is still open', async ({ page }) => {
+	await seedProfilesAndHousehold(page);
+	await page.route('**/api/auth-slots/*/', (route) => route.abort());
+	await page.getByRole('button', { name: 'Alice de Vries' }).click();
+	await page.getByRole('menuitem', { name: 'Sign out', exact: true }).click();
+
+	await expect(page.getByRole('menuitem', { name: /^Sign out/ }).getByRole('alert')).toContainText(
+		'needs a connection'
+	);
+});
+
+test('on a phone the drawer closes when someone goes to a page, and on Escape', async ({
+	page
+}) => {
+	await seedProfilesAndHousehold(page);
+	await page.setViewportSize({ width: 390, height: 844 });
+	const open = page.getByRole('button', { name: 'Toggle sidebar' });
+	const drawer = page.getByRole('dialog', { name: 'Sidebar' });
+
+	await open.press('Enter');
+	await expect(drawer).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(drawer).toHaveCount(0);
+	await expect(open).toBeFocused();
+
+	await open.press('Enter');
+	await drawer.getByRole('link', { name: 'My Menu' }).press('Enter');
+	await expect(page).toHaveURL(/\/menu$/);
+	await expect(drawer).toHaveCount(0);
+	await expect(page.getByRole('main')).toBeFocused();
+});
+
+/** A schedule that just opened first puts itself on the right day, once it knows its width. */
+const atRest = async (schedule: Locator) => {
+	const position = () => schedule.evaluate(({ scrollLeft, scrollTop }) => [scrollLeft, scrollTop]);
+	await expect(async () => {
+		const before = await position();
+		await schedule.page().waitForTimeout(500);
+		expect(await position()).toEqual(before);
+	}).toPass();
+};
+
+test('Tab brings each day of the week into view in a narrow window', async ({ page }) => {
+	await seedProfilesAndHousehold(page);
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto('/plan');
+	const week = page.getByRole('region', { name: 'Multi-day schedule' });
+	await atRest(week);
+	await week.getByRole('button', { name: 'Plan a meal' }).first().focus();
+
+	for (let step = 0; step < 12; step += 1) {
+		await page.keyboard.press('Tab');
+		// Longer than the week takes to settle on a day.
+		await page.waitForTimeout(400);
+		await expect(week.locator(':focus'), `after step ${step}`).toBeInViewport();
+	}
+});
+
+test('Tab keeps the next week of the month in view', async ({ page }) => {
+	await seedProfilesAndHousehold(page);
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto('/plan');
+	await page.getByText('Month', { exact: true }).click();
+	const month = page.getByRole('region', { name: 'Monthly schedule' });
+	await atRest(month);
+
+	// The last day in view has the focus, and the month is just snapping back to a whole week.
+	await month.evaluate(async (region) => {
+		const bottom = region.getBoundingClientRect().bottom;
+		[...region.querySelectorAll<HTMLElement>('button[aria-label$="in day view"]')]
+			.findLast((day) => day.getBoundingClientRect().bottom < bottom)
+			?.focus({ preventScroll: true });
+		region.scrollTop += 40;
+		const nudged = region.scrollTop;
+		while (region.scrollTop === nudged) await new Promise(requestAnimationFrame);
+	});
+	await page.keyboard.press('Tab');
+	await page.waitForTimeout(800);
+
+	await expect(month.locator(':focus')).toBeInViewport();
 });
 
 test('leaves through the auth-slot client path while preserving both local profiles and the snapshot', async ({
@@ -405,10 +491,10 @@ test('leaves through the auth-slot client path while preserving both local profi
 	const dialog = page.getByRole('dialog', { name: 'Leave household?' });
 	await expect(dialog).toBeVisible();
 	await dialog.getByRole('button', { name: 'Leave household' }).click();
-	await expect(page.getByRole('heading', { name: 'Detached household snapshot' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Copy on this device' })).toBeVisible();
 	expect(leaveRequests).toBe(1);
 
-	await page.getByRole('button', { name: 'Export snapshot' }).click();
+	await page.getByRole('button', { name: 'Export copy' }).click();
 	const exportDialog = page.getByRole('dialog', { name: 'Import or export data' });
 	await expect(exportDialog.getByRole('button', { name: 'Export Maal archive' })).toBeEnabled();
 	await page.keyboard.press('Escape');
@@ -489,7 +575,7 @@ for (const authentication of ['signedOut', 'revokedSlot', 'profileReauth', 'slot
 		}
 
 		await expect(page.getByRole('heading', { name: 'Household settings' })).toBeVisible();
-		await page.getByLabel('Name').fill('Local kitchen');
+		await page.getByLabel('Name', { exact: true }).fill('Local kitchen');
 		await page.getByRole('button', { name: 'Save household' }).click();
 		await expect(page.getByText('Household settings saved.')).toBeVisible();
 		await page.goto('/invite/7kq2-mz4h-xp9a');

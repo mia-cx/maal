@@ -1,3 +1,5 @@
+import { getLocale } from '$lib/paraglide/runtime';
+import { dateFormat } from './date-format';
 import type { Meal } from './schedule-types';
 
 const dayMinutes = 24 * 60;
@@ -15,7 +17,7 @@ export const timeFromMinutes = (minutes: number): string => {
 	return `${hours}:${String(wrapped % 60).padStart(2, '0')}`;
 };
 
-/** How long the meal cooks, in minutes. */
+/** How long the meal cooks, in minutes: what it takes the household, and otherwise what the recipe says. */
 export const cookMinutes = (meal: Meal): number =>
 	meal.adjustedCookTimeMinutes ?? meal.cookTimeMinutes ?? 0;
 
@@ -26,11 +28,24 @@ export const startCookingTime = (meal: Meal): string | undefined => {
 	return eatingTime === null ? meal.time : timeFromMinutes(eatingTime - cookMinutes(meal));
 };
 
-/** "25 min", "1 h" or "1 h 15". */
+/** Kept for the same reason as in `dateFormat`. */
+const unitFormats = new Map<string, Intl.NumberFormat>();
+
+const formatUnit = (value: number, unit: 'hour' | 'minute'): string => {
+	const key = `${getLocale()} ${unit}`;
+	const format =
+		unitFormats.get(key) ??
+		new Intl.NumberFormat(getLocale(), { style: 'unit', unit, unitDisplay: 'short' });
+	unitFormats.set(key, format);
+	return format.format(value);
+};
+
+/** "25 min", "1 hr" or "1 hr 15 min", in the words of the language. */
 export const formatMinutes = (minutes: number): string => {
-	if (minutes < 60) return `${minutes} min`;
+	if (minutes < 60) return formatUnit(minutes, 'minute');
+	const hours = formatUnit(Math.floor(minutes / 60), 'hour');
 	const rest = minutes % 60;
-	return `${Math.floor(minutes / 60)} h${rest ? ` ${rest}` : ''}`;
+	return rest ? `${hours} ${formatUnit(rest, 'minute')}` : hours;
 };
 
 const zonedParts = (
@@ -40,7 +55,7 @@ const zonedParts = (
 	options: Intl.DateTimeFormatOptions
 ): Record<string, string> =>
 	Object.fromEntries(
-		new Intl.DateTimeFormat(locale, { ...options, timeZone })
+		dateFormat(locale, { ...options, timeZone })
 			.formatToParts(date)
 			.map(({ type, value }) => [type, value])
 	);

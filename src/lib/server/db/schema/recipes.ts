@@ -1,7 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
 	check,
-	foreignKey,
 	index,
 	integer,
 	real,
@@ -30,7 +29,6 @@ import {
 	nutrientValues
 } from './enums.js';
 import { households, users } from './identity.js';
-import { foods, units } from './taxonomy.js';
 
 export const recipes = sqliteTable(
 	'recipes',
@@ -76,6 +74,9 @@ export const recipes = sqliteTable(
 	(table) => [
 		index('recipes_owner_visible_idx').on(table.ownerUserId, table.deletedAt),
 		index('recipes_saved_from_household_idx').on(table.savedFromHouseholdId),
+		index('recipes_image_idx')
+			.on(table.imageUrl)
+			.where(sql`${table.imageUrl} IS NOT NULL`),
 		check('recipes_revision_positive', sql`${table.revision} > 0`),
 		check('recipes_parse_confidence_range', confidenceRange(table.parseConfidence)),
 		check('recipes_ingredient_confidence_range', confidenceRange(table.ingredientConfidence)),
@@ -87,7 +88,8 @@ export const recipes = sqliteTable(
 /**
  * Immutable recipe versions (spec §5.2). `recipe_id` has no foreign key, so a version outlives the
  * purge of its recipe while a meal needs it. `recipe` is the complete recipe aggregate as JSON, or
- * null for a deletion marker: a version is always read whole and never queried by field.
+ * null for a deletion marker: a version is always read whole. Only its picture is looked up by field,
+ * to tell who may see an upload and when nothing uses it any more (spec §7.6).
  */
 export const recipeVersions = sqliteTable(
 	'recipe_versions',
@@ -103,7 +105,9 @@ export const recipeVersions = sqliteTable(
 	},
 	(table) => [
 		index('recipe_versions_recipe_idx').on(table.recipeId, table.effectiveAt),
-		index('recipe_versions_owner_idx').on(table.ownerUserId)
+		index('recipe_versions_owner_idx').on(table.ownerUserId),
+		// Queries repeat this exact expression. drizzle-kit splits `json_extract(…)` at its comma.
+		index('recipe_versions_image_idx').on(sql`${table.recipe} ->> '$.imageUrl'`)
 	]
 );
 
@@ -119,7 +123,8 @@ export const recipeIngredients = sqliteTable(
 		sourceAmountText: text('source_amount_text'),
 		sourceUnitLabel: text('source_unit_label'),
 		sourceFoodLabel: text('source_food_label').notNull(),
-		foodId: text('food_id').references(() => foods.id, { onDelete: 'set null' }),
+		/** Like every ID of a food or unit in a recipe or meal, it has no foreign key (spec §5.5). */
+		foodId: text('food_id'),
 		/** The amount in `unit_id`, as the recipe gives it. `quantity_max` ends a range ("2–3 cups"). */
 		quantity: real('quantity'),
 		quantityMax: real('quantity_max'),
@@ -131,11 +136,6 @@ export const recipeIngredients = sqliteTable(
 	},
 	(table) => [
 		uniqueIndex('recipe_ingredients_recipe_line_unique').on(table.recipeId, table.lineIndex),
-		foreignKey({
-			columns: [table.unitId, table.baseUnitId],
-			foreignColumns: [units.id, units.baseUnitId],
-			name: 'recipe_ingredients_unit_base_fk'
-		}).onDelete('set null'),
 		index('recipe_ingredients_food_idx').on(table.foodId),
 		check('recipe_ingredients_line_nonnegative', nonNegative(table.lineIndex)),
 		check('recipe_ingredients_unit_pair_check', nullablePair(table.unitId, table.baseUnitId)),
@@ -185,11 +185,6 @@ export const recipeInstructionEvents = sqliteTable(
 		createdAt: createdAt()
 	},
 	(table) => [
-		foreignKey({
-			columns: [table.unitId, table.baseUnitId],
-			foreignColumns: [units.id, units.baseUnitId],
-			name: 'recipe_instruction_events_unit_base_fk'
-		}).onDelete('set null'),
 		index('recipe_instruction_events_instruction_idx').on(table.recipeInstructionId),
 		enumCheck('recipe_instruction_events_kind_check', table.kind, instructionEventKindValues),
 		check(
@@ -303,11 +298,6 @@ export const recipeNutritionFacts = sqliteTable(
 	},
 	(table) => [
 		uniqueIndex('recipe_nutrition_facts_unique').on(table.recipeId, table.schemaOrgProperty),
-		foreignKey({
-			columns: [table.unitId, table.baseUnitId],
-			foreignColumns: [units.id, units.baseUnitId],
-			name: 'recipe_nutrition_facts_unit_base_fk'
-		}).onDelete('set null'),
 		enumCheck('recipe_nutrition_facts_nutrient_check', table.nutrient, nutrientValues),
 		check('recipe_nutrition_facts_unit_pair_check', nullablePair(table.unitId, table.baseUnitId)),
 		check('recipe_nutrition_facts_confidence_range', confidenceRange(table.confidence))

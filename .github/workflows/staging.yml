@@ -1,0 +1,47 @@
+name: Staging
+
+# Runs the parallel checks of ci.yml on the pushed commit, then deploys that commit to staging.maal.is.
+# The caller holds one slot for this whole workflow, so no other push deploys in between.
+#
+# A run can get the slot after main has moved on: pushes arrive out of order, and older runs are re-run.
+# It must still deploy main, because it may have replaced the waiting run of a newer push. The deploy
+# then runs every check itself, on main.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  target:
+    name: Compare with main
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      current: ${{ steps.main.outputs.current }}
+    steps:
+      - id: main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          main="$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
+          echo "current=$([ "$main" = "$GITHUB_SHA" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+  checks:
+    name: Checks
+    needs: target
+    if: needs.target.outputs.current == 'true'
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    name: Deploy
+    needs: [target, checks]
+    if: ${{ !cancelled() && (needs.checks.result == 'success' || needs.target.outputs.current == 'false') }}
+    uses: ./.github/workflows/deploy.yml
+    with:
+      environment: staging
+      # Empty deploys main. A re-run does so too: staging may have a newer commit than this one by now.
+      sha: ${{ github.run_attempt == 1 && needs.checks.result == 'success' && github.sha || '' }}
+      checked_sha: ${{ needs.checks.result == 'success' && github.sha || '' }}
+    secrets: inherit

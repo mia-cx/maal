@@ -1,4 +1,5 @@
 import { error, redirect } from '@sveltejs/kit';
+import { OauthException } from '@workos-inc/node';
 import { assertReauthenticatedUser } from '$lib/auth-slots';
 import {
 	assertAuthSlotCookieFits,
@@ -17,6 +18,7 @@ import {
 	sealSlotIdentity,
 	taggedErrorResponse
 } from '$lib/server/auth-slots';
+import { rememberConnectIdentity } from '$lib/server/mcp/oauth/consent.js';
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = async (event) => {
@@ -50,6 +52,20 @@ export const GET: RequestHandler = async (event) => {
 			}
 		}
 
+		if (flow.purpose === 'connect-agent') {
+			await rememberConnectIdentity(
+				event.cookies,
+				{
+					requestId: flow.authSlotId,
+					userId: session.user.id,
+					email: session.user.email,
+					expiresAt: flow.expiresAt
+				},
+				config.cookiePassword
+			);
+			redirect(303, flow.returnTo);
+		}
+
 		const slotId = flow.authSlotId;
 		assertAuthSlotCookieFits(slotId, session.sealedSession);
 		event.cookies.set(authSlotCookieName(slotId), session.sealedSession, authCookieOptions(slotId));
@@ -72,6 +88,10 @@ export const GET: RequestHandler = async (event) => {
 		destination.searchParams.set('authStatus', 'authenticated');
 		redirect(303, `${destination.pathname}${destination.search}${destination.hash}`);
 	} catch (cause) {
+		// WorkOS's answer to a code that is made up, used or expired.
+		if (cause instanceof OauthException && cause.error === 'invalid_grant') {
+			error(400, 'The authentication flow is invalid or expired');
+		}
 		if (cause && typeof cause === 'object' && 'status' in cause) throw cause;
 		return taggedErrorResponse(cause);
 	}

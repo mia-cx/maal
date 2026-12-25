@@ -21,7 +21,6 @@ import {
 	SyncBootstrapRequired,
 	SyncCapabilityDenied,
 	SyncLeaseLost,
-	SyncPermissionDenied,
 	SyncTransportError,
 	SyncUnauthenticated,
 	UserSyncEntityKindSchema,
@@ -44,14 +43,15 @@ import {
 } from './apply.js';
 import { resolveLocalUserSyncCapability, type LocalUserSyncCapability } from './capability.js';
 import {
-	byOccurrence,
 	coalesceOutbox,
 	coveredRows,
 	deletionGroupFor,
+	dueRecords,
 	expandReceipts,
 	firstRejectionCode,
 	markSending,
 	pushIsolatingRejections,
+	readAnswers,
 	requeue,
 	requeueUnanswered,
 	retryDelay,
@@ -60,7 +60,13 @@ import {
 	type OutboxAggregate,
 	type PushOutcome
 } from './outbox.js';
-import { backfillIneligibleKeys, claimBackfillSlot, mealPriorityKey } from './backfill.js';
+import {
+	backfillIneligibleKeys,
+	claimBackfillSlot,
+	currentBackfillRows,
+	mealPriorityKey,
+	rowsForOneRequest
+} from './backfill.js';
 import type { UserSyncTransport } from './transport.js';
 
 export const BACKFILL_BATCH_SIZE = 25;
@@ -147,10 +153,12 @@ const browserEnvironment = (): UserSyncEnvironment => ({
 
 const utc = (date: Date): `${string}Z` => date.toISOString() as `${string}Z`;
 
-const isTerminal = (error: unknown): boolean =>
-	error instanceof SyncUnauthenticated ||
-	error instanceof SyncCapabilityDenied ||
-	error instanceof SyncPermissionDenied;
+/**
+ * What only signing in or a plan can change. A refused permission is not: no role takes away what
+ * is someone's own, so that is retried like any other failure, and each try pulls first.
+ */
+const isTerminal = (error: unknown): error is SyncUnauthenticated | SyncCapabilityDenied =>
+	error instanceof SyncUnauthenticated || error instanceof SyncCapabilityDenied;
 
 const backfillFlag = (record: OutboxRecord): boolean => record.backfill === true;
 
@@ -161,14 +169,12 @@ const selectInteractiveOutbox = async (
 	workosUserId: string,
 	now: Date
 ): Promise<OutboxRecord[]> =>
-	(await scopeOutbox(database, 'user', workosUserId))
-		.filter(
-			(row) =>
-				row.authSlotId === authSlotId &&
-				!backfillFlag(row) &&
-				Date.parse(row.nextAttemptAt) <= now.getTime()
-		)
-		.toSorted(byOccurrence);
+	dueRecords(
+		(await scopeOutbox(database, 'user', workosUserId)).filter(
+			(row) => row.authSlotId === authSlotId && !backfillFlag(row)
+		),
+		now
+	);
 
 const loadAggregate = async (
 	database: MaalDatabase,
@@ -178,10 +184,14 @@ const loadAggregate = async (
 	const entityKind = Schema.decodeUnknownSync(UserSyncEntityKindSchema)(row.entityKind);
 	const descriptor = USER_SYNC_ENTITY_DESCRIPTORS[entityKind];
 	const source = row.snapshot ?? (await database.table(descriptor.store).get(row.aggregateId));
-	return decodedOrNull(() => ({
-		aggregate: decodeUserSyncAggregate(entityKind, row.aggregateId, workosUserId, source).aggregate,
+	const decoded = decodedOrNull(() =>
+		decodeUserSyncAggregate(entityKind, row.aggregateId, workosUserId, source)
+	);
+	if (decoded === null) return null;
+	return {
+		aggregate: decoded.aggregate,
 		deletionGroup: deletionGroupFor(descriptor.conflictGroups)
-	}));
+	};
 };
 
 const toMutation = ({
@@ -201,7 +211,7 @@ const toMutation = ({
 	aggregate
 });
 
-/** Backfill rows carry their own snapshot and groups, so they are sent exactly as prepared. */
+/** Backfill rows carry their own snapshot and groups, so they are sent as prepared. */
 const hydrateMutation = async (
 	database: MaalDatabase,
 	workosUserId: string,
@@ -282,8 +292,12 @@ const existingBackfillRows = async (
 	authSlotId: string,
 	workosUserId: string
 ): Promise<OutboxRecord[]> =>
-	(await scopeOutbox(database, 'user', workosUserId)).filter(
-		(row) => row.authSlotId === authSlotId && backfillFlag(row)
+	currentBackfillRows(
+		database,
+		(await scopeOutbox(database, 'user', workosUserId)).filter(
+			(row) => row.authSlotId === authSlotId && backfillFlag(row)
+		),
+		USER_SYNC_ENTITY_DESCRIPTORS
 	);
 
 const prepareBackfill = async (
@@ -294,19 +308,22 @@ const prepareBackfill = async (
 	now: Date
 ): Promise<{ rows: OutboxRecord[]; checkpoint: BackfillCheckpoint } | null> => {
 	const existing = await existingBackfillRows(database, authSlotId, workosUserId);
-	if (existing.length > 0) {
-		const due = existing.filter((row) => Date.parse(row.nextAttemptAt) <= now.getTime());
-		if (due.length === 0) return null;
-		const first = due[0]!;
+	const dueOf = (rows: readonly OutboxRecord[]) => {
+		const due = rows.filter((row) => Date.parse(row.nextAttemptAt) <= now.getTime());
+		const [first] = due;
+		if (!first) return null;
 		return {
-			rows: due.slice(0, BACKFILL_BATCH_SIZE),
+			rows: rowsForOneRequest(due, BACKFILL_BATCH_SIZE, BACKFILL_MAX_BYTES),
 			checkpoint: {
 				entityKind: Schema.decodeUnknownSync(UserSyncEntityKindSchema)(first.entityKind),
 				lastAggregateId: (first.backfillPreviousId as string | null | undefined) ?? null,
 				processedCount: Number(first.backfillProcessedCount ?? 0)
 			}
 		};
-	}
+	};
+	// As for a household: what waits goes once nothing else does.
+	const unsent = existing.filter(({ backfillWaiting }) => backfillWaiting !== true);
+	if (unsent.length > 0) return dueOf(unsent);
 
 	for (const entityKind of BACKFILL_ENTITY_ORDER) {
 		const key = checkpointKey(workosUserId, entityKind);
@@ -473,7 +490,7 @@ const prepareBackfill = async (
 			checkpoint: requestCheckpoint
 		};
 	}
-	return null;
+	return dueOf(existing);
 };
 
 export const createUserSyncCoordinator = (
@@ -587,11 +604,12 @@ export const createUserSyncCoordinator = (
 				})
 			);
 			const receipts = expandReceipts(planned, pushed.receipts);
-			await applyUserMutationReceipts(options.database, options.workosUserId, receipts, now());
-			await requeueUnanswered(options.database, sent, receipts, now(), BACKFILL_INTERVAL_MS);
+			const answers = await readAnswers(options.database, sent, receipts);
+			await applyUserMutationReceipts(options.database, options.workosUserId, answers.final, now());
+			await requeueUnanswered(options.database, sent, answers, now(), BACKFILL_INTERVAL_MS);
 			return {
 				committedThrough: pushed.committedThrough,
-				rejectionCode: firstRejectionCode(receipts)
+				rejectionCode: firstRejectionCode(answers.final)
 			};
 		} catch (error) {
 			await requeue(options.database, sent, now(), BACKFILL_INTERVAL_MS);
@@ -617,18 +635,23 @@ export const createUserSyncCoordinator = (
 		);
 		await markSending(options.database, prepared.rows);
 		try {
-			const response = await options.transport.backfill(options.authSlotId, {
-				protocolVersion: CURRENT_PROTOCOL_VERSION,
-				deviceId: id,
-				audience: { kind: 'user', id: options.workosUserId },
-				checkpoint: prepared.checkpoint,
-				mutations
-			});
-			await applyUserMutationReceipts(
+			const sent = await pushIsolatingRejections(mutations, (batch) =>
+				options.transport.backfill(options.authSlotId, {
+					protocolVersion: CURRENT_PROTOCOL_VERSION,
+					deviceId: id,
+					audience: { kind: 'user', id: options.workosUserId },
+					checkpoint: prepared.checkpoint,
+					mutations: [...batch]
+				})
+			);
+			const answers = await readAnswers(options.database, prepared.rows, sent.receipts);
+			await applyUserMutationReceipts(options.database, options.workosUserId, answers.final, now());
+			await requeueUnanswered(
 				options.database,
-				options.workosUserId,
-				response.receipts,
-				now()
+				prepared.rows,
+				answers,
+				now(),
+				BACKFILL_INTERVAL_MS
 			);
 			const last = prepared.rows.at(-1)!;
 			await options.database.backfillCheckpoints.put({
@@ -641,7 +664,7 @@ export const createUserSyncCoordinator = (
 				state: 'pending',
 				lastAttemptAt: utc(now())
 			});
-			return response.committedThrough;
+			return sent.committedThrough ?? 'waiting';
 		} catch (error) {
 			await requeue(options.database, prepared.rows, now(), BACKFILL_INTERVAL_MS);
 			throw error;
@@ -655,23 +678,18 @@ export const createUserSyncCoordinator = (
 	 * to tell whether a refresh landed while a request was in flight.
 	 */
 	const capabilityInputs = async () => {
-		const memberships = (
-			await options.database.memberships
-				.where('[workosUserId+status]')
-				.equals([options.workosUserId, 'active'])
-				.toArray()
-		)
-			.filter(({ permissions }) => permissions.includes('recipes:read'))
-			.toSorted((left, right) => left.householdId.localeCompare(right.householdId));
-		const householdIds = memberships.map(({ householdId }) => householdId);
-		const permissions = memberships.map(({ permissions }) => permissions);
+		const memberships = await options.database.memberships
+			.where('[workosUserId+status]')
+			.equals([options.workosUserId, 'active'])
+			.toArray();
+		const householdIds = memberships.map(({ householdId }) => householdId).toSorted();
 		const capabilities = await options.database.billingCapabilities.bulkGet(householdIds);
 		const grants = await readPlanGrants(options.database, options.workosUserId);
 		return {
 			householdIds,
-			fingerprint: JSON.stringify([permissions, capabilities, grants]),
+			fingerprint: JSON.stringify([householdIds, capabilities, grants]),
 			decision: JSON.stringify([
-				permissions,
+				householdIds,
 				capabilities.map((capability) => capability && { ...capability, stale: undefined }),
 				grants
 			])
@@ -680,7 +698,7 @@ export const createUserSyncCoordinator = (
 
 	/** `false` when the session was renewed after the refused request, which is then worth a retry. */
 	const markTerminal = async (
-		error: unknown,
+		error: SyncUnauthenticated | SyncCapabilityDenied,
 		requestDecision: string,
 		verifiedAt: string | null
 	): Promise<boolean> => {
@@ -709,10 +727,8 @@ export const createUserSyncCoordinator = (
 					for (const householdId of householdIds) {
 						await billingCapabilities.update(householdId, { stale: true });
 						// The Worker checked for a live grant and found none.
-						if (error instanceof SyncCapabilityDenied) {
-							const ownSlot = authSlots.where('authSlotId').equals(options.authSlotId);
-							await setPlanGrant(ownSlot, householdId, undefined);
-						}
+						const ownSlot = authSlots.where('authSlotId').equals(options.authSlotId);
+						await setPlanGrant(ownSlot, householdId, undefined);
 					}
 					return (await capabilityInputs()).fingerprint;
 				}
@@ -722,10 +738,7 @@ export const createUserSyncCoordinator = (
 		}
 		await options.database.syncScopes.update(['user', options.workosUserId], {
 			state: 'blocked',
-			lastErrorCode:
-				typeof error === 'object' && error !== null && 'code' in error
-					? String(error.code)
-					: 'sync_blocked'
+			lastErrorCode: error.code
 		});
 		return true;
 	};
@@ -734,9 +747,11 @@ export const createUserSyncCoordinator = (
 		if (terminalBlocked) return currentState;
 		if (!environment.isOnline()) return (currentState = 'offline');
 		if (!environment.isVisible()) return (currentState = 'hidden');
+		// Read before the capability: a plan that ends in between would otherwise count as a change since
+		// the denial while the capability still allows a request.
+		const request = await capabilityInputs();
 		const capability = await resolveCapability(options.database, options.workosUserId, now());
 		if (!capability.enabled) return (currentState = 'disabled');
-		const request = await capabilityInputs();
 		const verifiedAt =
 			(await options.database.authSlots.get(options.authSlotId))?.lastVerifiedAt ?? null;
 		if (deniedCapability !== null) {
@@ -757,19 +772,21 @@ export const createUserSyncCoordinator = (
 		try {
 			const id = await deviceId();
 			await pullAll(id);
-			// A recipe uploads as it is stored, so its foods go first.
-			await linkRecipeFoods(options.database);
-			lease = await renew(lease);
-			// Drain: every batch moves its rows out of the due set, so this ends.
 			let pushed = false;
 			let rejectionCode: string | null = null;
 			const aggregates = new Map<string, OutboxAggregate>();
-			let outcome = await pushInteractive(id, aggregates);
+			const pushNext = async () => {
+				// A recipe uploads as it is stored, so its foods go first. One can be saved during a batch.
+				await linkRecipeFoods(options.database);
+				lease = await renew(lease);
+				return pushInteractive(id, aggregates);
+			};
+			// Drain: every batch moves its rows out of the due set, so this ends.
+			let outcome = await pushNext();
 			while (outcome !== null) {
 				pushed ||= outcome.committedThrough !== null;
 				rejectionCode ??= outcome.rejectionCode;
-				lease = await renew(lease);
-				outcome = await pushInteractive(id, aggregates);
+				outcome = await pushNext();
 			}
 			if (pushed) await pullAll(id);
 			lease = await renew(lease);

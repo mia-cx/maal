@@ -1,6 +1,6 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { liveQuery } from 'dexie';
-	import type { Snippet } from 'svelte';
 
 	import {
 		accountRequestMessage,
@@ -10,13 +10,13 @@
 	import type { MaalDatabase } from '$lib/client/local/database.js';
 	import { readActiveProfile } from '$lib/client/local/profiles.js';
 	import type { AuthSlotRecord } from '$lib/client/local/records.js';
+	import { intoView } from '$lib/components/into-view.js';
+	import NoticeCard from '$lib/components/notice-card.svelte';
 	import { Button } from '$lib/components/ui/button/index.js';
+	import * as m from '$lib/paraglide/messages.js';
 
-	/**
-	 * Explains why sync stopped when the active profile's account is being deleted, or was. Shows
-	 * `children`, which take the same corner, when there is nothing to explain.
-	 */
-	let { database, children }: { database: MaalDatabase; children?: Snippet } = $props();
+	/** Explains why sync stopped when the active profile's account is being deleted, or was. */
+	let { database }: { database: MaalDatabase } = $props();
 
 	let slot = $state<AuthSlotRecord | null>(null);
 	let pending = $state(false);
@@ -27,6 +27,8 @@
 		slot?.accountRecoverableUntil ? new Date(slot.accountRecoverableUntil) : null
 	);
 	const restorable = $derived(recoverableUntil !== null && recoverableUntil > new Date());
+	/** The account settings say the same, with the same button. */
+	const saidInSettings = $derived(page.url.searchParams.get('settings') === 'account');
 
 	$effect(() => {
 		const opened = database;
@@ -63,37 +65,26 @@
 	};
 </script>
 
-{#if slot && recoverableUntil}
+{#if slot && recoverableUntil && !saidInSettings}
 	{@const current = slot}
-	<aside
-		class="fixed right-3 bottom-3 z-[100] grid w-[min(24rem,calc(100vw-1.5rem))] gap-3 rounded-xl border bg-popover p-3 text-popover-foreground shadow-lg"
-		aria-live="polite"
+	<NoticeCard
+		title={restorable
+			? m.deletion_will_be_deleted({ date: formatDeletionDate(recoverableUntil) })
+			: m.deletion_was_deleted({ date: formatDeletionDate(recoverableUntil) })}
 		data-testid="account-deletion-notice"
 	>
-		<div class="grid gap-1">
-			{#if restorable}
-				<p class="text-sm font-medium">
-					This account will be deleted on {formatDeletionDate(recoverableUntil)}
-				</p>
-				<p class="text-xs text-muted-foreground">Sync is off. Restore the account to sync again.</p>
-			{:else}
-				<p class="text-sm font-medium">
-					This account was deleted on {formatDeletionDate(recoverableUntil)}
-				</p>
-				<p class="text-xs text-muted-foreground">
-					Sync is off. Your data on this device stays until you remove the profile.
-				</p>
-			{/if}
-			{#if error}<p class="text-xs text-destructive" role="alert">{error}</p>{/if}
-		</div>
-		<div class="flex gap-2">
+		<p>
+			{restorable ? m.deletion_restore_to_sync() : m.deletion_data_stays()}
+		</p>
+		{#if error}<p class="text-destructive" role="alert" {@attach intoView}>{error}</p>{/if}
+		{#snippet actions()}
 			{#if restorable}
 				<Button size="sm" disabled={pending} onclick={() => void restore(current)}>
-					{pending ? 'Restoring…' : 'Restore account'}
+					{pending ? m.deletion_restoring() : m.deletion_restore()}
 				</Button>
 			{/if}
 			<Button
-				variant="outline"
+				variant="secondary"
 				size="sm"
 				onclick={() =>
 					void database.uiState.put({
@@ -101,10 +92,8 @@
 						value: current.accountRecoverableUntil
 					})}
 			>
-				Dismiss
+				{m.notice_dismiss()}
 			</Button>
-		</div>
-	</aside>
-{:else}
-	{@render children?.()}
+		{/snippet}
+	</NoticeCard>
 {/if}

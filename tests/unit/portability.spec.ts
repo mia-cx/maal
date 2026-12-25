@@ -48,6 +48,8 @@ import {
 	type RecipeImportedCandidate
 } from '$lib/domain/recipes/schema.js';
 
+import { signIn } from '../fixtures/local-member.js';
+
 configure({ useWebWorkers: false });
 
 const databases: MaalDatabase[] = [];
@@ -60,6 +62,7 @@ const inReview = (submittedByUserId = 'user_alice') =>
 		status: 'in_review',
 		source: 'community',
 		submittedByUserId,
+		householdId: null,
 		correctsId: null,
 		schemaVersion: 1,
 		revision: 1,
@@ -113,6 +116,7 @@ const seedIdentity = async (
 		authState: 'authenticated'
 	});
 	await database.uiState.put({ key: 'activeProfileId', value: profileId });
+	await signIn(database, workosUserId.replace('user_', 'slot-'), workosUserId);
 	if (options.withHousehold) {
 		await database.households.put({
 			householdId,
@@ -575,6 +579,142 @@ describe('portable archives', () => {
 		expect(await exported(bob.profileId)).toEqual(['dollop']);
 	});
 
+	/** A food `householdId` keeps to itself, and its name. */
+	const keptFood = (householdId: string, name: string) => {
+		const owned = { ...inReview(), submittedByUserId: null, householdId };
+		const food = { ...submittedFood(uuidv7()), ...owned };
+		const alias = {
+			...owned,
+			id: uuidv7(),
+			foodId: food.id,
+			alias: name,
+			pluralAlias: null,
+			locale: 'en-US',
+			sourceDomain: null,
+			defaultForLocale: true,
+			defaultMeasureUnitId: null,
+			defaultMeasureBaseUnitId: null
+		};
+		return { food, alias };
+	};
+
+	test('a backup opens again when its foods were saved before households could keep one', async () => {
+		const database = await openDatabase();
+		const { profileId } = await seedContent(database);
+		await database.foods.toCollection().modify((food) => {
+			delete (food as { householdId?: unknown }).householdId;
+		});
+
+		const { taxonomy } = await decodePortableArchive(
+			await exportPortableArchive(database, profileId, { createdAt: at(13) })
+		);
+
+		expect(taxonomy.foods).toMatchObject([{ id: tomatoFoodId, householdId: null }]);
+	});
+
+	test('a food one household keeps is in its members’ backups, and in nobody else’s', async () => {
+		const database = await openDatabase();
+		const alice = await seedContent(database);
+		const bob = await seedIdentity(database, { withHousehold: false, workosUserId: 'user_bob' });
+		const household = (await database.households.get(alice.householdId))!;
+		const membership = (await database.memberships.toCollection().first())!;
+		await database.households.put({ ...household, householdId: 'org_studio', name: 'Studio' });
+		await database.memberships.bulkPut([
+			{ ...membership, membershipId: 'alice studio', householdId: 'org_studio' },
+			{
+				...membership,
+				membershipId: 'bob studio',
+				householdId: 'org_studio',
+				workosUserId: 'user_bob'
+			}
+		]);
+		const { food, alias } = keptFood(alice.householdId, 'Oma’s secret sambal');
+		await database.foods.put(food);
+		await database.foodAliases.put(alias);
+		// Alice plans a recipe with it at home, and in the household she shares with Bob.
+		const meal = (await database.meals.get(alice.meal.id))!;
+		const ingredients = alice.meal.ingredients.map((line) => ({ ...line, foodId: food.id }));
+		await database.meals.bulkPut([
+			{ ...meal, ingredients },
+			{ ...meal, id: uuidv7(), householdId: 'org_studio', ingredients }
+		]);
+		const backup = async (profileId: string) =>
+			decodePortableArchive(
+				await exportPortableArchive(database, profileId, { createdAt: at(13) })
+			);
+
+		const bobs = await backup(bob.profileId);
+		expect(bobs.meals.meals).toMatchObject([
+			{ ingredients: [{ originalText: '1–2 cups water', foodId: null }] }
+		]);
+		expect(JSON.stringify(bobs)).not.toContain(food.id);
+		expect(JSON.stringify(bobs)).not.toContain('sambal');
+
+		// Alice restores hers on a new device, where her home comes back as a local household.
+		const restored = await openDatabase();
+		const importer = await seedIdentity(restored, { withHousehold: false });
+		await commitPortableImport(
+			restored,
+			await planPortableImport(restored, await backup(alice.profileId), importer.profileId)
+		);
+		const home = await restored.households.filter(({ name }) => name === 'Family kitchen').first();
+		const foods = await restored.foods.filter(({ householdId }) => householdId !== null).toArray();
+		expect(foods).toMatchObject([{ householdId: home!.householdId, submittedByUserId: null }]);
+		await expect(
+			restored.meals.where('householdId').equals(home!.householdId).first()
+		).resolves.toMatchObject({ ingredients: [{ foodId: foods[0]!.id }] });
+	});
+
+	test('a restored household keeps its own name when the importer shares the same one', async () => {
+		const database = await openDatabase();
+		const { profileId, householdId } = await seedContent(database);
+		const name = scoop(uuidv7(), 'user_alice', 'scoops');
+		await database.unitAliases.put({ ...name, submittedByUserId: null, householdId });
+		const archive = await decodePortableArchive(
+			await exportPortableArchive(database, profileId, { createdAt: at(13) })
+		);
+		const restored = await openDatabase();
+		const importer = await seedIdentity(restored, { withHousehold: false });
+		await restored.unitAliases.put(name);
+
+		await commitPortableImport(
+			restored,
+			await planPortableImport(restored, archive, importer.profileId)
+		);
+
+		const home = (await restored.households.toArray())[0]!;
+		await expect(
+			restored.unitAliases.filter((row) => row.householdId === home.householdId).toArray()
+		).resolves.toMatchObject([{ alias: 'scoop', submittedByUserId: null }]);
+	});
+
+	test('someone who left keeps the household’s foods their meals use, and gets no new ones', async () => {
+		const database = await openDatabase();
+		const alice = await seedContent(database);
+		const membership = (await database.memberships.toCollection().first())!;
+		await database.memberships.bulkPut([
+			{ ...membership, status: 'detached', detachedAt: at(12) },
+			// Bob still uses this device, and still is a member.
+			{ ...membership, membershipId: 'bob', workosUserId: 'user_bob' }
+		]);
+		const used = keptFood(alice.householdId, 'Sambal');
+		const later = keptFood(alice.householdId, 'Added after Alice left');
+		await database.foods.bulkPut([used.food, later.food]);
+		await database.foodAliases.bulkPut([used.alias, later.alias]);
+		await database.meals.update(alice.meal.id, {
+			ingredients: alice.meal.ingredients.map((line) => ({ ...line, foodId: used.food.id }))
+		});
+
+		const { taxonomy } = await decodePortableArchive(
+			await exportPortableArchive(database, alice.profileId, { createdAt: at(13) })
+		);
+
+		expect(taxonomy.foodAliases.filter(({ householdId }) => householdId !== null)).toMatchObject([
+			{ alias: 'Sambal' }
+		]);
+		expect(JSON.stringify(taxonomy)).not.toContain(later.food.id);
+	});
+
 	test('restoring after you were removed brings back the name you had, not its later edit', async () => {
 		const database = await openDatabase();
 		await seedIdentity(database);
@@ -623,6 +763,57 @@ describe('portable archives', () => {
 			submittedByUserId: 'user_alice',
 			pluralAlias: 'private plural'
 		});
+	});
+
+	test('the copy someone keeps has the foods the household kept, and leaves the household its own', async () => {
+		const database = await openDatabase();
+		const alice = await seedContent(database);
+		const bob = await seedIdentity(database, { withHousehold: false, workosUserId: 'user_bob' });
+		const membership = (await database.memberships.toCollection().first())!;
+		await database.memberships.put({
+			...membership,
+			membershipId: 'bob',
+			workosUserId: 'user_bob'
+		});
+		const used = keptFood(alice.householdId, 'Sambal');
+		const unused = keptFood(alice.householdId, 'Not in a meal yet');
+		// Alice also planned a food that her studio keeps to itself.
+		const studio = keptFood('org_studio', 'Studio sauce');
+		const kept = [used, unused, studio];
+		await database.foods.bulkPut(kept.map(({ food }) => food));
+		await database.foodAliases.bulkPut(kept.map(({ alias }) => alias));
+		const [line] = alice.meal.ingredients;
+		await database.meals.update(alice.meal.id, {
+			ingredients: [
+				{ ...line, foodId: used.food.id },
+				{ ...line, id: uuidv7(), lineIndex: 1, foodId: studio.food.id }
+			]
+		});
+		const names = async (householdId: string) =>
+			(await database.foodAliases.filter((row) => row.householdId === householdId).toArray())
+				.map(({ alias }) => alias)
+				.toSorted();
+
+		await detachHouseholdSnapshot(database, {
+			profileId: bob.profileId,
+			householdId: alice.householdId,
+			denialCode: 'workos_membership_missing',
+			detachedAt: at(13)
+		});
+
+		const copyId = (await database.memberships.get('bob'))!.householdId;
+		expect(copyId).not.toBe(alice.householdId);
+		expect(await names(copyId)).toEqual(['Sambal']);
+		const fork = await forkDetachedHouseholdSnapshot(database, {
+			profileId: bob.profileId,
+			householdId: copyId
+		});
+		expect(await names(fork.householdId)).toEqual(['Sambal']);
+
+		await deleteLocalHousehold(database, { profileId: bob.profileId, householdId: copyId });
+		expect(await names(copyId)).toEqual([]);
+		expect(await names(alice.householdId)).toEqual(['Not in a meal yet', 'Sambal']);
+		expect(await names('org_studio')).toEqual(['Studio sauce']);
 	});
 
 	test('someone removed on a shared device keeps the household as it was, and nothing newer', async () => {
@@ -816,6 +1007,46 @@ describe('portable archives', () => {
 		expect(collisions.map(({ store, label }) => [store, label])).toEqual([
 			['userFoodPreferences', '']
 		]);
+	});
+
+	test('a food someone can’t eat stays in backups once the household that named it is gone', async () => {
+		const database = await openDatabase();
+		const { profileId } = await seedIdentity(database);
+		const avoided = {
+			id: uuidv7(),
+			workosUserId: 'user_alice',
+			foodId: uuidv7(),
+			foodName: 'Peanut crisp',
+			preference: 'disallowed' as const,
+			reason: 'Allergy',
+			schemaVersion: 1 as const,
+			revision: 1,
+			createdAt: at(10),
+			updatedAt: at(10),
+			deletedAt: null,
+			conflictClocks: {}
+		};
+		await database.userFoodPreferences.put(avoided);
+		const archive = await decodePortableArchive(
+			await exportPortableArchive(database, profileId, { createdAt: at(13) })
+		);
+		const recovery = await exportRecoveryArchives(database);
+		expect(recovery.skipped.userFoodPreferences).toBeUndefined();
+		const restore = async () => {
+			const plan = await planPortableImport(database, archive, profileId);
+			expect(plan.collisions).toEqual([]);
+			await commitPortableImport(database, plan);
+			return database.userFoodPreferences.toArray();
+		};
+		const restored = [
+			{ id: avoided.id, foodId: avoided.foodId, foodName: 'Peanut crisp', reason: 'Allergy' }
+		];
+
+		// Over the same preference from before it had a name, and on a device without it.
+		await database.userFoodPreferences.update(avoided.id, { foodName: null });
+		await expect(restore()).resolves.toMatchObject(restored);
+		await database.userFoodPreferences.clear();
+		await expect(restore()).resolves.toMatchObject(restored);
 	});
 
 	test('restoring a backup reuses a name the household kept from someone who left', async () => {
@@ -1980,6 +2211,26 @@ describe('portable imports and sync', () => {
 			[household.collisionId]: 'import-as-copy'
 		});
 		expect(plan.collisions.map(({ store }) => store)).toEqual(['households']);
+	});
+
+	test('a backup of a household someone may only read opens as a copy of their own', async () => {
+		const database = await openDatabase();
+		const { householdId, profileId } = await seedContent(database);
+		const archive = await ownArchive(database, profileId);
+		const [membership] = await database.memberships.toArray();
+		await database.memberships.update(membership!.membershipId, { permissions: ['meals:read'] });
+		const before = await database.meals.where('householdId').equals(householdId).toArray();
+
+		await commitPortableImport(database, await planPortableImport(database, archive, profileId));
+
+		await expect(
+			database.meals.where('householdId').equals(householdId).toArray()
+		).resolves.toEqual(before);
+		const copies = await database.households.filter(({ localOnly }) => localOnly).toArray();
+		expect(copies).toHaveLength(1);
+		await expect(
+			database.meals.where('householdId').equals(copies[0]!.householdId).count()
+		).resolves.toBe(before.length);
 	});
 
 	test('a non-member restore does not point synced recipes at its local-only household', async () => {

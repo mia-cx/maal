@@ -5,21 +5,20 @@ import {
 	householdEnablesRemoteService,
 	type HouseholdRemoteServiceState
 } from '$lib/server/billing/entitlement.js';
+import { HOUSEHOLD_ROLE_REFUSED } from '$lib/sync/household-contracts.js';
 
-export type UserSyncPermission = 'recipes:read' | 'recipes:write';
 export type HouseholdSyncPermission = 'meals:read' | 'meals:write' | 'households:write';
 
 export interface UserSyncCapabilityInput {
 	readonly database: D1Database;
 	readonly workosUserId: string;
 	readonly activeWorkOSMemberships: readonly LiveWorkOSMembership[];
-	readonly permission: UserSyncPermission;
 	readonly now: string;
 }
 
 export interface UserSyncCapabilityGrant {
+	/** The household whose plan pays for it. */
 	readonly householdId: string;
-	readonly permission: UserSyncPermission;
 }
 
 export interface UserSyncCapabilityAuthorizer {
@@ -44,11 +43,8 @@ export interface HouseholdSyncCapabilityAuthorizer {
 	authorize(input: HouseholdSyncCapabilityInput): Promise<HouseholdSyncCapabilityGrant>;
 }
 
-interface CapabilityRow {
+interface PlanRow {
 	household_id: string;
-	membership_id: string;
-	role_slug: string;
-	permissions: string;
 	/** Stripe status; null when the household has no subscription, as with a WorkOS grant. */
 	status: string | null;
 	grace_until: string | null;
@@ -58,7 +54,13 @@ interface CapabilityRow {
 	stripe_cancellation_id: string | null;
 }
 
-const remoteServiceState = (row: CapabilityRow): HouseholdRemoteServiceState => ({
+interface CapabilityRow extends PlanRow {
+	membership_id: string;
+	role_slug: string;
+	permissions: string;
+}
+
+const remoteServiceState = (row: PlanRow): HouseholdRemoteServiceState => ({
 	status: row.status,
 	currentPeriodEnd: row.current_period_end,
 	graceUntil: row.grace_until,
@@ -80,6 +82,10 @@ const permissionsFor = (encoded: string): readonly string[] => {
 	}
 };
 
+/**
+ * Lets a person sync what is theirs: any household they are an active member of may pay for it.
+ * Their role there is about the household's own records, so it isn't asked (spec §4.2).
+ */
 export const d1UserSyncCapabilityAuthorizer: UserSyncCapabilityAuthorizer = {
 	async authorize(input) {
 		if (input.activeWorkOSMemberships.length === 0) {
@@ -91,7 +97,7 @@ export const d1UserSyncCapabilityAuthorizer: UserSyncCapabilityAuthorizer = {
 		const placeholders = input.activeWorkOSMemberships.map(() => '?').join(', ');
 		const result = await input.database
 			.prepare(
-				`SELECT hm.household_id, hm.membership_id, hm.role_slug, hm.permissions,
+				`SELECT hm.household_id,
 				        bs.status, bs.current_period_end, bs.grace_until, bs.stripe_subscription_id,
 				        hdr.state AS deletion_state, hdr.stripe_cancellation_id
 				 FROM household_memberships hm
@@ -105,36 +111,20 @@ export const d1UserSyncCapabilityAuthorizer: UserSyncCapabilityAuthorizer = {
 				input.workosUserId,
 				...input.activeWorkOSMemberships.map(({ householdId }) => householdId)
 			)
-			.all<CapabilityRow>();
-		const liveFor = (row: CapabilityRow) =>
-			input.activeWorkOSMemberships.find(
+			.all<PlanRow>();
+		const paying = result.results.find((row) => {
+			const live = input.activeWorkOSMemberships.find(
 				(membership) => membership.householdId === row.household_id
 			);
-		const enabled = result.results.filter((row) =>
-			householdEnablesRemoteService(remoteServiceState(row), liveFor(row)?.billingGrant, input.now)
-		);
-		if (enabled.length === 0) {
+			return householdEnablesRemoteService(remoteServiceState(row), live?.billingGrant, input.now);
+		});
+		if (!paying) {
 			throw new ServerSyncCapabilityDenied({
 				code: 'maal_plan_required',
 				message: 'An active or grace Maal plan is required.'
 			});
 		}
-		const permitted = enabled.find((row) => {
-			const live = liveFor(row);
-			return (
-				live?.membershipId === row.membership_id &&
-				live.roleSlug === row.role_slug &&
-				live.permissions.includes(input.permission) &&
-				permissionsFor(row.permissions).includes(input.permission)
-			);
-		});
-		if (!permitted) {
-			throw new ServerSyncPermissionDenied({
-				code: 'recipes_permission_required',
-				message: 'A current household membership does not grant the required recipe permission.'
-			});
-		}
-		return { householdId: permitted.household_id, permission: input.permission };
+		return { householdId: paying.household_id };
 	}
 };
 
@@ -180,7 +170,7 @@ export const d1HouseholdSyncCapabilityAuthorizer: HouseholdSyncCapabilityAuthori
 			!permissionsFor(row.permissions).includes(input.permission)
 		) {
 			throw new ServerSyncPermissionDenied({
-				code: 'household_permission_required',
+				code: HOUSEHOLD_ROLE_REFUSED,
 				message: 'The current household membership lacks the required permission.'
 			});
 		}

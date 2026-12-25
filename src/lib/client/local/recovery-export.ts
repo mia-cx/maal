@@ -1,5 +1,6 @@
 import { Schema } from 'effect';
 
+import { UtcInstantSchema } from '$lib/domain/contracts/primitives.js';
 import {
 	HouseholdApplianceSchema,
 	HouseholdSchema,
@@ -38,6 +39,12 @@ import {
 } from '$lib/client/portability/archive.js';
 
 import {
+	clearUnknownPair,
+	knownFoodDisplay,
+	knownUnitDisplay,
+	unlinkUnknownRows
+} from './catalog-usage.js';
+import {
 	exportDecodableRecoveryData,
 	type RecoveryDecoders,
 	type RecoveryExport
@@ -57,6 +64,11 @@ const recoveryDecoders = {
 	recipeVersions: RecipeVersionSchema,
 	meals: StoredMealSchema,
 	mealCheckIns: MealCheckInSchema,
+	pictures: Schema.Struct({
+		id: Schema.String,
+		blob: Schema.instanceOf(Blob),
+		createdAt: UtcInstantSchema
+	}),
 	foods: FoodSchema,
 	foodAliases: FoodAliasSchema,
 	foodWeights: FoodWeightSchema,
@@ -90,12 +102,12 @@ export interface RecoveryArchiveExport {
 
 type GlobalSeed = typeof import('$lib/domain/taxonomy/global-seed.js');
 
-const closeRecoverySource = (
+const closeRecoverySource = async (
 	seed: GlobalSeed,
 	source: RecoverySource,
 	exporterId: string,
 	report: (store: keyof PortableSource, row: object, outcome: 'skipped' | 'repaired') => void
-): RecoverySource => {
+): Promise<RecoverySource> => {
 	const householdIds = new Set(
 		source.memberships
 			.filter((row) => row.workosUserId === exporterId && row.status !== 'revoked')
@@ -113,7 +125,10 @@ const closeRecoverySource = (
 				if (store === 'userAttributions') return true;
 				if ('workosUserId' in row) return row.workosUserId === exporterId;
 				if ('ownerUserId' in row) return row.ownerUserId === exporterId;
-				if ('householdId' in row) return householdIds.has(row.householdId);
+				// A shared catalog row has no household.
+				if ('householdId' in row && row.householdId !== null) {
+					return householdIds.has(row.householdId);
+				}
 				return true;
 			})
 		])
@@ -122,7 +137,10 @@ const closeRecoverySource = (
 	// recipe goes out as a copy of the version it shows, and their versions stay out (spec §9).
 	// Every other meal keeps its source row, so a repair shared by several archives counts once.
 	const exported = new Map(
-		exportedMeals(source as unknown as PortableSource, exporterId).map((meal) => [meal.id, meal])
+		(await exportedMeals(source as unknown as PortableSource, exporterId)).map((meal) => [
+			meal.id,
+			meal
+		])
 	);
 	const closed: { -readonly [K in keyof RecoverySource]: RecoverySource[K] } = {
 		...scoped,
@@ -144,20 +162,11 @@ const closeRecoverySource = (
 		}) as RecoverySource[K];
 	};
 	const has = (ids: ReadonlySet<string>, id: string | null): boolean => id === null || ids.has(id);
-	const clearPair = <A extends object>(
-		row: A,
-		first: keyof A,
-		second: keyof A,
-		ids: ReadonlySet<string>
-	): A =>
-		[row[first], row[second]].every((id) => id === null || ids.has(id as string))
-			? row
-			: { ...row, [first]: null, [second]: null };
 	for (const store of PORTABLE_SOURCE_STORES) {
 		if (store === 'households') continue;
 		// Household rows require a readable household, not merely a cached membership.
 		repairStore(store, (row) =>
-			'householdId' in row && !readableHouseholdIds.has(row.householdId as string) ? null : row
+			'householdId' in row && !has(readableHouseholdIds, row.householdId) ? null : row
 		);
 	}
 	// Only rows in review go into an archive. After a reset, the rest comes from the bundled seed.
@@ -174,16 +183,17 @@ const closeRecoverySource = (
 	);
 	repairStore('units', (row) => (baseUnitIds.has(row.baseUnitId) ? row : null));
 	const unitIds = idsWith(seed.GLOBAL_UNIT_SEED, closed.units);
+	const isUnit = (id: string) => unitIds.has(id);
 	repairStore('unitAliases', (row) =>
 		unitIds.has(row.unitId) && unitIds.has(row.baseUnitId) ? row : null
 	);
 	repairStore('foods', (row) =>
-		clearPair(row, 'defaultMeasureUnitId', 'defaultMeasureBaseUnitId', unitIds)
+		clearUnknownPair(row, 'defaultMeasureUnitId', 'defaultMeasureBaseUnitId', isUnit)
 	);
 	const foodIds = idsWith(seed.GLOBAL_FOOD_SEED, closed.foods);
 	repairStore('foodAliases', (row) =>
 		foodIds.has(row.foodId)
-			? clearPair(row, 'defaultMeasureUnitId', 'defaultMeasureBaseUnitId', unitIds)
+			? clearUnknownPair(row, 'defaultMeasureUnitId', 'defaultMeasureBaseUnitId', isUnit)
 			: null
 	);
 	repairStore('foodWeights', (row) =>
@@ -191,54 +201,26 @@ const closeRecoverySource = (
 	);
 	const foodAliasIds = idsWith(seed.GLOBAL_FOOD_ALIAS_SEED, closed.foodAliases);
 	const unitAliasIds = idsWith(seed.GLOBAL_UNIT_ALIAS_SEED, closed.unitAliases);
-	repairStore('userFoodPreferences', (row) => (foodIds.has(row.foodId) ? row : null));
+	const isKnown = (id: string) =>
+		[unitIds, foodIds, unitAliasIds, foodAliasIds].some((ids) => ids.has(id));
+	repairStore('userFoodPreferences', (row) =>
+		foodIds.has(row.foodId) || typeof row.foodName === 'string' ? row : null
+	);
 	for (const store of ['userFoodDisplayPreferences', 'householdFoodDisplayPreferences'] as const) {
-		repairStore(store, (row) => {
-			if (!foodIds.has(row.foodId)) return null;
-			const next = clearPair(row, 'preferredMeasureUnitId', 'preferredMeasureBaseUnitId', unitIds);
-			return has(foodAliasIds, next.preferredFoodAliasId)
-				? next
-				: { ...next, preferredFoodAliasId: null };
-		});
+		repairStore(store, (row) => knownFoodDisplay(row, isKnown));
 	}
 	for (const store of ['userUnitDisplayPreferences', 'householdUnitDisplayPreferences'] as const) {
-		repairStore(store, (row) => {
-			if (!unitIds.has(row.baseUnitId) || !unitIds.has(row.preferredUnitId)) return null;
-			return has(unitAliasIds, row.preferredUnitAliasId)
-				? row
-				: { ...row, preferredUnitAliasId: null };
-		});
+		repairStore(store, (row) => knownUnitDisplay(row, isKnown));
 	}
-	const repairContent = <A extends typeof StoredRecipeSchema.Type | typeof StoredMealSchema.Type>(
-		row: A
-	): A => {
-		if (!('ingredients' in row)) return row;
-		const ingredients = row.ingredients.map((ingredient) => {
-			const next = clearPair(ingredient, 'unitId', 'baseUnitId', unitIds);
-			return has(foodIds, next.foodId) ? next : { ...next, foodId: null };
-		});
-		const instructionEvents = row.instructionEvents.filter(
-			(event) => has(unitIds, event.unitId) && has(unitIds, event.baseUnitId)
-		);
-		const nutritionFacts = row.nutritionFacts.map((fact) => {
-			const next = clearPair(fact, 'unitId', 'baseUnitId', unitIds);
-			return next === fact ? fact : { ...next, amount: null, baseAmount: null };
-		});
-		return ingredients.some((item, index) => item !== row.ingredients[index]) ||
-			instructionEvents.length !== row.instructionEvents.length ||
-			nutritionFacts.some((item, index) => item !== row.nutritionFacts[index])
-			? { ...row, ingredients, instructionEvents, nutritionFacts }
-			: row;
-	};
 	closed.recipes = closed.recipes.filter(isRecipeAggregate);
 	repairStore('recipes', (row) => {
-		const next = repairContent(row);
+		const next = unlinkUnknownRows(row, isKnown);
 		return isRecipeAggregate(next) && !has(readableHouseholdIds, next.savedFromHouseholdId)
 			? { ...next, savedFromHouseholdId: null }
 			: next;
 	});
 	closed.meals = closed.meals.filter((row) => isLiveMeal(row) && row.deletedAt === null);
-	repairStore('meals', repairContent);
+	repairStore('meals', (row) => unlinkUnknownRows(row, isKnown));
 	const mealIds = new Set(closed.meals.map((row) => row.id));
 	closed.mealCheckIns = source.mealCheckIns.filter(
 		(row) => mealIds.has(row.mealId ?? '') || row.reporterUserId === exporterId
@@ -312,13 +294,13 @@ export const exportRecoveryArchives = async (
 			workosUserId: exporter.workosUserId,
 			displayName: exporter.displayName,
 			blob: await createPortableArchiveBlob(
-				buildPortableArchive(
-					closeRecoverySource(
+				await buildPortableArchive(
+					(await closeRecoverySource(
 						seed,
 						source,
 						exporter.workosUserId,
 						report
-					) as unknown as PortableSource,
+					)) as unknown as PortableSource,
 					exporter,
 					profiles,
 					{ createdAt }

@@ -1,13 +1,17 @@
 <script lang="ts">
 	import * as m from '$lib/paraglide/messages';
+	import { errorText } from '$lib/readable-error';
 	import { untrack, type ComponentProps } from 'svelte';
 	import { keyboardShortcut } from '$lib/actions/keyboard-shortcut';
 	import UnreadableRecordsNotice from '$lib/components/unreadable-records-notice.svelte';
 	import { createDraftRecipe } from '$lib/menu/recipe-draft.js';
 	import type { MeasurePreferences } from '$lib/taxonomy/preferences.js';
+	import { intoView } from '$lib/components/into-view.js';
+	import NoticeStrip from '$lib/components/notice-strip.svelte';
 	import AddMealDialog from './add-meal-dialog.svelte';
 	import ContinuousSchedule from './continuous-schedule.svelte';
 	import { RecipeEditSheet, type RecipeMenuItem } from '$lib/components/menu/index.js';
+	import type { PictureChoice } from '$lib/menu/menu-types.js';
 	import MealCheckInDialog from './meal-check-in-dialog.svelte';
 	import { MealDrag } from './meal-drag.svelte.js';
 	import MealDragOverlay from './meal-drag-overlay.svelte';
@@ -34,8 +38,11 @@
 		DailyScrollState,
 		HouseholdMember,
 		Meal,
+		MealAddHandler,
+		MealCheckInHandler,
 		MealCheckInPayload,
 		MealDropTarget,
+		MealPickHandler,
 		ScheduleMode
 	} from './schedule-types.js';
 
@@ -54,7 +61,9 @@
 		householdMembers = [],
 		unitPreferences,
 		initialUiState,
+		readOnly = false,
 		error: loadError = null,
+		pictureError = null,
 		unreadable = {},
 		onplanrecipe,
 		onmealchange,
@@ -64,6 +73,7 @@
 		onmealopen,
 		oncreaterecipe,
 		onimporturl,
+		onupload,
 		onloadedrangechange,
 		onuistatechange
 	}: {
@@ -75,8 +85,12 @@
 		householdMembers?: HouseholdMember[];
 		unitPreferences?: MeasurePreferences;
 		initialUiState: ScheduleUiSnapshot;
+		/** The person may look at the plan and open its meals, and change nothing. */
+		readOnly?: boolean;
 		/** A local read or write failure owned by the route, shown in the schedule notice bar. */
 		error?: string | null;
+		/** Why a photo did not reach its recipe, which was saved before the photo was ready. */
+		pictureError?: string | null;
 		/** How many damaged records the route left out of `meals` and `recipes`. */
 		unreadable?: ComponentProps<typeof UnreadableRecordsNotice>;
 		onplanrecipe?: (recipe: RecipeMenuItem, date?: string) => Promise<Meal>;
@@ -87,8 +101,14 @@
 		onmealcheckin?: (payload: MealCheckInPayload) => Promise<Meal>;
 		/** The person opened a meal's preview. */
 		onmealopen?: (meal: Meal) => void;
-		oncreaterecipe?: (recipe: RecipeMenuItem, date?: string) => Promise<Meal>;
+		oncreaterecipe?: (
+			recipe: RecipeMenuItem,
+			picture: PictureChoice,
+			date?: string
+		) => Promise<Meal>;
 		onimporturl?: (url: string, date?: string) => Promise<Meal>;
+		/** Stores a photo for a new recipe and returns the value the recipe keeps for it. */
+		onupload?: (file: File) => Promise<string>;
 		onloadedrangechange?: (range: MealRange) => void;
 		onuistatechange?: (state: ScheduleUiSnapshot) => void | Promise<void>;
 	} = $props();
@@ -259,7 +279,7 @@
 			addMealOpen = false;
 			addMealDate = undefined;
 		} catch (error) {
-			addMealError = error instanceof Error ? error.message : m.menu_could_not_add_that_recipe();
+			addMealError = errorText(error, m.menu_could_not_add_that_recipe());
 		} finally {
 			addMealBusy = false;
 		}
@@ -288,22 +308,14 @@
 		addMealOpen = false;
 		recipeEditorOpen = true;
 	};
-	const saveDraftRecipe = async (recipe: RecipeMenuItem) => {
+	/** Rejects when it could not be saved, so the recipe editor stays open and says why. */
+	const saveDraftRecipe = async (recipe: RecipeMenuItem, picture: PictureChoice) => {
 		if (!oncreaterecipe) return;
-		addMealBusy = true;
-		addMealError = null;
-		try {
-			const meal = await oncreaterecipe(recipe, addMealDate);
-			scheduleMeals = [...scheduleMeals, meal];
-			selectedMealId = meal.id;
-			previewOpen = true;
-			draftRecipe = null;
-		} catch (error) {
-			addMealError = error instanceof Error ? error.message : m.menu_could_not_add_that_recipe();
-			addMealOpen = true;
-		} finally {
-			addMealBusy = false;
-		}
+		const meal = await oncreaterecipe(recipe, picture, addMealDate);
+		scheduleMeals = [...scheduleMeals.filter(({ id }) => id !== meal.id), meal];
+		selectedMealId = meal.id;
+		previewOpen = true;
+		draftRecipe = null;
 	};
 	const importRecipeFromUrl = async (url: string) => {
 		if (!onimporturl) {
@@ -319,7 +331,7 @@
 			previewOpen = true;
 			addMealOpen = false;
 		} catch (error) {
-			addMealError = error instanceof Error ? error.message : 'Could not import that recipe.';
+			addMealError = errorText(error, m.menu_recipe_not_imported());
 		} finally {
 			addMealBusy = false;
 		}
@@ -328,7 +340,7 @@
 	/** Puts the stored meals back on screen after a failed local write and says why. */
 	const rollBackMealWrite = (error: unknown) => {
 		scheduleMeals = [...incomingMeals];
-		mealWriteError = error instanceof Error ? error.message : 'Could not save that meal.';
+		mealWriteError = errorText(error, m.plan_meal_not_saved());
 	};
 	const dropMeal = async (draggedMeal: Meal, target: MealDropTarget) => {
 		const previousById = new Map(scheduleMeals.map((meal) => [meal.id, meal]));
@@ -360,6 +372,12 @@
 		() => scheduleMeals,
 		(meal, target) => void dropMeal(meal, target)
 	);
+	/** The controls that change the plan show only where they get a handler. */
+	const edits = $derived<{
+		onaddmeal?: MealAddHandler;
+		onpick?: MealPickHandler;
+		oncheckin?: MealCheckInHandler;
+	}>(readOnly ? {} : { onaddmeal: createMeal, onpick: drag.start, oncheckin: openMealCheckIn });
 	setScheduleContext({
 		now: () => new Date(),
 		inPage: false,
@@ -368,25 +386,25 @@
 		}
 	});
 
+	/**
+	 * The editor waits for these two and shows a failure itself. Nothing changes on screen before the
+	 * write worked: a new or restored meal would replace what someone typed.
+	 */
 	const saveMealChange = async (meal: Meal) => {
-		const previous = scheduleMeals.find(({ id }) => id === meal.id);
-		replaceMeal(meal);
-		try {
-			await onmealchange?.(meal, previous);
-			mealWriteError = null;
-		} catch (error) {
-			rollBackMealWrite(error);
-		}
+		const stored = incomingMeals;
+		await onmealchange?.(
+			meal,
+			scheduleMeals.find(({ id }) => id === meal.id)
+		);
+		// The stored meals may already hold the change, and then they are newer than this one.
+		if (stored === incomingMeals) replaceMeal(meal);
+		mealWriteError = null;
 	};
 	const removeMeal = async (meal: Meal) => {
+		await onmealdelete?.(meal);
 		scheduleMeals = scheduleMeals.filter(({ id }) => id !== meal.id);
 		selectedMealId = null;
-		try {
-			await onmealdelete?.(meal);
-			mealWriteError = null;
-		} catch (error) {
-			rollBackMealWrite(error);
-		}
+		mealWriteError = null;
 	};
 
 	$effect(() => {
@@ -418,7 +436,7 @@
 			}
 		]
 	}}
-	class="flex h-svh min-w-0 flex-col overflow-hidden bg-background text-foreground"
+	class="flex h-full min-h-[30rem] min-w-0 flex-col overflow-hidden bg-background text-foreground"
 	class:select-none={drag.meal}
 >
 	<ScheduleHeader
@@ -432,8 +450,11 @@
 	/>
 
 	{#if notice}
-		<div class="bg-secondary px-5 py-2.5 text-sm">
-			{notice}
+		<NoticeStrip><p>{notice}</p></NoticeStrip>
+	{/if}
+	{#if pictureError}
+		<div class="shrink-0" {@attach intoView}>
+			<NoticeStrip role="alert"><p>{pictureError}</p></NoticeStrip>
 		</div>
 	{/if}
 	<UnreadableRecordsNotice {...unreadable} />
@@ -449,10 +470,8 @@
 				draggingMealId={drag.meal?.id}
 				draggedMeal={drag.meal}
 				dropTarget={drag.target}
-				onaddmeal={createMeal}
-				onpick={drag.start}
+				{...edits}
 				onselect={previewMeal}
-				oncheckin={openMealCheckIn}
 				onscrollstatechange={updateDailyScroll}
 				onloadedrangechange={updateRenderedMealRange}
 			/>
@@ -466,10 +485,8 @@
 				draggingMealId={drag.meal?.id}
 				draggedMeal={drag.meal}
 				dropTarget={drag.target}
-				onaddmeal={createMeal}
-				onpick={drag.start}
+				{...edits}
 				onselect={previewMeal}
-				oncheckin={openMealCheckIn}
 				onanchordatechange={updateVisibleAnchor}
 				onloadedrangechange={updateRenderedMealRange}
 			/>
@@ -481,10 +498,8 @@
 				draggingMealId={drag.meal?.id}
 				draggedMeal={drag.meal}
 				dropTarget={drag.target}
-				onaddmeal={createMeal}
-				onpick={drag.start}
+				{...edits}
 				onselect={previewMeal}
-				oncheckin={openMealCheckIn}
 				onselectdate={openDay}
 				onanchordatechange={updateVisibleAnchor}
 				onloadedrangechange={updateRenderedMealRange}
@@ -497,14 +512,13 @@
 		draggingMealId={drag.meal?.id}
 		draggedMeal={drag.meal}
 		dropTarget={drag.target}
-		onaddmeal={createMeal}
-		onpick={drag.start}
+		onaddmeal={edits.onaddmeal}
+		onpick={edits.onpick}
 		onselect={previewMeal}
 	/>
 	<MealDragOverlay {drag} />
 	<AddMealDialog
 		bind:open={addMealOpen}
-		date={addMealDate}
 		{recipes}
 		busy={addMealBusy}
 		error={addMealError}
@@ -512,14 +526,20 @@
 		onnewrecipe={createRecipeFromTitle}
 		onurl={importRecipeFromUrl}
 	/>
-	<RecipeEditSheet bind:open={recipeEditorOpen} recipe={draftRecipe} onsaved={saveDraftRecipe} />
+	<RecipeEditSheet
+		bind:open={recipeEditorOpen}
+		recipe={draftRecipe}
+		onsaved={saveDraftRecipe}
+		{onupload}
+	/>
 	<MealPreviewDialog
 		bind:open={previewOpen}
 		meal={selectedMeal}
 		{householdMembers}
 		{unitPreferences}
-		onmealchange={(meal) => void saveMealChange(meal)}
-		onmealdelete={(meal) => void removeMeal(meal)}
+		{weekStartsOn}
+		onmealchange={readOnly ? undefined : saveMealChange}
+		onmealdelete={readOnly ? undefined : removeMeal}
 	/>
 	<MealCheckInDialog
 		bind:open={checkInOpen}

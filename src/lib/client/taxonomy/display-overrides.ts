@@ -63,7 +63,24 @@ export type SaveHouseholdDisplayOverridesInput = {
 const TaxonomyOptionSchema = Schema.Struct({
 	value: Schema.String,
 	label: Schema.String,
-	keywords: Schema.optional(Schema.Array(Schema.String))
+	keywords: Schema.optional(Schema.Array(Schema.String)),
+	of: Schema.optional(Schema.String)
+});
+
+export const UnitOptionsSchema = Schema.Struct({
+	weightPresetOptions: Schema.Array(TaxonomyOptionSchema),
+	volumePresetOptions: Schema.Array(TaxonomyOptionSchema),
+	temperaturePresetOptions: Schema.Array(TaxonomyOptionSchema),
+	baseUnitOptions: Schema.Array(TaxonomyOptionSchema),
+	unitAliasOptions: Schema.Array(TaxonomyOptionSchema),
+	measureUnitOptions: Schema.Array(TaxonomyOptionSchema),
+	ingredientUnitOptions: Schema.Array(TaxonomyOptionSchema),
+	sizeUnitOptions: Schema.Array(TaxonomyOptionSchema)
+});
+
+export const FoodOptionsSchema = Schema.Struct({
+	foodOptions: Schema.Array(TaxonomyOptionSchema),
+	foodAliasOptions: Schema.Array(TaxonomyOptionSchema)
 });
 
 const DisplayOverrideRowsSchema = Schema.Struct({
@@ -85,19 +102,7 @@ const DisplayOverrideRowsSchema = Schema.Struct({
 
 const HouseholdTaxonomyEditorViewSchema = Schema.Struct({
 	displayOverrideRows: DisplayOverrideRowsSchema,
-	unitOptions: Schema.Struct({
-		weightPresetOptions: Schema.Array(TaxonomyOptionSchema),
-		volumePresetOptions: Schema.Array(TaxonomyOptionSchema),
-		temperaturePresetOptions: Schema.Array(TaxonomyOptionSchema),
-		baseUnitOptions: Schema.Array(TaxonomyOptionSchema),
-		unitAliasOptions: Schema.Array(TaxonomyOptionSchema),
-		measureUnitOptions: Schema.Array(TaxonomyOptionSchema)
-	})
-});
-
-const FoodOptionsSchema = Schema.Struct({
-	foodOptions: Schema.Array(TaxonomyOptionSchema),
-	foodAliasOptions: Schema.Array(TaxonomyOptionSchema)
+	unitOptions: UnitOptionsSchema
 });
 
 export const emptyHouseholdTaxonomyEditorView = (): HouseholdTaxonomyEditorView => ({
@@ -108,7 +113,9 @@ export const emptyHouseholdTaxonomyEditorView = (): HouseholdTaxonomyEditorView 
 		temperaturePresetOptions: [],
 		baseUnitOptions: [],
 		unitAliasOptions: [],
-		measureUnitOptions: []
+		measureUnitOptions: [],
+		ingredientUnitOptions: [],
+		sizeUnitOptions: []
 	}
 });
 
@@ -225,7 +232,11 @@ export const createFoodOptionsLiveQuery = (
 		query: () => loadFoodOptions(database, params)
 	});
 
-/** The usable catalog alias this text names, preferring one in production over one in review. */
+/**
+ * The usable catalog alias this text names, preferring the household's language, then one in
+ * production over one in review. A saved name can be in another language. That one must be found too,
+ * or saving would submit the text as a new name and share one the household keeps.
+ */
 const findAlias = <T extends UnitAlias | FoodAlias>(
 	rows: readonly T[],
 	alias: string,
@@ -233,16 +244,15 @@ const findAlias = <T extends UnitAlias | FoodAlias>(
 ): T | undefined => {
 	const localeSet = new Set(localeFallbacks(locale));
 	const matches = rows.filter(
-		(row) =>
-			row.sourceDomain === null &&
-			localeSet.has(row.locale) &&
-			normalizedAlias(row.alias) === normalizedAlias(alias)
+		(row) => row.sourceDomain === null && normalizedAlias(row.alias) === normalizedAlias(alias)
 	);
+	const spoken = matches.filter((row) => localeSet.has(row.locale));
+	const candidates = spoken.length > 0 ? spoken : matches;
 	return (
 		bestLocaleRow(
-			matches.filter(({ status }) => status === 'in_production'),
+			candidates.filter(({ status }) => status === 'in_production'),
 			locale
-		) ?? bestLocaleRow(matches, locale)
+		) ?? bestLocaleRow(candidates, locale)
 	);
 };
 
@@ -266,6 +276,8 @@ const saveUnitFamily = async (
 		baseUnitId: string;
 		entered: readonly string[];
 		shown: readonly string[];
+		/** Every unit name the household can use. */
+		names: readonly UnitAlias[];
 	}
 ): Promise<void> => {
 	if (sameNames(params.entered, params.shown)) return;
@@ -282,10 +294,7 @@ const saveUnitFamily = async (
 			active(saved).map(({ preferredUnitAliasId }) => preferredUnitAliasId ?? '')
 		)
 	).filter((row) => row !== undefined);
-	const usable = await usableInHousehold(database, params);
-	const inFamily = usable(await database.unitAliases.toArray()).filter(
-		(row) => row.baseUnitId === baseUnitId
-	);
+	const inFamily = params.names.filter((row) => row.baseUnitId === baseUnitId);
 
 	const kept = new Set<string>();
 	for (const name of params.entered) {
@@ -408,7 +417,8 @@ export const saveHouseholdDisplayOverrides = async (
 			!shown.ingredientOverrides.some(
 				(saved) =>
 					saved.baseFood === row.baseFood &&
-					saved.preferredFoodAlias === row.preferredFoodAlias &&
+					// Until a saved name is installed, the form has nothing to show for it.
+					['', saved.preferredFoodAlias].includes(row.preferredFoodAlias) &&
 					saved.preferredMeasureUnit === row.preferredMeasureUnit
 			)
 	);
@@ -453,10 +463,13 @@ export const saveHouseholdDisplayOverrides = async (
 		(row) => row.baseUnit
 	);
 	const enteredUnits = Map.groupBy([...presetRows, ...unitRows], (row) => row.baseUnit);
+	const usable = await usableInHousehold(context.database, params);
+	const names = usable(await context.database.unitAliases.toArray());
 	for (const [baseUnitId, rows] of enteredUnits) {
 		await saveUnitFamily(context, {
 			...params,
 			baseUnitId,
+			names,
 			entered: rows.map((row) => row.preferredUnitAlias),
 			shown: (shownUnits.get(baseUnitId) ?? []).flatMap((row) => row.preferredUnitAlias ?? [])
 		});

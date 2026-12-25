@@ -7,6 +7,7 @@
 	let {
 		mcpKeys,
 		mcpKeysBusy,
+		failed,
 		rerollingMcpKeyId,
 		revokingMcpKeyId,
 		loadMcpKeys,
@@ -16,6 +17,8 @@
 	}: {
 		mcpKeys: McpKey[];
 		mcpKeysBusy: boolean;
+		/** An error stands below the list, so an empty list says nothing about which agents there are. */
+		failed: boolean;
 		rerollingMcpKeyId: string | null;
 		revokingMcpKeyId: string | null;
 		loadMcpKeys: (force?: boolean) => void | Promise<void>;
@@ -25,36 +28,26 @@
 	} = $props();
 </script>
 
-<div class="grid gap-2">
-	<div class="flex items-start justify-between gap-3">
-		<div>
-			<p class="text-xs font-medium">{m.settings_mcp_keys()}</p>
-			<p class="text-xs text-muted-foreground">
-				{m.settings_use_mcp_keys_in_clients_like_claude_desktop_()}
-			</p>
-		</div>
-		<Button size="sm" onclick={openCreateForm}>{m.settings_create_mcp_key()}</Button>
-	</div>
-	{#if mcpKeysBusy}
-		<p class="text-xs text-muted-foreground">{m.settings_loading_mcp_keys()}</p>
-	{:else if mcpKeys.length === 0}
-		<p class="text-xs text-muted-foreground">{m.settings_no_mcp_keys_yet()}</p>
-	{:else}
-		<ul class="divide-y rounded-md border border-border">
-			{#each mcpKeys as key (key.id)}
-				<McpKeyListItem
-					keyRecord={key}
-					{rerollingMcpKeyId}
-					{revokingMcpKeyId}
-					{rerollMcpAccessKey}
-					{confirmRevokeMcpKey}
-				/>
-			{/each}
-		</ul>
-	{/if}
-	<div class="flex justify-end">
-		<Button variant="ghost" size="sm" disabled={mcpKeysBusy} onclick={() => loadMcpKeys(true)}>
-			{m.settings_refresh()}
-		</Button>
-	</div>
+{#if mcpKeysBusy && mcpKeys.length === 0}
+	<p class="text-muted-foreground">{m.settings_loading_mcp_keys()}</p>
+{:else if mcpKeys.length === 0}
+	{#if !failed}<p class="text-muted-foreground">{m.settings_no_connected_agents()}</p>{/if}
+{:else}
+	<ul class="grid gap-4">
+		{#each mcpKeys as key (key.id)}
+			<McpKeyListItem
+				keyRecord={key}
+				{rerollingMcpKeyId}
+				{revokingMcpKeyId}
+				{rerollMcpAccessKey}
+				{confirmRevokeMcpKey}
+			/>
+		{/each}
+	</ul>
+{/if}
+<div class="flex flex-wrap gap-2">
+	<Button variant="secondary" onclick={openCreateForm}>{m.settings_create_mcp_key()}</Button>
+	<Button variant="ghost" disabled={mcpKeysBusy} onclick={() => loadMcpKeys(true)}>
+		{m.settings_refresh()}
+	</Button>
 </div>

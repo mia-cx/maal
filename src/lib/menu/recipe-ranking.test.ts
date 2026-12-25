@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { rankRecipesByRelevance, rankRecipeWindow } from './recipe-ranking';
 import type { RecipeMenuItem } from '$lib/menu/menu-types';
 
@@ -40,6 +40,23 @@ describe('recipe ranking', () => {
 		);
 
 		expect(ranked.map((item) => item.title)).toEqual(['Taco night']);
+	});
+
+	it('keeps the order when a longer window follows, also of recipes that score the same', () => {
+		const recipes = ['E', 'D', 'C', 'B', 'A', 'A'].map((title, index) =>
+			recipe({ id: `${title}${index}`, title, timesCooked: 1, lastCookedAt: '2026-08-20' })
+		);
+		// The clock ticks while a slow computer is ranking.
+		let now = Date.parse('2026-08-22');
+		vi.spyOn(Date, 'now').mockImplementation(() => (now += 1));
+		try {
+			const ids = (limit: number) =>
+				rankRecipeWindow(recipes, '', limit).recipes.map(({ id }) => id);
+			expect(ids(6)).toEqual(['A4', 'A5', 'B3', 'C2', 'D1', 'E0']);
+			for (const limit of [1, 2, 3, 4, 5]) expect(ids(limit)).toEqual(ids(6).slice(0, limit));
+		} finally {
+			vi.mocked(Date.now).mockRestore();
+		}
 	});
 
 	it('returns the same leading results and match count from a bounded window', () => {

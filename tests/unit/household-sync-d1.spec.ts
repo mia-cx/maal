@@ -1,7 +1,7 @@
 import { Schema } from 'effect';
 import { Miniflare } from 'miniflare';
 import { uuidv7 } from 'uuidv7';
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { CURRENT_SCHEMA_VERSION } from '$lib/domain/contracts/versions.js';
 import { HouseholdSchema } from '$lib/domain/household/contracts.js';
@@ -14,9 +14,14 @@ import {
 	pushHouseholdSync
 } from '$lib/server/sync/index.js';
 import type { LiveWorkOSMembership } from '$lib/server/auth-slots/adapter.js';
+import { authenticateSyncSlot } from '$lib/server/sync/auth.js';
+import { handleUserSyncRequest } from '$lib/server/sync/http.js';
 import type { HouseholdSyncMutation } from '$lib/sync/household-contracts.js';
 import { commitBetweenReads } from './d1-interleave.js';
-import { applyD1Migrations, readD1MigrationFiles } from './d1-test-migrations.js';
+import { D1_TEST_WORKER, applyD1Migrations, readD1MigrationFiles } from './d1-test-migrations.js';
+
+// Signing in needs WorkOS. Everything after it runs for real.
+vi.mock('$lib/server/sync/auth.js', () => ({ authenticateSyncSlot: vi.fn() }));
 
 const householdId = 'org_family';
 const aliceId = 'user_alice';
@@ -36,13 +41,7 @@ const liveMembership = (overrides: Partial<LiveWorkOSMembership> = {}): LiveWork
 });
 
 beforeEach(async () => {
-	miniflare = new Miniflare({
-		modules: true,
-		script: 'export default { fetch() { return new Response("ok") } }',
-		compatibilityDate: '2026-07-15',
-		compatibilityFlags: ['nodejs_compat'],
-		d1Databases: ['DB']
-	});
+	miniflare = new Miniflare(D1_TEST_WORKER);
 	database = await miniflare.getD1Database('DB');
 	await applyD1Migrations(database, await readD1MigrationFiles());
 	await database
@@ -168,6 +167,98 @@ const mealMutation = (
 });
 
 describe('D1 household sync', () => {
+	test('a member who plans meals but cannot manage the household can keep a food in it', async () => {
+		const permissions = ['meals:read', 'meals:write'] as const;
+		await database.batch([
+			database
+				.prepare('UPDATE household_memberships SET permissions = ?')
+				.bind(JSON.stringify(permissions)),
+			database.prepare(
+				"UPDATE billing_subscriptions SET current_period_end = '2099-01-01T00:00:00.000Z'"
+			)
+		]);
+		vi.mocked(authenticateSyncSlot).mockResolvedValue({
+			authSlotId: 'slot',
+			workosUserId: aliceId,
+			activeOrganizationIds: [householdId],
+			activeMemberships: [liveMembership({ permissions })]
+		});
+		const mutation = (entityKind: string, aggregate: { readonly id: string }) => ({
+			schemaVersion: CURRENT_SCHEMA_VERSION,
+			mutationId: uuidv7(),
+			originDeviceId: deviceId,
+			entityKind,
+			entityId: aggregate.id,
+			conflictGroups: ['row'],
+			operation: 'upsert',
+			occurredAt: timestamp,
+			aggregate
+		});
+		const push = async (...mutations: unknown[]) => {
+			const response = await handleUserSyncRequest(
+				{
+					cookies: {} as never,
+					params: {},
+					platform: { env: { DB: database } } as never,
+					request: new Request('https://maal.test/sync/push', {
+						method: 'POST',
+						body: JSON.stringify({
+							protocolVersion: 1,
+							deviceId,
+							audience: { kind: 'household', id: householdId },
+							baseCursor: null,
+							mutations
+						})
+					})
+				},
+				'push'
+			);
+			return { status: response.status, body: await response.json() };
+		};
+		const common = {
+			schemaVersion: CURRENT_SCHEMA_VERSION,
+			revision: 0,
+			createdAt: timestamp,
+			updatedAt: timestamp,
+			deletedAt: null,
+			conflictClocks: {},
+			householdId
+		};
+		const food = {
+			...common,
+			id: uuidv7(),
+			status: 'in_review',
+			source: 'community',
+			submittedByUserId: null,
+			correctsId: null,
+			mergedIntoId: null,
+			defaultMeasureUnitId: null,
+			defaultMeasureBaseUnitId: null
+		};
+
+		await expect(
+			push(mutation('food', food), mealMutation(uuidv7(), uuidv7(), timestamp))
+		).resolves.toMatchObject({
+			status: 200,
+			body: { receipts: [{ status: 'accepted' }, { status: 'accepted' }] }
+		});
+		// Household settings still take someone who manages the household.
+		await expect(
+			push(
+				mutation('householdAppliance', {
+					...common,
+					id: uuidv7(),
+					appliance: 'oven',
+					available: true,
+					notes: null
+				} as { readonly id: string })
+			)
+		).resolves.toMatchObject({
+			status: 403,
+			body: { error: { code: 'household_permission_required' } }
+		});
+	});
+
 	test.each(['households:write', 'household:manage'])(
 		'expands stored %s without bypassing live permission checks',
 		async (storedPermission) => {

@@ -23,7 +23,7 @@ const optionalNumberFields = [
 	'instructionConfidence',
 	'timesCooked',
 	'plannedCount',
-	'averageActualMinutes',
+	'ownCookTimeMinutes',
 	'ingredientCount'
 ] as const;
 

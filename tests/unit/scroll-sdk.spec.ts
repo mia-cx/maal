@@ -146,6 +146,28 @@ describe('retargetable scrolling and inertia', () => {
 		expect(settled).toHaveBeenCalledTimes(1);
 	});
 
+	test('an animation ends where the browser rounds positions to whole pixels', () => {
+		const frames = installAnimationFrames();
+		let left = 0;
+		const element = Object.defineProperty(scroller(), 'scrollLeft', {
+			get: () => left,
+			set: (position: number) => (left = Math.floor(position))
+		});
+		const settled = vi.fn();
+		const controller = createRetargetableScroll({
+			axis: 'x',
+			getElement: () => element,
+			onSettle: settled
+		});
+
+		controller.scrollTo(161.9, 'animated');
+		for (let time = 16; frames.pending > 0 && time < 5_000; time += 16) frames.flush(time);
+
+		expect(frames.pending).toBe(0);
+		expect(element.scrollLeft).toBe(161);
+		expect(settled).toHaveBeenCalledTimes(1);
+	});
+
 	test('decays inertia until the snap threshold and can be cancelled', () => {
 		const frames = installAnimationFrames();
 		const element = scroller();

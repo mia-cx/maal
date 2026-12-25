@@ -27,8 +27,24 @@ export type UserSyncEntityKind = typeof UserSyncEntityKindSchema.Type;
 /** Rejects a push that would rewrite or delete a recipe version, which is immutable (spec §8.7). */
 export const RECIPE_VERSION_IMMUTABLE = 'recipe_version_immutable' as const;
 
-/** Rejects a version of a recipe another user owns, which would change their meals (spec §8.7). */
+/** Rejects a recipe or version whose recipe belongs to another user (spec §8.1, §8.7). */
 export const RECIPE_NOT_OWNED = 'recipe_not_owned' as const;
+
+/** Rejects a recipe, version, or meal that gives two of its lines or other parts one ID (spec §8.1). */
+export const PART_ID_REPEATED = 'part_id_repeated' as const;
+
+/**
+ * Rejects a record that names something D1 doesn't have, such as an alias of an unknown food. It says
+ * the same about what the writer may not know of. Nothing remembers this answer: the device sends the
+ * record again while what it names may still arrive (spec §8.6).
+ */
+export const REFERENCE_MISSING = 'reference_missing' as const;
+
+/** Rejects a record that D1 will never take as it is (spec §8.6). */
+export const RECORD_NOT_STORABLE = 'record_not_storable' as const;
+
+/** Rejects a record whose stored row belongs to someone else, or to another household (spec §8.1). */
+export const RECORD_NOT_OWNED = 'record_not_owned' as const;
 
 /**
  * Rejects a push of a shared food, unit, alias, or weight that is not the writer's own row in
@@ -68,14 +84,22 @@ export const PushRequestSchema = Schema.Struct({
 });
 export type PushRequest = typeof PushRequestSchema.Type;
 
+/**
+ * The ID the server holds the record under, when that isn't the one that was sent: another device
+ * made the same thing first (spec §8.2).
+ */
+const StoredIdField = { storedEntityId: Schema.optional(DomainIdSchema) };
+
 export const MutationReceiptSchema = Schema.Union(
 	Schema.Struct({
+		...StoredIdField,
 		mutationId: DomainIdSchema,
 		status: Schema.Literal('accepted', 'duplicate'),
 		sequence: CursorSchema,
 		resultingRevision: Schema.NonNegativeInt
 	}),
 	Schema.Struct({
+		...StoredIdField,
 		mutationId: DomainIdSchema,
 		status: Schema.Literal('rejected'),
 		sequence: Schema.Null,

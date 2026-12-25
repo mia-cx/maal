@@ -29,6 +29,7 @@ import {
 	PullResponseSchema,
 	SyncBootstrapRequired,
 	SyncCapabilityDenied,
+	SyncPermissionDenied,
 	SyncTransportError,
 	SyncUnauthenticated,
 	type BackfillRequest,
@@ -1089,6 +1090,7 @@ const unitDraft = (id: string, label = 'cup') => ({
 	status: 'in_review' as const,
 	source: 'community' as const,
 	submittedByUserId: userId,
+	householdId: null,
 	correctsId: null,
 	unitId: 'grams',
 	baseUnitId: 'grams',
@@ -1534,6 +1536,71 @@ describe('user sync scheduling', () => {
 		}
 	});
 
+	test('someone who may only read their household keeps syncing after a refused upload', async () => {
+		const database = await openDatabase();
+		await seedPaidProfile(database);
+		await database.memberships.update('membership_alice', { permissions: ['meals:read'] });
+		const row = userUnit();
+		await database.unitAliases.put(row);
+		await database.outbox.put({
+			mutationId: uuidv7(),
+			authSlotId,
+			scopeKind: 'user',
+			scopeId: userId,
+			status: 'pending',
+			occurredAt: timestamp,
+			aggregateId: row.id,
+			entityKind: 'unitAlias',
+			conflictGroup: 'row',
+			operation: 'upsert',
+			originDeviceId: uuidv7(),
+			payload: {},
+			nextAttemptAt: timestamp,
+			attempts: 0
+		});
+		let refusing = true;
+		let clock = Date.parse(timestamp);
+		const transport: UserSyncTransport = {
+			...noOpTransport(),
+			push: async (_slot, { mutations }) => {
+				if (refusing) {
+					throw new SyncPermissionDenied({ code: 'recipes_permission_required', message: 'no' });
+				}
+				return {
+					protocolVersion: 1,
+					receipts: mutations.map(({ mutationId }) => ({
+						mutationId,
+						status: 'accepted' as const,
+						sequence: 1,
+						resultingRevision: 1
+					})),
+					committedThrough: 1
+				};
+			}
+		};
+		const pull = vi.spyOn(transport, 'pull');
+		const coordinator = createUserSyncCoordinator({
+			database,
+			authSlotId,
+			workosUserId: userId,
+			transport,
+			environment: environment(),
+			now: () => new Date(clock)
+		});
+
+		await expect(coordinator.syncNow()).rejects.toMatchObject({ _tag: 'SyncPermissionDenied' });
+		// Nothing about the plan or the membership changed. Their other devices still reach this one.
+		clock += 60_000;
+		await expect(coordinator.syncNow()).rejects.toMatchObject({ _tag: 'SyncPermissionDenied' });
+		expect(pull).toHaveBeenCalledTimes(2);
+
+		refusing = false;
+		clock += 60_000;
+		await expect(coordinator.syncNow()).resolves.toBe('complete');
+		const statuses = (await database.outbox.toArray()).map(({ status }) => status);
+		expect(statuses).toEqual(['acknowledged']);
+	});
+
 	test('resumes after a plan denial clears, and leaves other households alone', async () => {
 		vi.stubGlobal('navigator', { onLine: true });
 		const database = await openDatabase();
@@ -1844,14 +1911,13 @@ describe('device backfill budget', () => {
 		expect(backfills.map(({ audience }) => audience.id)).toEqual([userId]);
 	});
 
-	test('a recipe uploads with the foods its lines were linked to after the save', async () => {
-		const database = await openDatabase();
-		await seedPaidProfile(database);
-		await createRecipeFromEditor(
+	/** Saves a recipe with one line, for 2 cups of `item`. */
+	const saveRecipeOf = async (database: MaalDatabase, item: string) =>
+		createRecipeFromEditor(
 			database,
 			{ authSlotId, ownerUserId: userId, originDeviceId: await deviceIdOf(database) },
 			{
-				title: 'Bread',
+				title: `Something with ${item}`,
 				description: null,
 				imageUrl: null,
 				sourceUrl: null,
@@ -1862,10 +1928,52 @@ describe('device backfill budget', () => {
 				prepTimeMinutes: null,
 				cookTimeMinutes: null,
 				yield: null,
-				ingredients: [{ id: null, amount: '2', unit: 'cups', item: 'flour' }],
+				ingredients: [{ id: null, amount: '2', unit: 'cups', item }],
 				instructions: []
 			}
 		);
+
+	test('a recipe saved during an upload goes out in the next batch with its foods', async () => {
+		const database = await openDatabase();
+		await seedPaidProfile(database);
+		await saveRecipeOf(database, 'flour');
+		// Reading the food names takes longer than the next batch does, as on a phone.
+		const readNames = database.foodAliases.toArray.bind(database.foodAliases);
+		vi.spyOn(database.foodAliases, 'toArray').mockImplementation((() =>
+			Dexie.Promise.resolve(new Promise((resolve) => setTimeout(resolve, 100))).then(() =>
+				readNames()
+			)) as typeof database.foodAliases.toArray);
+		const pushes: PushRequest[] = [];
+		const coordinator = createUserSyncCoordinator({
+			database,
+			authSlotId,
+			workosUserId: userId,
+			transport: {
+				...noOpTransport(),
+				push: async (_slot, request) => {
+					pushes.push(request);
+					if (pushes.length === 1) await saveRecipeOf(database, 'sugar');
+					return { protocolVersion: 1, receipts: [], committedThrough: 0 };
+				}
+			},
+			environment: environment()
+		});
+
+		await expect(coordinator.syncNow()).resolves.toBe('complete');
+
+		const recipes = pushes
+			.flatMap(({ mutations }) => mutations)
+			.filter(({ entityKind }) => entityKind === 'recipe');
+		expect(recipes.map(({ aggregate }) => aggregate)).toMatchObject([
+			{ ingredients: [{ foodId: 'flour' }] },
+			{ ingredients: [{ foodId: 'sugar' }] }
+		]);
+	});
+
+	test('a recipe uploads with the foods its lines were linked to after the save', async () => {
+		const database = await openDatabase();
+		await seedPaidProfile(database);
+		await saveRecipeOf(database, 'flour');
 		const pushes: PushRequest[] = [];
 		const coordinator = createUserSyncCoordinator({
 			database,

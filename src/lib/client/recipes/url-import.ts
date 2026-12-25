@@ -11,6 +11,7 @@ import {
 import type { RecipeMenuItem } from '$lib/menu/menu-types.js';
 import { mergeEditorIntoImportedCandidate } from '$lib/menu/recipe-local-adapter.js';
 import * as m from '$lib/paraglide/messages';
+import { ReadableError } from '$lib/readable-error.js';
 import { createRecipeReader } from '$lib/recipes/source-normalization.js';
 import { loadUnitCatalog } from '$lib/client/taxonomy/effective-preferences.js';
 
@@ -33,7 +34,7 @@ const failureCopy = {
 export type RecipeUrlImportFailure = keyof typeof failureCopy;
 
 /** A URL import failure whose message is the localized copy the editor shows. */
-export class RecipeUrlImportError extends Error {
+export class RecipeUrlImportError extends ReadableError {
 	constructor(readonly reason: RecipeUrlImportFailure) {
 		super(failureCopy[reason]());
 	}
@@ -147,7 +148,7 @@ export const confirmUrlImport = async (
 	const edited = mergeEditorIntoImportedCandidate(
 		candidate,
 		recipe,
-		await loadUnitCatalog(database, context.ownerUserId)
+		await loadUnitCatalog(database, context.ownerUserId, recipe.ingredients)
 	);
 	return recipe.id.startsWith('draft-recipe-')
 		? commitImportedRecipeCandidate(database, context, edited)

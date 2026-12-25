@@ -19,6 +19,8 @@ import {
 } from '$lib/client/taxonomy/index.js';
 import { convertInstructionTemperatures } from '$lib/recipes/instruction-temperatures.js';
 
+import { joinHousehold, signIn } from '../fixtures/local-member.js';
+
 const environment = `temperature-preference-${crypto.randomUUID()}`;
 const databases: MaalDatabase[] = [];
 
@@ -36,6 +38,8 @@ test('keeps Fahrenheit through fallback-locale live updates and a fresh database
 	};
 	const database = await openMaalDatabase(environment);
 	databases.push(database);
+	await signIn(database);
+	await joinHousehold(database, params.householdId);
 
 	await expect(
 		database.unitAliases

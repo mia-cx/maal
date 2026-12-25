@@ -1,117 +1,77 @@
 <script lang="ts">
 	import * as m from '$lib/paraglide/messages';
-	import * as Button from '$lib/components/ui/button';
+	import MealPlate from '$lib/components/dashboard/meal-plate.svelte';
+	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
+	import { Textarea } from '$lib/components/ui/textarea';
 	import RecipeImageField from './recipe-image-field.svelte';
 
+	/** What a recipe is: its plate, its name, how long it takes, and how many it feeds. */
 	let {
 		title = $bindable(''),
-		sourceUrl = $bindable(''),
-		sourceSiteName = $bindable(''),
-		sourceAuthorName = $bindable(''),
-		sourcePublisherName = $bindable(''),
-		sourceIsBasedOnUrl = $bindable(''),
 		description = $bindable(''),
 		image = $bindable(''),
 		prepTimeMinutes = $bindable(''),
 		cookTimeMinutes = $bindable(''),
 		recipeYield = $bindable(''),
-		textareaClass,
-		canImportFromUrl,
-		sourceUrlCanImport,
-		importBusy,
-		importError,
-		importSourceUrl
+		onupload
 	}: {
 		title: string;
-		sourceUrl: string;
-		sourceSiteName: string;
-		sourceAuthorName: string;
-		sourcePublisherName: string;
-		sourceIsBasedOnUrl: string;
 		description: string;
 		image: string;
 		prepTimeMinutes: string;
 		cookTimeMinutes: string;
 		recipeYield: string;
-		textareaClass: string;
-		canImportFromUrl: boolean;
-		sourceUrlCanImport: boolean;
-		importBusy: boolean;
-		importError: string | null;
-		importSourceUrl: () => void;
+		/** Stores a photo and returns the value a recipe keeps for it, unless something else was chosen. */
+		onupload?: (file: File) => Promise<string | undefined>;
 	} = $props();
+
+	const pickerId = $props.id();
+	let pickingPicture = $state(false);
 </script>
 
-<div class="grid gap-4">
-	<label class="grid gap-1 text-xs font-medium">
-		{m.menu_title()}
-		<Input bind:value={title} />
-	</label>
+<div class="grid gap-x-8 gap-y-5 sm:grid-cols-[11rem_minmax(0,1fr)]">
+	<div class="grid content-start justify-items-center gap-2">
+		<MealPlate {title} {image} cookMinutes={Number(cookTimeMinutes) || 0} class="w-40" />
+		<Button
+			variant="ghost"
+			size="sm"
+			aria-expanded={pickingPicture}
+			aria-controls={pickerId}
+			onclick={() => (pickingPicture = !pickingPicture)}
+		>
+			{m.menu_change_picture()}
+		</Button>
+	</div>
 
-	<label class="grid gap-1 text-xs font-medium">
-		{m.menu_source_url()}
-		<div class="flex gap-2">
-			<Input bind:value={sourceUrl} />
-			{#if canImportFromUrl}
-				<Button.Root
-					type="button"
-					variant="outline"
-					disabled={!sourceUrlCanImport || importBusy}
-					onclick={importSourceUrl}
-				>
-					{importBusy ? 'Importing…' : 'Import'}
-				</Button.Root>
-			{/if}
+	<div class="grid content-start gap-4">
+		<label class="grid gap-1.5 text-sm font-semibold">
+			{m.menu_title()}
+			<Input bind:value={title} />
+		</label>
+		<div class="grid grid-cols-[repeat(auto-fit,minmax(min(5.5rem,100%),1fr))] gap-2 sm:gap-3">
+			<label class="grid content-end gap-1.5 text-sm font-semibold">
+				{m.menu_prep_minutes()}
+				<Input type="number" min="0" bind:value={prepTimeMinutes} />
+			</label>
+			<label class="grid content-end gap-1.5 text-sm font-semibold">
+				{m.menu_cook_minutes()}
+				<Input type="number" min="0" bind:value={cookTimeMinutes} />
+			</label>
+			<label class="grid content-end gap-1.5 text-sm font-semibold">
+				{m.plan_serves()}
+				<Input type="number" min="1" step="1" bind:value={recipeYield} />
+			</label>
 		</div>
-		{#if canImportFromUrl && sourceUrlCanImport}
-			<span class="text-muted-foreground">
-				{m.menu_import_will_fill_this_sheet_from_schema_org_()}
-			</span>
-		{/if}
-		{#if importError}
-			<span class="text-destructive">{importError}</span>
-		{/if}
-	</label>
-
-	<div class="grid gap-3 sm:grid-cols-2">
-		<label class="grid gap-1 text-xs font-medium">
-			{m.menu_source_site()}
-			<Input bind:value={sourceSiteName} />
-		</label>
-		<label class="grid gap-1 text-xs font-medium">
-			{m.menu_author()}
-			<Input bind:value={sourceAuthorName} />
-		</label>
-		<label class="grid gap-1 text-xs font-medium">
-			{m.menu_publisher()}
-			<Input bind:value={sourcePublisherName} />
-		</label>
-		<label class="grid gap-1 text-xs font-medium">
-			{m.menu_based_on_url()}
-			<Input bind:value={sourceIsBasedOnUrl} />
-		</label>
 	</div>
 
-	<label class="grid gap-1 text-xs font-medium">
+	<!-- Hidden, not gone, so an upload finishes after someone closes it. -->
+	<div id={pickerId} hidden={!pickingPicture} class="sm:col-span-2">
+		<RecipeImageField bind:image {onupload} />
+	</div>
+
+	<label class="grid gap-1.5 text-sm font-semibold sm:col-span-2">
 		{m.menu_description()}
-		<textarea bind:value={description} rows="4" class={textareaClass}></textarea>
+		<Textarea bind:value={description} class="min-h-16" />
 	</label>
-
-	<RecipeImageField bind:image {title} />
-
-	<div class="grid gap-3 sm:grid-cols-3">
-		<label class="grid gap-1 text-xs font-medium">
-			{m.menu_prep_minutes()}
-			<Input type="number" min="0" bind:value={prepTimeMinutes} />
-		</label>
-		<label class="grid gap-1 text-xs font-medium">
-			{m.menu_cook_minutes()}
-			<Input type="number" min="0" bind:value={cookTimeMinutes} />
-		</label>
-		<label class="grid gap-1 text-xs font-medium">
-			{m.menu_yield()}
-			<Input type="number" min="1" step="1" bind:value={recipeYield} />
-		</label>
-	</div>
 </div>

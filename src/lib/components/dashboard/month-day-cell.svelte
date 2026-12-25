@@ -1,7 +1,9 @@
 <script lang="ts">
 	import * as m from '$lib/paraglide/messages';
 	import { getLocale } from '$lib/paraglide/runtime';
+	import { textScale, usualTextSize } from '$lib/components/text-scale.js';
 	import { cn } from '$lib/utils.js';
+	import { dateFormat } from './date-format';
 	import { getScheduleContext } from './schedule-context';
 	import { onMount, tick, untrack } from 'svelte';
 	import { dateKey, isSameMonth, isToday } from './schedule-date';
@@ -52,7 +54,7 @@
 	let lastMeasurementKey = '';
 
 	const schedule = getScheduleContext();
-	const monthName = new Intl.DateTimeFormat(getLocale(), { month: 'short' });
+	const monthName = dateFormat(getLocale(), { month: 'short' });
 	const dayKey = $derived(dateKey(day));
 	const today = $derived(isToday(day, schedule.now()));
 	const isInMonth = $derived(isSameMonth(day, anchorDate));
@@ -78,6 +80,21 @@
 	const addMealOnBlankTarget = (event: MouseEvent) =>
 		handleBlankScheduleTarget(event, dayKey, onaddmeal);
 
+	/** The height of the line that says how many more meals there are (`h-5`). */
+	const overflowLineRem = 1.25;
+
+	/** At most how many meals leave room for that line. It may be one too many, never one too few. */
+	const mealsAboveOverflowLine = (): number => {
+		const { top } = contentElement.getBoundingClientRect();
+		const room = contentElement.clientHeight + 1 - overflowLineRem * usualTextSize * textScale();
+		const cards = [...contentElement.querySelectorAll('[data-meal-card-id]')];
+		return cards.filter((card) => card.getBoundingClientRect().bottom - top <= room).length;
+	};
+
+	/**
+	 * Every change makes the browser lay out the month again, and every day in it does this. So it
+	 * goes to the number that fits in one step, and only then checks.
+	 */
 	const fitVisibleMeals = async () => {
 		const version = ++measureVersion;
 		visibleMealCount = previewSourceMeals.length;
@@ -91,21 +108,30 @@
 			visibleMealCount > 0
 		) {
 			if (compact) visibleMealCount -= 1;
-			else compact = true;
+			else {
+				compact = true;
+				// The preview of a dragged meal takes room too, and goes away when not everything fits.
+				if (visibleMealCount > 1 && previewIndex < 0) visibleMealCount = mealsAboveOverflowLine();
+			}
 			await tick();
 		}
 	};
 
 	onMount(() => {
-		const resizeObserver = new ResizeObserver(() => void fitVisibleMeals());
+		// Its first call is the first fit. It comes after the browser's own layout and before the day
+		// is on screen, so nothing jumps and no extra layout is needed. An empty day has nothing to fit.
+		const resizeObserver = new ResizeObserver(() => {
+			if (previewSourceMeals.length > 0 || previewIndex >= 0) void fitVisibleMeals();
+		});
 		if (sectionElement) resizeObserver.observe(sectionElement);
 		return () => resizeObserver.disconnect();
 	});
 
 	$effect(() => {
 		if (measurementKey === lastMeasurementKey) return;
+		const isFirst = lastMeasurementKey === '';
 		lastMeasurementKey = measurementKey;
-		void fitVisibleMeals();
+		if (!isFirst && (previewSourceMeals.length > 0 || previewIndex >= 0)) void fitVisibleMeals();
 	});
 </script>
 
@@ -167,7 +193,8 @@
 				class="h-5 w-full truncate rounded-md text-center text-xs leading-none font-semibold text-muted-foreground hover:text-foreground @min-[7rem]/day:text-left"
 				onclick={() => onselectdate?.(day)}
 			>
-				+{overflowCount}<span class="sr-only"> more</span>
+				<span aria-hidden="true">+{overflowCount}</span>
+				<span class="sr-only">{m.plan_more_meals({ count: overflowCount })}</span>
 			</button>
 		{/if}
 	</div>

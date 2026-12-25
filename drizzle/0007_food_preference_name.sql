@@ -1,0 +1,1 @@
+ALTER TABLE `user_food_preferences` ADD `food_name` text;

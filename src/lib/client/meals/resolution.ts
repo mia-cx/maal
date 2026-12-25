@@ -1,6 +1,7 @@
 import type { MaalDatabase } from '$lib/client/local/database.js';
-import { decodeRows } from '$lib/client/local/decode-rows.js';
-import { readRecipeVersions } from '$lib/client/recipes/versions.js';
+import { decodeRows, type DecodedRows } from '$lib/client/local/decode-rows.js';
+import type { HouseholdRecord, LocalAggregateRecord } from '$lib/client/local/records.js';
+import { readStoredRecipeVersions } from '$lib/client/recipes/versions.js';
 import { LocalDecodeError } from '$lib/domain/contracts/errors.js';
 import {
 	resolveMeal,
@@ -12,9 +13,14 @@ import {
 	isRecipeFollowingMeal,
 	type LiveMeal,
 	type MealAggregate,
+	type MealCheckIn,
 	type RecipeFollowingMeal
 } from '$lib/domain/meals/schema.js';
-import type { ContentVersion } from '$lib/domain/recipes/versions.js';
+import {
+	RecipeVersionSchema,
+	type ContentVersion,
+	type RecipeVersion
+} from '$lib/domain/recipes/versions.js';
 
 export interface LocalMealResolutionContext extends MealResolutionContext {
 	/**
@@ -31,44 +37,69 @@ export interface LocalMealResolution {
 	readonly unreadableCheckInIds: string[];
 }
 
+/** What a list of meals is shown from, exactly as stored. */
+export interface StoredMealSources {
+	readonly versions: readonly LocalAggregateRecord[];
+	readonly checkIns: readonly LocalAggregateRecord[];
+	readonly households: readonly HouseholdRecord[];
+}
+
+const isId = (value: unknown): value is string => typeof value === 'string';
+
 /**
  * Reads what these meals resolve against on this device: the versions of their recipes, their
  * check-ins, and their households' timezones (spec §5.3). A household follows only its current
  * members' recipes (spec §8.7), so every version of a followed recipe here is one it receives.
  * Inside a live query, the reads make the query re-run when a version arrives, a check-in pins
- * one, or a timezone changes.
+ * one, or a timezone changes. It takes stored meals too, because such a query has to read
+ * everything before it decodes a long list (see `mapInParts`).
  */
-export const loadMealResolution = async (
+export const readMealSources = async (
 	database: MaalDatabase,
-	meals: readonly LiveMeal[]
-): Promise<LocalMealResolution> => {
-	const following = meals.filter(isRecipeFollowingMeal);
-	if (following.length === 0) {
-		return {
-			contextOf: () => ({ versions: [], checkIns: [], timeZone: null, complete: true }),
-			unreadableRecipeIds: [],
-			unreadableCheckInIds: []
-		};
-	}
-	const householdIds = [...new Set(following.map(({ householdId }) => householdId))];
-	const [versions, checkInRows, households] = await Promise.all([
-		readRecipeVersions(
-			database,
-			following.map(({ sourceRecipeId }) => sourceRecipeId)
-		),
+	meals: readonly (LiveMeal | LocalAggregateRecord)[]
+): Promise<StoredMealSources> => {
+	if (meals.length === 0) return { versions: [], checkIns: [], households: [] };
+	const recipeIds = meals.flatMap((meal) =>
+		'followsRecipe' in meal && isId(meal.sourceRecipeId) ? meal.sourceRecipeId : []
+	);
+	const [versions, checkIns, households] = await Promise.all([
+		readStoredRecipeVersions(database, recipeIds),
 		database.mealCheckIns
 			.where('mealId')
-			.anyOf(following.map(({ id }) => id))
+			.anyOf(meals.map(({ id }) => id))
 			.toArray(),
-		database.households.bulkGet(householdIds)
+		database.households.bulkGet([
+			...new Set(meals.map(({ householdId }) => householdId).filter(isId))
+		])
 	]);
-	const checkIns = decodeRows(MealCheckInSchema, checkInRows);
+	return {
+		versions,
+		checkIns,
+		households: households.filter((household) => household !== undefined)
+	};
+};
+
+/** What each of `meals` resolves against, once its sources are decoded. */
+export const mealResolution = (
+	meals: readonly LiveMeal[],
+	households: readonly HouseholdRecord[],
+	versions: DecodedRows<RecipeVersion, LocalAggregateRecord>,
+	checkIns: DecodedRows<MealCheckIn, LocalAggregateRecord>
+): LocalMealResolution => {
+	const following = meals.filter(isRecipeFollowingMeal);
+	const followedRecipes = new Set(following.map(({ sourceRecipeId }) => sourceRecipeId));
+	const followingIds = new Set(following.map(({ id }) => id));
 	const versionsByRecipe = Map.groupBy(versions.decoded, ({ recipeId }) => recipeId);
 	const checkInsByMeal = Map.groupBy(checkIns.decoded, ({ mealId }) => mealId);
-	const damagedRecipes = new Set(versions.damaged.map(({ recipeId }) => String(recipeId)));
-	const damagedMeals = new Set(checkIns.damaged.map(({ mealId }) => String(mealId)));
+	const damagedRecipes = new Set(
+		versions.damaged
+			.map(({ recipeId }) => String(recipeId))
+			.filter((recipeId) => followedRecipes.has(recipeId))
+	);
+	const damagedCheckIns = checkIns.damaged.filter(({ mealId }) => followingIds.has(String(mealId)));
+	const damagedMeals = new Set(damagedCheckIns.map(({ mealId }) => String(mealId)));
 	const timeZones = new Map(
-		householdIds.map((id, index) => [id, households[index]?.timezone ?? null] as const)
+		households.map(({ householdId, timezone }) => [householdId, timezone ?? null] as const)
 	);
 	return {
 		contextOf: (meal) => ({
@@ -78,8 +109,25 @@ export const loadMealResolution = async (
 			complete: !damagedRecipes.has(meal.sourceRecipeId) && !damagedMeals.has(meal.id)
 		}),
 		unreadableRecipeIds: [...damagedRecipes],
-		unreadableCheckInIds: checkIns.damaged.map(({ id }) => id)
+		unreadableCheckInIds: damagedCheckIns.map(({ id }) => id)
 	};
+};
+
+/** Reads and decodes what these meals resolve against. */
+export const loadMealResolution = async (
+	database: MaalDatabase,
+	meals: readonly LiveMeal[]
+): Promise<LocalMealResolution> => {
+	const { versions, checkIns, households } = await readMealSources(
+		database,
+		meals.filter(isRecipeFollowingMeal)
+	);
+	return mealResolution(
+		meals,
+		households,
+		decodeRows(RecipeVersionSchema, versions),
+		decodeRows(MealCheckInSchema, checkIns)
+	);
 };
 
 /** The meal as readers show it, or null while its version is not here or cannot be read. */

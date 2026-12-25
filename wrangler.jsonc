@@ -2,7 +2,7 @@
 	"$schema": "./node_modules/wrangler/config-schema.json",
 	"name": "maal-local",
 	"compatibility_date": "2026-07-15",
-	"compatibility_flags": ["nodejs_compat"],
+	"compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
 	"main": "src/worker.ts",
 	"assets": {
 		"binding": "ASSETS",
@@ -24,11 +24,22 @@
 			"migrations_dir": "drizzle"
 		}
 	],
+	"r2_buckets": [{ "binding": "UGC", "bucket_name": "maal-local-ugc" }],
 	"ratelimits": [
 		{
 			"name": "RECIPE_URL_RATE_LIMIT",
 			"namespace_id": "1001",
 			"simple": { "limit": 10, "period": 60 }
+		},
+		{
+			"name": "MCP_CONNECT_RATE_LIMIT",
+			"namespace_id": "1004",
+			"simple": { "limit": 20, "period": 60 }
+		},
+		{
+			"name": "MCP_TOKEN_RATE_LIMIT",
+			"namespace_id": "1007",
+			"simple": { "limit": 300, "period": 60 }
 		}
 	],
 	"env": {
@@ -45,11 +56,22 @@
 					"migrations_dir": "drizzle"
 				}
 			],
+			"r2_buckets": [{ "binding": "UGC", "bucket_name": "maal-staging-ugc" }],
 			"ratelimits": [
 				{
 					"name": "RECIPE_URL_RATE_LIMIT",
 					"namespace_id": "1002",
 					"simple": { "limit": 10, "period": 60 }
+				},
+				{
+					"name": "MCP_CONNECT_RATE_LIMIT",
+					"namespace_id": "1005",
+					"simple": { "limit": 20, "period": 60 }
+				},
+				{
+					"name": "MCP_TOKEN_RATE_LIMIT",
+					"namespace_id": "1008",
+					"simple": { "limit": 300, "period": 60 }
 				}
 			]
 		},
@@ -68,11 +90,22 @@
 					"migrations_dir": "drizzle"
 				}
 			],
+			"r2_buckets": [{ "binding": "UGC", "bucket_name": "maal-production-ugc" }],
 			"ratelimits": [
 				{
 					"name": "RECIPE_URL_RATE_LIMIT",
 					"namespace_id": "1003",
 					"simple": { "limit": 10, "period": 60 }
+				},
+				{
+					"name": "MCP_CONNECT_RATE_LIMIT",
+					"namespace_id": "1006",
+					"simple": { "limit": 20, "period": 60 }
+				},
+				{
+					"name": "MCP_TOKEN_RATE_LIMIT",
+					"namespace_id": "1009",
+					"simple": { "limit": 300, "period": 60 }
 				}
 			]
 		}

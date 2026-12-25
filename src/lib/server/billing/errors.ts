@@ -1,6 +1,10 @@
-import { json } from '@sveltejs/kit';
+import { isHttpError, json } from '@sveltejs/kit';
+
+import { reportError } from '$lib/server/observability/report-error.js';
 
 export const billingErrorResponse = (cause: unknown): Response => {
+	// SvelteKit answers its own errors, such as the 404 for a malformed slot ID.
+	if (isHttpError(cause)) throw cause;
 	const tag =
 		typeof cause === 'object' && cause !== null && '_tag' in cause && typeof cause._tag === 'string'
 			? cause._tag
@@ -28,6 +32,7 @@ export const billingErrorResponse = (cause: unknown): Response => {
 					: tag === 'BillingConfigurationError' || tag === 'TrialConfigurationError'
 						? 503
 						: 502;
+	if (status >= 500) reportError(cause);
 	return json({ error: { _tag: tag, ...(reason ? { reason } : {}) } }, { status });
 };
 

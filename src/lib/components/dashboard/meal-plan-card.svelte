@@ -3,6 +3,7 @@
 	import ReinstatedBadge from '$lib/components/reinstated-badge.svelte';
 	import { cn } from '$lib/utils.js';
 	import CheckIcon from '@lucide/svelte/icons/check';
+	import { everyMinute } from './every-minute';
 	import { familiarityLabels } from './meal-labels';
 	import MealPlate from './meal-plate.svelte';
 	import { cookMinutes, formatMinutes, mealCanCheckIn, startCookingTime } from './meal-time';
@@ -49,7 +50,10 @@
 
 	const schedule = getScheduleContext();
 
-	let currentDate = $state(schedule.now());
+	const currentDate = $derived.by(() => {
+		everyMinute();
+		return schedule.now();
+	});
 	let pendingPointerId: number | null = null;
 	let dragStarted = false;
 	let suppressClick = false;
@@ -211,17 +215,11 @@
 		oncheckin?.(meal);
 	};
 
-	const selectMealFromKeyboard = (event: KeyboardEvent) => {
-		if (event.target !== event.currentTarget) return;
-		if (event.key !== 'Enter' && event.key !== ' ') return;
-		event.preventDefault();
-		onselect?.(meal);
-	};
-
 	const wrapperClass = $derived(
 		cn(
-			'meal block min-w-0 rounded-2xl text-left select-none',
-			schedule.inPage ? 'touch-manipulation' : 'touch-none',
+			'meal relative block min-w-0 rounded-2xl text-left select-none',
+			// Only a card that can be picked up scrolls the board itself.
+			schedule.inPage || !onpick ? 'touch-manipulation' : 'touch-none',
 			onselect && 'cursor-pointer',
 			hidden && 'opacity-0',
 			schedule.landedMealId === meal.id && 'landed',
@@ -229,13 +227,7 @@
 		)
 	);
 
-	$effect(() => {
-		const interval = setInterval(() => (currentDate = schedule.now()), 60_000);
-		return () => {
-			clearInterval(interval);
-			clearLongPress();
-		};
-	});
+	$effect(() => clearLongPress);
 </script>
 
 {#snippet plate(size: string)}
@@ -245,7 +237,7 @@
 		cookMinutes={cooking}
 		state={plateState}
 		verdict={meal.latestVerdict}
-		class={cn('shrink-0', size)}
+		class={cn('max-w-full shrink-0', size)}
 	/>
 {/snippet}
 
@@ -253,7 +245,7 @@
 	<button
 		type="button"
 		class={cn(
-			'inline-flex h-8 w-fit items-center rounded-full px-3.5 text-[0.8125rem] font-semibold transition-colors',
+			'touch-target relative z-2 inline-flex h-8 w-fit items-center rounded-full px-3.5 text-[0.8125rem] font-semibold transition-colors',
 			hasCheckIn
 				? '-ml-3.5 text-muted-foreground hover:bg-muted hover:text-foreground'
 				: 'bg-[var(--brand-salmon)] text-white hover:bg-[var(--brand-salmon)]/90'
@@ -270,7 +262,7 @@
 		<div
 			class="flex min-w-0 flex-col items-center gap-x-2 @min-[7rem]/day:flex-row @min-[7rem]/day:items-center"
 		>
-			<div class="relative shrink-0">
+			<div class="relative max-w-full shrink-0">
 				{@render plate(solo ? 'w-11 @min-[7rem]/day:w-[3.5rem]' : 'w-7 @min-[7rem]/day:w-9')}
 				{#if showCheckIn}
 					<button
@@ -278,7 +270,7 @@
 						aria-label={checkInLabel}
 						title={checkInLabel}
 						class={cn(
-							'absolute -right-1 bottom-0 size-6 place-items-center rounded-full border-2 border-background transition-colors',
+							'absolute -right-1 bottom-0 z-2 size-[min(1.5rem,6.7vw)] place-items-center rounded-full border-2 border-background transition-colors',
 							hasCheckIn
 								? 'hidden bg-muted @min-[7rem]/day:grid text-muted-foreground hover:text-foreground'
 								: 'grid bg-[var(--brand-salmon)] text-white'
@@ -286,7 +278,7 @@
 						onpointerdown={(event) => event.stopPropagation()}
 						onclick={checkIn}
 					>
-						<CheckIcon class="size-3" strokeWidth={3.5} />
+						<CheckIcon class="size-[min(0.75rem,3.35vw)]" strokeWidth={3.5} />
 					</button>
 				{/if}
 			</div>
@@ -312,9 +304,9 @@
 			</div>
 		</div>
 	{:else if layout === 'feature'}
-		<div class="flex items-center gap-4 sm:gap-7">
+		<div class="flex flex-wrap items-center gap-4 sm:gap-7">
 			{@render plate('w-28 sm:w-44')}
-			<div class="min-w-0 flex-1">
+			<div class="min-w-0 flex-[1_1_10rem]">
 				<p class="meal-title text-xl leading-tight font-bold text-pretty sm:text-2xl">
 					{meal.title}
 				</p>
@@ -342,10 +334,10 @@
 							<dd>{formatMinutes(cooking)}</dd>
 						</div>
 					{/if}
-					{#if meal.familiarity}<div><dd>{familiarityLabels[meal.familiarity]}</dd></div>{/if}
+					{#if meal.familiarity}<div><dd>{familiarityLabels[meal.familiarity]()}</dd></div>{/if}
 				</dl>
 				{#if meal.description}
-					<p class="mt-2 line-clamp-2 max-w-prose text-[0.9375rem] leading-normal">
+					<p class="mt-2 max-w-prose text-[0.9375rem] leading-normal">
 						{meal.description}
 					</p>
 				{/if}
@@ -356,7 +348,7 @@
 		{@render plate('w-[8.25rem]')}
 		<p
 			class={cn(
-				'meal-title mt-2 line-clamp-3 text-base leading-[1.2] font-medium text-pretty',
+				'meal-title mt-2 line-clamp-6 text-base leading-[1.2] font-medium text-pretty',
 				hasCheckIn && 'text-muted-foreground'
 			)}
 		>
@@ -384,23 +376,6 @@
 
 {#if ghost}
 	<div class={wrapperClass}>{@render content()}</div>
-{:else if onselect}
-	<div
-		role="button"
-		tabindex="0"
-		aria-label={m.plan_open_meal({ title: meal.title })}
-		data-meal-card-id={meal.id}
-		data-layout={layout}
-		onpointerdown={startPickupCandidate}
-		onpointermove={maybeStartPickup}
-		onpointerup={releasePointer}
-		onpointercancel={releasePointer}
-		onclick={selectMeal}
-		onkeydown={selectMealFromKeyboard}
-		class={wrapperClass}
-	>
-		{@render content()}
-	</div>
 {:else}
 	<div
 		role="presentation"
@@ -410,8 +385,17 @@
 		onpointermove={maybeStartPickup}
 		onpointerup={releasePointer}
 		onpointercancel={releasePointer}
+		onclick={onselect && selectMeal}
 		class={wrapperClass}
 	>
+		{#if onselect}
+			<!-- Lies over the whole card, under the check-in button, so neither button holds the other. -->
+			<button
+				type="button"
+				aria-label={m.plan_open_meal({ title: meal.title })}
+				class="absolute inset-0 z-1 cursor-pointer rounded-[inherit] select-none"
+			></button>
+		{/if}
 		{@render content()}
 	</div>
 {/if}

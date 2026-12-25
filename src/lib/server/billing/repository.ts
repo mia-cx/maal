@@ -13,6 +13,8 @@ import {
 	stripeEvents
 } from '$lib/server/db/schema/index.js';
 
+import { forgetSavedFrom } from './purge-references.js';
+
 export type BillingSubscriptionRow = typeof billingSubscriptions.$inferSelect;
 export type BillingTrialClaimRow = typeof billingTrialClaims.$inferSelect;
 export type HouseholdDeletionRow = typeof householdDeletionRequests.$inferSelect;
@@ -33,7 +35,9 @@ export interface SubscriptionProjectionWrite {
 	readonly eventCreatedAt: string;
 }
 
-const HOUSEHOLD_PURGE_CLAIM_CODE = 'purge_claimed';
+/** The code of a request that the nightly purge has taken up. */
+export const HOUSEHOLD_PURGE_CLAIM_CODE = 'purge_claimed';
+const PURGE_TAKEN_UP_SQL = `state = 'requested' AND safe_error_code = '${HOUSEHOLD_PURGE_CLAIM_CODE}'`;
 
 const HOUSEHOLD_PURGE_STATEMENTS = [
 	`DELETE FROM meal_instruction_events WHERE rowid IN (
@@ -67,9 +71,10 @@ const HOUSEHOLD_PURGE_STATEMENTS = [
 		'household_appliances',
 		'household_invites',
 		'household_membership_mutation_locks',
-		'household_memberships',
 		'household_food_display_overrides',
 		'household_unit_display_overrides',
+		'food_weights',
+		'unit_aliases',
 		'mcp_key_households',
 		'billing_subscriptions'
 	].map(
@@ -78,6 +83,23 @@ const HOUSEHOLD_PURGE_STATEMENTS = [
 				SELECT rowid FROM ${table} WHERE household_id = ?1 ORDER BY rowid LIMIT ?2
 			)`
 	),
+	// A deleted row takes the rows about it along, which also count. So names go before their food,
+	// a unit before the unit it is based on, and a correction or merged food before what it names.
+	`DELETE FROM food_aliases WHERE rowid IN (
+		SELECT rowid FROM food_aliases WHERE household_id = ?1
+		ORDER BY corrects_id IS NULL, rowid LIMIT ?2
+	)`,
+	`DELETE FROM foods WHERE rowid IN (
+		SELECT rowid FROM foods WHERE household_id = ?1
+		ORDER BY corrects_id IS NULL, merged_into_id IS NULL, rowid LIMIT ?2
+	)`,
+	`DELETE FROM units WHERE rowid IN (
+		SELECT rowid FROM units WHERE household_id = ?1
+		ORDER BY id = base_unit_id, corrects_id IS NULL, rowid LIMIT ?2
+	)`,
+	`DELETE FROM household_memberships WHERE rowid IN (
+		SELECT rowid FROM household_memberships WHERE household_id = ?1 ORDER BY rowid LIMIT ?2
+	)`,
 	...[
 		'sync_mutation_receipts',
 		'sync_changes',
@@ -105,7 +127,8 @@ export const MAX_PURGE_ROWS = 5_000;
 
 /**
  * Runs purge statements in order, each binding `id` and a row limit, until `limit` rows are gone.
- * Fewer deleted rows than `limit` means nothing is left.
+ * Fewer deleted rows than `limit` means nothing is left. D1 also counts what a foreign key deletes or
+ * clears along with a row, so it can be a few more.
  */
 export const deleteInOrder = async (
 	database: D1Database,
@@ -120,7 +143,7 @@ export const deleteInOrder = async (
 			.bind(id, limit - deleted)
 			.run();
 		deleted += result.meta.changes;
-		if (deleted === limit) break;
+		if (deleted >= limit) break;
 	}
 	return deleted;
 };
@@ -576,10 +599,10 @@ export class BillingRepository {
 			await this.database
 				.prepare(
 					`SELECT household_id FROM household_deletion_requests
-					 WHERE state = 'requested' AND safe_error_code = ? AND recoverable_until <= ?
+					 WHERE ${PURGE_TAKEN_UP_SQL} AND recoverable_until <= ?
 					 ORDER BY recoverable_until, household_id LIMIT ?`
 				)
-				.bind(HOUSEHOLD_PURGE_CLAIM_CODE, now, size)
+				.bind(now, size)
 				.all<{ household_id: string }>()
 		).results.map(({ household_id }) => household_id);
 	}
@@ -593,41 +616,32 @@ export class BillingRepository {
 		const claim = await this.database
 			.prepare(
 				`SELECT 1 AS present FROM household_deletion_requests
-				 WHERE household_id = ? AND state = 'requested' AND safe_error_code = ?
-				  AND recoverable_until <= ?`
+				 WHERE household_id = ? AND ${PURGE_TAKEN_UP_SQL} AND recoverable_until <= ?`
 			)
-			.bind(householdId, HOUSEHOLD_PURGE_CLAIM_CODE, purgedAt)
+			.bind(householdId, purgedAt)
 			.first<{ present: number }>();
 		if (!claim) return { complete: false, rowsDeleted: 0 };
+		if (!(await forgetSavedFrom(this.database, householdId))) {
+			return { complete: false, rowsDeleted: 0 };
+		}
 
-		let rowsDeleted = await deleteInOrder(
+		const rowsDeleted = await deleteInOrder(
 			this.database,
 			HOUSEHOLD_PURGE_STATEMENTS,
 			householdId,
 			size
 		);
-		if (rowsDeleted === size) return { complete: false, rowsDeleted };
-
-		const detached = await this.database
-			.prepare(
-				`UPDATE recipes SET saved_from_household_id = NULL WHERE rowid IN (
-				 SELECT rowid FROM recipes WHERE saved_from_household_id = ? ORDER BY rowid LIMIT ?
-				)`
-			)
-			.bind(householdId, size - rowsDeleted)
-			.run();
-		rowsDeleted += detached.meta.changes;
-		if (rowsDeleted === size) return { complete: false, rowsDeleted };
+		if (rowsDeleted >= size) return { complete: false, rowsDeleted };
 
 		await this.database.batch([
 			this.database.prepare('DELETE FROM households WHERE household_id = ?').bind(householdId),
 			this.database
 				.prepare(
 					`UPDATE household_deletion_requests SET state = 'purged', purged_at = ?,
-					 updated_at = ?, safe_error_code = NULL WHERE household_id = ? AND state = 'requested'
-					 AND safe_error_code = ?`
+					 updated_at = ?, safe_error_code = NULL
+					 WHERE household_id = ? AND ${PURGE_TAKEN_UP_SQL}`
 				)
-				.bind(purgedAt, purgedAt, householdId, HOUSEHOLD_PURGE_CLAIM_CODE),
+				.bind(purgedAt, purgedAt, householdId),
 			this.auditStatement({
 				idempotencyKey: `household:${householdId}:purged`,
 				householdId,

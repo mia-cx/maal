@@ -9,8 +9,13 @@ import {
 	StoredMealSchema
 } from '$lib/domain/meals/schema.js';
 import {
+	FoodAliasSchema,
+	FoodSchema,
+	FoodWeightSchema,
 	HouseholdFoodDisplayPreferenceSchema,
-	HouseholdUnitDisplayPreferenceSchema
+	HouseholdUnitDisplayPreferenceSchema,
+	UnitAliasSchema,
+	UnitSchema
 } from '$lib/domain/taxonomy/schema.js';
 
 import type { HouseholdSyncEntityKind } from './household-contracts.js';
@@ -19,26 +24,41 @@ export interface HouseholdSyncEntityDescriptor {
 	readonly store: AggregateStoreName;
 	readonly schema: Schema.Schema.AnyNoContext;
 	readonly conflictGroups: readonly string[];
+	/** As for a personal record: the fields only one record can have the same (spec §8.2). */
+	readonly uniqueKey?: readonly string[];
 }
 
 export const HOUSEHOLD_SYNC_ENTITY_DESCRIPTORS = {
 	household: { store: 'households', schema: HouseholdSchema, conflictGroups: ['settings'] },
+	unit: { store: 'units', schema: UnitSchema, conflictGroups: ['row'] },
+	unitAlias: { store: 'unitAliases', schema: UnitAliasSchema, conflictGroups: ['row'] },
+	food: { store: 'foods', schema: FoodSchema, conflictGroups: ['row'] },
+	foodAlias: { store: 'foodAliases', schema: FoodAliasSchema, conflictGroups: ['row'] },
+	foodWeight: { store: 'foodWeights', schema: FoodWeightSchema, conflictGroups: ['row'] },
 	meal: { store: 'meals', schema: StoredMealSchema, conflictGroups: MEAL_CONFLICT_GROUPS },
-	meal_check_in: { store: 'mealCheckIns', schema: MealCheckInSchema, conflictGroups: ['response'] },
+	meal_check_in: {
+		store: 'mealCheckIns',
+		schema: MealCheckInSchema,
+		conflictGroups: ['response'],
+		uniqueKey: ['mealId', 'reporterUserId']
+	},
 	householdAppliance: {
 		store: 'householdAppliances',
 		schema: HouseholdApplianceSchema,
-		conflictGroups: ['row']
+		conflictGroups: ['row'],
+		uniqueKey: ['householdId', 'appliance']
 	},
 	householdFoodDisplayPreference: {
 		store: 'householdFoodDisplayPreferences',
 		schema: HouseholdFoodDisplayPreferenceSchema,
-		conflictGroups: ['row']
+		conflictGroups: ['row'],
+		uniqueKey: ['householdId', 'foodId', 'locale']
 	},
 	householdUnitDisplayPreference: {
 		store: 'householdUnitDisplayPreferences',
 		schema: HouseholdUnitDisplayPreferenceSchema,
-		conflictGroups: ['row']
+		conflictGroups: ['row'],
+		uniqueKey: ['householdId', 'locale', 'preferredUnitId']
 	}
 } as const satisfies Record<HouseholdSyncEntityKind, HouseholdSyncEntityDescriptor>;
 

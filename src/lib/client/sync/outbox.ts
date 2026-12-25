@@ -1,7 +1,11 @@
 import type { MaalDatabase } from '$lib/client/local/database.js';
 import type { OutboxRecord, OutboxStatus } from '$lib/client/local/records.js';
 import type { ScopeKind } from '$lib/domain/contracts/primitives.js';
-import { SyncTransportError, type MutationReceipt } from '$lib/sync/contracts.js';
+import {
+	REFERENCE_MISSING,
+	SyncTransportError,
+	type MutationReceipt
+} from '$lib/sync/contracts.js';
 
 /** Most coalesced mutations one push request carries. */
 export const PUSH_BATCH_SIZE = 50;
@@ -37,10 +41,41 @@ export const scopeOutbox = (
 		.anyOf(statuses.map((status) => [scopeKind, scopeId, status]))
 		.toArray();
 
+/**
+ * The rows whose auth slot can still send them. The others wait for their profile to sign in again,
+ * and don't count until then. Needs `authSlots` in the surrounding transaction.
+ */
+export const syncableRows = async (
+	database: MaalDatabase,
+	rows: readonly OutboxRecord[]
+): Promise<OutboxRecord[]> => {
+	const slots = await database.authSlots.bulkGet([
+		...new Set(rows.map(({ authSlotId }) => authSlotId))
+	]);
+	const live = new Set(
+		slots.flatMap((slot) => (slot && slot.sessionState !== 'revoked' ? [slot.authSlotId] : []))
+	);
+	return rows.filter(({ authSlotId }) => live.has(authSlotId));
+};
+
 /** Oldest first: the order a scope's local intent happened in. */
 export const byOccurrence = (left: OutboxRecord, right: OutboxRecord): number =>
 	Date.parse(left.occurredAt) - Date.parse(right.occurredAt) ||
 	left.mutationId.localeCompare(right.mutationId);
+
+const recordKey = ({ entityKind, aggregateId }: OutboxRecord): string =>
+	`${entityKind}\u0000${aggregateId}`;
+
+/**
+ * The rows of every record that has one due, oldest first. A record's changes go together: an edit
+ * that waits would otherwise arrive after a newer one, and be refused as too old.
+ */
+export const dueRecords = (rows: readonly OutboxRecord[], now: Date): OutboxRecord[] => {
+	const due = new Set(
+		rows.filter((row) => Date.parse(row.nextAttemptAt) <= now.getTime()).map(recordKey)
+	);
+	return rows.filter((row) => due.has(recordKey(row))).toSorted(byOccurrence);
+};
 
 /** The conflict group that carries `deletedAt` for an entity with these groups. */
 export const deletionGroupFor = (groups: readonly string[]): string =>
@@ -96,7 +131,7 @@ export const coalesceOutbox = async (
 	limit = PUSH_BATCH_SIZE
 ): Promise<CoalescedMutation[]> => {
 	const ordered = rows.toSorted(byOccurrence);
-	const byAggregate = Map.groupBy(ordered, (row) => `${row.entityKind}\u0000${row.aggregateId}`);
+	const byAggregate = Map.groupBy(ordered, recordKey);
 	let planned: CoalescedMutation[] = [];
 	for (const group of byAggregate.values()) {
 		if (planned.length >= limit && byOccurrence(group[0]!, planned.at(-1)!.host) > 0) break;
@@ -106,6 +141,9 @@ export const coalesceOutbox = async (
 		aggregates.set(newest.mutationId, loaded);
 		const { aggregate, deletionGroup } = loaded;
 		const purged = 'purgedAt' in aggregate;
+		// The server already has the deletion when none of these rows carries it. An edit that waited
+		// until then changes the deleted record, and doesn't bring it back.
+		const isGone = !group.some((row) => ownedGroups(row, aggregate).includes(deletionGroup));
 		let folded: OutboxRecord[] = [];
 		for (const [index, row] of group.entries()) {
 			const owned = ownedGroups(row, aggregate);
@@ -117,7 +155,7 @@ export const coalesceOutbox = async (
 				string,
 				...string[]
 			];
-			const ownsDeletion = purged || conflictGroups.includes(deletionGroup);
+			const ownsDeletion = purged || isGone || conflictGroups.includes(deletionGroup);
 			planned.push({
 				host: row,
 				folded,
@@ -251,19 +289,90 @@ export const requeue = async (
 };
 
 /**
- * Requeues the sent rows that got no receipt, so a short server answer can never leave a row
- * `sending` and selected again in the same drain.
+ * How often a record that names something the server doesn't have is sent before its refusal counts
+ * (spec §8.6). The pauses in between double, so that takes a bit over an hour.
+ */
+export const MISSING_REFERENCE_TRIES = 12;
+
+const isMissingReference = (receipt: MutationReceipt): boolean =>
+	'errorCode' in receipt && receipt.errorCode === REFERENCE_MISSING;
+
+/**
+ * Whether this is a check-in on a meal that this device still has to send. The meal can wait for its
+ * recipe as long as it takes, and the check-in with it.
+ */
+const waitsForOwnMeal = async (database: MaalDatabase, row: OutboxRecord): Promise<boolean> => {
+	if (row.entityKind !== 'meal_check_in') return false;
+	const checkIn = row.snapshot ?? (await database.mealCheckIns.get(row.aggregateId));
+	const mealId = isRecord(checkIn) ? checkIn.mealId : null;
+	if (typeof mealId !== 'string' || !(await database.meals.get(mealId))) return false;
+	const sent = await database.outbox
+		.where('aggregateId')
+		.equals(mealId)
+		.filter(({ entityKind }) => entityKind === 'meal')
+		.toArray();
+	if (sent.length > 0) {
+		return sent.some(({ status }) => status === 'pending' || status === 'sending');
+	}
+	// It has no change of its own, such as after an import, so it goes with the backfill.
+	const backfill = await database.backfillCheckpoints.get([row.scopeKind, row.scopeId, 'meal']);
+	return backfill?.state !== 'complete';
+};
+
+/** The server's answers to what was sent. */
+export interface Answers {
+	/** The receipts that count. */
+	readonly final: readonly MutationReceipt[];
+	/** How often the server missed something, for each row that is sent again because of it. */
+	readonly misses: ReadonlyMap<string, number>;
+}
+
+/** Sorts out the refusals that don't count yet: what the server misses can still arrive. */
+export const readAnswers = async (
+	database: MaalDatabase,
+	sent: readonly OutboxRecord[],
+	receipts: readonly MutationReceipt[]
+): Promise<Answers> => {
+	const missing = new Set(receipts.filter(isMissingReference).map(({ mutationId }) => mutationId));
+	const refused = sent.filter(({ mutationId }) => missing.has(mutationId));
+	const misses = new Map<string, number>();
+	// The changes of one record count together, and a new one starts again.
+	for (const rows of Map.groupBy(refused, recordKey).values()) {
+		const before = Math.min(...rows.map((row) => row.missing ?? 0));
+		const count = (await waitsForOwnMeal(database, rows.at(-1)!)) ? before : before + 1;
+		if (count >= MISSING_REFERENCE_TRIES) continue;
+		for (const { mutationId } of rows) misses.set(mutationId, count);
+	}
+	return { final: receipts.filter(({ mutationId }) => !misses.has(mutationId)), misses };
+};
+
+/**
+ * Requeues the sent rows that got no final receipt, so a short server answer can never leave a row
+ * `sending` and selected again in the same drain. In a backfill, `backfillWaiting` lets the records
+ * after them go first.
  */
 export const requeueUnanswered = async (
 	database: MaalDatabase,
 	sent: readonly OutboxRecord[],
-	receipts: readonly MutationReceipt[],
+	{ final, misses }: Answers,
 	now: Date,
 	backfillIntervalMs: number
 ): Promise<void> => {
-	const answered = new Set(receipts.map(({ mutationId }) => mutationId));
+	const answered = new Set(final.map(({ mutationId }) => mutationId));
 	const unanswered = sent.filter(({ mutationId }) => !answered.has(mutationId));
-	if (unanswered.length > 0) await requeue(database, unanswered, now, backfillIntervalMs);
+	if (unanswered.length === 0) return;
+	await requeue(database, unanswered, now, backfillIntervalMs);
+	for (const { mutationId, backfill } of unanswered) {
+		if (backfill === true) await database.outbox.update(mutationId, { backfillWaiting: true });
+		const missing = misses.get(mutationId);
+		// Without a miss that counts, the usual pause is right.
+		if (!missing) continue;
+		const pause = Math.max(backfill === true ? backfillIntervalMs : 0, 1_000 * 2 ** missing);
+		await database.outbox.update(mutationId, {
+			missing,
+			nextAttemptAt: utc(new Date(now.getTime() + pause))
+		});
+	}
 };
 
 const acknowledgedOrder = (left: OutboxRecord, right: OutboxRecord): number =>

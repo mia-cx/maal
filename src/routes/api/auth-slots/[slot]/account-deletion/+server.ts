@@ -1,4 +1,4 @@
-import { json, type RequestEvent } from '@sveltejs/kit';
+import { isHttpError, json, type RequestEvent } from '@sveltejs/kit';
 
 import {
 	AccountDeletionBlocked,
@@ -13,6 +13,7 @@ import {
 	authSlotCookieName,
 	routeSlotId
 } from '$lib/server/auth-slots/index.js';
+import { reportError } from '$lib/server/observability/report-error.js';
 import type { RequestHandler } from './$types';
 
 /**
@@ -52,14 +53,15 @@ const answer = async (
 		if (cause instanceof AccountRestoreUnavailable) {
 			return json({ error: { _tag: cause._tag } }, { status: 409 });
 		}
-		// A malformed slot ID is SvelteKit's own 404.
-		if (cause && typeof cause === 'object' && 'status' in cause && 'body' in cause) throw cause;
+		// SvelteKit answers its own errors, such as the 404 for a malformed slot ID.
+		if (isHttpError(cause)) throw cause;
 		console.error(
 			JSON.stringify({
 				event: 'account_deletion_request_failed',
 				error: cause instanceof Error ? cause.name : 'UnknownError'
 			})
 		);
+		reportError(cause);
 		return json({ error: { _tag: 'AccountDeletionUnavailable' } }, { status: 503 });
 	}
 };

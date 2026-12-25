@@ -1,17 +1,22 @@
 import { Schema } from 'effect';
 import { uuidv7 } from 'uuidv7';
 
+import { collectCatalogIds } from '$lib/client/local/catalog-usage.js';
 import { executeLocalCommand } from '$lib/client/local/commands.js';
 import type { AggregateStoreName } from '$lib/client/local/commands.js';
 import type { MaalDatabase } from '$lib/client/local/database.js';
 import { LocalDecodeError, TaxonomyInvariantError } from '$lib/domain/contracts/errors.js';
-import { DomainIdSchema, type ScopeKind } from '$lib/domain/contracts/primitives.js';
+import { DomainIdSchema } from '$lib/domain/contracts/primitives.js';
 import {
 	TaxonomyEditableSchemas,
+	catalogOwner,
 	isCatalogEntityKind,
+	sameCatalogOwner,
 	type CatalogEntityKind,
+	type CatalogOwner,
 	type CatalogRow,
-	type TaxonomyEditableEntityKind
+	type TaxonomyEditableEntityKind,
+	type UserFoodPreference
 } from '$lib/domain/taxonomy/schema.js';
 
 type MutableKeys =
@@ -47,46 +52,26 @@ const omitFields = Schema.omit as unknown as (
 const draftSchema = (kind: TaxonomyEditableEntityKind): Schema.Schema.AnyNoContext =>
 	omitFields(...mutableKeys)(TaxonomyEditableSchemas[kind]);
 
-/** Where each kind is stored, and the field that names the audience it syncs in. */
-const descriptors = {
-	unit: { store: 'units', ownerKey: 'submittedByUserId', scopeKind: 'user' },
-	unitAlias: { store: 'unitAliases', ownerKey: 'submittedByUserId', scopeKind: 'user' },
-	food: { store: 'foods', ownerKey: 'submittedByUserId', scopeKind: 'user' },
-	foodAlias: { store: 'foodAliases', ownerKey: 'submittedByUserId', scopeKind: 'user' },
-	foodWeight: { store: 'foodWeights', ownerKey: 'submittedByUserId', scopeKind: 'user' },
-	userFoodPreference: {
-		store: 'userFoodPreferences',
-		ownerKey: 'workosUserId',
-		scopeKind: 'user'
-	},
-	userFoodDisplayPreference: {
-		store: 'userFoodDisplayPreferences',
-		ownerKey: 'workosUserId',
-		scopeKind: 'user'
-	},
-	householdFoodDisplayPreference: {
-		store: 'householdFoodDisplayPreferences',
-		ownerKey: 'householdId',
-		scopeKind: 'household'
-	},
-	userUnitDisplayPreference: {
-		store: 'userUnitDisplayPreferences',
-		ownerKey: 'workosUserId',
-		scopeKind: 'user'
-	},
-	householdUnitDisplayPreference: {
-		store: 'householdUnitDisplayPreferences',
-		ownerKey: 'householdId',
-		scopeKind: 'household'
-	}
-} as const satisfies Record<
-	TaxonomyEditableEntityKind,
-	{
-		store: AggregateStoreName;
-		ownerKey: 'workosUserId' | 'householdId' | 'submittedByUserId';
-		scopeKind: ScopeKind;
-	}
->;
+/** Where each kind is stored. */
+const stores = {
+	unit: 'units',
+	unitAlias: 'unitAliases',
+	food: 'foods',
+	foodAlias: 'foodAliases',
+	foodWeight: 'foodWeights',
+	userFoodPreference: 'userFoodPreferences',
+	userFoodDisplayPreference: 'userFoodDisplayPreferences',
+	householdFoodDisplayPreference: 'householdFoodDisplayPreferences',
+	userUnitDisplayPreference: 'userUnitDisplayPreferences',
+	householdUnitDisplayPreference: 'householdUnitDisplayPreferences'
+} as const satisfies Record<TaxonomyEditableEntityKind, AggregateStoreName>;
+
+/** The scope a row syncs in: its person's, or its household's. */
+const scopeOf = (row: Record<string, unknown>): CatalogOwner =>
+	catalogOwner({
+		submittedByUserId: row.workosUserId ?? row.submittedByUserId,
+		householdId: row.householdId
+	}) ?? invariant('The taxonomy row is missing its owner.');
 
 const invariant = (message: string): never => {
 	throw new TaxonomyInvariantError({ operation: 'validate taxonomy command', message });
@@ -120,12 +105,30 @@ const requireUnitPair = async (
 	}
 };
 
+/** The name of a food that a household keeps to itself, and that household. */
+type KeptFood = Required<Pick<UserFoodPreference, 'foodName' | 'foodHouseholdId'>>;
+
+/** What this preference already says about the same food, or null when it has no name. */
+const storedFood = async (
+	database: MaalDatabase,
+	{ id, foodId }: Record<string, unknown>
+): Promise<KeptFood | null> => {
+	const stored = await database.userFoodPreferences.get(id as string);
+	if (stored?.foodId !== foodId || !stored?.foodName) return null;
+	return { foodName: stored.foodName, foodHouseholdId: stored.foodHouseholdId ?? null };
+};
+
 const validateDraft = async (
 	database: MaalDatabase,
 	kind: TaxonomyEditableEntityKind,
 	row: Record<string, unknown>
 ): Promise<void> => {
-	if (typeof row.foodId === 'string' && !(await database.foods.get(row.foodId))) {
+	if (
+		typeof row.foodId === 'string' &&
+		!(await database.foods.get(row.foodId)) &&
+		// A preference with the name of its food outlives that food.
+		!(kind === 'userFoodPreference' && (await storedFood(database, row)) !== null)
+	) {
 		invariant('The referenced food does not exist.');
 	}
 	if ('defaultMeasureUnitId' in row) {
@@ -157,20 +160,79 @@ const validateDraft = async (
 	}
 };
 
-/** Only a row in review changes from a device. Approval alone changes what is in production. */
+/** The kinds whose rows never name a food. */
+const namesOnlyUnits: ReadonlySet<TaxonomyEditableEntityKind> = new Set([
+	'unit',
+	'unitAlias',
+	'userUnitDisplayPreference',
+	'householdUnitDisplayPreference'
+]);
+
+/**
+ * What a household keeps to itself stays there: only its own rows and preferences may name it, or
+ * that name would reach other people. Someone's personal preferences are theirs alone, so they may.
+ */
+const requireOwnHousehold = async (
+	database: MaalDatabase,
+	kind: TaxonomyEditableEntityKind,
+	row: Record<string, unknown>
+): Promise<void> => {
+	if (typeof row.workosUserId === 'string') return;
+	const named = new Set<string>();
+	collectCatalogIds(row, named);
+	// Even an empty read of the foods waits for the batch that is installing.
+	const mayName = namesOnlyUnits.has(kind)
+		? (['units', 'unitAliases'] as const)
+		: (['units', 'unitAliases', 'foods', 'foodAliases'] as const);
+	for (const store of mayName) {
+		for (const other of await database.table(store).bulkGet([...named])) {
+			if (typeof other?.householdId === 'string' && other.householdId !== row.householdId) {
+				invariant('Only the household that keeps a food or unit can say something about it.');
+			}
+		}
+	}
+};
+
+/**
+ * The device's one rule for who changes a catalog row (spec §5.5): the person who submitted it, or
+ * any member of the household that keeps it, and only while it is in review. Approval alone changes
+ * what is in production.
+ */
 const requireEditable = async (
 	database: MaalDatabase,
 	kind: CatalogEntityKind,
 	id: string,
-	submittedByUserId: unknown
+	owner: CatalogOwner
 ): Promise<void> => {
-	const current: CatalogRow | undefined = await database.table(descriptors[kind].store).get(id);
+	const current: CatalogRow | undefined = await database.table(stores[kind]).get(id);
 	if (
 		current &&
-		(current.status !== 'in_review' || current.submittedByUserId !== submittedByUserId)
+		(current.status !== 'in_review' || !sameCatalogOwner(catalogOwner(current), owner))
 	) {
-		invariant('Only the person who submitted a row can change it, and only while it is in review.');
+		invariant('Only the owner of a row can change it, and only while it is in review.');
 	}
+};
+
+/**
+ * What to remember of a food that a household of this person keeps to itself, or null. The server may
+ * lose it before a sync. Someone else on this device can be in the household that keeps it.
+ */
+const keptFood = async (
+	database: MaalDatabase,
+	{ foodId, workosUserId }: Record<string, unknown>
+): Promise<KeptFood | null> => {
+	const food = await database.foods.get(foodId as string);
+	if (typeof food?.householdId !== 'string') return null;
+	const membership = await database.memberships
+		.where('[householdId+workosUserId]')
+		.equals([food.householdId, workosUserId as string])
+		.first();
+	if (membership?.status !== 'active') return null;
+	const names = await database.foodAliases
+		.filter((alias) => alias.foodId === foodId && alias.deletedAt === null)
+		.toArray();
+	const name = names.find(({ defaultForLocale }) => defaultForLocale) ?? names[0];
+	return name ? { foodName: name.alias, foodHouseholdId: food.householdId } : null;
 };
 
 export const upsertTaxonomyRecord = async <K extends TaxonomyEditableEntityKind>(
@@ -178,27 +240,30 @@ export const upsertTaxonomyRecord = async <K extends TaxonomyEditableEntityKind>
 	kind: K,
 	draft: TaxonomyDraft<TaxonomyEditableRecordMap[K]>
 ): Promise<TaxonomyEditableRecordMap[K]> => {
-	const descriptor = descriptors[kind];
 	const payloadSchema = draftSchema(kind);
 	const row = decodeLocal(payloadSchema, draft, `decode ${kind} command`) as Record<
 		string,
 		unknown
 	>;
 	const id = row.id as string;
-	const scopeId = row[descriptor.ownerKey];
-	if (typeof scopeId !== 'string') return invariant('The taxonomy row is missing its owner.');
+	const scope = scopeOf(row);
 	if (isCatalogEntityKind(kind)) {
 		if (row.status !== 'in_review' || row.source !== 'community') {
 			invariant('A submitted row starts in review and comes from the community.');
 		}
-		await requireEditable(context.database, kind, id, scopeId);
+		await requireEditable(context.database, kind, id, scope);
 	}
 	await validateDraft(context.database, kind, row);
+	await requireOwnHousehold(context.database, kind, row);
+	if (kind === 'userFoodPreference' && !row.foodName) {
+		const known =
+			(await keptFood(context.database, row)) ?? (await storedFood(context.database, row));
+		Object.assign(row, known ?? { foodName: null, foodHouseholdId: null });
+	}
 
 	const result = await executeLocalCommand(context.database, {
 		authSlotId: context.authSlotId,
-		scopeKind: descriptor.scopeKind,
-		scopeId,
+		...scope,
 		entityKind: kind,
 		aggregateId: id,
 		conflictGroup: 'row',
@@ -210,7 +275,7 @@ export const upsertTaxonomyRecord = async <K extends TaxonomyEditableEntityKind>
 		payloadSchema,
 		writes: [
 			{
-				store: descriptor.store,
+				store: stores[kind],
 				aggregateId: id,
 				conflictGroups: ['row'],
 				schema: TaxonomyEditableSchemas[kind],
@@ -221,25 +286,34 @@ export const upsertTaxonomyRecord = async <K extends TaxonomyEditableEntityKind>
 	return result.aggregates[0] as TaxonomyEditableRecordMap[K];
 };
 
-type SubmissionKeys = 'id' | 'status' | 'source' | 'submittedByUserId' | 'correctsId';
+type SubmissionKeys =
+	'id' | 'status' | 'source' | 'submittedByUserId' | 'householdId' | 'correctsId';
 
 /**
  * Submits a new catalog row, or a correction of the row `correctsId` names. It is usable at once by
- * its submitter and their households, and reaches everyone after approval (spec §5.5).
+ * its submitter and their households, and reaches everyone after approval. With `keptBy`, the row
+ * belongs to that household instead: only its members see it, and nobody reviews it (spec §5.5).
  */
 export const submitCatalogRow = <K extends CatalogEntityKind>(
 	context: TaxonomyCommandContext,
 	kind: K,
-	input: Omit<TaxonomyEditableRecordMap[K], MutableKeys | SubmissionKeys> & {
+	{
+		keptBy = null,
+		...input
+	}: Omit<TaxonomyEditableRecordMap[K], MutableKeys | SubmissionKeys> & {
+		id?: string;
 		submittedByUserId: string;
+		keptBy?: string | null;
 		correctsId?: string;
 	}
 ): Promise<TaxonomyEditableRecordMap[K]> =>
 	upsertTaxonomyRecord(context, kind, {
 		...input,
-		id: uuidv7(),
+		id: input.id ?? uuidv7(),
 		status: 'in_review',
 		source: 'community',
+		submittedByUserId: keptBy === null ? input.submittedByUserId : null,
+		householdId: keptBy,
 		correctsId: input.correctsId ?? null
 	} as unknown as TaxonomyDraft<TaxonomyEditableRecordMap[K]>);
 
@@ -248,20 +322,17 @@ export const deleteTaxonomyRecord = async <K extends TaxonomyEditableEntityKind>
 	kind: K,
 	recordId: string
 ): Promise<TaxonomyEditableRecordMap[K]> => {
-	const descriptor = descriptors[kind];
 	const id = decodeLocal(DomainIdSchema, recordId, `decode ${kind} ID`);
 	const current: Record<string, unknown> | undefined = await context.database
-		.table(descriptor.store)
+		.table(stores[kind])
 		.get(id);
 	if (!current) return invariant('The taxonomy row to delete does not exist.');
-	const scopeId = current[descriptor.ownerKey];
-	if (typeof scopeId !== 'string') return invariant('The taxonomy row is missing its owner.');
-	if (isCatalogEntityKind(kind)) await requireEditable(context.database, kind, id, scopeId);
+	const scope = scopeOf(current);
+	if (isCatalogEntityKind(kind)) await requireEditable(context.database, kind, id, scope);
 	const occurredAt = context.occurredAt ?? new Date().toISOString();
 	const result = await executeLocalCommand(context.database, {
 		authSlotId: context.authSlotId,
-		scopeKind: descriptor.scopeKind,
-		scopeId,
+		...scope,
 		entityKind: kind,
 		aggregateId: id,
 		conflictGroup: 'row',
@@ -273,7 +344,7 @@ export const deleteTaxonomyRecord = async <K extends TaxonomyEditableEntityKind>
 		payloadSchema: Schema.Struct({ id: DomainIdSchema }),
 		writes: [
 			{
-				store: descriptor.store,
+				store: stores[kind],
 				aggregateId: id,
 				conflictGroups: ['row'],
 				schema: TaxonomyEditableSchemas[kind],

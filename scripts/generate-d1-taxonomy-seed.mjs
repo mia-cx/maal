@@ -25,11 +25,17 @@ const sqlValue = (value) => {
 
 const camelToSnake = (value) => value.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
 
-/** Every field of a seed row by column name. Conflict clocks live only in synced records. */
+/**
+ * Conflict clocks live only in synced records. No household keeps a row that ships, and its column
+ * came after the first foods.
+ */
+const omitted = new Set(['conflictClocks', 'householdId']);
+
+/** Every other field of a seed row by column name. */
 const toColumns = (row) =>
 	Object.fromEntries(
 		Object.entries(row)
-			.filter(([key]) => key !== 'conflictClocks')
+			.filter(([key]) => !omitted.has(key))
 			.map(([key, value]) => [camelToSnake(key), encode(value)])
 	);
 

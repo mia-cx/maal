@@ -10,6 +10,8 @@ import {
 import { ProfileSchema, type Profile } from '$lib/domain/household/contracts.js';
 import { StoredMealSchema, isRecipeFollowingMeal } from '$lib/domain/meals/schema.js';
 import type { CatalogRow } from '$lib/domain/taxonomy/schema.js';
+import { removeUnusedPictures, waitingPhotoKey } from '$lib/client/pictures/store.js';
+import { PHOTO_CACHE } from '$lib/pwa/photo-cache.js';
 
 import { catalogIdsInUse } from './catalog-usage.js';
 import type { MaalDatabase } from './database.js';
@@ -287,10 +289,21 @@ export const catalogTables = (database: MaalDatabase) =>
 		database.foodWeights
 	] as readonly Table<CatalogRow, string>[];
 
+/** Deletes what a household keeps to itself, when the household leaves this device. */
+export const deleteHouseholdCatalogRows = async (
+	database: MaalDatabase,
+	householdId: string
+): Promise<void> => {
+	for (const table of catalogTables(database)) {
+		await table.filter((row) => row.householdId === householdId).delete();
+	}
+};
+
 /**
  * Deletes the catalog rows this person has in review, except those another record on this device
  * still uses: a household keeps the foods and names it uses after their submitter leaves. `null`
- * stands for the copies made for a household someone was removed from, which have no submitter.
+ * stands for the copies made for a household someone was removed from, which have no submitter. What a
+ * household keeps to itself has none either, but it goes only with its household.
  */
 export const deleteUnusedSubmissions = async (
 	database: MaalDatabase,
@@ -301,7 +314,9 @@ export const deleteUnusedSubmissions = async (
 	);
 	const catalog = tables.flatMap(({ rows }) => rows);
 	const isOwn = (row: CatalogRow) =>
-		row.status === 'in_review' && row.submittedByUserId === workosUserId;
+		row.status === 'in_review' &&
+		typeof row.householdId !== 'string' &&
+		row.submittedByUserId === workosUserId;
 	const records = await Promise.all(
 		[
 			database.recipes,
@@ -386,6 +401,7 @@ export const removeProfileFromDevice = async (
 			)
 		);
 		await ownRecipes.delete();
+		await database.meta.bulkDelete(ownRecipeIds.map((id) => waitingPhotoKey(String(id))));
 		await database.recipeVersions
 			.where('recipeId')
 			.anyOf(ownRecipeIds)
@@ -419,6 +435,7 @@ export const removeProfileFromDevice = async (
 			] as const) {
 				await database.table(tableName).where('householdId').equals(householdId).delete();
 			}
+			await deleteHouseholdCatalogRows(database, householdId);
 			await database.billingCapabilities.delete(householdId);
 			await database.outbox.filter((mutation) => mutation.scopeId === householdId).delete();
 			await database.syncScopes.filter((scope) => scope.scopeId === householdId).delete();
@@ -468,6 +485,10 @@ export const removeProfileFromDevice = async (
 			}
 		}
 	});
+
+	await removeUnusedPictures(database, new Date().toISOString());
+	// Nothing says whose recipes these photos belong to. The ones others still see load again.
+	await globalThis.caches?.delete(PHOTO_CACHE);
 
 	return { removedProfileId: profileId, removedHouseholdIds, retainedHouseholdIds };
 };

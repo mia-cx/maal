@@ -78,6 +78,15 @@ describe('Cloudflare deployment resource names', () => {
 				migrations_dir: 'drizzle'
 			}
 		});
+		expect(
+			[config, config.env?.staging, config.env?.production].map(
+				(environment) => environment?.r2_buckets
+			)
+		).toEqual([
+			[{ binding: 'UGC', bucket_name: 'maal-local-ugc' }],
+			[{ binding: 'UGC', bucket_name: 'maal-staging-ugc' }],
+			[{ binding: 'UGC', bucket_name: 'maal-production-ugc' }]
+		]);
 	});
 
 	test('keeps the rewrite runtime settings while changing resource identity', async () => {
@@ -94,33 +103,33 @@ describe('Cloudflare deployment resource names', () => {
 			logs: { head_sampling_rate: 1 },
 			traces: { enabled: true, head_sampling_rate: 0.01 }
 		});
-		expect(config.ratelimits).toEqual([
+		// Each environment counts on its own, so no two limits share a namespace.
+		const rateLimits = (recipe: string, connect: string, token: string) => [
 			{
 				name: 'RECIPE_URL_RATE_LIMIT',
-				namespace_id: '1001',
+				namespace_id: recipe,
 				simple: { limit: 10, period: 60 }
+			},
+			{
+				name: 'MCP_CONNECT_RATE_LIMIT',
+				namespace_id: connect,
+				simple: { limit: 20, period: 60 }
+			},
+			{
+				name: 'MCP_TOKEN_RATE_LIMIT',
+				namespace_id: token,
+				simple: { limit: 300, period: 60 }
 			}
-		]);
+		];
+		expect(config.ratelimits).toEqual(rateLimits('1001', '1004', '1007'));
 		expect(config.env.staging).toMatchObject({
 			vars: { MAAL_PROOF_TELEMETRY: 'staging-only' },
 			triggers: { crons: ['17 3 * * *'] },
-			ratelimits: [
-				{
-					name: 'RECIPE_URL_RATE_LIMIT',
-					namespace_id: '1002',
-					simple: { limit: 10, period: 60 }
-				}
-			]
+			ratelimits: rateLimits('1002', '1005', '1008')
 		});
 		expect(config.env.production).toMatchObject({
 			triggers: { crons: ['17 3 * * *'] },
-			ratelimits: [
-				{
-					name: 'RECIPE_URL_RATE_LIMIT',
-					namespace_id: '1003',
-					simple: { limit: 10, period: 60 }
-				}
-			]
+			ratelimits: rateLimits('1003', '1006', '1009')
 		});
 	});
 

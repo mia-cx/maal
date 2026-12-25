@@ -19,6 +19,10 @@ import { households, users } from './identity.js';
  * A row starts `in_review`, usable by its submitter and their households, and reaches everyone once
  * it is `in_production`. A correction is an `in_review` row whose `corrects_id` names the row it
  * changes; approving it updates that row in place, so its ID never changes.
+ *
+ * A row with a `household_id` belongs to that household alone: it has no submitter, is never
+ * reviewed, and goes when the household goes. The sync repositories enforce that, because SQLite can
+ * only add a CHECK by rebuilding the table.
  */
 const catalogColumns = (self: () => AnySQLiteColumn) => ({
 	status: text('status', { enum: catalogStatusValues }).notNull().default('in_review'),
@@ -27,16 +31,20 @@ const catalogColumns = (self: () => AnySQLiteColumn) => ({
 		onDelete: 'set null'
 	}),
 	correctsId: text('corrects_id').references(self, { onDelete: 'cascade' }),
-	...mutableColumns()
+	...mutableColumns(),
+	householdId: text('household_id').references(() => households.householdId, {
+		onDelete: 'cascade'
+	})
 });
 
 type CatalogTable = Record<
-	'status' | 'source' | 'submittedByUserId' | 'correctsId',
+	'status' | 'source' | 'submittedByUserId' | 'householdId' | 'correctsId',
 	AnySQLiteColumn
 >;
 
 const catalogConstraints = (name: string, table: CatalogTable) => [
 	index(`${name}_submitter_idx`).on(table.submittedByUserId),
+	index(`${name}_household_idx`).on(table.householdId),
 	enumCheck(`${name}_status_check`, table.status, catalogStatusValues),
 	enumCheck(`${name}_source_check`, table.source, catalogSourceValues),
 	check(
@@ -202,6 +210,12 @@ export const foodWeights = sqliteTable(
 	]
 );
 
+/*
+ * The preferences below, and the parts of recipes and meals, name foods, units and their aliases
+ * without a foreign key (spec §5.5). What someone can't eat has to be stored even when D1 doesn't know
+ * the food, and stays when the food goes. An ID that is not there changes nothing.
+ */
+
 export const userFoodPreferences = sqliteTable(
 	'user_food_preferences',
 	{
@@ -209,9 +223,11 @@ export const userFoodPreferences = sqliteTable(
 		workosUserId: text('workos_user_id')
 			.notNull()
 			.references(() => users.workosUserId, { onDelete: 'cascade' }),
-		foodId: text('food_id')
-			.notNull()
-			.references(() => foods.id, { onDelete: 'cascade' }),
+		foodId: text('food_id').notNull(),
+		/** The name of a food that a household keeps to itself. It outlives that household (spec §4.3). */
+		foodName: text('food_name'),
+		/** That household. It has no foreign key either: D1 may not know it, and it can be gone. */
+		foodHouseholdId: text('food_household_id'),
 		preference: text('preference', { enum: foodPreferenceValues }).notNull(),
 		reason: text('reason'),
 		...mutableColumns()
@@ -224,13 +240,9 @@ export const userFoodPreferences = sqliteTable(
 
 /** The catalog name and unit someone prefers for one food. */
 const foodDisplayColumns = () => ({
-	foodId: text('food_id')
-		.notNull()
-		.references(() => foods.id, { onDelete: 'cascade' }),
+	foodId: text('food_id').notNull(),
 	locale: text('locale').notNull(),
-	preferredFoodAliasId: text('preferred_food_alias_id').references(() => foodAliases.id, {
-		onDelete: 'set null'
-	}),
+	preferredFoodAliasId: text('preferred_food_alias_id'),
 	preferredMeasureUnitId: text('preferred_measure_unit_id'),
 	preferredMeasureBaseUnitId: text('preferred_measure_base_unit_id'),
 	...mutableColumns()
@@ -251,11 +263,6 @@ export const userFoodDisplayPreferences = sqliteTable(
 			table.foodId,
 			table.locale
 		),
-		foreignKey({
-			columns: [table.preferredMeasureUnitId, table.preferredMeasureBaseUnitId],
-			foreignColumns: [units.id, units.baseUnitId],
-			name: 'user_food_display_preferences_measure_fk'
-		}).onDelete('set null'),
 		check(
 			'user_food_display_preferences_measure_pair_check',
 			nullablePair(table.preferredMeasureUnitId, table.preferredMeasureBaseUnitId)
@@ -278,11 +285,6 @@ export const householdFoodDisplayPreferences = sqliteTable(
 			table.foodId,
 			table.locale
 		),
-		foreignKey({
-			columns: [table.preferredMeasureUnitId, table.preferredMeasureBaseUnitId],
-			foreignColumns: [units.id, units.baseUnitId],
-			name: 'household_food_display_preferences_measure_fk'
-		}).onDelete('set null'),
 		check(
 			'household_food_display_preferences_measure_pair_check',
 			nullablePair(table.preferredMeasureUnitId, table.preferredMeasureBaseUnitId)
@@ -298,9 +300,7 @@ const unitDisplayColumns = () => ({
 	baseUnitId: text('base_unit_id').notNull(),
 	locale: text('locale').notNull(),
 	preferredUnitId: text('preferred_unit_id').notNull(),
-	preferredUnitAliasId: text('preferred_unit_alias_id').references(() => unitAliases.id, {
-		onDelete: 'set null'
-	}),
+	preferredUnitAliasId: text('preferred_unit_alias_id'),
 	...mutableColumns()
 });
 
@@ -318,12 +318,7 @@ export const userUnitDisplayPreferences = sqliteTable(
 			table.workosUserId,
 			table.locale,
 			table.preferredUnitId
-		),
-		foreignKey({
-			columns: [table.preferredUnitId, table.baseUnitId],
-			foreignColumns: [units.id, units.baseUnitId],
-			name: 'user_unit_display_preferences_preferred_unit_fk'
-		}).onDelete('cascade')
+		)
 	]
 );
 
@@ -341,11 +336,6 @@ export const householdUnitDisplayPreferences = sqliteTable(
 			table.householdId,
 			table.locale,
 			table.preferredUnitId
-		),
-		foreignKey({
-			columns: [table.preferredUnitId, table.baseUnitId],
-			foreignColumns: [units.id, units.baseUnitId],
-			name: 'household_unit_display_preferences_preferred_unit_fk'
-		}).onDelete('cascade')
+		)
 	]
 );

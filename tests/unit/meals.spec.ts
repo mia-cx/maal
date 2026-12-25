@@ -42,6 +42,7 @@ import {
 	updateRecipeFromEditor,
 	type RecipeCommandContext
 } from '$lib/client/recipes/index.js';
+import { linkRecipeFoods } from '$lib/client/recipes/food-links.js';
 import type { Membership } from '$lib/domain/household/contracts.js';
 import {
 	MealCheckInSchema,
@@ -52,6 +53,8 @@ import {
 	RecipeImportedCandidateSchema,
 	type RecipeImportedCandidate
 } from '$lib/domain/recipes/schema.js';
+
+import { signIn } from '../fixtures/local-member.js';
 
 const databases: MaalDatabase[] = [];
 const aliceMembership: MembershipRecord = {
@@ -74,6 +77,7 @@ const aliceMembership: MembershipRecord = {
 const openDatabase = async (): Promise<MaalDatabase> => {
 	const database = await openMaalDatabase(`meals-${crypto.randomUUID()}`);
 	databases.push(database);
+	await signIn(database);
 	await database.memberships.put(aliceMembership);
 	return database;
 };
@@ -317,6 +321,10 @@ describe('recipe-following meals', () => {
 		expect(meal.instructions[0]?.id).not.toBe(recipe.instructions[0]?.id);
 		expect(meal.instructionEvents[0]?.mealInstructionId).toBe(meal.instructions[0]?.id);
 
+		// Each look at the clock is a second later, as on a slow device with years of meals. Then the
+		// query pauses between any two records, and it still has to follow all it was made from.
+		let clock = 0;
+		vi.spyOn(performance, 'now').mockImplementation(() => (clock += 1_000));
 		const titles: string[] = [];
 		const subscription = liveMealCalendarRange(database, 'org_family', {
 			start: '2026-08-23',
@@ -328,6 +336,7 @@ describe('recipe-following meals', () => {
 			await vi.waitFor(() => expect(titles.at(-1)).toBe('Changed soup'));
 		} finally {
 			subscription.unsubscribe();
+			vi.mocked(performance.now).mockRestore();
 		}
 		expect(isRecipeFollowingMeal(await storedMeal(database, meal.id))).toBe(true);
 	});
@@ -384,6 +393,8 @@ describe('recipe-following meals', () => {
 	test('the first edit copies the version it shows and detaches the meal from later edits', async () => {
 		const database = await openDatabase();
 		const recipe = await commitImportedRecipeCandidate(database, recipeContext(), completeRecipe());
+		// Its lines get their foods in the background, which would change the copy halfway.
+		await linkRecipeFoods(database);
 		const meal = await planRecipeAsMeal(database, mealContext(), recipe.id, {
 			date: '2026-08-23'
 		});
@@ -956,7 +967,7 @@ describe('meal sheet edits', () => {
 			}
 		);
 
-		const scheduled = mealAggregateToScheduleMeal(cooked, checkIn);
+		const scheduled = mealAggregateToScheduleMeal(cooked, { checkIn });
 
 		expect(scheduled).not.toHaveProperty('familiarity');
 		expect(scheduled).not.toHaveProperty('adjustedCookTimeMinutes');

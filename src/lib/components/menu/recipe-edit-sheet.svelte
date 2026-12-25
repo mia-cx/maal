@@ -1,5 +1,6 @@
 <script lang="ts">
 	import * as m from '$lib/paraglide/messages';
+	import { errorText } from '$lib/readable-error';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import * as Sheet from '$lib/components/ui/sheet';
 	import DeleteConfirmDialog from '$lib/components/delete-confirm-dialog.svelte';
@@ -20,21 +21,51 @@
 	import RecipeInstructionDragPreview from '$lib/components/menu/recipe-instruction-drag-preview.svelte';
 	import RecipeIngredientsEditor from '$lib/components/menu/recipe-ingredients-editor.svelte';
 	import RecipeInstructionsEditor from '$lib/components/menu/recipe-instructions-editor.svelte';
-	import type { RecipeInstructionItem, RecipeMenuItem } from '$lib/menu/menu-types';
+	import RecipeLinkField from '$lib/components/menu/recipe-link-field.svelte';
+	import { Input } from '$lib/components/ui/input';
+	import type { PictureChoice, RecipeInstructionItem, RecipeMenuItem } from '$lib/menu/menu-types';
 
 	let {
 		open = $bindable(false),
 		recipe,
 		onsaved,
 		ondeleted,
-		onimporturl
+		onimporturl,
+		onupload
 	}: {
 		open?: boolean;
 		recipe: RecipeMenuItem | null;
-		onsaved?: (recipe: RecipeMenuItem) => void | Promise<void>;
+		/** Stores the recipe. A photo that is still being prepared follows the save (`picture`). */
+		onsaved?: (recipe: RecipeMenuItem, picture: PictureChoice) => void | Promise<void>;
 		ondeleted?: (recipe: RecipeMenuItem) => void | Promise<void>;
 		onimporturl?: (url: string) => Promise<RecipeMenuItem>;
+		/** Stores a photo and returns the value a recipe keeps for it. */
+		onupload?: (file: File) => Promise<string>;
 	} = $props();
+
+	let picture = $state.raw<PictureChoice>('unchanged');
+	const chooseImage = (next: string) => {
+		image = next;
+		picture = 'chosen';
+	};
+
+	/** Stores a photo for the recipe being edited. Undefined when it is no longer the picture chosen. */
+	const uploadPicture = $derived(
+		onupload &&
+			(async (file: File): Promise<string | undefined> => {
+				const before = picture;
+				const photo = { file, address: onupload(file) };
+				picture = photo;
+				try {
+					const address = await photo.address;
+					return picture === photo ? address : undefined;
+				} catch (error) {
+					if (picture !== photo) return;
+					picture = before;
+					throw error;
+				}
+			})
+	);
 
 	let editingRecipeId = $state<string | null>(null);
 	let importedCandidate = $state<RecipeMenuItem['importedCandidate']>();
@@ -79,8 +110,9 @@
 	);
 	const sheetLeadIn = $derived(Math.max(0, sheetTopOffset - sheetViewportGutter));
 	const isDraftRecipe = $derived(Boolean(recipe?.id.startsWith('draft-recipe-')));
-	const textareaClass =
-		'min-h-20 w-full rounded-md border border-input bg-input/20 px-2 py-1.5 text-sm transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 md:text-xs/relaxed';
+	/** A recipe that was never saved has nothing to archive. */
+	const canArchive = $derived(Boolean(recipe && ondeleted) && !isDraftRecipe);
+	const sourceHeadingId = $props.id();
 	const sourceUrlCanImport = $derived(
 		Boolean(onimporturl && /^https?:\/\//i.test(sourceUrl.trim()))
 	);
@@ -119,14 +151,23 @@
 			: sortedInstructions;
 	});
 
+	const startEditing = () => {
+		picture = 'unchanged';
+		syncRecipe(recipe);
+	};
+
 	$effect(() => {
-		if (recipe?.id !== editingRecipeId) syncRecipe(recipe);
+		if (recipe?.id !== editingRecipeId) startEditing();
 	});
 
 	$effect(() => {
-		if (open && !wasOpen) syncRecipe(recipe);
-		if (!open && wasOpen) syncRecipe(recipe);
+		if (open !== wasOpen) startEditing();
 		wasOpen = open;
+	});
+
+	// A photo from an earlier save can reach the recipe while it is open again.
+	$effect(() => {
+		if (picture === 'unchanged') image = recipe?.image ?? '';
 	});
 
 	$effect(() => {
@@ -172,15 +213,15 @@
 		);
 	};
 
-	const updateIngredientUnit = (draftId: string, unit: string) => {
+	const updateIngredientUnit = (draftId: string, unit: string, unitId?: string) => {
 		ingredients = ingredients.map((ingredient) =>
-			ingredient.draftId === draftId ? { ...ingredient, unit } : ingredient
+			ingredient.draftId === draftId ? { ...ingredient, unit, unitId } : ingredient
 		);
 	};
 
-	const updateIngredientItem = (draftId: string, item: string) => {
+	const updateIngredientItem = (draftId: string, item: string, foodId?: string) => {
 		ingredients = ingredients.map((ingredient) =>
-			ingredient.draftId === draftId ? { ...ingredient, item } : ingredient
+			ingredient.draftId === draftId ? { ...ingredient, item, foodId } : ingredient
 		);
 	};
 
@@ -354,8 +395,10 @@
 		try {
 			const importedRecipe = await onimporturl(sourceUrl.trim());
 			syncRecipe({ ...recipe, ...importedRecipe, id: recipe.id });
+			// An import without a picture leaves a photo that is still being prepared.
+			if (importedRecipe.image || picture === 'unchanged') picture = 'chosen';
 		} catch (error) {
-			importError = error instanceof Error ? error.message : 'Could not import that recipe.';
+			importError = errorText(error, m.menu_recipe_not_imported());
 		} finally {
 			importBusy = false;
 		}
@@ -366,38 +409,43 @@
 		if (!recipe || saveBusy) return;
 
 		const savedIngredients = ingredients
-			.map(({ id, amount, unit, item }) => ({
+			.map(({ id, amount, unit, item, unitId, foodId }) => ({
 				id,
 				amount: amount.trim(),
 				unit: unit?.trim() || undefined,
-				item: item.trim()
+				item: item.trim(),
+				unitId,
+				foodId
 			}))
 			.filter((ingredient) => ingredient.amount || ingredient.unit || ingredient.item);
 		saveBusy = true;
 		saveError = null;
 		try {
-			await onsaved?.({
-				...recipe,
-				importedCandidate,
-				title: title.trim() || recipe.title,
-				sourceUrl: sourceUrl.trim() || undefined,
-				sourceSiteName: sourceSiteName.trim() || undefined,
-				sourceAuthorName: sourceAuthorName.trim() || undefined,
-				sourcePublisherName: sourcePublisherName.trim() || undefined,
-				sourceIsBasedOnUrl: sourceIsBasedOnUrl.trim() || undefined,
-				description: description.trim(),
-				image: image.trim() || undefined,
-				prepTimeMinutes: optionalNumber(prepTimeMinutes),
-				cookTimeMinutes: optionalNumber(cookTimeMinutes),
-				totalTimeMinutes: undefined,
-				yield: optionalWholeNumber(recipeYield),
-				ingredients: savedIngredients,
-				ingredientCount: savedIngredients.length,
-				instructions: savedInstructions()
-			});
+			await onsaved?.(
+				{
+					...recipe,
+					importedCandidate,
+					title: title.trim() || recipe.title,
+					sourceUrl: sourceUrl.trim() || undefined,
+					sourceSiteName: sourceSiteName.trim() || undefined,
+					sourceAuthorName: sourceAuthorName.trim() || undefined,
+					sourcePublisherName: sourcePublisherName.trim() || undefined,
+					sourceIsBasedOnUrl: sourceIsBasedOnUrl.trim() || undefined,
+					description: description.trim(),
+					image: image.trim() || undefined,
+					prepTimeMinutes: optionalNumber(prepTimeMinutes),
+					cookTimeMinutes: optionalNumber(cookTimeMinutes),
+					totalTimeMinutes: undefined,
+					yield: optionalWholeNumber(recipeYield),
+					ingredients: savedIngredients,
+					ingredientCount: savedIngredients.length,
+					instructions: savedInstructions()
+				},
+				picture
+			);
 			open = false;
 		} catch (error) {
-			saveError = error instanceof Error ? error.message : 'Could not save recipe.';
+			saveError = errorText(error, m.menu_recipe_not_saved());
 		} finally {
 			saveBusy = false;
 		}
@@ -418,12 +466,23 @@
 			deleteConfirmOpen = false;
 			open = false;
 		} catch (error) {
-			deleteError = error instanceof Error ? error.message : 'Could not delete recipe.';
+			deleteError = errorText(error, m.menu_recipe_not_archived());
 		} finally {
 			deleteBusy = false;
 		}
 	};
 </script>
+
+{#snippet linkField()}
+	<RecipeLinkField
+		bind:sourceUrl
+		canImport={Boolean(onimporturl)}
+		ready={sourceUrlCanImport}
+		busy={importBusy}
+		error={importError}
+		onimport={() => void importSourceUrl()}
+	/>
+{/snippet}
 
 <Dialog.Root bind:open>
 	<Dialog.Portal>
@@ -439,7 +498,7 @@
 							id: 'delete-open-recipe',
 							combo: { key: 'd' },
 							handler: openArchiveConfirm,
-							when: () => open && Boolean(recipe && ondeleted && !deleteConfirmOpen)
+							when: () => open && canArchive && !deleteConfirmOpen
 						}
 					]
 				}}
@@ -448,41 +507,31 @@
 				{#if recipe}
 					<Sheet.Frame
 						leadIn={sheetLeadIn}
-						closeLabel="Close recipe editor"
+						closeLabel={m.menu_close_recipe()}
 						onclose={() => (open = false)}
 					>
 						<form class="contents" onsubmit={saveRecipe}>
-							<div bind:this={sheetHeroElement} class="relative overflow-hidden rounded-t-xl">
-								<section class="px-5 py-5">
-									<Dialog.Header class="pr-10">
-										<Dialog.Title
-											class="text-3xl leading-tight font-semibold tracking-tight sm:text-2xl"
-										>
-											{isDraftRecipe ? 'Add recipe' : 'Edit recipe'}
-										</Dialog.Title>
-									</Dialog.Header>
-								</section>
+							<!-- Stays in place, so the close button never covers a row's own buttons. -->
+							<div
+								bind:this={sheetHeroElement}
+								class="sticky top-0 z-20 bg-popover px-4 pt-6 pb-4 sm:rounded-t-surface sm:px-6"
+							>
+								<Dialog.Title class="text-2xl">
+									{isDraftRecipe ? m.menu_add_recipe() : m.menu_edit_recipe()}
+								</Dialog.Title>
 							</div>
 
-							<div class="space-y-5 px-5 pb-5">
+							<div class="grid gap-9 px-4 pt-2 pb-8 sm:px-6">
+								{#if isDraftRecipe}{@render linkField()}{/if}
+
 								<RecipeIdentityFields
 									bind:title
-									bind:sourceUrl
-									bind:sourceSiteName
-									bind:sourceAuthorName
-									bind:sourcePublisherName
-									bind:sourceIsBasedOnUrl
 									bind:description
-									bind:image
+									bind:image={() => image, chooseImage}
 									bind:prepTimeMinutes
 									bind:cookTimeMinutes
 									bind:recipeYield
-									{textareaClass}
-									canImportFromUrl={Boolean(onimporturl)}
-									{sourceUrlCanImport}
-									{importBusy}
-									{importError}
-									{importSourceUrl}
+									onupload={uploadPicture}
 								/>
 
 								<RecipeIngredientsEditor
@@ -501,7 +550,6 @@
 									{draggedInstruction}
 									{instructionDropIndex}
 									{instructionPositionDrafts}
-									{textareaClass}
 									{startInstructionDrag}
 									{swapInstructionPosition}
 									{updateInstructionPositionDraft}
@@ -511,12 +559,35 @@
 									{removeInstruction}
 									{addInstruction}
 								/>
+
+								<section aria-labelledby={sourceHeadingId} class="grid gap-3">
+									<h3 id={sourceHeadingId} class="text-lg">{m.menu_source()}</h3>
+									{#if !isDraftRecipe}{@render linkField()}{/if}
+									<div class="grid gap-3 sm:grid-cols-2">
+										<label class="grid gap-1.5 text-sm font-semibold">
+											{m.menu_source_site()}
+											<Input bind:value={sourceSiteName} />
+										</label>
+										<label class="grid gap-1.5 text-sm font-semibold">
+											{m.menu_author()}
+											<Input bind:value={sourceAuthorName} />
+										</label>
+										<label class="grid gap-1.5 text-sm font-semibold">
+											{m.menu_publisher()}
+											<Input bind:value={sourcePublisherName} />
+										</label>
+										<label class="grid gap-1.5 text-sm font-semibold">
+											{m.menu_based_on_url()}
+											<Input bind:value={sourceIsBasedOnUrl} />
+										</label>
+									</div>
+								</section>
 							</div>
 						</form>
 
 						{#snippet footer()}
 							<RecipeEditorFooterActions
-								canArchive={Boolean(ondeleted)}
+								{canArchive}
 								{openArchiveConfirm}
 								saveRecipe={() => void saveRecipe()}
 								{saveBusy}
@@ -542,10 +613,10 @@
 <DeleteConfirmDialog
 	bind:open={deleteConfirmOpen}
 	title={m.menu_archive_this_recipe()}
-	description="This removes the recipe from My Menu. Planned meals keep their saved recipe snapshot."
-	confirmLabel="Delete recipe"
-	confirmingLabel="Deleting…"
-	cancelLabel="Keep recipe"
+	description={m.menu_archive_recipe_description()}
+	confirmLabel={m.menu_archive_recipe()}
+	confirmingLabel={m.menu_archiving()}
+	cancelLabel={m.menu_keep_recipe()}
 	busy={deleteBusy}
 	error={deleteError}
 	onconfirm={archiveRecipe}

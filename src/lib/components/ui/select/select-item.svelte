@@ -18,18 +18,18 @@
 	{value}
 	data-slot="select-item"
 	class={cn(
-		"focus:bg-accent focus:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground min-h-7 gap-2 rounded-md px-2 py-1 text-xs/relaxed [&_svg:not([class*='size-'])]:size-3.5 *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2 focus:bg-accent data-highlighted:bg-accent data-highlighted:text-accent-foreground focus:text-accent-foreground relative flex w-full cursor-default items-center outline-hidden select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+		'relative flex min-h-11 w-full cursor-default items-center gap-3 rounded-control py-2 pr-10 pl-4 text-[0.9375rem] outline-hidden select-none data-highlighted:bg-field data-[disabled]:pointer-events-none data-[disabled]:opacity-50 pointer-fine:min-h-10 [&_svg]:size-4 [&_svg]:shrink-0',
 		className
 	)}
 	{...restProps}
 >
 	{#snippet children({ selected, highlighted })}
-		<span class="absolute end-2 flex size-3.5 items-center justify-center">
+		<span class="absolute end-4 flex size-4 items-center justify-center">
 			{#if selected}
 				<CheckIcon class="cn-select-item-indicator-icon" />
 			{/if}
 		</span>
-		<span class="flex flex-1 gap-2 shrink-0 whitespace-nowrap">
+		<span class="flex min-w-0 flex-1 gap-2">
 			{#if childrenProp}
 				{@render childrenProp({ selected, highlighted })}
 			{:else}

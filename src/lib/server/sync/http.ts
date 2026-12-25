@@ -1,7 +1,9 @@
-import { json, type RequestEvent } from '@sveltejs/kit';
+import { isHttpError, json, type RequestEvent } from '@sveltejs/kit';
 import { Schema } from 'effect';
 
 import { CURRENT_PROTOCOL_VERSION } from '$lib/domain/contracts/versions.js';
+import { householdWritePermission } from '$lib/domain/household/permissions.js';
+import { reportError } from '$lib/server/observability/report-error.js';
 import {
 	BackfillRequestSchema,
 	BootstrapRequestSchema,
@@ -20,8 +22,7 @@ import { authenticateSyncSlot } from './auth.js';
 import {
 	d1HouseholdSyncCapabilityAuthorizer,
 	d1UserSyncCapabilityAuthorizer,
-	type HouseholdSyncPermission,
-	type UserSyncPermission
+	type HouseholdSyncPermission
 } from './capability.js';
 import { D1UserSyncRepository } from './d1-repository.js';
 import { ServerSyncMalformedRequest, ServerSyncUnavailable } from './errors.js';
@@ -44,20 +45,12 @@ const schemaFor = {
 	backfill: BackfillRequestSchema
 } as const;
 
-const permissionFor = (operation: SyncOperation): UserSyncPermission =>
-	operation === 'pull' || operation === 'bootstrap' ? 'recipes:read' : 'recipes:write';
-
 const householdPermissionsFor = (
 	operation: SyncOperation,
 	entityKinds: readonly HouseholdSyncEntityKind[]
 ): readonly HouseholdSyncPermission[] => {
 	if (operation === 'pull' || operation === 'bootstrap') return ['meals:read'];
-	const permissions = new Set<HouseholdSyncPermission>();
-	for (const entityKind of entityKinds) {
-		permissions.add(
-			entityKind === 'meal' || entityKind === 'meal_check_in' ? 'meals:write' : 'households:write'
-		);
-	}
+	const permissions = new Set(entityKinds.map(householdWritePermission));
 	// An empty batch still returns the household's sequence, so it must pass the read gate.
 	return permissions.size > 0 ? [...permissions] : ['meals:read'];
 };
@@ -142,6 +135,8 @@ const statusFor = (tag: string): number =>
 					: 503;
 
 export const syncErrorResponse = (error: unknown): Response => {
+	// SvelteKit answers its own errors, such as the 404 for a malformed slot ID.
+	if (isHttpError(error)) throw error;
 	const tagged = typeof error === 'object' && error !== null && '_tag' in error;
 	const suppliedTag = tagged && typeof error._tag === 'string' ? error._tag : 'SyncUnavailable';
 	const publicTags = new Set([
@@ -168,6 +163,8 @@ export const syncErrorResponse = (error: unknown): Response => {
 		tagged && 'recoverableUntil' in error && typeof error.recoverableUntil === 'string'
 			? error.recoverableUntil
 			: undefined;
+	const status = statusFor(tag);
+	if (status >= 500) reportError(error);
 	return json(
 		{
 			protocolVersion: CURRENT_PROTOCOL_VERSION,
@@ -179,7 +176,7 @@ export const syncErrorResponse = (error: unknown): Response => {
 				...(recoverableUntil === undefined ? {} : { recoverableUntil })
 			}
 		},
-		{ status: statusFor(tag) }
+		{ status }
 	);
 };
 
@@ -264,7 +261,6 @@ export const handleUserSyncRequest = async (
 			database,
 			workosUserId: slot.workosUserId,
 			activeWorkOSMemberships: slot.activeMemberships,
-			permission: permissionFor(operation),
 			now: new Date().toISOString()
 		});
 		const repository = new D1UserSyncRepository(database);

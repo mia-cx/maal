@@ -15,18 +15,27 @@
 	import { liveRecipeStatistics, type RecipeStatistics } from '$lib/client/recipes/statistics.js';
 	import { confirmUrlImport, fetchRecipeUrlCandidate } from '$lib/client/recipes/url-import.js';
 	import { getBrowserDatabase } from '$lib/client/local/browser.js';
+	import { lostPhotoMessage, savePicture } from '$lib/client/pictures/store.js';
+	import { saveWithPicture } from '$lib/client/recipes/save-with-picture.js';
 	import { dismissReinstatement, readReinstatedIds } from '$lib/client/sync/reinstatements.js';
 	import type { MaalDatabase } from '$lib/client/local/database.js';
 	import { DomainIdSchema } from '$lib/domain/contracts/primitives.js';
 	import type { RecipeAggregate } from '$lib/domain/recipes/schema.js';
 	import { MyMenuDashboard, type RecipeMenuItem } from '$lib/components/menu/index.js';
+	import OpeningPlace from '$lib/components/opening-place.svelte';
+	import PageHeader from '$lib/components/page-header.svelte';
+	import SignInPlace from '$lib/components/sign-in-place.svelte';
+	import * as m from '$lib/paraglide/messages.js';
 	import {
 		importedCandidateToMenuItem,
 		recipeAggregateToMenuItem,
 		recipeMenuItemToEditorPatch
 	} from '$lib/menu/recipe-local-adapter.js';
+	import type { PictureChoice } from '$lib/menu/menu-types.js';
+	import { bindIngredientCatalog } from '$lib/stores/ingredient-catalog.js';
 
 	let database = $state<MaalDatabase | null>(null);
+	$effect(() => (database ? bindIngredientCatalog(database) : undefined));
 	let library = $state.raw<{
 		recipes: RecipeAggregate[];
 		archivedRecipes: RecipeAggregate[];
@@ -42,11 +51,14 @@
 		byRecipeId: new Map(),
 		unreadable: { meals: [], checkIns: [], recipes: [] }
 	});
+	/** Set by the first read, so an empty menu never shows while the recipes still open. */
+	let libraryWasRead = $state(false);
 	let activeOwnerUserId = $state<string | null>(null);
 	let loadError = $state<string | null>(null);
 	// Only a successful statistics emission may clear its error, not library updates.
 	let statisticsError = $state<string | null>(null);
 	const visibleError = $derived(loadError ?? statisticsError);
+	let pictureError = $state<string | null>(null);
 
 	const toMenuItem = (recipe: RecipeAggregate) => ({
 		...recipeAggregateToMenuItem(recipe, statistics.byRecipeId.get(recipe.id)),
@@ -74,25 +86,45 @@
 		};
 	};
 
-	const saveRecipe = async (recipe: RecipeMenuItem) => {
+	const saveRecipe = async (recipe: RecipeMenuItem, picture: PictureChoice) => {
 		if (!database) throw new Error('Local recipe storage is still opening.');
+		const opened = database;
 		const context = await commandContext();
-		if (recipe.importedCandidate) {
-			await confirmUrlImport(database, context, recipe.importedCandidate, recipe);
-			return;
-		}
-		const patch = recipeMenuItemToEditorPatch(recipe);
-		if (recipe.id.startsWith('draft-recipe-')) {
-			await createRecipeFromEditor(database, context, patch);
-			return;
-		}
-		await updateRecipeFromEditor(database, context, recipe.id, patch);
+		const write = (): Promise<RecipeAggregate> => {
+			if (recipe.importedCandidate) {
+				return confirmUrlImport(opened, context, recipe.importedCandidate, recipe);
+			}
+			const patch = recipeMenuItemToEditorPatch(recipe);
+			if (recipe.id.startsWith('draft-recipe-')) {
+				return createRecipeFromEditor(opened, context, patch);
+			}
+			const { imageUrl, ...rest } = patch;
+			// The editor can be behind on a picture nobody touched in it.
+			return updateRecipeFromEditor(
+				opened,
+				context,
+				recipe.id,
+				picture === 'unchanged' ? rest : { ...rest, imageUrl }
+			);
+		};
+		pictureError = null;
+		await saveWithPicture(database, {
+			recipeId: recipe.id,
+			picture,
+			save: async () => ({ recipe: await write() }),
+			onfailed: (cause) => (pictureError = lostPhotoMessage(recipe.title, cause))
+		});
 	};
 
 	const importRecipeFromUrl = async (url: string): Promise<RecipeMenuItem> => {
 		if (!database) throw new Error('Local recipe storage is still opening.');
 		const candidate = await fetchRecipeUrlCandidate(database, url);
 		return importedCandidateToMenuItem(candidate, `draft-recipe-${crypto.randomUUID()}`);
+	};
+
+	const uploadPicture = async (file: File): Promise<string> => {
+		if (!database || !activeOwnerUserId) throw new Error('Choose a local profile first.');
+		return savePicture(database, file, activeOwnerUserId);
 	};
 
 	const deleteLocalRecipe = async (recipe: RecipeMenuItem) => {
@@ -150,10 +182,11 @@
 					next: (next) => {
 						activeOwnerUserId = next.ownerUserId;
 						library = next;
+						libraryWasRead = true;
 						loadError = null;
 					},
 					error: () => {
-						loadError = 'Your local recipe library could not be read.';
+						loadError = m.menu_not_read();
 					}
 				});
 				// Separate from the library query so meal changes don't re-read every recipe.
@@ -163,12 +196,12 @@
 						statisticsError = null;
 					},
 					error: () => {
-						statisticsError = 'Your local recipe library could not be read.';
+						statisticsError = m.menu_not_read();
 					}
 				});
 			})
 			.catch(() => {
-				loadError = 'Your local recipe library could not be opened.';
+				loadError = m.billing_local_data_unavailable();
 			});
 
 		return () => {
@@ -179,24 +212,32 @@
 	});
 </script>
 
-{#if visibleError}
-	<div role="alert" class="grid gap-1 p-4 text-sm text-destructive">
-		<p>{visibleError}</p>
-		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-		<a class="underline underline-offset-4" href="/recovery">Open local recovery</a>
-	</div>
-{/if}
+<svelte:head><title>{m.menu_my_menu_maal()}</title></svelte:head>
 
-<MyMenuDashboard
-	{recipes}
-	{archivedRecipes}
-	{unreadable}
-	onsave={saveRecipe}
-	onimporturl={importRecipeFromUrl}
-	ondelete={deleteLocalRecipe}
-	onrestore={restoreLocalRecipe}
-	onpermanentdelete={permanentlyDeleteLocalRecipes}
-	onopen={(recipe) => {
-		if (database && recipe.reinstated) void dismissReinstatement(database, 'recipe', recipe.id);
-	}}
-/>
+{#if !libraryWasRead}
+	<OpeningPlace error={visibleError} />
+{:else if !activeOwnerUserId}
+	<section class="flex h-full flex-col">
+		<PageHeader title={m.app_my_menu()} />
+		<div class="grid min-h-0 flex-1 place-items-center overflow-y-auto pb-20">
+			<SignInPlace title={m.menu_sign_in_to_save()} database={database ?? undefined} />
+		</div>
+	</section>
+{:else}
+	<MyMenuDashboard
+		error={visibleError}
+		{pictureError}
+		{recipes}
+		{archivedRecipes}
+		{unreadable}
+		onsave={saveRecipe}
+		onimporturl={importRecipeFromUrl}
+		onupload={uploadPicture}
+		ondelete={deleteLocalRecipe}
+		onrestore={restoreLocalRecipe}
+		onpermanentdelete={permanentlyDeleteLocalRecipes}
+		onopen={(recipe) => {
+			if (database && recipe.reinstated) void dismissReinstatement(database, 'recipe', recipe.id);
+		}}
+	/>
+{/if}

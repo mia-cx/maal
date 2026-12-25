@@ -1,73 +1,70 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
+
+	import * as m from '$lib/paraglide/messages';
+	import { errorText } from '$lib/readable-error';
+	import { intoView } from '$lib/components/into-view.js';
 	import { Button } from '$lib/components/ui/button';
 	import * as Dialog from '$lib/components/ui/dialog';
 
-	type HiddenInputs = Record<string, string | number | null | undefined>;
-
+	/**
+	 * Asks once before something is deleted. The buttons name what happens. It opens on Cancel and
+	 * ignores a held Enter, so the key that opened it never confirms it.
+	 */
 	let {
 		open = $bindable(false),
 		title,
 		description,
-		confirmLabel = 'Delete',
+		confirmLabel,
 		confirmingLabel,
-		cancelLabel = 'Cancel',
+		cancelLabel = m.settings_cancel(),
 		busy = false,
 		error = null,
-		formAction,
-		formMethod = 'post',
-		hiddenInputs = {},
+		status = null,
 		onconfirm,
-		contentClass = 'sm:max-w-[22rem]'
+		extra
 	}: {
 		open?: boolean;
 		title: string;
-		description: string;
-		confirmLabel?: string;
+		description?: string;
+		confirmLabel: string;
 		confirmingLabel?: string;
 		cancelLabel?: string;
 		busy?: boolean;
 		error?: string | null;
-		formAction?: string;
-		formMethod?: 'get' | 'post';
-		hiddenInputs?: HiddenInputs;
-		onconfirm?: () => void | Promise<void>;
-		contentClass?: string;
+		/** How the `extra` action went. */
+		status?: string | null;
+		onconfirm: () => void | Promise<void>;
+		/** Another way out, such as exporting first. It stands before the other buttons. */
+		extra?: Snippet;
 	} = $props();
 
-	let confirmButton = $state<HTMLButtonElement | null>(null);
+	let cancelButton = $state<HTMLButtonElement | null>(null);
 	let localSubmitting = $state(false);
 	let localError = $state<string | null>(null);
 	const isBusy = $derived(busy || localSubmitting);
 	const displayError = $derived(error ?? localError);
-	const displayedConfirmLabel = $derived(
-		isBusy && confirmingLabel ? confirmingLabel : confirmLabel
-	);
-	const hiddenInputEntries = $derived(
-		Object.entries(hiddenInputs).filter((entry): entry is [string, string | number] => {
-			const [, value] = entry;
-			return value !== null && value !== undefined;
-		})
-	);
 
 	$effect(() => {
 		if (open) return;
 		localError = null;
 	});
 
+	// Also after a failed try: the buttons were disabled then, and lost the focus.
 	$effect(() => {
 		if (!open || isBusy) return;
-		const focusTimeout = window.setTimeout(() => confirmButton?.focus());
+		const focusTimeout = window.setTimeout(() => cancelButton?.focus());
 		return () => window.clearTimeout(focusTimeout);
 	});
 
 	const confirm = async () => {
-		if (!onconfirm || localSubmitting) return;
+		if (localSubmitting) return;
 		localSubmitting = true;
 		localError = null;
 		try {
 			await onconfirm();
 		} catch (cause) {
-			localError = cause instanceof Error ? cause.message : 'Could not complete the request.';
+			localError = errorText(cause, m.app_request_failed());
 		} finally {
 			localSubmitting = false;
 		}
@@ -75,39 +72,39 @@
 </script>
 
 <Dialog.Root bind:open>
-	<Dialog.Content showCloseButton={false} class={contentClass}>
+	<Dialog.Content
+		showCloseButton={false}
+		class={extra ? 'sm:max-w-lg' : 'sm:max-w-[26rem]'}
+		onOpenAutoFocus={(event) => {
+			// Otherwise the first button gets it, and that is `extra`.
+			event.preventDefault();
+			cancelButton?.focus();
+		}}
+		onkeydown={(event) => {
+			if (event.key === 'Enter' && event.repeat) event.preventDefault();
+		}}
+	>
 		<Dialog.Header>
-			<Dialog.Title>{title}</Dialog.Title>
-			<Dialog.Description>{description}</Dialog.Description>
+			<Dialog.Title class="pr-0">{title}</Dialog.Title>
+			{#if description}<Dialog.Description>{description}</Dialog.Description>{/if}
 		</Dialog.Header>
 
 		{#if displayError}
-			<p class="text-xs text-destructive">{displayError}</p>
+			<p role="alert" class="text-sm text-destructive" {@attach intoView}>{displayError}</p>
 		{/if}
+		{#if status}<p role="status" class="text-sm">{status}</p>{/if}
 
-		<div class="flex justify-end gap-2">
-			<Button variant="ghost" disabled={isBusy} onclick={() => (open = false)}>{cancelLabel}</Button
+		<Dialog.Footer>
+			{@render extra?.()}
+			<Button
+				variant="ghost"
+				disabled={isBusy}
+				bind:ref={cancelButton}
+				onclick={() => (open = false)}>{cancelLabel}</Button
 			>
-			{#if formAction}
-				<form method={formMethod} action={formAction}>
-					{#each hiddenInputEntries as [name, value] (name)}
-						<input type="hidden" {name} value={String(value)} />
-					{/each}
-					<Button type="submit" variant="destructive" disabled={isBusy} bind:ref={confirmButton}>
-						{displayedConfirmLabel}
-					</Button>
-				</form>
-			{:else}
-				<Button
-					type="button"
-					variant="destructive"
-					disabled={isBusy}
-					bind:ref={confirmButton}
-					onclick={confirm}
-				>
-					{displayedConfirmLabel}
-				</Button>
-			{/if}
-		</div>
+			<Button variant="destructive" disabled={isBusy} onclick={confirm}>
+				{isBusy && confirmingLabel ? confirmingLabel : confirmLabel}
+			</Button>
+		</Dialog.Footer>
 	</Dialog.Content>
 </Dialog.Root>

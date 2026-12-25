@@ -3,6 +3,7 @@ import {
 	BlobWriter,
 	TextReader,
 	TextWriter,
+	Uint8ArrayWriter,
 	ZipReader,
 	ZipWriter,
 	configure,
@@ -13,12 +14,22 @@ import { Schema } from 'effect';
 
 import {
 	catalogIdsInUse,
+	catalogViewer,
 	collectCatalogIds,
-	visibleSubmitters
+	knownFoodDisplay,
+	knownUnitDisplay,
+	unlinkUnknownRows
 } from '$lib/client/local/catalog-usage.js';
 import type { LocalStoreName, MaalDatabase } from '$lib/client/local/database.js';
-import { decodeRows, isDeletedRow } from '$lib/client/local/decode-rows.js';
+import { decodeRowsInParts, isDeletedRow } from '$lib/client/local/decode-rows.js';
+import { mapInParts } from '$lib/client/local/in-parts.js';
 import { PortableArchiveError } from '$lib/domain/contracts/errors.js';
+import {
+	MAX_PICTURE_BYTES,
+	isPictureId,
+	pictureType,
+	uploadedPictureId
+} from '$lib/domain/pictures.js';
 import { GLOBAL_TAXONOMY_SEED_VERSION } from '$lib/domain/taxonomy/seed/version.js';
 import {
 	PORTABLE_ARCHIVE_FORMAT_VERSION,
@@ -47,13 +58,15 @@ import {
 } from '$lib/domain/meals/schema.js';
 import { StoredRecipeSchema, isRecipeAggregate } from '$lib/domain/recipes/schema.js';
 import { RecipeVersionSchema } from '$lib/domain/recipes/versions.js';
-import type { CatalogRow } from '$lib/domain/taxonomy/schema.js';
+import { isShippedId, type CatalogRow } from '$lib/domain/taxonomy/schema.js';
 
 configure({ useWebWorkers: false });
 
 export const MAX_COMPRESSED_ARCHIVE_BYTES = 256 * 1024 * 1024;
 export const MAX_UNCOMPRESSED_ARCHIVE_BYTES = 512 * 1024 * 1024;
 export const MAX_JSON_ENTRY_BYTES = 128 * 1024 * 1024;
+/** Kept free for the ZIP's own index and the manifest's lines about pictures. */
+const ARCHIVE_INDEX_BYTES = 4 * 1024 * 1024;
 
 export const REQUIRED_PORTABLE_ENTRY_NAMES = [
 	'manifest.json',
@@ -81,6 +94,14 @@ type PortableEntryName = (typeof KNOWN_PORTABLE_ENTRY_NAMES)[number];
 const knownEntryNames = new Set<string>(KNOWN_PORTABLE_ENTRY_NAMES);
 const textEncoder = new TextEncoder();
 
+const pictureEntryName = (id: string, { type }: Blob): string =>
+	`picture-${id}.${type === 'image/webp' ? 'webp' : 'jpg'}`;
+
+const pictureEntryId = (name: string): string | undefined => {
+	const id = /^picture-(.+)\.(?:webp|jpg)$/.exec(name)?.[1];
+	return id && isPictureId(id) ? id : undefined;
+};
+
 const archiveError = (
 	code: PortableArchiveError['code'],
 	operation: string,
@@ -97,6 +118,49 @@ const decode = <A, I>(schema: Schema.Schema<A, I>, value: unknown, operation: st
 			`${operation}: the archive content did not match its contract.`
 		);
 	}
+};
+
+/** `decode` for each of many records. The page keeps answering meanwhile. */
+const decodeAll = <A, I>(
+	schema: Schema.Schema<A, I>,
+	records: readonly unknown[],
+	operation: string
+): Promise<A[]> => mapInParts(records, (record) => decode(schema, record, operation));
+
+/** Records that one step of `decodeFile` takes. */
+const FILE_PART_ROWS = 10;
+
+/**
+ * `decode` for a whole archive file, which can hold years of meals, without stopping the page. It
+ * decodes a few rows of a list at a time, each time as a file with only those rows.
+ */
+const decodeFile = async <A extends object, I>(
+	schema: Schema.Schema<A, I>,
+	file: unknown,
+	operation: string
+): Promise<A> => {
+	const lists = Object.entries(file ?? {}).filter((entry): entry is [string, unknown[]] =>
+		Array.isArray(entry[1])
+	);
+	const empty = {
+		...(file as object),
+		...Object.fromEntries(lists.map(([name]) => [name, []]))
+	};
+	const decoded = { ...decode(schema, empty, operation) } as Record<string, unknown>;
+	for (const [name, rows] of lists) {
+		const parts = Array.from({ length: Math.ceil(rows.length / FILE_PART_ROWS) }, (_, index) =>
+			rows.slice(index * FILE_PART_ROWS, (index + 1) * FILE_PART_ROWS)
+		);
+		const parsed = await mapInParts(
+			parts,
+			(part) =>
+				(decode(schema, { ...empty, [name]: part }, operation) as Record<string, unknown>)[name]
+		);
+		// The schema drops a list it does not know.
+		if (name in decoded) decoded[name] = parsed.flat();
+	}
+	// Every list was decoded with its own schema, a few rows at a time.
+	return decoded as A;
 };
 
 const parseJson = (source: string, name: string): unknown => {
@@ -142,6 +206,8 @@ export interface PortableExportOptions {
 	readonly createdAt?: `${string}Z`;
 	/** Called with how many of the exporter's records are not in the archive because of damage. */
 	readonly onLeftOut?: (count: number) => void;
+	/** Called with how many pictures did not fit or are not on this device yet. */
+	readonly onPicturesLeftOut?: (count: number) => void;
 }
 
 /** Local stores an archive is built from. Profiles contribute only their display attribution. */
@@ -153,6 +219,7 @@ export const PORTABLE_SOURCE_STORES = [
 	'recipeVersions',
 	'meals',
 	'mealCheckIns',
+	'pictures',
 	'userAttributions',
 	'units',
 	'unitAliases',
@@ -186,11 +253,14 @@ const exporterMemberships = (source: Pick<PortableSource, 'memberships'>, export
  * own, live or deleted. A purged recipe is only a tombstone, so the archive holds neither it nor
  * its versions.
  */
-const exportedRecipes = (source: Pick<PortableSource, 'recipes'>, exporterId: string) =>
-	source.recipes
-		.filter(({ ownerUserId }) => ownerUserId === exporterId)
-		.map((record) => decode(StoredRecipeSchema, record, 'decode recipe for export'))
-		.filter(isRecipeAggregate);
+const exportedRecipes = async (source: Pick<PortableSource, 'recipes'>, exporterId: string) =>
+	(
+		await decodeAll(
+			StoredRecipeSchema,
+			source.recipes.filter(({ ownerUserId }) => ownerUserId === exporterId),
+			'decode recipe for export'
+		)
+	).filter(isRecipeAggregate);
 
 /**
  * The live meals `exporterId` can see in `source`, as an archive holds them (spec §9). A
@@ -199,71 +269,72 @@ const exportedRecipes = (source: Pick<PortableSource, 'recipes'>, exporterId: st
  * recipe-following meal goes out as a copy of the version it shows here. A meal whose version is
  * not on this device is left out, as every view leaves it out.
  */
-export const exportedMeals = (source: PortableSource, exporterId: string): LiveMeal[] => {
+export const exportedMeals = async (
+	source: PortableSource,
+	exporterId: string
+): Promise<LiveMeal[]> => {
 	const memberships = exporterMemberships(source, exporterId);
 	const householdIds = new Set(memberships.map(({ householdId }) => householdId));
 	const activeIn = new Set(
 		memberships.filter(({ status }) => status === 'active').map(({ householdId }) => householdId)
 	);
-	const exportedRecipeIds = new Set(exportedRecipes(source, exporterId).map(({ id }) => id));
+	const exportedRecipeIds = new Set(
+		(await exportedRecipes(source, exporterId)).map(({ id }) => id)
+	);
 	const versionsByRecipe = Map.groupBy(
-		source.recipeVersions.map((record) =>
-			decode(RecipeVersionSchema, record, 'decode recipe version for export')
-		),
+		await decodeAll(RecipeVersionSchema, source.recipeVersions, 'decode recipe version for export'),
 		({ recipeId }) => recipeId
 	);
 	const checkInsByMeal = Map.groupBy(
-		source.mealCheckIns.map((record) =>
-			decode(MealCheckInSchema, record, 'decode check-in for export')
-		),
+		await decodeAll(MealCheckInSchema, source.mealCheckIns, 'decode check-in for export'),
 		({ mealId }) => mealId
 	);
 	const timeZones = new Map(
 		source.households.map(({ householdId, timezone }) => [householdId, timezone])
 	);
-	return source.meals
-		.map((record) => decode(StoredMealSchema, record, 'decode meal for export'))
+	const visible = (await decodeAll(StoredMealSchema, source.meals, 'decode meal for export'))
 		.filter(isLiveMeal)
-		.filter(({ householdId, deletedAt }) => householdIds.has(householdId) && deletedAt === null)
-		.flatMap((meal): LiveMeal[] => {
-			if (!isRecipeFollowingMeal(meal)) return [meal];
-			const context = {
-				versions: versionsByRecipe.get(meal.sourceRecipeId) ?? [],
-				checkIns: checkInsByMeal.get(meal.id) ?? [],
-				timeZone: timeZones.get(meal.householdId) ?? null
-			};
-			const reference =
-				exportedRecipeIds.has(meal.sourceRecipeId) && activeIn.has(meal.householdId);
-			if (reference) return resolveMealVersion(meal, context) === null ? [] : [meal];
-			const copy = resolveMeal(meal, context);
-			return copy === null ? [] : [copy];
-		});
+		.filter(({ householdId, deletedAt }) => householdIds.has(householdId) && deletedAt === null);
+	const exported = await mapInParts(visible, (meal): LiveMeal | null => {
+		if (!isRecipeFollowingMeal(meal)) return meal;
+		const context = {
+			versions: versionsByRecipe.get(meal.sourceRecipeId) ?? [],
+			checkIns: checkInsByMeal.get(meal.id) ?? [],
+			timeZone: timeZones.get(meal.householdId) ?? null
+		};
+		const reference = exportedRecipeIds.has(meal.sourceRecipeId) && activeIn.has(meal.householdId);
+		if (reference) return resolveMealVersion(meal, context) === null ? null : meal;
+		return resolveMeal(meal, context);
+	});
+	return exported.filter((meal) => meal !== null);
 };
 
 /**
  * The catalog rows in review an archive holds: everything the `referring` records need, and what the
  * people in the exporter's households now have in review. A member's row about something the archive does
- * not hold, such as a name for a former member's food, stays out: it could not be restored. Rows in
- * production ship with the app, so they stay out too (spec §9).
+ * not hold, such as a name for a former member's food, stays out: it could not be restored. What a
+ * household keeps to itself is there only when the archive holds that household. Rows in production
+ * ship with the app, so they stay out too (spec §9).
+ *
+ * `isKnown` says whether the archive can restore a link to a row: it holds the row, or it ships. A
+ * shipped row can be missing here, in a recovery or while a new version of the app installs it.
  */
 const exportedCatalog = (
 	source: PortableSource,
 	exporterId: string,
+	householdIds: ReadonlySet<string>,
 	referring: readonly unknown[]
 ) => {
-	const members = visibleSubmitters(exporterId, source.memberships);
-	const catalog: readonly CatalogRow[] = [
+	const canPick = catalogViewer(exporterId, source.memberships);
+	const catalog = [
 		...source.units,
 		...source.unitAliases,
 		...source.foods,
 		...source.foodAliases,
 		...source.foodWeights
-	];
+	].filter((row) => typeof row.householdId !== 'string' || householdIds.has(row.householdId));
 	const needed = catalogIdsInUse(referring, catalog);
-	const isOfMember = (row: CatalogRow) =>
-		row.status === 'in_review' &&
-		row.submittedByUserId !== null &&
-		members.has(row.submittedByUserId);
+	const isOfMember = (row: CatalogRow) => row.status === 'in_review' && canPick(row);
 	const available = new Set([
 		...needed,
 		...catalog
@@ -285,29 +356,58 @@ const exportedCatalog = (
 			}
 		}
 	} while (available.size < before);
+	const held = new Set(
+		catalog.filter((row) => row.status === 'in_review' && available.has(row.id)).map(({ id }) => id)
+	);
+	const inProduction = new Set(
+		catalog.filter(({ status }) => status === 'in_production').map(({ id }) => id)
+	);
 	const exported = <T extends CatalogRow>(rows: readonly T[]) =>
-		rows
-			.filter((row) => row.status === 'in_review' && available.has(row.id))
-			.map(withoutConflictClocks);
+		rows.filter(({ id }) => held.has(id)).map(withoutConflictClocks);
 	return {
-		units: exported(source.units),
-		unitAliases: exported(source.unitAliases),
-		foods: exported(source.foods),
-		foodAliases: exported(source.foodAliases),
-		foodWeights: exported(source.foodWeights)
+		isKnown: (id: string) => held.has(id) || inProduction.has(id) || isShippedId(id),
+		rows: {
+			units: exported(source.units),
+			unitAliases: exported(source.unitAliases),
+			foods: exported(source.foods),
+			foodAliases: exported(source.foodAliases),
+			foodWeights: exported(source.foodWeights)
+		}
 	};
+};
+
+/**
+ * The uploaded pictures of the archived records, newest first, as far as they fit. Pictures don't
+ * compress, so the uncompressed size of the rest is a safe measure of what is left.
+ */
+const exportedPictures = (
+	source: Pick<PortableSource, 'pictures'>,
+	records: readonly { readonly imageUrl?: string | null }[],
+	otherBytes: number
+): { pictures: Map<string, Blob>; leftOut: number } => {
+	const wanted = new Set(records.flatMap(({ imageUrl }) => uploadedPictureId(imageUrl) ?? []));
+	const stored = new Map(source.pictures.map(({ id, blob }) => [id, blob]));
+	const pictures = new Map<string, Blob>();
+	let left = MAX_COMPRESSED_ARCHIVE_BYTES - ARCHIVE_INDEX_BYTES - otherBytes;
+	for (const id of [...wanted].toSorted((a, b) => b.localeCompare(a))) {
+		const blob = stored.get(id);
+		if (!blob || blob.size > left) continue;
+		left -= blob.size;
+		pictures.set(id, blob);
+	}
+	return { pictures, leftOut: wanted.size - pictures.size };
 };
 
 /**
  * Builds the archive of everything `exporter` can see in `source`. `localUsers` are this
  * device's profiles; their attribution wins over cached attributions of the same user.
  */
-export const buildPortableArchive = (
+export const buildPortableArchive = async (
 	source: PortableSource,
 	exporter: PortableUserAttribution,
 	localUsers: readonly PortableUserAttribution[],
 	options: PortableExportOptions = {}
-): PortableArchive => {
+): Promise<PortableArchive> => {
 	const exporterId = exporter.workosUserId;
 	const memberships = exporterMemberships(source, exporterId);
 	const householdIds = new Set(memberships.map(({ householdId }) => householdId));
@@ -318,21 +418,19 @@ export const buildPortableArchive = (
 		)
 		.map(withoutConflictClocks);
 	const appliances = portableHouseholdRows(source.householdAppliances, householdIds);
-	const recipes = exportedRecipes(source, exporterId);
-	const activeRecipes = recipes
-		.filter(({ deletedAt }) => deletedAt === null)
-		.map(withoutConflictClocks);
-	const deletedRecipes = recipes
-		.filter(({ deletedAt }) => deletedAt !== null)
-		.map(withoutConflictClocks);
+	const recipes = await exportedRecipes(source, exporterId);
 	const exportedRecipeIds = new Set(recipes.map(({ id }) => id));
-	const versions = source.recipeVersions.map((record) =>
-		decode(RecipeVersionSchema, record, 'decode recipe version for export')
+	const versions = await decodeAll(
+		RecipeVersionSchema,
+		source.recipeVersions,
+		'decode recipe version for export'
 	);
-	const allCheckIns = source.mealCheckIns.map((record) =>
-		decode(MealCheckInSchema, record, 'decode check-in for export')
+	const allCheckIns = await decodeAll(
+		MealCheckInSchema,
+		source.mealCheckIns,
+		'decode check-in for export'
 	);
-	const meals = exportedMeals(source, exporterId);
+	const meals = await exportedMeals(source, exporterId);
 	const mealIds = new Set(meals.map(({ id }) => id));
 	// Only a meal exported as recipe-following resolves through a pin. Every other meal holds its
 	// content, so its check-ins pin nothing. A pin whose version is not in the archive is dropped,
@@ -356,18 +454,8 @@ export const buildPortableArchive = (
 				? row
 				: { ...row, recipeVersionId: null }
 		);
-	const portableVersions = versions
-		.filter(({ recipeId }) => exportedRecipeIds.has(recipeId))
-		.map((version) => ({
-			...withoutConflictClocks(version),
-			recipe: version.recipe === null ? null : withoutConflictClocks(version.recipe)
-		}));
-	// Meal provenance stays as the household has it, even when the recipe belongs to another member.
-	const portableMeals = meals.map(withoutConflictClocks);
-	const portableCheckIns = checkIns.map(withoutConflictClocks);
-
-	const preferences = {
-		version: PORTABLE_FILE_VERSION,
+	const exportedVersions = versions.filter(({ recipeId }) => exportedRecipeIds.has(recipeId));
+	const storedPreferences = {
 		userFoodPreferences: portableUserRows(source.userFoodPreferences, exporterId),
 		userFoodDisplayPreferences: portableUserRows(source.userFoodDisplayPreferences, exporterId),
 		householdFoodDisplayPreferences: portableHouseholdRows(
@@ -380,10 +468,57 @@ export const buildPortableArchive = (
 			householdIds
 		)
 	};
-	const taxonomy = {
+	const { isKnown, rows: catalogRows } = exportedCatalog(
+		source,
+		exporterId,
+		new Set(households.map(({ householdId }) => householdId)),
+		[recipes, exportedVersions, meals, storedPreferences]
+	);
+	// Decoding fills in what older rows lack, so it goes before the manifest measures the file.
+	const taxonomy = await decodeFile(
+		PortableTaxonomyFileSchema,
+		{
+			version: PORTABLE_FILE_VERSION,
+			globalSeedVersion: GLOBAL_TAXONOMY_SEED_VERSION,
+			...catalogRows
+		},
+		'validate taxonomy export'
+	);
+	// A line can use a food that another household keeps to itself. The archive has only its words.
+	const portableRecipes = await mapInParts(recipes, (recipe) =>
+		withoutConflictClocks(unlinkUnknownRows(recipe, isKnown))
+	);
+	const activeRecipes = portableRecipes.filter(({ deletedAt }) => deletedAt === null);
+	const deletedRecipes = portableRecipes.filter(({ deletedAt }) => deletedAt !== null);
+	const portableVersions = await mapInParts(exportedVersions, (version) => ({
+		...withoutConflictClocks(version),
+		recipe:
+			version.recipe === null
+				? null
+				: withoutConflictClocks(unlinkUnknownRows(version.recipe, isKnown))
+	}));
+	// Meal provenance stays as the household has it, even when the recipe belongs to another member.
+	const portableMeals = await mapInParts(meals, (meal) =>
+		withoutConflictClocks(unlinkUnknownRows(meal, isKnown))
+	);
+	const portableCheckIns = checkIns.map(withoutConflictClocks);
+	const preferences = {
 		version: PORTABLE_FILE_VERSION,
-		globalSeedVersion: GLOBAL_TAXONOMY_SEED_VERSION,
-		...exportedCatalog(source, exporterId, [recipes, portableVersions, portableMeals, preferences])
+		userFoodPreferences: storedPreferences.userFoodPreferences.filter(
+			({ foodId, foodName }) => isKnown(foodId) || typeof foodName === 'string'
+		),
+		userFoodDisplayPreferences: storedPreferences.userFoodDisplayPreferences.flatMap(
+			(row) => knownFoodDisplay(row, isKnown) ?? []
+		),
+		householdFoodDisplayPreferences: storedPreferences.householdFoodDisplayPreferences.flatMap(
+			(row) => knownFoodDisplay(row, isKnown) ?? []
+		),
+		userUnitDisplayPreferences: storedPreferences.userUnitDisplayPreferences.flatMap(
+			(row) => knownUnitDisplay(row, isKnown) ?? []
+		),
+		householdUnitDisplayPreferences: storedPreferences.householdUnitDisplayPreferences.flatMap(
+			(row) => knownUnitDisplay(row, isKnown) ?? []
+		)
 	};
 
 	const referencedUserIds = new Set<string>([
@@ -456,6 +591,21 @@ export const buildPortableArchive = (
 			? ([['detached-households.json', content.detachedHouseholds]] as [string, unknown][])
 			: [])
 	];
+	const files = await mapInParts(entryValues, ([name, value]) => ({
+		name,
+		bytes: textEncoder.encode(jsonText(value)).byteLength,
+		count: fileCount(value)
+	}));
+	const { pictures, leftOut } = exportedPictures(
+		source,
+		[
+			...recipes,
+			...portableVersions.flatMap(({ recipe }) => recipe ?? []),
+			...meals.flatMap((meal) => (isRecipeFollowingMeal(meal) ? [] : meal))
+		],
+		files.reduce((total, { bytes }) => total + bytes, 0)
+	);
+	if (leftOut > 0) options.onPicturesLeftOut?.(leftOut);
 	const manifest = {
 		archiveFormatVersion: PORTABLE_ARCHIVE_FORMAT_VERSION,
 		domainContractVersion: 1,
@@ -463,11 +613,14 @@ export const buildPortableArchive = (
 		exporterWorkosUserId: exporterId,
 		appVersion: options.appVersion ?? '0.0.1',
 		globalTaxonomySeedVersion: GLOBAL_TAXONOMY_SEED_VERSION,
-		files: entryValues.map(([name, value]) => ({
-			name,
-			bytes: textEncoder.encode(jsonText(value)).byteLength,
-			count: fileCount(value)
-		}))
+		files: [
+			...files,
+			...[...pictures].map(([id, blob]) => ({
+				name: pictureEntryName(id, blob),
+				bytes: blob.size,
+				count: 1
+			}))
+		]
 	};
 
 	return {
@@ -478,10 +631,18 @@ export const buildPortableArchive = (
 			content.households,
 			'validate households export'
 		),
-		recipes: decode(PortableRecipesFileSchema, content.recipes, 'validate recipes export'),
-		meals: decode(PortableMealsFileSchema, content.meals, 'validate meals export'),
-		checkIns: decode(PortableCheckInsFileSchema, content.checkIns, 'validate check-ins export'),
-		taxonomy: decode(PortableTaxonomyFileSchema, content.taxonomy, 'validate taxonomy export'),
+		recipes: await decodeFile(
+			PortableRecipesFileSchema,
+			content.recipes,
+			'validate recipes export'
+		),
+		meals: await decodeFile(PortableMealsFileSchema, content.meals, 'validate meals export'),
+		checkIns: await decodeFile(
+			PortableCheckInsFileSchema,
+			content.checkIns,
+			'validate check-ins export'
+		),
+		taxonomy: content.taxonomy,
 		preferences: decode(
 			PortablePreferencesFileSchema,
 			content.preferences,
@@ -489,7 +650,7 @@ export const buildPortableArchive = (
 		),
 		...(content.deletedRecipes
 			? {
-					deletedRecipes: decode(
+					deletedRecipes: await decodeFile(
 						PortableDeletedRecipesFileSchema,
 						content.deletedRecipes,
 						'validate deleted recipes export'
@@ -507,13 +668,14 @@ export const buildPortableArchive = (
 			: {}),
 		...(content.recipeVersions
 			? {
-					recipeVersions: decode(
+					recipeVersions: await decodeFile(
 						PortableRecipeVersionsFileSchema,
 						content.recipeVersions,
 						'validate recipe versions export'
 					)
 				}
-			: {})
+			: {}),
+		...(pictures.size > 0 ? { pictures } : {})
 	};
 };
 
@@ -534,14 +696,14 @@ const profileAttribution = ({
  * the records `exporterId` could have exported, including the check-ins of the meals left out. A
  * record too damaged to say whose it is counts as theirs.
  */
-const withoutDamagedContent = (
+const withoutDamagedContent = async (
 	source: PortableSource,
 	exporterId: string
-): { source: PortableSource; leftOut: number } => {
-	const recipes = decodeRows(StoredRecipeSchema, source.recipes);
-	const recipeVersions = decodeRows(RecipeVersionSchema, source.recipeVersions);
-	const meals = decodeRows(StoredMealSchema, source.meals);
-	const mealCheckIns = decodeRows(MealCheckInSchema, source.mealCheckIns);
+): Promise<{ source: PortableSource; leftOut: number }> => {
+	const recipes = await decodeRowsInParts(StoredRecipeSchema, source.recipes);
+	const recipeVersions = await decodeRowsInParts(RecipeVersionSchema, source.recipeVersions);
+	const meals = await decodeRowsInParts(StoredMealSchema, source.meals);
+	const mealCheckIns = await decodeRowsInParts(MealCheckInSchema, source.mealCheckIns);
 
 	const memberships = exporterMemberships(source, exporterId);
 	const householdIds = new Set(memberships.map(({ householdId }) => householdId));
@@ -633,7 +795,7 @@ export const collectPortableArchive = async (
 		);
 	}
 	// Each entry holds its own table's rows, which is exactly the PortableSource shape.
-	const { source, leftOut } = withoutDamagedContent(
+	const { source, leftOut } = await withoutDamagedContent(
 		Object.fromEntries(rows) as PortableSource,
 		profile.workosUserId
 	);
@@ -671,6 +833,9 @@ export const createPortableArchiveBlob = async (archive: PortableArchive): Promi
 	for (const [name, value] of archiveEntries(archive)) {
 		await writer.add(name, new TextReader(jsonText(value)), { level: 6 });
 	}
+	for (const [id, blob] of archive.pictures ?? []) {
+		await writer.add(pictureEntryName(id, blob), new BlobReader(blob), { level: 0 });
+	}
 	return writer.close();
 };
 
@@ -685,6 +850,22 @@ const readEntryText = async (entry: Entry): Promise<string> => {
 	if (entry.directory || !('getData' in entry))
 		throw archiveError('invalid_zip', 'read archive entry', 'A ZIP entry is unreadable.');
 	return entry.getData(new TextWriter());
+};
+
+/** A picture as this device would store it. Anything else in its place refuses the whole archive. */
+const readEntryPicture = async (entry: Entry): Promise<Blob> => {
+	if (entry.directory || !('getData' in entry))
+		throw archiveError('invalid_zip', 'read archive entry', 'A ZIP entry is unreadable.');
+	const bytes = new Uint8Array(await entry.getData(new Uint8ArrayWriter()));
+	const type = pictureType(bytes);
+	if (type === null) {
+		throw archiveError(
+			'invalid_content',
+			'read archive picture',
+			'A picture in the archive is not an image Maal can use.'
+		);
+	}
+	return new Blob([bytes], { type });
 };
 
 export const decodePortableArchive = async (blob: Blob): Promise<PortableArchive> => {
@@ -706,7 +887,7 @@ export const decodePortableArchive = async (blob: Blob): Promise<PortableArchive
 				entry.directory ||
 				entry.filename.includes('/') ||
 				entry.filename.includes('\\') ||
-				!knownEntryNames.has(entry.filename)
+				!(knownEntryNames.has(entry.filename) || pictureEntryId(entry.filename))
 			) {
 				throw archiveError(
 					'invalid_zip',
@@ -731,6 +912,13 @@ export const decodePortableArchive = async (blob: Blob): Promise<PortableArchive
 					'A JSON file is larger than 128 MiB.'
 				);
 			}
+			if (pictureEntryId(entry.filename) && entry.uncompressedSize > MAX_PICTURE_BYTES) {
+				throw archiveError(
+					'resource_limit',
+					'inspect portable archive',
+					'A picture is larger than 3 MiB.'
+				);
+			}
 		}
 		if (
 			compressedBytes > MAX_COMPRESSED_ARCHIVE_BYTES ||
@@ -752,8 +940,16 @@ export const decodePortableArchive = async (blob: Blob): Promise<PortableArchive
 			}
 		}
 
-		const values = new Map<string, { parsed: unknown; bytes: number }>();
+		const values = new Map<string, { parsed: unknown; bytes: number; count: number }>();
+		const pictures = new Map<string, Blob>();
 		for (const entry of entries) {
+			const pictureId = pictureEntryId(entry.filename);
+			if (pictureId) {
+				const picture = await readEntryPicture(entry);
+				pictures.set(pictureId, picture);
+				values.set(entry.filename, { parsed: null, bytes: picture.size, count: 1 });
+				continue;
+			}
 			const text = await readEntryText(entry);
 			const bytes = textEncoder.encode(text).byteLength;
 			if (bytes > MAX_JSON_ENTRY_BYTES) {
@@ -763,7 +959,8 @@ export const decodePortableArchive = async (blob: Blob): Promise<PortableArchive
 					'A JSON file exceeds its limit.'
 				);
 			}
-			values.set(entry.filename, { parsed: parseJson(text, entry.filename), bytes });
+			const parsed = parseJson(text, entry.filename);
+			values.set(entry.filename, { parsed, bytes, count: fileCount(parsed) });
 		}
 
 		const value = (name: PortableEntryName): unknown => values.get(name)?.parsed;
@@ -794,7 +991,7 @@ export const decodePortableArchive = async (blob: Blob): Promise<PortableArchive
 			}
 			summaryNames.add(summary.name);
 			const actual = values.get(summary.name);
-			if (!actual || actual.bytes !== summary.bytes || fileCount(actual.parsed) !== summary.count) {
+			if (!actual || actual.bytes !== summary.bytes || actual.count !== summary.count) {
 				throw archiveError(
 					'invalid_content',
 					'verify archive summary',
@@ -820,14 +1017,22 @@ export const decodePortableArchive = async (blob: Blob): Promise<PortableArchive
 				value('households.json'),
 				'decode households.json'
 			),
-			recipes: decode(PortableRecipesFileSchema, value('recipes.json'), 'decode recipes.json'),
-			meals: decode(PortableMealsFileSchema, value('meals.json'), 'decode meals.json'),
-			checkIns: decode(
+			recipes: await decodeFile(
+				PortableRecipesFileSchema,
+				value('recipes.json'),
+				'decode recipes.json'
+			),
+			meals: await decodeFile(PortableMealsFileSchema, value('meals.json'), 'decode meals.json'),
+			checkIns: await decodeFile(
 				PortableCheckInsFileSchema,
 				value('check-ins.json'),
 				'decode check-ins.json'
 			),
-			taxonomy: decode(PortableTaxonomyFileSchema, value('taxonomy.json'), 'decode taxonomy.json'),
+			taxonomy: await decodeFile(
+				PortableTaxonomyFileSchema,
+				value('taxonomy.json'),
+				'decode taxonomy.json'
+			),
 			preferences: decode(
 				PortablePreferencesFileSchema,
 				value('preferences.json'),
@@ -835,7 +1040,7 @@ export const decodePortableArchive = async (blob: Blob): Promise<PortableArchive
 			),
 			...(seen.has('deleted-recipes.json')
 				? {
-						deletedRecipes: decode(
+						deletedRecipes: await decodeFile(
 							PortableDeletedRecipesFileSchema,
 							value('deleted-recipes.json'),
 							'decode deleted-recipes.json'
@@ -853,13 +1058,14 @@ export const decodePortableArchive = async (blob: Blob): Promise<PortableArchive
 				: {}),
 			...(seen.has('recipe-versions.json')
 				? {
-						recipeVersions: decode(
+						recipeVersions: await decodeFile(
 							PortableRecipeVersionsFileSchema,
 							value('recipe-versions.json'),
 							'decode recipe-versions.json'
 						)
 					}
-				: {})
+				: {}),
+			...(pictures.size > 0 ? { pictures } : {})
 		};
 	} catch (error) {
 		if (error instanceof PortableArchiveError) throw error;

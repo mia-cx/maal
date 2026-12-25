@@ -2,7 +2,9 @@
 
 import { build, files, prerendered, version } from '$service-worker';
 
+import { untranslatedAddress } from '$lib/language.js';
 import { isServiceWorkerCommand } from '$lib/pwa/messages.js';
+import { answerPhoto } from '$lib/pwa/photo-cache.js';
 
 const worker = self as unknown as ServiceWorkerGlobalScope;
 const SHELL_CACHE = `maal-shell-${version}`;
@@ -20,7 +22,7 @@ const installAssets = [...new Set([...build, ...shellFiles])];
  */
 const critical = import.meta.env.VITE_MAAL_CRITICAL_UPDATE === 'true';
 const excludedPath =
-	/^\/(?:api\/(?:auth|auth-slots|billing|households\/[^/]+\/invites|sync|recipes\/import|mcp)|mcp)(?:\/|$)/;
+	/^\/(?:api\/(?:auth|auth-slots|billing|households\/[^/]+\/invites|sync|recipes\/import|mcp)|mcp|authorize)(?:\/|$)/;
 
 const absoluteRequest = (path: string): Request =>
 	new Request(new URL(path, worker.location.origin), { credentials: 'same-origin' });
@@ -98,7 +100,12 @@ worker.addEventListener('fetch', (event) => {
 	const request = event.request;
 	if (request.method !== 'GET') return;
 	const url = new URL(request.url);
-	if (url.origin !== worker.location.origin || excludedPath.test(url.pathname)) return;
+	const elsewhere = url.origin !== worker.location.origin;
+	if (elsewhere && request.destination === 'image' && /^https?:$/.test(url.protocol)) {
+		event.respondWith(answerPhoto(request, (work) => event.waitUntil(work)));
+		return;
+	}
+	if (elsewhere || excludedPath.test(url.pathname)) return;
 
 	if (immutableAssets.has(url.pathname)) {
 		event.respondWith(
@@ -114,7 +121,13 @@ worker.addEventListener('fetch', (event) => {
 	}
 
 	if (request.mode === 'navigate') {
-		event.respondWith(networkFirst(request, SHELL_CACHE, SHELL_URL));
+		// The stored page only finds its scripts at an address without a language, like the server's.
+		const untranslated = untranslatedAddress(url);
+		event.respondWith(
+			untranslated
+				? fetch(request).catch(() => Response.redirect(untranslated.href, 307))
+				: networkFirst(request, SHELL_CACHE, SHELL_URL)
+		);
 		return;
 	}
 

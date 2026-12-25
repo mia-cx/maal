@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import { uuidv7 } from 'uuidv7';
 
@@ -27,7 +27,9 @@ test('preserves the approved recipe library and editor interactions', async () =
 	await screen.getByRole('button', { name: 'Add recipe' }).click();
 	await expect.element(page.getByRole('heading', { name: 'Add recipe' })).toBeVisible();
 	await page.getByLabelText('Title').fill('Freezer tomato soup');
-	await page.getByRole('textbox', { name: 'Ingredient 1', exact: true }).fill('tomatoes');
+	await page.getByRole('button', { name: 'Ingredient 1', exact: true }).click();
+	await page.getByPlaceholder('Search foods').fill('tomatoes');
+	await userEvent.keyboard('{Escape}');
 	await page.getByRole('button', { name: 'Save recipe' }).click();
 
 	await expect.poll(() => onsave.mock.calls.length).toBe(1);
@@ -38,19 +40,38 @@ test('preserves the approved recipe library and editor interactions', async () =
 });
 
 test('loads the next window of recipe cards as the list scrolls', async () => {
-	const recipes = Array.from({ length: 300 }, (_, index) => ({
+	// Many screens more than one scroll can fill, on any screen. Not a multiple of the step.
+	const recipes = Array.from({ length: 500 }, (_, index) => ({
 		...myMenuRecipes[0]!,
 		id: `scroll-recipe-${index}`,
 		title: `Scroll recipe ${index}`
 	}));
 	const screen = await render(MyMenuDashboard, { recipes });
+	// One phone screen, as in the app. Without a height nothing scrolls, and every recipe is in view.
+	screen.container.style.cssText = 'width: 390px; height: 700px';
 	const cards = screen.getByRole('button', { name: /^Open Scroll recipe/ });
 
-	await expect.poll(() => cards.elements().length).toBe(120);
+	const count = () => cards.elements().length;
+	/** The number of cards once it stays the same. How many steps fill a screen depends on its fonts. */
+	const settled = async () => {
+		let before = -1;
+		while (before !== count()) {
+			before = count();
+			await new Promise((resolve) => setTimeout(resolve, 300));
+		}
+		return before;
+	};
+
+	const first = await settled();
+	expect(first).toBeLessThan(recipes.length);
+	expect(first % 24).toBe(0);
 	expect(screen.getByRole('button', { name: /show more/i }).elements()).toHaveLength(0);
 
 	cards.elements().at(-1)!.scrollIntoView();
-	await expect.poll(() => cards.elements().length).toBe(240);
+	await expect.poll(count).toBeGreaterThan(first);
+	const next = await settled();
+	expect(next).toBeLessThan(recipes.length);
+	expect(next % 24).toBe(0);
 });
 
 test.each(['draft', 'existing'])(
@@ -136,7 +157,7 @@ test.each(['draft', 'existing'])(
 					name: kind === 'draft' ? 'Add recipe' : `Open ${original.title}`
 				})
 				.click();
-			await page.getByRole('textbox', { name: /^Source URL/ }).fill('https://example.com/soup');
+			await page.getByRole('textbox', { name: 'Link' }).fill('https://example.com/soup');
 			await page.getByRole('button', { name: 'Import', exact: true }).click();
 			await expect
 				.element(page.getByLabelText('Title', { exact: true }))
@@ -172,6 +193,50 @@ test.each(['draft', 'existing'])(
 	}
 );
 
+test('a hidden checkbox lets a tap on the edge of the plate through to the recipe', async () => {
+	const screen = await render(MyMenuDashboard, { recipes: [myMenuRecipes[0]!] });
+	const checkbox = screen.getByRole('checkbox', { name: /^Select/ });
+	await expect.element(checkbox).toBeInTheDocument();
+	checkbox.element().scrollIntoView({ block: 'center' });
+	const box = checkbox.element().getBoundingClientRect();
+	const underFinger = () =>
+		document
+			.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
+			?.closest('button')
+			?.getAttribute('aria-label');
+
+	// A dialog of an earlier test may still hold on to the taps for a moment.
+	await expect.poll(underFinger).toBe(`Open ${myMenuRecipes[0]!.title}`);
+	await screen.getByRole('button', { name: 'Select', exact: true }).click();
+	await expect.poll(underFinger).toBe(`Select ${myMenuRecipes[0]!.title}`);
+});
+
+test('selecting in the archive ends the selection in the menu, and the other way around', async () => {
+	const screen = await render(MyMenuDashboard, {
+		recipes: [{ ...myMenuRecipes[0]!, title: 'Tomato soup' }],
+		archivedRecipes: [
+			{ ...myMenuRecipes[1]!, title: 'Old stew', archivedAt: '2026-08-20T10:00:00.000Z' }
+		]
+	});
+	const inMenu = screen.getByRole('checkbox', { name: 'Select Tomato soup' });
+	const inArchive = screen.getByRole('checkbox', { name: 'Select Old stew' });
+	const bar = screen.getByRole('group', { name: '1 selected' });
+	await screen.getByRole('button', { name: 'Archive (1)' }).click();
+
+	await inMenu.click();
+	await expect.element(bar.getByRole('button', { name: 'Archive', exact: true })).toBeVisible();
+
+	await inArchive.click();
+	await expect.element(inMenu).not.toBeChecked();
+	expect(bar.elements()).toHaveLength(1);
+	await expect.element(bar.getByRole('button', { name: 'Delete forever' })).toBeVisible();
+
+	await inMenu.click();
+	await expect.element(inArchive).not.toBeChecked();
+	expect(bar.elements()).toHaveLength(1);
+	await expect.element(bar.getByRole('button', { name: 'Archive', exact: true })).toBeVisible();
+});
+
 test('keeps recovery controls and states that copied meals survive permanent deletion', async () => {
 	const onrestore = vi.fn<(recipe: RecipeMenuItem) => void>();
 	const onpermanentdelete = vi.fn<(recipes: RecipeMenuItem[]) => void>();
@@ -183,7 +248,7 @@ test('keeps recovery controls and states that copied meals survive permanent del
 	});
 
 	await screen.getByRole('button', { name: 'Archive (1)' }).click();
-	await expect.element(page.getByText('Archived 2026-08-20')).toBeVisible();
+	await expect.element(page.getByText(/^Archived August 20/)).toBeVisible();
 	await page.getByRole('button', { name: 'Delete forever' }).click();
 	await expect
 		.element(page.getByText(/Meals already copied from Chicken rice bowls stay in the household/))

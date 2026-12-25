@@ -95,6 +95,47 @@ export const copyRecipeIntoMeal = (meal: LiveMeal, recipe: RecipeAggregate): Mea
 		...recipeContent(recipe, (recipeRowId) => derivedId(meal.id, recipeRowId))
 	});
 
+/** What `meal` becomes when nothing of its recipe is left: its place in the plan, and a title. */
+export const mealWithoutRecipe = (meal: RecipeFollowingMeal, title: string): MealAggregate =>
+	Schema.decodeUnknownSync(MealAggregateSchema)({
+		...meal,
+		sourceRecipeId: null,
+		title,
+		description: null,
+		imageUrl: null,
+		yield: null,
+		prepTimeMinutes: null,
+		cookTimeMinutes: null,
+		totalTimeMinutes: null,
+		sourceYieldText: null,
+		sourceDatePublished: null,
+		sourceDateModified: null,
+		sourceLanguage: null,
+		sourceUrl: null,
+		sourceSiteName: null,
+		sourceAuthorName: null,
+		sourcePublisherName: null,
+		sourceIsBasedOnUrl: null,
+		sourceImportedAt: meal.createdAt,
+		sourceHtmlHash: null,
+		sourceRatingValue: null,
+		sourceRatingCount: null,
+		sourceReviewCount: null,
+		sourceClaimedMinutes: null,
+		parseConfidence: null,
+		ingredientConfidence: null,
+		instructionConfidence: null,
+		nutritionConfidence: null,
+		notes: null,
+		ingredients: [],
+		instructions: [],
+		instructionEvents: [],
+		applianceRequirements: [],
+		classifications: [],
+		media: [],
+		nutritionFacts: []
+	});
+
 /** True when two recipes give a meal the same content. Both must be decoded, so fields compare in order. */
 export const sameRecipeContent = (left: RecipeAggregate, right: RecipeAggregate): boolean =>
 	JSON.stringify(recipeContent(left, String)) === JSON.stringify(recipeContent(right, String));

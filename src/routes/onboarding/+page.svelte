@@ -10,7 +10,10 @@
 	import { listHouseholdsForProfile } from '$lib/client/local/households.js';
 	import { readActiveProfile, readLockedActiveProfile } from '$lib/client/local/profiles.js';
 	import HouseholdOnboarding from '$lib/components/household/household-onboarding.svelte';
+	import EmptyPlace from '$lib/components/empty-place.svelte';
+	import OpeningPlace from '$lib/components/opening-place.svelte';
 	import { Button } from '$lib/components/ui/button';
+	import * as m from '$lib/paraglide/messages.js';
 
 	let onboarding = $state<{
 		database: MaalDatabase;
@@ -43,7 +46,9 @@
 				database,
 				profileId: profile.profileId,
 				hasHouseholds: households.length > 0,
-				defaultHouseholdName: `${profile.displayName || profile.email?.split('@')[0] || ''}'s kitchen`
+				defaultHouseholdName: m.household_kitchen_of({
+					name: profile.displayName || profile.email?.split('@')[0] || ''
+				})
 			} as const;
 		}).subscribe({
 			next: (state) => {
@@ -62,7 +67,7 @@
 	});
 </script>
 
-<svelte:head><title>Set up household · Maal</title></svelte:head>
+<svelte:head><title>{m.household_set_up_your_household()} · Maal</title></svelte:head>
 
 {#if onboarding}
 	{#key onboarding.profileId}
@@ -85,10 +90,12 @@
 				)}
 		/>
 	{/key}
-{:else if error}
-	<a href={resolve('/recovery')}>Open local recovery</a>
 {:else if needsSignIn}
-	<div class="grid min-h-svh place-items-center">
-		<Button href={resolve('/auth/login?returnTo=/onboarding')}>Sign in</Button>
-	</div>
+	<main class="grid min-h-above-notice place-items-center bg-background text-foreground">
+		<EmptyPlace title={m.household_sign_in_to_set_up()} level={1}>
+			<Button href={resolve('/auth/login?returnTo=/onboarding')}>{m.app_sign_in()}</Button>
+		</EmptyPlace>
+	</main>
+{:else}
+	<OpeningPlace error={error ? m.billing_local_data_unavailable() : null} />
 {/if}

@@ -4,9 +4,10 @@ import type { LiveWorkOSMembership } from '$lib/server/auth-slots/adapter.js';
 import { authSlotAdapterFor } from '$lib/server/auth-slots/index.js';
 import { expandWorkOSPermissions } from '$lib/domain/household/permissions.js';
 import { householdEnablesRemoteService } from '$lib/server/billing/entitlement.js';
+import { reportError } from '$lib/server/observability/report-error.js';
 
 import {
-	MCP_KEY_PREFIX,
+	MCP_ACCESS_TOKEN_PREFIX,
 	McpAuthenticationError,
 	McpAuthorizationError,
 	McpAuthorizationUnavailable,
@@ -14,6 +15,7 @@ import {
 	type McpPrincipal
 } from './contracts.js';
 import { McpKeyRepository } from './keys.js';
+import { mcpResource, PROTECTED_RESOURCE_METADATA_PATH } from './oauth/contracts.js';
 
 interface D1CapabilityRow {
 	household_id: string;
@@ -33,13 +35,12 @@ export interface LiveMembershipProvider {
 	listActiveMemberships(userId: string): Promise<readonly LiveWorkOSMembership[]>;
 }
 
-const bearerKey = (request: Request): string => {
+/** Reads the pasted key or the access token. The prefix tells them apart. */
+const bearerCredential = (request: Request): string => {
 	const value = request.headers.get('authorization');
 	if (value === null) throw new McpAuthenticationError({ code: 'missing_key' });
-	const match = /^Bearer (mk_[A-Za-z0-9_-]{43})$/.exec(value);
-	if (!match?.[1]?.startsWith(MCP_KEY_PREFIX)) {
-		throw new McpAuthenticationError({ code: 'malformed_key' });
-	}
+	const match = /^[Bb]earer ((?:mk|mat)_[A-Za-z0-9_-]{43})$/.exec(value);
+	if (!match?.[1]) throw new McpAuthenticationError({ code: 'malformed_key' });
 	return match[1];
 };
 
@@ -114,14 +115,36 @@ const loadCapabilityRows = async (
 	).results;
 };
 
-export const assertMcpKeyManagementCapability = async (input: {
+/**
+ * The households an agent may reach for this person right now: they are a member, the household's plan
+ * runs, and nobody is deleting it. Keys, access tokens, and the consent screen all use this check.
+ */
+export const mcpHouseholds = async (input: {
 	database: D1Database;
 	ownerUserId: string;
 	liveMemberships: readonly LiveWorkOSMembership[];
 	now: string;
-}): Promise<void> => {
+}): Promise<readonly McpEffectiveHousehold[]> => {
 	const rows = await loadCapabilityRows(input.database, input.ownerUserId, input.liveMemberships);
-	if (effectiveCapabilityRows(rows, input.liveMemberships, input.now).length === 0) {
+	const liveByHousehold = new Map(input.liveMemberships.map((row) => [row.householdId, row]));
+	return effectiveCapabilityRows(rows, input.liveMemberships, input.now).flatMap((row) => {
+		const live = liveByHousehold.get(row.household_id);
+		if (!live) return [];
+		const projectedPermissions = new Set(expandWorkOSPermissions(stringArray(row.permissions)));
+		return {
+			householdId: row.household_id,
+			householdName: live.householdName,
+			membershipId: row.membership_id,
+			roleSlug: live.roleSlug,
+			permissions: live.permissions.filter((permission) => projectedPermissions.has(permission))
+		};
+	});
+};
+
+export const assertMcpKeyManagementCapability = async (
+	input: Parameters<typeof mcpHouseholds>[0]
+): Promise<void> => {
+	if ((await mcpHouseholds(input)).length === 0) {
 		throw new McpAuthorizationError({ code: 'no_remote_service' });
 	}
 };
@@ -136,12 +159,18 @@ export const authorizeMcpRequest = async (input: {
 	now?: string;
 	membershipProvider?: LiveMembershipProvider;
 }): Promise<McpPrincipal> => {
-	const rawKey = bearerKey(input.request);
+	const credential = bearerCredential(input.request);
 	const now = input.now ?? new Date().toISOString();
 	const repository = new McpKeyRepository(input.environment.DB);
 	let key;
 	try {
-		key = await repository.byRawKey(rawKey);
+		key = credential.startsWith(MCP_ACCESS_TOKEN_PREFIX)
+			? await repository.byAccessToken(
+					credential,
+					mcpResource(new URL(input.request.url).origin),
+					now
+				)
+			: await repository.byRawKey(credential);
 	} catch {
 		throw new McpAuthorizationUnavailable({ code: 'd1_unavailable' });
 	}
@@ -165,33 +194,23 @@ export const authorizeMcpRequest = async (input: {
 	} catch {
 		throw new McpAuthorizationUnavailable({ code: 'workos_unavailable' });
 	}
-	if (liveMemberships.length === 0) {
-		throw new McpAuthorizationError({ code: 'no_remote_service' });
-	}
 
-	let rows: readonly D1CapabilityRow[];
+	let households: readonly McpEffectiveHousehold[];
 	try {
-		rows = await loadCapabilityRows(input.environment.DB, key.ownerUserId, liveMemberships);
+		households = await mcpHouseholds({
+			database: input.environment.DB,
+			ownerUserId: key.ownerUserId,
+			liveMemberships,
+			now
+		});
 	} catch {
 		throw new McpAuthorizationUnavailable({ code: 'd1_unavailable' });
 	}
 
-	const liveByHousehold = new Map(liveMemberships.map((row) => [row.householdId, row]));
 	const selected = new Set(key.selectedHouseholdIds);
-	const effectiveHouseholds: McpEffectiveHousehold[] = [];
-	for (const row of effectiveCapabilityRows(rows, liveMemberships, now)) {
-		const live = liveByHousehold.get(row.household_id);
-		if (!live) continue;
-		if (key.grantMode === 'selected' && !selected.has(row.household_id)) continue;
-		const projectedPermissions = new Set(expandWorkOSPermissions(stringArray(row.permissions)));
-		effectiveHouseholds.push({
-			householdId: row.household_id,
-			householdName: live.householdName,
-			membershipId: row.membership_id,
-			roleSlug: live.roleSlug,
-			permissions: live.permissions.filter((permission) => projectedPermissions.has(permission))
-		});
-	}
+	const effectiveHouseholds = households.filter(
+		({ householdId }) => key.grantMode === 'all' || selected.has(householdId)
+	);
 	if (effectiveHouseholds.length === 0) {
 		throw new McpAuthorizationError({ code: 'no_remote_service' });
 	}
@@ -204,7 +223,7 @@ export const authorizeMcpRequest = async (input: {
 	};
 };
 
-/** Tells an MCP client without a valid key how to authenticate, as the prototype did. */
+/** Tells a client that can't sign in how to use a key instead. */
 const MCP_BEARER_AUTHENTICATION = {
 	type: 'bearer',
 	scheme: 'Bearer',
@@ -213,25 +232,34 @@ const MCP_BEARER_AUTHENTICATION = {
 	instructions: 'Create a Maal MCP key in Settings → MCP keys, then use it as a bearer token.'
 } as const;
 
-export const mcpAuthorizationResponse = (cause: unknown): Response => {
+/** What the person can do about a refusal. Clients show this text as it is. */
+const refusalHelp = (code: McpAuthorizationError['code'], origin: string): string =>
+	code === 'account_deletion_pending'
+		? `This Maal account is being deleted. Restore it at ${origin}/settings/account to use this agent again.`
+		: `This agent has no household it can use. Either the Maal plan ended, which you can restart at ${origin}/subscribe, or you left the household. If you left it, connect the agent again and choose another household.`;
+
+/** Answers a refused request. A 401 also says where a client can sign in. */
+export const mcpAuthorizationResponse = (cause: unknown, origin: string): Response => {
 	if (cause instanceof McpAuthenticationError) {
+		const metadata = `${origin}${PROTECTED_RESOURCE_METADATA_PATH}/mcp`;
 		return Response.json(
 			{ error: 'invalid_mcp_key', authentication: MCP_BEARER_AUTHENTICATION },
 			{
 				status: 401,
 				headers: {
 					'cache-control': 'no-store',
-					'www-authenticate': 'Bearer realm="Maal MCP", error="invalid_token"'
+					'www-authenticate': `Bearer realm="Maal MCP", error="invalid_token", resource_metadata="${metadata}"`
 				}
 			}
 		);
 	}
 	if (cause instanceof McpAuthorizationError) {
 		return Response.json(
-			{ error: cause.code },
+			{ error: cause.code, error_description: refusalHelp(cause.code, origin) },
 			{ status: 403, headers: { 'cache-control': 'no-store' } }
 		);
 	}
+	reportError(cause);
 	return Response.json(
 		{ error: 'mcp_authorization_unavailable' },
 		{ status: 503, headers: { 'cache-control': 'no-store' } }

@@ -1,9 +1,9 @@
 import { Schema } from 'effect';
 import { uuidv7 } from 'uuidv7';
 
-import type { LocalCommand } from '$lib/client/local/commands.js';
+import { householdAccessTables, type LocalCommand } from '$lib/client/local/commands.js';
 import type { MaalDatabase } from '$lib/client/local/database.js';
-import { decodeRows } from '$lib/client/local/decode-rows.js';
+import { decodeRows, isDeletedRow } from '$lib/client/local/decode-rows.js';
 import {
 	planMealCommand,
 	recipeProvenanceDetachCommands,
@@ -52,7 +52,10 @@ export const RecipeIngredientEditSchema = Schema.Struct({
 	id: Schema.NullOr(DomainIdSchema),
 	amount: Schema.String,
 	unit: Schema.String,
-	item: Schema.String
+	item: Schema.String,
+	/** The unit and food someone picked from the catalog. Without one, the words decide. */
+	unitId: Schema.optional(Schema.String),
+	foodId: Schema.optional(Schema.String)
 });
 export type RecipeIngredientEdit = typeof RecipeIngredientEditSchema.Type;
 
@@ -66,7 +69,8 @@ export type RecipeInstructionEdit = typeof RecipeInstructionEditSchema.Type;
 export const RecipeEditorPatchSchema = Schema.Struct({
 	title: Schema.String.pipe(Schema.minLength(1)),
 	description: NullableStringSchema,
-	imageUrl: NullableStringSchema,
+	/** Left out, an update keeps the picture that is stored. */
+	imageUrl: Schema.optional(NullableStringSchema),
 	sourceUrl: NullableStringSchema,
 	sourceSiteName: NullableStringSchema,
 	sourceAuthorName: NullableStringSchema,
@@ -165,9 +169,12 @@ const reconcileIngredients = (
 	current: readonly RecipeIngredient[],
 	edits: readonly RecipeIngredientEdit[],
 	occurredAt: UtcInstant,
-	reader: RecipeReader
+	reader: RecipeReader,
+	catalog: RecipeCatalog
 ): RecipeIngredient[] => {
 	const byId = new Map(current.map((ingredient) => [ingredient.id, ingredient]));
+	const units = new Map(catalog.units.map((unit) => [unit.id, unit]));
+	const foodIds = new Set(catalog.foods.map(({ id }) => id));
 	return edits
 		.filter(({ item }) => item.trim().length > 0)
 		.map((edit, lineIndex) => {
@@ -175,22 +182,38 @@ const reconcileIngredients = (
 			const amount = edit.amount.trim();
 			const unit = edit.unit.trim();
 			const item = edit.item.trim();
+			const pickedUnit = units.get(edit.unitId ?? '');
+			const pickedFoodId = edit.foodId && foodIds.has(edit.foodId) ? edit.foodId : null;
 			// An untouched line keeps its stored source text and normalization.
 			if (
 				existing &&
 				existing.sourceAmountText === (amount || null) &&
 				existing.sourceUnitLabel === (unit || null) &&
-				existing.sourceFoodLabel === item
+				existing.sourceFoodLabel === item &&
+				(!pickedUnit || pickedUnit.id === existing.unitId) &&
+				(!pickedFoodId || pickedFoodId === existing.foodId)
 			) {
 				return existing.lineIndex === lineIndex ? existing : { ...existing, lineIndex };
 			}
 			const read = reader.readParts({ amount, unit, item });
+			// What someone picked wins, then the link of words that did not change, then the words. The
+			// words alone can miss: a picked name can be in another language than the recipe.
+			const sameUnit = existing?.unitId && existing.sourceUnitLabel === (unit || null);
+			const { unitId, baseUnitId } = pickedUnit
+				? { unitId: pickedUnit.id, baseUnitId: pickedUnit.baseUnitId }
+				: sameUnit
+					? existing
+					: read;
 			return {
 				id: existing?.id ?? uuidv7(),
 				lineIndex,
 				...read,
-				// An amount/unit-only edit re-derives units but keeps the resolved food link.
-				foodId: (existing?.sourceFoodLabel === item ? existing.foodId : null) ?? read.foodId,
+				unitId,
+				baseUnitId,
+				foodId:
+					pickedFoodId ??
+					(existing?.sourceFoodLabel === item ? existing.foodId : null) ??
+					read.foodId,
 				optional: existing?.optional ?? false,
 				confidence: 1,
 				createdAt: existing?.createdAt ?? occurredAt
@@ -244,7 +267,13 @@ export const reconcileRecipeLines = (
 		lines: patch.ingredients.map(({ amount, unit, item }) => `${amount} ${unit} ${item}`)
 	});
 	return {
-		ingredients: reconcileIngredients(current.ingredients, patch.ingredients, occurredAt, reader),
+		ingredients: reconcileIngredients(
+			current.ingredients,
+			patch.ingredients,
+			occurredAt,
+			reader,
+			catalog
+		),
 		instructions,
 		instructionEvents: instructions.flatMap((instruction) =>
 			previousText.get(instruction.id) === instruction.text
@@ -323,7 +352,7 @@ const createRecipeCommand = (
 		savedFromHouseholdId: null,
 		title: patch.title.trim(),
 		description: patch.description,
-		imageUrl: patch.imageUrl,
+		imageUrl: patch.imageUrl ?? null,
 		prepTimeMinutes: patch.prepTimeMinutes,
 		cookTimeMinutes: patch.cookTimeMinutes,
 		totalTimeMinutes: null,
@@ -383,7 +412,7 @@ export const createRecipeFromEditor = async (
 	patchInput: RecipeEditorPatch,
 	recipeId = uuidv7()
 ): Promise<RecipeAggregate> => {
-	const catalog = await loadUnitCatalog(database, context.ownerUserId);
+	const catalog = await loadUnitCatalog(database, context.ownerUserId, patchInput.ingredients);
 	const { command } = createRecipeCommand(context, patchInput, recipeId, catalog);
 	const [result] = await executeRecipeCommands(database, [command]);
 	return decode(RecipeAggregateSchema, result!.aggregates[0], 'decode created recipe');
@@ -409,7 +438,7 @@ export const createRecipeAndPlanMeal = async (
 		},
 		patchInput,
 		uuidv7(),
-		await loadUnitCatalog(database, context.reporterUserId)
+		await loadUnitCatalog(database, context.reporterUserId, patchInput.ingredients)
 	);
 	const [created, planned] = await executeRecipeCommands(database, [
 		command,
@@ -431,7 +460,7 @@ export const updateRecipeFromEditor = async (
 ): Promise<RecipeAggregate> => {
 	const occurredAt = commandTime(context);
 	const patch = decode(RecipeEditorPatchSchema, patchInput, 'decode recipe editor patch');
-	const catalog = await loadUnitCatalog(database, context.ownerUserId);
+	const catalog = await loadUnitCatalog(database, context.ownerUserId, patch.ingredients);
 	const result = await executeRecipeCommand(
 		database,
 		{ ...context, occurredAt },
@@ -444,7 +473,7 @@ export const updateRecipeFromEditor = async (
 				...recipe,
 				title: patch.title.trim(),
 				description: patch.description,
-				imageUrl: patch.imageUrl,
+				imageUrl: patch.imageUrl === undefined ? recipe.imageUrl : patch.imageUrl,
 				sourceUrl: patch.sourceUrl,
 				sourceSiteName: patch.sourceSiteName,
 				sourceAuthorName: patch.sourceAuthorName,
@@ -463,6 +492,28 @@ export const updateRecipeFromEditor = async (
 		}
 	);
 	return decode(RecipeAggregateSchema, result.aggregates[0], 'decode updated recipe');
+};
+
+/**
+ * Changes only a recipe's picture. It syncs with the rest of the header, like any other edit of it.
+ */
+export const replaceRecipePicture = async (
+	database: MaalDatabase,
+	context: RecipeCommandContext,
+	recipeId: string,
+	imageUrl: string
+): Promise<void> => {
+	await executeRecipeCommand(
+		database,
+		context,
+		recipeId,
+		['header'],
+		{ recipeId, conflictGroups: ['header'], patch: { imageUrl } },
+		(current) => ({
+			...requireOwnedRecipe(current, context.ownerUserId, 'replace recipe picture'),
+			imageUrl
+		})
+	);
 };
 
 const importedCandidateCommand = (
@@ -625,7 +676,7 @@ export const restoreRecipe = async (
 const purgeStores = (database: MaalDatabase) => [
 	database.recipes,
 	database.recipeVersions,
-	database.memberships,
+	...householdAccessTables(database),
 	database.meals,
 	database.mealCheckIns,
 	database.outbox
@@ -705,10 +756,9 @@ export const runRecipeRetention = async (
 		throw new TypeError('Recipe retention batch size must be between 1 and 100.');
 	}
 	const cutoff = Date.parse(now) - 30 * 86_400_000;
-	const { decoded: stored } = decodeRows(
-		StoredRecipeSchema,
-		await database.recipes.where('ownerUserId').equals(context.ownerUserId).toArray()
-	);
+	const rows = await database.recipes.where('ownerUserId').equals(context.ownerUserId).toArray();
+	// Every start runs this, and most recipes are not deleted, so those are not worth decoding.
+	const { decoded: stored } = decodeRows(StoredRecipeSchema, rows.filter(isDeletedRow));
 	const isPastRecovery = (record: StoredRecipe): boolean =>
 		isRecipeAggregate(record) &&
 		record.deletedAt !== null &&

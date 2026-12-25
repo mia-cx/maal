@@ -2,6 +2,7 @@
 	import { Calendar as CalendarPrimitive } from 'bits-ui';
 	import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
 	import { buttonVariants, type ButtonVariant } from '$lib/components/ui/button/index.js';
+	import * as m from '$lib/paraglide/messages.js';
 	import { cn } from '$lib/utils.js';
 
 	let {
@@ -21,6 +22,7 @@
 
 <CalendarPrimitive.PrevButton
 	bind:ref
+	aria-label={m.plan_previous()}
 	class={cn(
 		buttonVariants({ variant }),
 		'size-(--cell-size) bg-transparent p-0 select-none disabled:opacity-50 rtl:rotate-180',

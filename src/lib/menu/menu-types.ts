@@ -6,6 +6,9 @@ export type RecipeIngredientItem = {
 	amount: string;
 	unit?: string;
 	item: string;
+	/** The unit and food picked from the catalog while editing. */
+	unitId?: string;
+	foodId?: string;
 };
 
 export type RecipeInstructionItem = {
@@ -13,6 +16,13 @@ export type RecipeInstructionItem = {
 	position: number;
 	text: string;
 };
+
+/**
+ * What happened to the picture in the editor: nothing, a choice that is in `image`, or a photo that is
+ * still being prepared. Its `address` resolves to the value for `image`.
+ */
+export type PictureChoice =
+	'unchanged' | 'chosen' | { readonly file: File; readonly address: Promise<string> };
 
 export type RecipeMenuItem = {
 	id: string;
@@ -27,7 +37,8 @@ export type RecipeMenuItem = {
 	sourceImportedAt?: string;
 	sourceClaimedMinutes?: number;
 	archivedAt?: string;
-	averageActualMinutes?: number;
+	/** How long it takes this household, from its check-ins (see `ownCookTimes`). */
+	ownCookTimeMinutes?: number;
 	parseConfidence?: number;
 	ingredientConfidence?: number;
 	instructionConfidence?: number;

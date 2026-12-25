@@ -1,8 +1,13 @@
 <script lang="ts">
 	import type { China } from './china';
+	import { letterCentre, measureLetter } from './monogram.svelte';
 
 	/** The painted face of a plate, drawn around 0,0 inside a radius of 46. It decorates the plate and never pictures the food. */
 	let { china }: { china: China } = $props();
+
+	const letterSize = 40;
+	const centre = $derived(letterCentre(china.monogram));
+	$effect(() => void measureLetter(china.monogram));
 
 	const turns = (count: number) =>
 		Array.from({ length: count }, (_, index) => (index * 360) / count);
@@ -59,7 +64,14 @@
 			/>
 		{/each}
 	{/if}
-	<text class="monogram" y="2">{china.monogram}</text>
+	{#if centre}
+		<text class="monogram" x={-centre.x * letterSize} y={-centre.y * letterSize}
+			>{china.monogram}</text
+		>
+	{:else}
+		<!-- Until the letter is measured, such as on the server: about half of Lexend's capital height. -->
+		<text class="monogram" text-anchor="middle" y={0.35 * letterSize}>{china.monogram}</text>
+	{/if}
 </g>
 
 <style>
@@ -86,7 +98,7 @@
 	}
 	.monogram {
 		font: 700 40px var(--font-display);
-		text-anchor: middle;
-		dominant-baseline: central;
+		/* The heading or button around a plate has its own spacing, which would push the letter aside. */
+		letter-spacing: 0;
 	}
 </style>

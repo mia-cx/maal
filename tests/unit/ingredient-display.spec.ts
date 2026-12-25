@@ -14,11 +14,14 @@ import { displayIngredients } from '$lib/recipes/ingredient-display.js';
 import { convertInstructionTemperatures } from '$lib/recipes/instruction-temperatures.js';
 import { createRecipeReader } from '$lib/recipes/source-normalization.js';
 
+import { joinHousehold, signIn } from '../fixtures/local-member.js';
+
 const timestamp = '2026-08-21T12:00:00.000Z';
 const inProduction = {
 	status: 'in_production',
 	source: 'reference',
 	submittedByUserId: null,
+	householdId: null,
 	correctsId: null,
 	schemaVersion: 1,
 	revision: 1,
@@ -102,6 +105,8 @@ const reader = async (
 	const workosUserId = `user_${uuidv7()}`;
 	const householdId = `household_${uuidv7()}`;
 	const context = { database, authSlotId: 'slot', originDeviceId: uuidv7(), occurredAt: timestamp };
+	await signIn(database, context.authSlotId, workosUserId);
+	await joinHousehold(database, householdId, workosUserId);
 	for (const { by, unitId } of choices) {
 		const row = {
 			id: uuidv7(),
@@ -310,6 +315,24 @@ describe('recipes in their own language', () => {
 	])('%s in no known language is not guessed for %s', async (line, locale, shown) => {
 		expect(await show(line, await reader(locale), { language: null, scale: 2 })).toBe(shown);
 	});
+});
+
+test('a line whose food and unit are not in the catalog shows its own words', async () => {
+	const line = {
+		originalText: '2 mugs chili crisp',
+		sourceUnitLabel: 'mugs',
+		sourceFoodLabel: 'chili crisp',
+		foodId: uuidv7(),
+		quantity: 2,
+		quantityMax: null,
+		unitId: uuidv7()
+	};
+	const cups = { ...line, originalText: '2 cups milk', sourceUnitLabel: 'cups', foodId: null };
+	const options = { preferences: await reader('nl-NL'), language: 'en-US', scale: 2 };
+
+	expect(
+		displayIngredients([line, { ...line, sourceUnitLabel: null }, { ...cups }], options)
+	).toEqual(['4 mugs chili crisp', '4 chili crisp', '950 ml chili crisp']);
 });
 
 test('shows temperatures in the reader’s unit', async () => {

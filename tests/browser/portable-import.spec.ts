@@ -24,7 +24,8 @@ afterEach(async () => {
 	clearBrowserDatabasePromises();
 });
 
-test('a chosen archive plans its collisions and replaces local records', async () => {
+/** Chooses an archive that holds this device's recipe under another title. */
+const chooseArchive = async () => {
 	const database = await getBrowserDatabase();
 	await database.profiles.put({
 		profileId,
@@ -119,6 +120,21 @@ test('a chosen archive plans its collisions and replaces local records', async (
 	await userEvent.upload(fileInput!, file);
 
 	await expect.element(page.getByText('Monday soup')).toBeVisible();
+	return { database, recipe };
+};
+
+test('a choice that could not be planned goes back, and the dialog says so', async () => {
+	const { database } = await chooseArchive();
+	const choice = page.getByRole('combobox', { name: 'What to do with Monday soup' });
+	database.close();
+	await userEvent.selectOptions(choice, 'keep-local');
+
+	await expect.element(page.getByRole('status')).toBeVisible();
+	await expect.element(choice).toHaveValue('');
+});
+
+test('a chosen archive plans its collisions and replaces local records', async () => {
+	const { database, recipe } = await chooseArchive();
 	await userEvent.click(page.getByRole('button', { name: 'Replace all' }));
 	const importButton = page.getByRole('button', { name: /Import \d+ records/ });
 	await expect.element(importButton).toBeEnabled();

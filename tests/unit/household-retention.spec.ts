@@ -3,7 +3,7 @@ import type Stripe from 'stripe';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { BillingRepository, purgeExpiredHouseholds } from '$lib/server/billing/index.js';
-import { applyD1Migrations, readD1MigrationFiles } from './d1-test-migrations.js';
+import { D1_TEST_WORKER, applyD1Migrations, readD1MigrationFiles } from './d1-test-migrations.js';
 
 // These households have no billing rows, so purge never reaches Stripe.
 const noStripe = {} as Stripe;
@@ -12,13 +12,7 @@ let miniflare: Miniflare;
 let database: D1Database;
 
 beforeEach(async () => {
-	miniflare = new Miniflare({
-		modules: true,
-		script: 'export default { fetch() { return new Response("ok") } }',
-		compatibilityDate: '2026-07-15',
-		compatibilityFlags: ['nodejs_compat'],
-		d1Databases: ['DB']
-	});
+	miniflare = new Miniflare(D1_TEST_WORKER);
 	database = await miniflare.getD1Database('DB');
 	await applyD1Migrations(database, await readD1MigrationFiles());
 	await database.prepare("INSERT INTO users (workos_user_id) VALUES ('user_alice')").run();
@@ -78,6 +72,87 @@ afterEach(async () => {
 });
 
 describe('scheduled household purge', () => {
+	test('removes what the household kept to itself, and leaves recipes that used it their words', async () => {
+		await database.batch([
+			// The base unit comes first, and the unit that converts to it after.
+			database.prepare(
+				`INSERT INTO units (id, base_unit_id, to_base_factor, source, household_id) VALUES
+				 ('mug', 'mug', 1, 'community', 'org_due'), ('half mug', 'mug', 0.5, 'community', 'org_due')`
+			),
+			database.prepare(
+				`INSERT INTO foods (id, source, household_id) VALUES ('crisp', 'community', 'org_due')`
+			),
+			database.prepare(
+				`INSERT INTO food_aliases (id, food_id, alias, locale, source, household_id)
+				 VALUES ('crisp name', 'crisp', 'chili crisp', 'en-US', 'community', 'org_due')`
+			),
+			database.prepare(
+				`INSERT INTO recipe_ingredients
+				 (id, recipe_id, line_index, original_text, source_food_label, food_id, unit_id, base_unit_id)
+				 VALUES ('line', 'recipe_saved', 0, '1 mug chili crisp', 'chili crisp', 'crisp', 'mug', 'mug')`
+			),
+			database.prepare(
+				`INSERT INTO recipe_instructions (id, recipe_id, step_index, text)
+				 VALUES ('step', 'recipe_saved', 0, 'Rest for half a mug.')`
+			),
+			database.prepare(
+				`INSERT INTO recipe_instruction_events
+				 (id, recipe_instruction_id, kind, source_text, value, unit_id, base_value, base_unit_id)
+				 VALUES ('measured', 'step', 'duration', 'half a mug', 1, 'half mug', 0.5, 'mug')`
+			),
+			// Another household's meal can use it as well, from before anything checked that.
+			database.prepare(
+				"INSERT INTO meals (id, household_id, title) VALUES ('meal_future', 'org_future', 'Soup')"
+			),
+			database.prepare(
+				`INSERT INTO meal_instructions (id, meal_id, step_index, text)
+				 VALUES ('meal step', 'meal_future', 0, 'Rest for a mug.')`
+			),
+			database.prepare(
+				`INSERT INTO meal_instruction_events
+				 (id, meal_instruction_id, kind, source_text, value, unit_id, base_value, base_unit_id)
+				 VALUES ('measured', 'meal step', 'duration', 'a mug', 1, 'mug', 1, 'mug')`
+			)
+		]);
+		const purge = () =>
+			purgeExpiredHouseholds({
+				repository: new BillingRepository(database),
+				stripe: noStripe,
+				now: '2026-08-22T00:00:00.000Z',
+				rowBatchSize: 1,
+				deleteWorkOSOrganization: async () => undefined
+			});
+		let runs = 0;
+		while ((await purge()).pending.length > 0 && runs < 20) runs += 1;
+
+		await expect(
+			database
+				.prepare(
+					`SELECT (SELECT COUNT(*) FROM foods WHERE household_id IS NOT NULL)
+					 + (SELECT COUNT(*) FROM food_aliases WHERE household_id IS NOT NULL)
+					 + (SELECT COUNT(*) FROM units WHERE household_id IS NOT NULL) AS kept,
+					 (SELECT COUNT(*) FROM foods WHERE id = 'flour') AS shipped`
+				)
+				.first()
+		).resolves.toEqual({ kept: 0, shipped: 1 });
+		await expect(
+			database.prepare('SELECT original_text, food_id, unit_id FROM recipe_ingredients').first()
+		).resolves.toEqual({ original_text: '1 mug chili crisp', food_id: 'crisp', unit_id: 'mug' });
+		for (const [owner, text] of [
+			['recipe', 'Rest for half a mug.'],
+			['meal', 'Rest for a mug.']
+		]) {
+			await expect(
+				database
+					.prepare(
+						`SELECT text, (SELECT COUNT(*) FROM ${owner}_instruction_events) AS measured
+						 FROM ${owner}_instructions`
+					)
+					.first()
+			).resolves.toEqual({ text, measured: 1 });
+		}
+	});
+
 	test('claims only refunded expired requests and purges content in retry-safe bounded batches', async () => {
 		const deletedOrganizations: string[] = [];
 		const repository = new BillingRepository(database);
@@ -120,7 +195,7 @@ describe('scheduled household purge', () => {
 			}
 		});
 		expect(second).toMatchObject({ purged: ['org_due'], pending: [] });
-		expect(second.rowsDeleted).toBe(3);
+		expect(second.rowsDeleted).toBe(2);
 		expect(deletedOrganizations).toEqual(['org_due', 'org_due']);
 		await expect(
 			database.prepare("SELECT * FROM households WHERE household_id = 'org_due'").first()

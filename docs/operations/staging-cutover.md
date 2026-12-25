@@ -62,8 +62,10 @@ evidence. The committed `wrangler.jsonc` must keep these contracts:
 - custom domain route: `staging.maal.is` only, matching `MAAL_STAGING_BASE_URL`; deploy attaches it in the
   active `maal.is` zone
 - D1 binding/name: `DB` / `maal-staging`
+- R2 binding/bucket: `UGC` / `maal-staging-ugc`, which must exist before the deploy and stays without
+  public access
 - migration directory: `drizzle`
-- rate-limit binding: `RECIPE_URL_RATE_LIMIT`
+- rate-limit bindings: `RECIPE_URL_RATE_LIMIT`, `MCP_CONNECT_RATE_LIMIT`, `MCP_TOKEN_RATE_LIMIT`
 - cron: `17 3 * * *` (03:17 UTC)
 - assets directory: `.svelte-kit/cloudflare`
 - observability enabled, logs at `1`, traces at `0.01`
@@ -240,6 +242,8 @@ STRIPE_PRODUCT_ID
 BILLING_MAINTENANCE_SECRET
 ```
 
+Changing `WORKOS_COOKIE_PASSWORD` later signs everyone out, so do that only on purpose.
+
 Repeat this command for each name, supplying the value only at Wrangler's prompt:
 
 ```sh
@@ -402,8 +406,8 @@ Production keeps separate provider objects from staging and uses the existing `m
 
 1. Obtain a fully passing sanitized staging proof.
 2. Set `CLOUDFLARE_ACCOUNT_ID` and confirm `wrangler.jsonc` matches the candidate commit and its
-   `--env production` resolves Worker `maal` and D1 `maal-prod`. Keep raw resource IDs only in the private
-   operations record.
+   `--env production` resolves Worker `maal`, D1 `maal-prod`, and the existing R2 bucket
+   `maal-production-ugc` without public access. Keep raw resource IDs only in the private operations record.
 3. Stop production traffic, scheduled work, and Stripe webhook delivery. Inspect the database, capture its
    Time Travel bookmark, export its schema, and generate the private reset file:
 

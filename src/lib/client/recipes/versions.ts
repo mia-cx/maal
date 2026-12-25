@@ -3,6 +3,7 @@ import { uuidv7 } from 'uuidv7';
 
 import {
 	executeLocalCommands,
+	householdAccessTables,
 	type LocalCommand,
 	type LocalCommandResult
 } from '$lib/client/local/commands.js';
@@ -100,6 +101,9 @@ export const executeRecipeCommands = async (
 		database.recipeVersions,
 		database.outbox,
 		...(changesLines ? [database.meta] : []),
+		...(commands.some(({ scopeKind }) => scopeKind === 'household')
+			? householdAccessTables(database)
+			: []),
 		...commands.flatMap(({ writes }) => writes.map(({ store }) => database.table(store)))
 	]);
 	const results = await database.transaction('rw', [...tables], async () => {
@@ -171,18 +175,20 @@ export const removePurgedRecipeVersions = async (
 	await database.recipeVersions.bulkDelete([...ids].filter((id) => !unsent.has(id)));
 };
 
+export const readStoredRecipeVersions = async (
+	database: MaalDatabase,
+	recipeIds: Iterable<string>
+): Promise<LocalAggregateRecord[]> => {
+	const ids = [...new Set(recipeIds)];
+	return ids.length === 0 ? [] : database.recipeVersions.where('recipeId').anyOf(ids).toArray();
+};
+
 /** Every stored version of these recipes, decoded, with the damaged ones apart. */
 export const readRecipeVersions = async (
 	database: MaalDatabase,
 	recipeIds: Iterable<string>
-): Promise<DecodedRows<RecipeVersion, LocalAggregateRecord>> => {
-	const ids = [...new Set(recipeIds)];
-	if (ids.length === 0) return { decoded: [], damaged: [] };
-	return decodeRows(
-		RecipeVersionSchema,
-		await database.recipeVersions.where('recipeId').anyOf(ids).toArray()
-	);
-};
+): Promise<DecodedRows<RecipeVersion, LocalAggregateRecord>> =>
+	decodeRows(RecipeVersionSchema, await readStoredRecipeVersions(database, recipeIds));
 
 /**
  * The first version of a recipe stored before versions existed, which its owner adds on planning

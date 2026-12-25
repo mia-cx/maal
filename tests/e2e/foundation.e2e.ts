@@ -17,10 +17,63 @@ test('enters the local-first meal plan through the shared shell', async ({ page 
 		'aria-disabled',
 		'true'
 	);
-	await expect(sidebar.getByText('Grocery rollup', { exact: true }).locator('..')).toHaveAttribute(
+	await expect(sidebar.getByText('Grocery list', { exact: true }).locator('..')).toHaveAttribute(
 		'aria-disabled',
 		'true'
 	);
+});
+
+test('reading the homepage installs nothing on the device', async ({ page }) => {
+	const databases = () =>
+		page.evaluate(async () => (await indexedDB.databases()).map(({ name }) => name));
+	await page.goto('/');
+	// The headline takes turns once the page runs its scripts, so by now it looked for local data.
+	const phrase = page.getByRole('radio', { checked: true });
+	const first = await phrase.getAttribute('aria-label');
+	await expect(phrase).not.toHaveAttribute('aria-label', first!, { timeout: 10_000 });
+	expect(await databases()).toEqual([]);
+
+	// The planner does make its database, so the check above looks in the right place.
+	await page.goto('/plan');
+	await expect.poll(databases).toHaveLength(1);
+});
+
+for (const path of ['/', '/legal/privacy']) {
+	test(`the header lies flat on top of ${path} and floats once it scrolls`, async ({ page }) => {
+		await page.goto(path);
+		const header = page.locator('header').filter({ has: page.getByLabel('Maal home') });
+		const pill = header.locator('.pill');
+		const heading = page.getByRole('heading', { level: 1 });
+		await expect(pill).toHaveCSS('opacity', '0');
+		const before = (await heading.boundingBox())!;
+
+		await page.mouse.move(600, 400);
+		await page.mouse.wheel(0, 150);
+		await expect(pill).not.toHaveCSS('opacity', '0');
+		await page.mouse.wheel(0, 350);
+		await expect(pill).toHaveCSS('opacity', '1');
+		// The page only scrolled. Nothing in it made room for the header.
+		await expect.poll(async () => (await heading.boundingBox())!.y).toBe(before.y - 500);
+
+		await page.mouse.wheel(0, -500);
+		await expect(pill).toHaveCSS('opacity', '0');
+	});
+}
+
+test('the header goes on without its blur where frames come late', async ({ page }) => {
+	// Every frame says that it came three times later than it did.
+	await page.addInitScript(() => {
+		const request = window.requestAnimationFrame.bind(window);
+		window.requestAnimationFrame = (callback) => request((time) => callback(time * 3));
+	});
+	await page.goto('/');
+	const band = page.locator('header .band').first();
+	await expect(band).toBeVisible();
+	await page.mouse.move(600, 400);
+	await expect(async () => {
+		await page.mouse.wheel(0, 20);
+		await expect(band).toBeHidden({ timeout: 100 });
+	}).toPass({ timeout: 10_000 });
 });
 
 test.describe('homepage demo on a phone', () => {
@@ -84,7 +137,10 @@ test('links all legal policies from the homepage footer', async ({ page }) => {
 
 test('keeps the public legal policy index and privacy page available', async ({ page }) => {
 	await page.goto('/legal');
-	await page.getByRole('listitem').getByRole('link', { name: 'Privacy Policy' }).click();
+	await page
+		.getByRole('listitem')
+		.getByRole('link', { name: 'Privacy Policy', exact: true })
+		.click();
 	await expect(page).toHaveURL(/\/legal\/privacy$/);
 	await expect(page.getByRole('heading', { name: 'Privacy Policy' })).toBeVisible();
 });
@@ -115,11 +171,10 @@ test('going back from a policy keeps the homepage language', async ({ page }) =>
 test('keeps previews unavailable and opens signed-out onboarding', async ({ page }) => {
 	for (const path of ['/pantry', '/groceries']) {
 		await page.goto(path);
-		await expect(page.getByRole('heading', { name: '404' })).toBeVisible();
-		await expect(page.getByText('Feature not available.')).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'This page isn’t available' })).toBeVisible();
 	}
 	await page.goto('/onboarding');
-	await expect(page).toHaveTitle('Set up household · Maal');
+	await expect(page).toHaveTitle('Set up your household · Maal');
 	await expect(page.getByRole('link', { name: 'Sign in' })).toHaveAttribute(
 		'href',
 		'/auth/login?returnTo=/onboarding'

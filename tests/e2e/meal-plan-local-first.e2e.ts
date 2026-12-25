@@ -183,7 +183,7 @@ const seed = async (page: Page) => {
 			page.evaluate(async () => {
 				const databases = await indexedDB.databases();
 				return databases.some(
-					({ name, version }) => name === 'maal-v2:production' && version === 10
+					({ name, version }) => name === 'maal-v2:production' && version === 20
 				);
 			})
 		)
@@ -204,7 +204,7 @@ const addRecipeToPool = async (page: Page) => {
 };
 
 const closeMealPreview = async (page: Page) => {
-	const close = page.getByRole('button', { name: 'Close meal preview' }).first();
+	const close = page.getByRole('button', { name: 'Close meal' }).first();
 	await expect(close).toBeVisible();
 	await page.keyboard.press('Escape');
 	await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -285,7 +285,7 @@ test('renders the first-visit plan with an error when the saved schedule state c
 			page.evaluate(async () => {
 				const databases = await indexedDB.databases();
 				return databases.some(
-					({ name, version }) => name === 'maal-v2:production' && version === 10
+					({ name, version }) => name === 'maal-v2:production' && version === 20
 				);
 			})
 		)
@@ -350,6 +350,51 @@ test('plans while offline and reloads from Dexie without content API requests', 
 	expect(d1CapableRequests).toEqual([]);
 });
 
+test('starts cooking by the household’s own time right after a check-in, offline too', async ({
+	context,
+	page
+}) => {
+	await page.clock.setFixedTime(new Date('2026-08-24T12:00:00.000Z'));
+	await page.setViewportSize({ width: 1280, height: 820 });
+	await seed(page);
+	await planRecipeOn(page, '2026-08-23');
+	await addRecipeToPool(page);
+	const { targetDay: later } = await planRecipeOn(page, '2026-08-26');
+	// Both are on the table at half past six, and Alice cooks.
+	await page.evaluate(async () => {
+		const database = await new Promise<IDBDatabase>((resolve, reject) => {
+			const request = indexedDB.open('maal-v2:production');
+			request.onerror = () => reject(request.error);
+			request.onsuccess = () => resolve(request.result);
+		});
+		await new Promise<void>((resolve, reject) => {
+			const transaction = database.transaction('meals', 'readwrite');
+			transaction.objectStore('meals').openCursor().onsuccess = (event) => {
+				const cursor = (event.target as IDBRequest<IDBCursorWithValue | null>).result;
+				if (!cursor) return;
+				cursor.update({ ...cursor.value, time: '18:30', plannedCookUserId: 'user_alice' });
+				cursor.continue();
+			};
+			transaction.oncomplete = () => resolve();
+			transaction.onerror = () => reject(transaction.error);
+		});
+		database.close();
+	});
+	await page.reload();
+	await expect(later).toContainText('18:05');
+	await context.setOffline(true);
+
+	await page.getByRole('button', { name: 'Check in' }).first().click();
+	await expect(page.getByLabel('Cooking time (minutes)')).toHaveValue('25');
+	await page.getByLabel('Cooking time (minutes)').fill('40');
+	await page.getByRole('button', { name: 'Save check-in' }).click();
+
+	await expect(later).toContainText('17:50');
+	await expect(later).toContainText('40 min');
+	const recipe = (await readStore(page, 'recipes'))[0]!;
+	expect(recipe.cookTimeMinutes).toBe(25);
+});
+
 test('reacts to indexed range writes and preserves keyboard modes and focused check-ins', async ({
 	context,
 	page
@@ -378,7 +423,7 @@ test('reacts to indexed range writes and preserves keyboard modes and focused ch
 	await expect(page.getByRole('region', { name: 'Monthly schedule' })).toBeVisible();
 	await page.getByRole('button', { name: 'Check in' }).first().click();
 	await expect(page.getByRole('dialog', { name: 'Meal check-in' })).toBeVisible();
-	await page.getByRole('button', { name: 'Never again' }).click();
+	await page.getByRole('button', { name: 'No', exact: true }).click();
 	await page.getByLabel('Notes').fill('Too much washing up.');
 	await page.getByRole('button', { name: 'Save check-in' }).click();
 	await expect(page.getByRole('button', { name: 'Edit check-in' }).first()).toBeVisible();
@@ -679,7 +724,7 @@ test.describe('meal sheet', () => {
 		await putRow(page, 'meals', { ...meal, deletedAt: '2026-08-24T11:00:00.000Z' });
 		await page.getByRole('button', { name: 'Save meal' }).click();
 
-		await expect(page.getByText('The meal is not available in this household.')).toBeVisible();
+		await expect(page.getByText('This meal isn’t in your plan anymore.')).toBeVisible();
 	});
 
 	test('rebinds temperature preferences after a locale change in another tab', async ({
@@ -721,7 +766,7 @@ test.describe('meal sheet', () => {
 
 		const otherTab = await context.newPage();
 		await otherTab.goto('/household');
-		await otherTab.locator('label', { hasText: 'Locale' }).getByRole('button').click();
+		await otherTab.locator('label', { hasText: 'Language' }).getByRole('button').click();
 		await otherTab.getByRole('option', { name: 'Dutch (Netherlands)', exact: true }).click();
 		await otherTab.getByRole('button', { name: 'Save household', exact: true }).click();
 		await expect.poll(async () => (await readStore(page, 'households'))[0]!.locale).toBe('nl-NL');
@@ -742,7 +787,7 @@ test.describe('meal sheet', () => {
 		await page.goto('/household');
 		await page.getByTestId('weight-unit').getByRole('button').click();
 		await page.getByRole('option', { name: 'oz', exact: true }).click();
-		await page.getByRole('button', { name: 'Save overrides' }).click();
+		await page.getByRole('button', { name: 'Save units and names' }).click();
 		await expect
 			.poll(async () =>
 				(await readStore(page, 'householdUnitDisplayPreferences')).some(
@@ -762,7 +807,9 @@ test.describe('meal sheet', () => {
 		await page.goto('/menu');
 		await page.getByRole('button', { name: 'Open Gingery chicken rice bowls' }).click();
 		await expect(page.getByLabel('Ingredient 1 amount')).toHaveValue('400');
-		await expect(page.getByLabel('Ingredient 1 unit')).toHaveValue('g');
+		await expect(
+			page.getByRole('button', { name: 'Ingredient 1 unit: g', exact: true })
+		).toBeVisible();
 	});
 
 	test('shows meal sheet temperatures in the household’s preferred unit', async ({ page }) => {
@@ -771,7 +818,7 @@ test.describe('meal sheet', () => {
 		const temperature = page.locator('label', { hasText: 'Temperature unit' });
 		await temperature.getByRole('button').click();
 		await page.getByRole('option', { name: /°F/ }).first().click();
-		await page.getByRole('button', { name: 'Save overrides' }).click();
+		await page.getByRole('button', { name: 'Save units and names' }).click();
 		await expect(temperature).toContainText('°F');
 		await expect
 			.poll(async () =>

@@ -1,10 +1,14 @@
 <script lang="ts">
 	import * as m from '$lib/paraglide/messages';
+	import { errorText } from '$lib/readable-error';
+	import { intoView } from '$lib/components/into-view.js';
+	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import { Textarea } from '$lib/components/ui/textarea';
 	import { untrack, type Snippet } from 'svelte';
 	import { mealFeedbackVerdictLabels } from './meal-labels';
 	import MealPlate from './meal-plate.svelte';
+	import { cookMinutes } from './meal-time';
 	import type { MealFeedbackVerdict } from '$lib/domain/meal-feedback';
 	import type { Meal, MealCheckInPayload } from './schedule-types';
 
@@ -29,7 +33,9 @@
 
 	let cooked = $state(initial.latestCheckIn ? initial.status === 'cooked' : true);
 	let verdict = $state<MealFeedbackVerdict>(initial.latestCheckIn?.verdict ?? 'repeat');
-	let cookTime = $state(String(initial.latestCheckIn?.cookTime ?? initial.cookTimeMinutes ?? ''));
+	// Starts at the time the plan showed. With the recipe's time instead, saving without a look would
+	// pull the household's own time back to it.
+	let cookTime = $state(String(initial.latestCheckIn?.cookTime ?? (cookMinutes(initial) || '')));
 	let reason = $state(initial.latestCheckIn?.reason ?? '');
 	let busy = $state(false);
 	let error = $state<string | null>(null);
@@ -54,7 +60,7 @@
 			});
 			ondone?.();
 		} catch (submitError) {
-			error = submitError instanceof Error ? submitError.message : 'Could not save check-in.';
+			error = errorText(submitError, m.plan_check_in_failed());
 		} finally {
 			busy = false;
 		}
@@ -66,10 +72,8 @@
 		type="button"
 		aria-pressed={selected}
 		class={[
-			'min-h-11 rounded-2xl px-2 py-1.5 text-sm leading-tight font-semibold transition-colors',
-			selected
-				? 'bg-foreground text-background'
-				: 'bg-muted text-muted-foreground hover:text-foreground'
+			'min-h-11 rounded-control px-2 py-1.5 text-[0.9375rem] leading-tight font-semibold transition-colors',
+			selected ? 'bg-foreground text-background' : 'bg-field hover:bg-field-hover'
 		]}
 		onclick={choose}
 	>
@@ -83,12 +87,12 @@
 		image={meal.image}
 		state={cooked ? 'eaten' : 'skipped'}
 		{verdict}
-		class="mx-auto w-36"
+		class="mx-auto w-36 max-w-full"
 	/>
 
 	<div class="grid gap-1.5">
 		<p class="text-sm font-semibold">{m.plan_was_this_meal_cooked_and_eaten()}</p>
-		<div class="grid grid-cols-2 gap-1.5">
+		<div class="grid grid-cols-[repeat(auto-fit,minmax(min(7rem,100%),1fr))] gap-1.5">
 			{@render choice(m.plan_cooked_eaten(), cooked, () => (cooked = true))}
 			{@render choice(m.plan_skipped(), !cooked, () => (cooked = false))}
 		</div>
@@ -96,7 +100,7 @@
 
 	<div class="grid gap-1.5">
 		<p class="text-sm font-semibold">{m.plan_verdict()}</p>
-		<div class="grid grid-cols-3 gap-1.5">
+		<div class="grid grid-cols-[repeat(auto-fit,minmax(min(5rem,100%),1fr))] gap-1.5">
 			{#each verdicts as option (option)}
 				{@render choice(
 					mealFeedbackVerdictLabels[option](),
@@ -114,32 +118,25 @@
 				bind:value={cookTime}
 				type="text"
 				inputmode="numeric"
-				placeholder={m.plan_default_cook_minutes()}
 				disabled={!cooked}
-				class="h-11 rounded-xl px-3 text-base tabular-nums md:text-base"
+				class="tabular-nums"
 			/>
 		</label>
 	{/if}
 
 	<label class="grid gap-1.5 text-sm font-semibold">
 		{m.plan_notes()}
-		<Textarea
-			bind:value={reason}
-			placeholder={m.plan_what_worked_or_didn_t()}
-			class="rounded-xl px-3 py-2 text-base md:text-base"
-		/>
+		<Textarea bind:value={reason} class="min-h-16" />
 	</label>
 
-	{#if error}<p role="alert" class="text-sm text-destructive">{error}</p>{/if}
+	{#if error}
+		<p role="alert" class="text-sm text-destructive" {@attach intoView}>{error}</p>
+	{/if}
 
-	<div class="flex justify-end gap-2">
+	<div class="flex flex-wrap justify-end gap-2">
 		{@render actions?.({ busy })}
-		<button
-			type="submit"
-			disabled={busy}
-			class="h-11 rounded-full bg-[var(--brand-salmon)] px-6 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
-		>
+		<Button type="submit" disabled={busy}>
 			{busy ? m.plan_saving() : m.plan_save_check_in()}
-		</button>
+		</Button>
 	</div>
 </form>

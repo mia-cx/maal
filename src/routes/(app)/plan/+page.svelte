@@ -7,6 +7,7 @@
 		deleteMeal,
 		liveMealCalendarRange,
 		liveMealPool,
+		liveOwnCookTimes,
 		defaultScheduleUiState,
 		mealAggregateToScheduleMeal,
 		mealHeaderCommands,
@@ -27,6 +28,8 @@
 	import { dismissReinstatement, readReinstatedIds } from '$lib/client/sync/reinstatements.js';
 	import { executeLocalCommands, type LocalCommand } from '$lib/client/local/commands.js';
 	import { activeHouseholdKey } from '$lib/client/local/profiles.js';
+	import { lostPhotoMessage, savePicture } from '$lib/client/pictures/store.js';
+	import { saveWithPicture } from '$lib/client/recipes/save-with-picture.js';
 	import type { MaalDatabase } from '$lib/client/local/database.js';
 	import {
 		commitImportedCandidateAndPlanMeal,
@@ -35,6 +38,10 @@
 	} from '$lib/client/recipes/index.js';
 	import { fetchRecipeUrlCandidate } from '$lib/client/recipes/url-import.js';
 	import ScheduleDashboard from '$lib/components/dashboard/schedule-dashboard.svelte';
+	import OpeningPlace from '$lib/components/opening-place.svelte';
+	import PageHeader from '$lib/components/page-header.svelte';
+	import StartPlace from '$lib/components/start-place.svelte';
+	import * as m from '$lib/paraglide/messages.js';
 	import type {
 		HouseholdMember,
 		Meal,
@@ -42,7 +49,13 @@
 	} from '$lib/components/dashboard/schedule-types.js';
 	import type { RecipeMenuItem } from '$lib/components/menu/index.js';
 	import { DomainIdSchema } from '$lib/domain/contracts/primitives.js';
+	import {
+		hasCachedPermission,
+		householdWritePermission
+	} from '$lib/domain/household/permissions.js';
+	import type { PictureChoice } from '$lib/menu/menu-types.js';
 	import { recipeMenuItemToEditorPatch } from '$lib/menu/recipe-local-adapter.js';
+	import { bindIngredientCatalog } from '$lib/stores/ingredient-catalog.js';
 	import {
 		bindTaxonomyPreferences,
 		taxonomyPreferencesStore
@@ -59,33 +72,46 @@
 		recipes: RecipeMenuItem[];
 		unreadableRecipeIds: string[];
 		householdMembers: HouseholdMember[];
+		readOnly: boolean;
 	};
 
 	const noMeals: MealCalendarRangeResult = {
 		meals: [],
 		checkIns: [],
+		ownContent: new Set(),
 		unreadable: { meals: [], checkIns: [], recipes: [] }
 	};
-	const readError = 'Your local meal plan could not be read.';
+	const readError = m.plan_not_read();
 	/** Scroll and mode changes arrive every frame; Dexie gets at most one write per interval. */
 	const uiStateWriteIntervalMs = 250;
 
 	let database = $state<MaalDatabase | null>(null);
 	let view = $state<PlanView | null>(null);
+	/** Set by the first read, so nobody is asked to sign in while their plan still opens. */
+	let viewWasRead = $state(false);
 	let uiState = $state<{ scope: string; state: ScheduleUiState } | null>(null);
 	let rangeMeals = $state<MealCalendarRangeResult>(noMeals);
 	let poolMeals = $state<MealCalendarRangeResult>(noMeals);
+	/** Null until read, so no meal first shows the recipe's time and then jumps to the household's. */
+	let ownCookTimes = $state.raw<ReadonlyMap<string, number> | null>(null);
 	let reinstatedMealIds = $state.raw<ReadonlySet<string>>(new Set());
 	let renderedMealRange = $state<MealCalendarRange | null>(null);
 	let error = $state<string | null>(null);
+	let pictureError = $state<string | null>(null);
 	let pendingUiStateWrite: (() => Promise<void>) | null = null;
 	let uiStateWriteTimer: ReturnType<typeof setTimeout> | undefined;
 
 	const scope = $derived(view ? `${view.profileId}:${view.householdId}` : null);
 	const householdId = $derived(view?.householdId ?? null);
 	const locale = $derived(view?.locale ?? null);
+	/** What every card needs beside its own meal. */
+	const cardContext = $derived({
+		householdTimeZone: view?.householdTimeZone,
+		ownCookTimes: ownCookTimes ?? undefined,
+		ownContent: new Set([...rangeMeals.ownContent, ...poolMeals.ownContent])
+	});
 	const dashboardMeals = $derived.by((): Meal[] => {
-		if (!view) return [];
+		if (!view || !ownCookTimes) return [];
 		// The range and pool queries re-run independently, so a meal crossing between them can
 		// briefly appear in both. The higher revision is the newer local write.
 		const latest = new Map(
@@ -94,17 +120,26 @@
 				.map((meal) => [meal.id, meal])
 		);
 		// Check-ins are unique per (meal, reporter); the card and dialog show only this profile's.
-		const { userId, householdTimeZone } = view;
+		const { userId } = view;
 		const ownCheckInByMeal = new Map(
 			[...rangeMeals.checkIns, ...poolMeals.checkIns]
 				.filter(({ mealId, reporterUserId }) => mealId !== null && reporterUserId === userId)
 				.map((checkIn) => [checkIn.mealId!, checkIn])
 		);
 		return [...latest.values()].map((meal) => ({
-			...mealAggregateToScheduleMeal(meal, ownCheckInByMeal.get(meal.id), householdTimeZone),
+			...mealAggregateToScheduleMeal(meal, {
+				...cardContext,
+				checkIn: ownCheckInByMeal.get(meal.id)
+			}),
 			reinstated: reinstatedMealIds.has(meal.id)
 		}));
 	});
+	const recipesToPlan = $derived(
+		(view?.recipes ?? []).map((recipe) => {
+			const ownCookTimeMinutes = ownCookTimes?.get(recipe.id);
+			return ownCookTimeMinutes === undefined ? recipe : { ...recipe, ownCookTimeMinutes };
+		})
+	);
 	// The three reads can meet the same damaged record, which counts once.
 	const unreadable = $derived.by(() => {
 		const [range, pool] = [rangeMeals.unreadable, poolMeals.unreadable];
@@ -148,7 +183,7 @@
 			date: date ?? null,
 			plannedYield: view.defaultMealServings
 		});
-		return mealAggregateToScheduleMeal(planned, undefined, view.householdTimeZone);
+		return mealAggregateToScheduleMeal(planned, cardContext);
 	};
 
 	const changeMeal = async (meal: Meal, previous?: Meal): Promise<void> => {
@@ -213,18 +248,36 @@
 			cookTimeMinutes: payload.cookTime ?? null,
 			reason: payload.reason ?? null
 		});
-		return mealAggregateToScheduleMeal(result.meal, result.checkIn, view?.householdTimeZone);
+		return mealAggregateToScheduleMeal(result.meal, { ...cardContext, checkIn: result.checkIn });
 	};
 
-	const createRecipeAndMeal = async (recipe: RecipeMenuItem, date?: string): Promise<Meal> => {
+	const createRecipeAndMeal = async (
+		recipe: RecipeMenuItem,
+		picture: PictureChoice,
+		date?: string
+	): Promise<Meal> => {
 		if (!database || !view) throw new Error('Local recipe storage is still opening.');
-		const { meal } = await createRecipeAndPlanMeal(
-			database,
-			await commandContext(),
-			recipeMenuItemToEditorPatch(recipe),
-			{ date: date ?? null, sortOrder: null, plannedYield: view.defaultMealServings }
-		);
-		return mealAggregateToScheduleMeal(meal, undefined, view.householdTimeZone);
+		const { defaultMealServings } = view;
+		const opened = database;
+		const context = await commandContext();
+		pictureError = null;
+		const { meal } = await saveWithPicture(database, {
+			recipeId: recipe.id,
+			picture,
+			save: () =>
+				createRecipeAndPlanMeal(opened, context, recipeMenuItemToEditorPatch(recipe), {
+					date: date ?? null,
+					sortOrder: null,
+					plannedYield: defaultMealServings
+				}),
+			onfailed: (cause) => (pictureError = lostPhotoMessage(recipe.title, cause))
+		});
+		return mealAggregateToScheduleMeal(meal, cardContext);
+	};
+
+	const uploadPicture = async (file: File): Promise<string> => {
+		if (!database || !view) throw new Error('Local recipe storage is still opening.');
+		return savePicture(database, file, view.userId);
 	};
 
 	const importRecipeAndMeal = async (url: string, date?: string): Promise<Meal> => {
@@ -240,7 +293,7 @@
 				plannedYield: view.defaultMealServings
 			}
 		);
-		return mealAggregateToScheduleMeal(meal, undefined, view.householdTimeZone);
+		return mealAggregateToScheduleMeal(meal, cardContext);
 	};
 
 	const flushUiState = (): void => {
@@ -249,7 +302,7 @@
 		const write = pendingUiStateWrite;
 		pendingUiStateWrite = null;
 		write?.().catch(() => {
-			error = 'Your schedule position could not be saved.';
+			error = m.plan_position_not_saved();
 		});
 	};
 
@@ -297,7 +350,11 @@
 						householdTimeZone: household.timezone ?? undefined,
 						recipes: library.active.map(recipeAggregateToPickerItem),
 						unreadableRecipeIds: library.unreadableIds,
-						householdMembers: membershipsToHouseholdMembers(memberships, profiles, attributions)
+						householdMembers: membershipsToHouseholdMembers(memberships, profiles, attributions),
+						readOnly: !hasCachedPermission(
+							memberships.find(({ workosUserId }) => workosUserId === profile.workosUserId),
+							householdWritePermission('meal')
+						)
 					};
 				}).subscribe({
 					next: (nextView) => {
@@ -309,6 +366,7 @@
 							renderedMealRange = null;
 						}
 						view = nextView;
+						viewWasRead = true;
 						// Meals or schedule state that could not be read stay unread when only a profile changes.
 						if (scopeChanged || viewFailed || error !== readError) error = null;
 						viewFailed = false;
@@ -320,7 +378,7 @@
 				});
 			})
 			.catch(() => {
-				error = 'Your local meal plan could not be opened.';
+				error = m.billing_local_data_unavailable();
 			});
 		return () => {
 			subscription?.unsubscribe();
@@ -353,6 +411,8 @@
 		};
 	});
 
+	$effect(() => (database ? bindIngredientCatalog(database) : undefined));
+
 	// Unit and temperature preferences for the meal sheet, live for this profile and household.
 	$effect(() => {
 		const opened = database;
@@ -380,6 +440,24 @@
 
 	$effect(() => {
 		const opened = database;
+		if (!opened || !householdId) return;
+		const subscription = liveOwnCookTimes(opened, householdId).subscribe({
+			next: (times) => {
+				ownCookTimes = times;
+			},
+			error: () => {
+				// The plan still works with the recipes' own times.
+				ownCookTimes = new Map();
+			}
+		});
+		return () => {
+			subscription.unsubscribe();
+			ownCookTimes = null;
+		};
+	});
+
+	$effect(() => {
+		const opened = database;
 		const range = renderedMealRange;
 		if (!opened || !householdId || !range) return;
 		const subscription = liveMealCalendarRange(opened, householdId, range).subscribe({
@@ -394,7 +472,7 @@
 	});
 </script>
 
-<svelte:head><title>Meal plan · Maal</title></svelte:head>
+<svelte:head><title>{m.settings_meal_plan()} · Maal</title></svelte:head>
 <svelte:window onpagehide={flushUiState} />
 
 {#if database}
@@ -403,14 +481,16 @@
 			{#key scope}
 				<ScheduleDashboard
 					meals={dashboardMeals}
-					recipes={view.recipes}
+					recipes={recipesToPlan}
 					weekStartsOn={view.weekStartsOn}
 					householdTimeZone={view.householdTimeZone}
 					currentUserId={view.userId}
 					householdMembers={view.householdMembers}
 					unitPreferences={$taxonomyPreferencesStore}
 					initialUiState={uiState.state}
+					readOnly={view.readOnly}
 					{error}
+					{pictureError}
 					{unreadable}
 					onplanrecipe={planRecipe}
 					onmealchange={changeMeal}
@@ -422,27 +502,22 @@
 					}}
 					oncreaterecipe={createRecipeAndMeal}
 					onimporturl={importRecipeAndMeal}
+					onupload={uploadPicture}
 					onloadedrangechange={updateRenderedMealRange}
 					onuistatechange={saveUiState}
 				/>
 			{/key}
 		{/if}
-	{:else}
-		<div class="grid min-h-svh place-items-center px-6 text-center">
-			<p class="text-sm text-muted-foreground">
-				{error ?? 'Choose a local profile and household to start planning.'}
-			</p>
-		</div>
+	{:else if error}
+		<OpeningPlace {error} />
+	{:else if viewWasRead}
+		<section class="flex h-full flex-col">
+			<PageHeader title={m.app_meal_plan()} />
+			<div class="grid min-h-0 flex-1 place-items-center overflow-y-auto pb-20">
+				<StartPlace {database} signInTitle={m.app_sign_in_to_plan()} />
+			</div>
+		</section>
 	{/if}
 {:else}
-	<div class="grid min-h-svh place-items-center bg-background px-6 text-center text-foreground">
-		<div class="grid gap-2 text-sm text-muted-foreground">
-			<p>{error ?? 'Opening local Maal data…'}</p>
-			{#if error}
-				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-				<a class="text-primary underline underline-offset-4" href="/recovery">Open local recovery</a
-				>
-			{/if}
-		</div>
-	</div>
+	<OpeningPlace {error} />
 {/if}

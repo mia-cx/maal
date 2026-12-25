@@ -17,6 +17,11 @@ on:
         required: false
         type: string
         default: ''
+      checked_sha:
+        description: Main commit that passed every job of ci.yml in this run; staging only
+        required: false
+        type: string
+        default: ''
     outputs:
       sha:
         description: The commit that was deployed
@@ -53,8 +58,8 @@ jobs:
           fetch-depth: ${{ (inputs.sha || inputs.environment == 'staging') && 1 || 0 }}
 
       # Pushes reach the queue out of order and waiting runs get dropped, so whichever run holds the
-      # slot ships the newest state: staging is always main as checked out here, production the newest
-      # release on main. Neither can roll back to an older commit, and a dropped run's changes still
+      # slot ships the newest state: staging is main, as of staging.yml or as checked out here, production
+      # the newest release on main. Neither can roll back to an older commit, and a dropped run's changes still
       # go out with the run that replaced it.
       - name: Choose the commit to deploy
         id: target
@@ -98,18 +103,44 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Install the browser for the app's tests
-        if: ${{ !(inputs.environment == 'production' && github.event_name == 'push' && github.ref == 'refs/heads/main' && inputs.validated_sha == steps.target.outputs.sha) }}
+        if: ${{ !(inputs.environment == 'production' && github.event_name == 'push' && github.ref == 'refs/heads/main' && inputs.validated_sha == steps.target.outputs.sha) && !(inputs.environment == 'staging' && inputs.checked_sha == steps.target.outputs.sha) }}
         run: pnpm exec playwright install --with-deps chromium
 
       - name: Check code
-        if: ${{ !(inputs.environment == 'production' && github.event_name == 'push' && github.ref == 'refs/heads/main' && inputs.validated_sha == steps.target.outputs.sha) }}
+        if: ${{ !(inputs.environment == 'production' && github.event_name == 'push' && github.ref == 'refs/heads/main' && inputs.validated_sha == steps.target.outputs.sha) && !(inputs.environment == 'staging' && inputs.checked_sha == steps.target.outputs.sha) }}
         run: |
           pnpm validate
           pnpm test:d1-schema
 
       # Each deploy needs its own artifact even when the PR supplied successful checks.
+      # Errors go to Sentry only from an environment that has a SENTRY_DSN variable.
       - name: Build the deployment artifact
+        env:
+          VITE_SENTRY_DSN: ${{ vars.SENTRY_DSN }}
+          VITE_SENTRY_ENVIRONMENT: ${{ inputs.environment }}
+          VITE_SENTRY_RELEASE: ${{ steps.target.outputs.sha }}
         run: pnpm build
+
+      # Sentry finds a file by release and name, so the names here match src/lib/error-reports.ts.
+      - name: Upload source maps to Sentry
+        if: ${{ vars.SENTRY_DSN != '' }}
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_CLI_NO_TELEMETRY: '1'
+          ENVIRONMENT: ${{ inputs.environment }}
+          SHA: ${{ steps.target.outputs.sha }}
+        run: |
+          pnpm exec wrangler deploy --dry-run --env "$ENVIRONMENT" --outdir .svelte-kit/worker
+          pnpm exec sentry sourcemap upload mia-cx/maal .svelte-kit/worker --release "$SHA" --no-rewrite
+          pnpm exec sentry sourcemap upload mia-cx/maal .svelte-kit/cloudflare/_app --release "$SHA" --url-prefix '~/_app/' --no-rewrite
+
+      - name: Keep source maps off the site
+        run: |
+          find .svelte-kit/cloudflare -name '*.map' -delete
+          # The service worker can't install when a file it wants to store is gone.
+          if grep -F '.js.map' .svelte-kit/cloudflare/service-worker.js; then exit 1; fi
 
       # D1 keeps 30 days of Time Travel; this bookmark restores the database to just before the migration.
       - name: Record a recovery bookmark
@@ -128,6 +159,8 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           ENVIRONMENT: ${{ inputs.environment }}
           SHA: ${{ steps.target.outputs.sha }}
+          SENTRY_DSN: ${{ vars.SENTRY_DSN }}
         run: |
           version="$(node -p "require('./package.json').version")"
-          pnpm exec wrangler deploy --env "$ENVIRONMENT" --message "maal $version at ${SHA:0:7}"
+          pnpm exec wrangler deploy --env "$ENVIRONMENT" --message "maal $version at ${SHA:0:7}" \
+            --var "SENTRY_DSN:$SENTRY_DSN" --var "SENTRY_ENVIRONMENT:$ENVIRONMENT" --var "SENTRY_RELEASE:$SHA"

@@ -1,5 +1,5 @@
 import { Schema } from 'effect';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import {
 	assertAuthSlotCapacity,
 	assertReauthenticatedUser,
@@ -148,6 +148,36 @@ describe('Hosted AuthKit contract', () => {
 		expect(url.searchParams.get('prompt')).toBe('login');
 		expect(url.searchParams.get('max_age')).toBe('0');
 		expect(url.searchParams.get('login_hint')).toBe('bob@example.test');
+	});
+
+	it('signs someone out for a cookie it can’t open, never for an outage', async () => {
+		const request = vi.fn<typeof fetch>(async () =>
+			Response.json({
+				user: { id: 'user_alice', email: 'alice@example.test' },
+				access_token: [{ alg: 'RS256' }, { sid: 'session_alice' }, 'signature']
+					.map((part) => btoa(JSON.stringify(part)).replaceAll('=', ''))
+					.join('.'),
+				refresh_token: 'refresh_alice'
+			})
+		);
+		// Before the adapter, because the library keeps the `fetch` it starts with.
+		vi.stubGlobal('fetch', request);
+		onTestFinished(() => void vi.unstubAllGlobals());
+		const adapter = createWorkOSAuthSlotAdapter({
+			apiKey: 'test-key-not-used',
+			clientId: 'client_test',
+			cookiePassword: 'a'.repeat(32)
+		});
+		const { sealedSession } = await adapter.exchangeCode({ code: 'code_alice' });
+
+		request.mockRejectedValue(new TypeError('Network connection lost.'));
+		await expect(adapter.authenticate(sealedSession)).rejects.toThrow();
+		await expect(adapter.refresh(sealedSession)).rejects.toThrow();
+
+		const signedOut = { authenticated: false, reason: 'invalid_session_cookie' };
+		const broken = sealedSession.replace(/~2$/, '%~2');
+		await expect(adapter.authenticate(broken)).resolves.toEqual(signedOut);
+		await expect(adapter.refresh(broken)).resolves.toEqual(signedOut);
 	});
 
 	it('uses one registered callback URI and encrypts every flow binding into expiring state', async () => {

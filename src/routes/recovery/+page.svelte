@@ -2,7 +2,6 @@
 	import { onMount } from 'svelte';
 	import type Dexie from 'dexie';
 	import DownloadIcon from '@lucide/svelte/icons/download';
-	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
 
 	import {
 		clearBrowserDatabasePromises,
@@ -18,28 +17,33 @@
 		resetRecoveredDatabase
 	} from '$lib/client/local/recovery.js';
 	import { downloadBlob, portableArchiveFileName } from '$lib/client/portability/download.js';
-	import * as Alert from '$lib/components/ui/alert/index.js';
+	import { intoView } from '$lib/components/into-view.js';
 	import { Button } from '$lib/components/ui/button/index.js';
 	import { Input } from '$lib/components/ui/input/index.js';
 	import WordmarkLogo from '$lib/components/wordmark-logo.svelte';
+	import * as m from '$lib/paraglide/messages.js';
 
 	let database = $state<Dexie | null>(null);
 	let confirmation = $state('');
 	let pending = $state(false);
-	let message = $state('Checking which local records can be read…');
+	let message = $state<string>(m.recovery_checking());
 	let failed = $state(false);
+	let resetError = $state<string | null>(null);
 	const requiredConfirmation = $derived(database ? getRecoveryResetConfirmation(database) : '');
+	/** The words around the text to type, which stands in its own type. */
+	const [beforeConfirmation, afterConfirmation] = m
+		.recovery_reset_explained({ text: '\n' })
+		.split('\n');
 
 	onMount(() => {
 		void getBrowserRecoveryDatabase()
 			.then((opened) => {
 				database = opened;
-				message = 'Your local data is ready for a read-only recovery export.';
+				message = m.recovery_ready();
 			})
-			.catch((error: unknown) => {
+			.catch(() => {
 				failed = true;
-				message =
-					error instanceof Error ? error.message : 'The local database could not be opened.';
+				message = m.recovery_cannot_open();
 			});
 	});
 
@@ -53,19 +57,19 @@
 		const repairedCount = Object.values(repaired).reduce((total, count) => total + count, 0);
 		return [
 			archives.length === 1
-				? 'Recovery archive saved.'
-				: `${archives.length} recovery archives saved, one per person.`,
+				? m.recovery_saved()
+				: m.recovery_saved_many({ count: archives.length }),
 			skippedCount === 1
-				? '1 unreadable record was skipped.'
+				? m.recovery_skipped_one()
 				: skippedCount > 1
-					? `${skippedCount} unreadable records were skipped.`
+					? m.recovery_skipped_many({ count: skippedCount })
 					: '',
 			repairedCount === 1
-				? '1 record was repaired to keep the archive restorable.'
+				? m.recovery_repaired_one()
 				: repairedCount > 1
-					? `${repairedCount} records were repaired to keep the archive restorable.`
+					? m.recovery_repaired_many({ count: repairedCount })
 					: '',
-			unreadable.length > 0 ? `These tables could not be read: ${unreadable.join(', ')}.` : ''
+			unreadable.length > 0 ? m.recovery_unreadable_tables({ tables: unreadable.join(', ') }) : ''
 		]
 			.filter(Boolean)
 			.join(' ');
@@ -79,7 +83,7 @@
 			const recovery = await exportRecoveryArchives(database);
 			if (recovery.archives.length === 0) {
 				failed = true;
-				message = 'No readable profile data was found, so there is nothing to download.';
+				message = m.recovery_nothing();
 				return;
 			}
 			for (const { displayName, blob } of recovery.archives) {
@@ -87,9 +91,9 @@
 			}
 			failed = recovery.unreadable.length > 0;
 			message = recoveryMessage(recovery);
-		} catch (error) {
+		} catch {
 			failed = true;
-			message = error instanceof Error ? error.message : 'Recovery export failed.';
+			message = m.recovery_failed();
 		} finally {
 			pending = false;
 		}
@@ -98,15 +102,14 @@
 	const resetDatabase = async () => {
 		if (!database) return;
 		pending = true;
-		failed = false;
+		resetError = null;
 		try {
 			await resetRecoveredDatabase(database, confirmation);
 			clearBrowserDatabasePromises();
 			clearBrowserRecoveryRequired();
 			window.location.assign('/plan');
-		} catch (error) {
-			failed = true;
-			message = error instanceof Error ? error.message : 'The local database was not reset.';
+		} catch {
+			resetError = m.recovery_reset_failed();
 			pending = false;
 		}
 	};
@@ -118,80 +121,67 @@
 	};
 </script>
 
-<svelte:head><title>Local data recovery · Maal</title></svelte:head>
+<svelte:head><title>{m.recovery_title()} · Maal</title></svelte:head>
 
 <main
-	class="grid min-h-svh place-items-center overflow-y-auto bg-background px-4 py-10 text-foreground"
+	class="grid h-svh justify-items-center overflow-y-auto bg-background px-6 py-12 text-foreground"
 >
-	<div class="grid w-full max-w-xl gap-6">
+	<div class="my-auto grid w-full max-w-lg gap-12">
 		<header class="grid gap-4">
-			<WordmarkLogo class="h-6 w-auto justify-self-start" />
-			<div class="grid gap-2">
-				<p class="text-sm font-medium text-primary">Local data recovery</p>
-				<h1 class="text-2xl font-semibold tracking-tight text-balance">
-					Save your readable data first
-				</h1>
-				<p class="text-sm text-muted-foreground text-pretty">
-					Normal startup has stopped. Maal will not sync, change, or reset local data on this
-					screen.
-				</p>
-			</div>
+			<WordmarkLogo class="mb-4 h-9 w-auto justify-self-start text-brand" />
+			<h1 class="text-3xl leading-tight tracking-tight text-balance">
+				{m.recovery_heading()}
+			</h1>
+			<p class="text-base text-pretty text-muted-foreground">{m.recovery_explained()}</p>
+			<Button variant="secondary" class="mt-1 justify-self-start" onclick={retryStartup}>
+				{m.recovery_retry()}
+			</Button>
 		</header>
 
-		<Alert.Root variant={failed ? 'destructive' : 'default'}>
-			<Alert.Title>{failed ? 'Recovery needs attention' : 'Recovery-only mode'}</Alert.Title>
-			<Alert.Description>{message}</Alert.Description>
-		</Alert.Root>
-		<div>
-			<Button variant="ghost" class="min-h-11" onclick={retryStartup}>
-				Try normal startup again
-			</Button>
-		</div>
-
-		<section class="grid gap-4 rounded-xl border bg-card p-5 text-card-foreground">
-			<div>
-				<h2 class="font-medium">Download readable data</h2>
-				<p class="mt-1 text-sm text-muted-foreground text-pretty">
-					This unencrypted Maal archive excludes profile PINs, auth sessions, billing, sync queues,
-					and UI state. Damaged rows and missing references are counted and repaired or skipped.
-					After a reset, import it with Import or export data in the profile menu.
-				</p>
-			</div>
+		<section class="grid gap-4">
+			<h2 class="text-xl tracking-tight">{m.recovery_download_title()}</h2>
+			<p class="text-base text-pretty text-muted-foreground">
+				{m.recovery_download_explained({ menu: m.data_title() })}
+			</p>
 			<Button
-				size="lg"
-				class="min-h-11 w-full sm:w-fit"
+				class="justify-self-start"
 				disabled={!database || pending}
 				onclick={() => void downloadRecovery()}
 			>
-				<DownloadIcon /> Download recovery archive
+				<DownloadIcon />
+				{m.recovery_download()}
 			</Button>
+			<p
+				role={failed ? 'alert' : 'status'}
+				class={['text-base text-pretty', failed ? 'text-destructive' : 'text-muted-foreground']}
+			>
+				{message}
+			</p>
 		</section>
 
-		<section
-			class="grid gap-4 rounded-xl border border-destructive/40 bg-card p-5 text-card-foreground"
-		>
-			<div>
-				<h2 class="font-medium text-destructive">Reset local data</h2>
-				<p class="mt-1 text-sm text-muted-foreground text-pretty">
-					This permanently deletes this browser’s Maal database. Type
-					<code class="rounded bg-muted px-1 py-0.5">{requiredConfirmation || 'RESET …'}</code> to continue.
-				</p>
-			</div>
+		<section class="grid gap-4">
+			<h2 class="text-xl tracking-tight">{m.recovery_reset_title()}</h2>
+			<p class="text-base text-pretty text-muted-foreground">
+				{beforeConfirmation}<code class="font-mono text-sm font-semibold break-all text-foreground"
+					>{requiredConfirmation || 'RESET …'}</code
+				>{afterConfirmation}
+			</p>
 			<Input
-				class="min-h-11 text-base sm:text-sm"
 				bind:value={confirmation}
 				autocomplete="off"
-				aria-label="Reset confirmation"
+				aria-label={m.recovery_reset_confirmation()}
 			/>
 			<Button
 				variant="destructive"
-				size="lg"
-				class="min-h-11 w-full sm:w-fit"
+				class="justify-self-start"
 				disabled={!database || pending || confirmation !== requiredConfirmation}
 				onclick={() => void resetDatabase()}
 			>
-				<RotateCcwIcon /> Reset local database
+				{m.recovery_reset()}
 			</Button>
+			{#if resetError}
+				<p role="alert" class="text-base text-destructive" {@attach intoView}>{resetError}</p>
+			{/if}
 		</section>
 	</div>
 </main>

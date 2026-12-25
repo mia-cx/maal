@@ -1,74 +1,64 @@
 <script lang="ts">
+	import PlusIcon from '@lucide/svelte/icons/plus';
+
 	import type { Profile } from '$lib/domain/household/contracts.js';
+	import { intoView } from '$lib/components/into-view.js';
+	import ProfileAvatar from '$lib/components/profile-avatar.svelte';
+	import SettingsGroup from '$lib/components/settings-group.svelte';
 	import { Button } from '$lib/components/ui/button/index.js';
-	import * as Avatar from '$lib/components/ui/avatar/index.js';
+	import * as m from '$lib/paraglide/messages.js';
 
 	let {
 		profiles,
 		activeProfileId,
 		busyProfileId,
 		error,
+		addProfileHref,
 		onswitch
 	}: {
 		profiles: readonly Profile[];
 		activeProfileId: string | null;
 		busyProfileId: string | null;
 		error: string | null;
+		addProfileHref: string;
 		onswitch: (profile: Profile) => void | Promise<void>;
 	} = $props();
-
-	const initials = (profile: Profile): string =>
-		profile.displayName
-			.split(/\s+/)
-			.map((part) => part[0] ?? '')
-			.join('')
-			.slice(0, 2)
-			.toUpperCase();
 </script>
 
-<div class="grid max-w-lg gap-4 text-sm">
-	<div class="grid gap-1">
-		<p class="text-xs font-medium">Profiles on this device</p>
-		<p class="text-xs text-muted-foreground">
-			Switching profiles changes the local view. It does not sign anyone else out.
-		</p>
-	</div>
-
-	{#if profiles.length === 0}
-		<p class="rounded-md border border-border p-3 text-xs text-muted-foreground">
-			No local profile is available yet. Add a real user from the profile menu.
-		</p>
-	{:else}
-		<ul class="divide-y rounded-md border border-border">
-			{#each profiles as profile (profile.profileId)}
-				<li class="flex items-center gap-3 px-3 py-2">
-					<Avatar.Root class="size-9 rounded-lg after:rounded-lg">
-						<Avatar.Image src={profile.profilePictureUrl ?? undefined} alt={profile.displayName} />
-						<Avatar.Fallback class="rounded-lg">{initials(profile)}</Avatar.Fallback>
-					</Avatar.Root>
-					<div class="grid min-w-0 flex-1">
-						<span class="truncate text-xs font-medium">{profile.displayName}</span>
-						<span class="truncate text-xs text-muted-foreground">
-							{profile.email ?? 'Offline profile'}
-						</span>
+<SettingsGroup title={m.settings_profiles_on_this_device()}>
+	<ul class="grid gap-1">
+		{#each profiles as profile (profile.profileId)}
+			<li class="flex min-h-14 flex-wrap items-center gap-x-3">
+				<div class="flex min-w-0 flex-[1_1_11rem] items-center gap-3 py-1">
+					<ProfileAvatar name={profile.displayName} src={profile.profilePictureUrl} />
+					<div class="min-w-0 flex-1 leading-snug wrap-anywhere">
+						<p class="font-medium">{profile.displayName}</p>
+						<p class="text-sm text-muted-foreground">
+							{profile.email ?? m.profile_offline()}
+						</p>
 					</div>
-					{#if profile.profileId === activeProfileId}
-						<span class="text-xs font-medium text-muted-foreground">Current</span>
-					{:else}
-						<Button
-							type="button"
-							variant="outline"
-							size="sm"
-							disabled={busyProfileId !== null}
-							onclick={() => onswitch(profile)}
-						>
-							{busyProfileId === profile.profileId ? 'Switching…' : 'Switch'}
-						</Button>
-					{/if}
-				</li>
-			{/each}
-		</ul>
+				</div>
+				{#if profile.profileId === activeProfileId}
+					<span class="ml-auto text-sm text-muted-foreground">{m.settings_profile_current()}</span>
+				{:else}
+					<Button
+						variant="secondary"
+						size="sm"
+						class="ml-auto"
+						disabled={busyProfileId !== null}
+						onclick={() => onswitch(profile)}
+					>
+						{busyProfileId === profile.profileId ? m.settings_switching() : m.settings_switch()}
+					</Button>
+				{/if}
+			</li>
+		{/each}
+	</ul>
+	{#if error}
+		<p class="text-sm text-destructive" role="alert" {@attach intoView}>{error}</p>
 	{/if}
-
-	{#if error}<p class="text-xs text-destructive" role="alert">{error}</p>{/if}
-</div>
+	<Button variant="secondary" class="justify-self-start" href={addProfileHref}>
+		<PlusIcon />
+		{m.settings_add_profile()}
+	</Button>
+</SettingsGroup>

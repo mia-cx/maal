@@ -301,7 +301,7 @@ export const purgeDeletedAccounts = async (input: {
 				workosUserId,
 				rowLimit
 			);
-			if (deleted === rowLimit) {
+			if (deleted >= rowLimit) {
 				result.pending += 1;
 				continue;
 			}

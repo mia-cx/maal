@@ -32,6 +32,7 @@ import {
 	updateMealSchedule
 } from '$lib/client/meals/commands.js';
 import { commitImportedRecipeCandidate } from '$lib/client/recipes/commands.js';
+import { scopeOutbox } from '$lib/client/sync/outbox.js';
 import { readReinstatedIds } from '$lib/client/sync/reinstatements.js';
 import { candidateFromToolRecipe } from '$lib/server/mcp/builders.js';
 import { usableInHousehold } from '$lib/client/taxonomy/queries.js';
@@ -382,7 +383,7 @@ class MemoryHouseholdServer {
 			push: async (_slot, request) => push(request.mutations),
 			bootstrap: async () => ({
 				protocolVersion: 1,
-				aggregates: [],
+				aggregates: [...new Map(this.changes.map((change) => [change.entityId, change])).values()],
 				instructions: [],
 				throughSequence: this.sequence,
 				retainedFloor: 0,
@@ -1032,6 +1033,56 @@ describe('foreground household coordinator', () => {
 		expect(backfill).toHaveBeenCalledTimes(2);
 	});
 
+	test('a backfilled record the server gave no receipt for waits alone', async () => {
+		const database = await openDatabase('backfill-unanswered');
+		await seedProfile(database, {
+			userId: 'user_alice',
+			profileId: 'profile_alice',
+			authSlotId: 'slot_alice',
+			paid: true
+		});
+		const deviceId = String((await database.meta.get('deviceId'))!.value);
+		for (let day = 1; day <= 27; day += 1) {
+			await database.meals.put(
+				meal(uuidv7(), uuidv7(), deviceId, {
+					date: `2026-09-${String(day).padStart(2, '0')}` as `${number}-${number}-${number}`
+				})
+			);
+		}
+		let current = new Date(timestamp);
+		const transport = new MemoryHouseholdServer().transport('user_alice');
+		const { backfill } = transport;
+		const sent: string[][] = [];
+		let waiting: string | undefined;
+		transport.backfill = async (slot, request) => {
+			sent.push(request.mutations.map(({ entityId }) => entityId));
+			waiting ??= request.mutations[0]!.entityId;
+			const answered = request.mutations.filter(
+				({ entityId }) => sent.length > 2 || entityId !== waiting
+			);
+			return backfill(slot, { ...request, mutations: answered });
+		};
+		const coordinator = createHouseholdSyncCoordinator({
+			database,
+			authSlotId: 'slot_alice',
+			workosUserId: 'user_alice',
+			householdId,
+			transport,
+			environment: environment({ saveData: false }),
+			now: () => current
+		});
+
+		for (let round = 0; round < 6; round += 1) {
+			await expect(coordinator.syncNow()).resolves.toBe('complete');
+			current = new Date(current.getTime() + HOUSEHOLD_BACKFILL_INTERVAL_MS + 1);
+		}
+
+		// The rest goes first, and then the one that waited.
+		expect(sent.map((ids) => ids.length)).toEqual([25, 2, 1]);
+		expect(sent[2]).toEqual([waiting]);
+		await expect(scopeOutbox(database, 'household', householdId)).resolves.toEqual([]);
+	});
+
 	test('does not backfill an aggregate a quarantined member edit touched', async () => {
 		const database = await openDatabase('quarantined-backfill');
 		await seedProfile(database, {
@@ -1448,6 +1499,116 @@ describe('foreground household coordinator', () => {
 		expect(await bobsFoods()).toEqual([]);
 		expect(await database.memberships.get('membership_user_bob')).toMatchObject({
 			status: 'active'
+		});
+	});
+
+	test('drops the changes of someone who may only read, and keeps syncing for them', async () => {
+		const database = await openDatabase('read-only-member');
+		await seedProfile(database, {
+			userId: 'user_noor',
+			profileId: 'profile_noor',
+			authSlotId: 'slot_noor',
+			paid: true
+		});
+		const server = new MemoryHouseholdServer();
+		const alice = server.transport('user_alice');
+		const aliceAdds = async (added: MealAggregate) => {
+			const clock = added.conflictClocks.schedule!;
+			await alice.push('slot_alice', {
+				protocolVersion: 1,
+				deviceId: clock.originDeviceId,
+				audience: { kind: 'household', id: householdId },
+				baseCursor: null,
+				mutations: [
+					{
+						schemaVersion: 1,
+						mutationId: clock.mutationId,
+						originDeviceId: clock.originDeviceId,
+						entityKind: 'meal',
+						entityId: added.id,
+						conflictGroups: ['schedule'],
+						operation: 'upsert',
+						occurredAt: timestamp,
+						aggregate: added
+					}
+				]
+			});
+		};
+		const moved = meal(uuidv7(), uuidv7(), uuidv7());
+		const deleted = meal(uuidv7(), uuidv7(), uuidv7());
+		await aliceAdds(moved);
+		await aliceAdds(deleted);
+		const refuse = async (): Promise<never> => {
+			throw new SyncPermissionDenied({ code: 'household_permission_required', message: 'no' });
+		};
+		const noor = server.transport('user_noor');
+		const coordinator = createHouseholdSyncCoordinator({
+			database,
+			authSlotId: 'slot_noor',
+			workosUserId: 'user_noor',
+			householdId,
+			transport: {
+				...noor,
+				push: refuse,
+				backfill: refuse,
+				bootstrap: async (slot, request) => {
+					// What a big household's list gets (#221). Being refused must not make a device send it.
+					if (request.manifest.length > 0) throw new Error('too long');
+					return noor.bootstrap(slot, request);
+				}
+			},
+			environment: environment({ saveData: false })
+		});
+		await expect(coordinator.syncNow()).resolves.toBe('complete');
+		// Came from a backup, and nothing but this device has it yet.
+		const imported = {
+			...meal(uuidv7(), uuidv7(), uuidv7()),
+			createdAt: '2026-01-01T12:00:00.000Z' as const
+		};
+		await database.meals.put(imported);
+
+		// Noor's role changed on the server. This device has not heard, so it still takes her changes.
+		const originDeviceId = String((await database.meta.get('deviceId'))!.value);
+		const context = {
+			authSlotId: 'slot_noor',
+			householdId,
+			reporterUserId: 'user_noor',
+			originDeviceId
+		};
+		for (const { id } of [moved, imported]) {
+			await updateMealSchedule(database, context, id, {
+				date: '2026-08-30',
+				time: null,
+				sortOrder: null
+			});
+		}
+		await deleteMeal(database, context, deleted.id);
+		const added = uuidv7();
+		await addLocalMealIntent(database, {
+			mealId: added,
+			mutationId: uuidv7(),
+			authSlotId: 'slot_noor',
+			originDeviceId,
+			date: '2026-08-25'
+		});
+		await expect(coordinator.syncNow()).resolves.toBe('complete');
+
+		await expect(database.meals.get(moved.id)).resolves.toEqual(moved);
+		await expect(database.meals.get(deleted.id)).resolves.toEqual(deleted);
+		await expect(database.meals.get(added)).resolves.toBeUndefined();
+		await expect(database.meals.get(imported.id)).resolves.toMatchObject({ id: imported.id });
+		const own = (await database.outbox.toArray()).filter(({ payload }) => payload !== null);
+		expect(own.map(({ status, rejectionCode }) => [status, rejectionCode])).toEqual(
+			Array(4).fill(['rejected', 'household_permission_required'])
+		);
+
+		const later = meal(uuidv7(), uuidv7(), uuidv7());
+		await aliceAdds(later);
+		await expect(coordinator.syncNow()).resolves.toBe('complete');
+		await expect(database.meals.get(later.id)).resolves.toEqual(later);
+		// The device now knows, so the next change is refused before it is saved.
+		await expect(deleteMeal(database, context, later.id)).rejects.toMatchObject({
+			_tag: 'CachedPermissionDenied'
 		});
 	});
 

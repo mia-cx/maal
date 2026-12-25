@@ -16,9 +16,16 @@ export interface McpContext {
 
 export const requireScope = (principal: McpPrincipal, scope: MaalApiScope): void => {
 	if (!principal.scopes.includes(scope)) {
-		throw toolError('insufficient_scope', `This MCP key does not grant ${scope}.`);
+		throw toolError(
+			'insufficient_scope',
+			`This agent was not given ${scope}. To allow it, connect the agent again and choose more access.`
+		);
 	}
 };
+
+/** Every household this agent can access, for an answer that must not tell it of another one. */
+export const householdIdsOf = ({ principal }: McpContext): string[] =>
+	principal.effectiveHouseholds.map(({ householdId }) => householdId);
 
 const householdArgument = (args: Record<string, unknown>): string | null =>
 	typeof args.householdId === 'string' && args.householdId.trim() ? args.householdId.trim() : null;
@@ -39,19 +46,19 @@ export const resolveHousehold = (
 	if (!householdId) {
 		throw toolError(
 			'household_required',
-			'This MCP key can access multiple households. Pass householdId.'
+			'This agent can access multiple households. Pass householdId.'
 		);
 	}
 	const household = context.principal.effectiveHouseholds.find(
 		(row) => row.householdId === householdId
 	);
 	if (!household) {
-		throw toolError('household_forbidden', 'This MCP key cannot access that household.');
+		throw toolError('household_forbidden', 'This agent cannot access that household.');
 	}
 	if (!household.permissions.includes(permission)) {
 		throw toolError(
 			'insufficient_role_permission',
-			`The MCP key owner does not have ${permission} in that household.`
+			`The person who connected this agent does not have ${permission} in that household.`
 		);
 	}
 	return household;
@@ -68,13 +75,13 @@ export const resolveUserRecipeProof = (
 		? context.principal.effectiveHouseholds.filter(({ householdId }) => householdId === requested)
 		: context.principal.effectiveHouseholds;
 	if (requested && households.length === 0) {
-		throw toolError('household_forbidden', 'This MCP key cannot access that household.');
+		throw toolError('household_forbidden', 'This agent cannot access that household.');
 	}
 	const proof = households.find(({ permissions }) => permissions.includes(scope));
 	if (!proof) {
 		throw toolError(
 			'insufficient_role_permission',
-			`The MCP key owner does not have ${scope} in a granted paid household.`
+			`The person who connected this agent does not have ${scope} in a granted paid household.`
 		);
 	}
 	return proof;
@@ -92,13 +99,13 @@ export const resolveUserDataProof = (
 		? context.principal.effectiveHouseholds.filter(({ householdId }) => householdId === requested)
 		: context.principal.effectiveHouseholds;
 	if (requested && households.length === 0) {
-		throw toolError('household_forbidden', 'This MCP key cannot access that household.');
+		throw toolError('household_forbidden', 'This agent cannot access that household.');
 	}
 	const proof = households.find(({ permissions }) => permissions.includes(permission));
 	if (!proof) {
 		throw toolError(
 			'insufficient_role_permission',
-			`The MCP key owner does not have ${permission} in a granted paid household.`
+			`The person who connected this agent does not have ${permission} in a granted paid household.`
 		);
 	}
 	return proof;

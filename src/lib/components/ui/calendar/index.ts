@@ -5,7 +5,6 @@ import Grid from './calendar-grid.svelte';
 import Header from './calendar-header.svelte';
 import Months from './calendar-months.svelte';
 import GridRow from './calendar-grid-row.svelte';
-import Heading from './calendar-heading.svelte';
 import GridBody from './calendar-grid-body.svelte';
 import GridHead from './calendar-grid-head.svelte';
 import HeadCell from './calendar-head-cell.svelte';
@@ -18,23 +17,21 @@ import Nav from './calendar-nav.svelte';
 import Caption from './calendar-caption.svelte';
 
 export {
-	Day,
 	Cell,
+	Day,
 	Grid,
 	Header,
 	Months,
 	GridRow,
-	Heading,
 	GridBody,
 	GridHead,
 	HeadCell,
 	NextButton,
 	PrevButton,
-	Nav,
-	Month,
-	YearSelect,
 	MonthSelect,
+	YearSelect,
+	Month,
+	Nav,
 	Caption,
-	//
 	Root as Calendar
 };

@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
@@ -40,7 +40,53 @@ export const collectStaticJavaScriptFiles = (manifest, entryNames) => {
 	return files;
 };
 
+/** One string from the test profiles' data and one from their button (src/lib/client/test-profile.ts). */
+const testProfileMarkers = ['org_test_profile_', 'Use a test profile'];
+
+/** Test profiles are for local builds. A build that will be deployed must not contain them. */
+const assertNoTestProfiles = async () => {
+	const entries = await readdir('.svelte-kit/output', { recursive: true, withFileTypes: true });
+	for (const entry of entries) {
+		if (!entry.isFile()) continue;
+		const file = join(entry.parentPath, entry.name);
+		const content = await readFile(file, 'utf8');
+		const marker = testProfileMarkers.find((candidate) => content.includes(candidate));
+		if (marker) {
+			throw new Error(
+				`${file} contains the test profiles ("${marker}"). Build without VITE_MAAL_TEST_PROFILE.`
+			);
+		}
+	}
+	console.log(`No test profiles in ${entries.length} built files.`);
+};
+
+/**
+ * Selectors like `.group:has(.badge) *`, which Tailwind makes from a `group-has-` class, and
+ * `.home:has(.badge) .hero *`. With one of them on a page, the browser styles the whole page again
+ * each time any element comes or goes.
+ */
+export const findPageWideHasSelectors = (css) =>
+	[...css.matchAll(/[^{}]*:has\([^{}]*\s\*[^{}]*(?=\{)/g)].map(([selector]) => selector.trim());
+
+const assertNoPageWideHasSelectors = async () => {
+	const entries = await readdir(clientDirectory, { recursive: true });
+	const styles = entries.filter((name) => name.endsWith('.css'));
+	for (const name of styles) {
+		const [selector] = findPageWideHasSelectors(
+			await readFile(join(clientDirectory, name), 'utf8')
+		);
+		if (selector) {
+			throw new Error(
+				`${name} restyles the whole page on every change: "${selector}". Let the component set a class instead.`
+			);
+		}
+	}
+	console.log(`No page-wide :has() selectors in ${styles.length} stylesheets.`);
+};
+
 const run = async () => {
+	await assertNoTestProfiles();
+	await assertNoPageWideHasSelectors();
 	const budgets = JSON.parse(await readFile('performance-budgets.json', 'utf8'));
 	const clientManifest = JSON.parse(await readFile(clientManifestPath, 'utf8'));
 	const { manifest: serverManifest } = await import(pathToFileURL(serverManifestPath).href);

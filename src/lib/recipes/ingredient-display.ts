@@ -158,8 +158,10 @@ const displayIngredient = (line: IngredientLine, context: Context): string => {
 	const { preferences, reader, scale } = context;
 	if (line.quantity === null) return rewriteAmounts(line.originalText, context, true);
 
+	// A line can name a unit that is not in the catalog here (spec §5.5). Then its own word decides.
+	const known = preferences.units[line.unitId ?? ''] ? line.unitId : null;
 	const unitId =
-		line.unitId ?? (line.sourceUnitLabel === null ? null : reader.unitFor(line.sourceUnitLabel));
+		known ?? (line.sourceUnitLabel === null ? null : reader.unitFor(line.sourceUnitLabel));
 	const unit = preferences.units[unitId ?? ''];
 	const isAmount = unit !== undefined && isScaled(unit);
 	let main: WrittenMeasure = {
@@ -192,6 +194,20 @@ const displayIngredient = (line: IngredientLine, context: Context): string => {
 	return `${showMeasure(main, { preferences, scale }, line.foodId)} ${described.trim()}`;
 };
 
+const namesByPreferences = new WeakMap<
+	MeasurePreferences,
+	ReturnType<typeof ingredientUnitNames>
+>();
+
+/** The same list for the same preferences, so the readers made from it serve every recipe. */
+const unitNamesOf = (preferences: MeasurePreferences) => {
+	const names =
+		namesByPreferences.get(preferences) ??
+		ingredientUnitNames(preferences.unitNames, preferences.units);
+	namesByPreferences.set(preferences, names);
+	return names;
+};
+
 /** Shows the lines of one recipe, read in the recipe's language, for `scale` times its servings. */
 export const displayIngredients = (
 	lines: readonly IngredientLine[],
@@ -201,7 +217,7 @@ export const displayIngredients = (
 		scale = 1
 	}: { preferences: MeasurePreferences; language: string | null; scale?: number }
 ): string[] => {
-	const names = ingredientUnitNames(preferences.unitNames, preferences.units);
+	const names = unitNamesOf(preferences);
 	const text = lines.map(({ originalText }) => originalText);
 	const reader = createMeasureReader(names, recipeLanguage(language, text, names));
 	return lines.map((line) => displayIngredient(line, { preferences, reader, scale }));

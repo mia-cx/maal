@@ -18,8 +18,13 @@
 	import DashboardSidebar from '$lib/components/dashboard/dashboard-sidebar.svelte';
 	import ProfileLockScreen from '$lib/components/profile-lock-screen.svelte';
 	import AccountDeletionNotice from '$lib/components/account-deletion-notice.svelte';
+	import NoticeCard from '$lib/components/notice-card.svelte';
+	import OpeningPlace from '$lib/components/opening-place.svelte';
 	import SyncRejectionNotice from '$lib/components/sync-rejection-notice.svelte';
+	import { textScale, usualTextSize } from '$lib/components/text-scale.js';
+	import { Button } from '$lib/components/ui/button/index.js';
 	import * as Sidebar from '$lib/components/ui/sidebar/index.js';
+	import * as m from '$lib/paraglide/messages.js';
 
 	const minSidebarWidth = 208;
 	const maxSidebarWidth = 384;
@@ -29,6 +34,7 @@
 	let database = $state<MaalDatabase | null>(null);
 	let error = $state<string | null>(null);
 	let sidebarOpen = $state(true);
+	/** In pixels at the usual text size. The sidebar grows along with larger text. */
 	let sidebarWidth = $state(232);
 	let resizingSidebar = $state(false);
 	let SettingsDialog = $state<Component<{ database: MaalDatabase }> | null>(null);
@@ -40,7 +46,6 @@
 
 	const activeNav = $derived(activeNavItemForPath(page.url.pathname));
 	const navigatingWithinApp = $derived(Boolean(navigating.to?.url.pathname.startsWith('/')));
-	const isSubscribePage = $derived(page.url.pathname.startsWith('/subscribe'));
 
 	$effect(() => {
 		if (
@@ -59,7 +64,7 @@
 				SettingsDialog = dialog;
 			})
 			.catch(() => {
-				settingsDialogError = 'Settings could not be opened. Try reloading Maal.';
+				settingsDialogError = m.app_settings_not_opened();
 			})
 			.finally(() => {
 				settingsDialogLoading = false;
@@ -81,7 +86,7 @@
 				if (changed) void invalidate(featurePreviewsDependency);
 			},
 			error: () => {
-				error = 'Local data could not be opened. Recovery may be required.';
+				error = m.billing_local_data_unavailable();
 			}
 		});
 		return () => subscription.unsubscribe();
@@ -110,7 +115,10 @@
 
 	const resizeSidebar = (event: PointerEvent) => {
 		if (!resizingSidebar) return;
-		sidebarWidth = Math.min(maxSidebarWidth, Math.max(minSidebarWidth, event.clientX));
+		sidebarWidth = Math.min(
+			maxSidebarWidth,
+			Math.max(minSidebarWidth, event.clientX / textScale())
+		);
 	};
 
 	const stopSidebarResize = () => {
@@ -136,10 +144,15 @@
 				}
 			})
 			.catch(() => {
-				error = 'Local data could not be opened. Recovery may be required.';
+				error = m.billing_local_data_unavailable();
 			});
 	});
 </script>
+
+<svelte:head>
+	<!-- A screen names itself. Before there is one, this does. -->
+	{#if !database || lockedProfile !== null}<title>Maal</title>{/if}
+</svelte:head>
 
 <svelte:window onpointermove={resizeSidebar} onpointerup={stopSidebarResize} />
 
@@ -162,30 +175,31 @@
 		<Sidebar.Provider
 			bind:open={sidebarOpen}
 			class={resizingSidebar ? 'sidebar-resizing' : undefined}
-			style="--sidebar-width: {sidebarWidth}px;"
+			style="--sidebar-width: {sidebarWidth / usualTextSize}rem;"
 			data-testid="shared-app-shell"
 		>
 			{#if SettingsDialog}
 				<SettingsDialog {database} />
 			{:else if settingsDialogError}
-				<p
-					role="alert"
-					class="fixed top-4 left-1/2 z-[80] -translate-x-1/2 rounded-lg border border-destructive/30 bg-background px-4 py-2 text-sm text-destructive shadow-lg"
-				>
-					{settingsDialogError}
-				</p>
+				<NoticeCard title={settingsDialogError} urgency="high" role="alert">
+					{#snippet actions()}
+						<Button size="sm" onclick={() => window.location.reload()}>{m.app_reload()}</Button>
+					{/snippet}
+				</NoticeCard>
 			{/if}
 			<DashboardSidebar {database} {activeNav} {featureFlags} />
 			{#if sidebarOpen}
 				<button
 					type="button"
-					aria-label="Resize sidebar"
-					class="fixed top-0 bottom-0 z-[55] hidden w-3 cursor-col-resize bg-transparent -outline-offset-2! after:absolute after:top-0 after:bottom-0 after:left-1/2 after:w-px after:-translate-x-1/2 hover:after:bg-border md:block"
-					style:left="{sidebarWidth - 6}px"
+					tabindex="-1"
+					aria-label={m.app_resize_sidebar()}
+					class="fixed top-0 bottom-0 z-[45] hidden w-3 cursor-col-resize bg-transparent -outline-offset-2! after:absolute after:top-0 after:bottom-0 after:left-1/2 after:w-px after:-translate-x-1/2 hover:after:bg-border md:block"
+					style:left="calc({sidebarWidth / usualTextSize}rem - 6px)"
 					onpointerdown={startSidebarResize}
 				></button>
 			{/if}
-			<Sidebar.Inset class="min-w-0 overflow-hidden bg-background text-foreground">
+			<!-- Clip, not hidden: a hidden box still scrolls to a focused control and takes the header along. -->
+			<Sidebar.Inset class="min-w-0 overflow-clip bg-background text-foreground">
 				{#if navigatingWithinApp}
 					<div class="fixed top-0 right-0 left-0 z-[70] h-0.5 overflow-hidden bg-transparent">
 						<div
@@ -195,29 +209,17 @@
 				{/if}
 				<main
 					data-dashboard-main
+					tabindex="-1"
 					aria-busy={navigatingWithinApp}
-					class="@container/dashboard-main min-h-svh min-w-0 transition-opacity"
-					class:h-svh={isSubscribePage}
-					class:overflow-y-auto={isSubscribePage}
+					class="@container/dashboard-main h-above-notice min-w-0 overflow-y-auto outline-none"
 				>
 					{@render children()}
 				</main>
 			</Sidebar.Inset>
-			<AccountDeletionNotice {database}>
-				<SyncRejectionNotice {database} />
-			</AccountDeletionNotice>
+			<AccountDeletionNotice {database} />
+			<SyncRejectionNotice {database} />
 		</Sidebar.Provider>
 	{:else}
-		<div class="grid min-h-svh place-items-center bg-background px-6 text-center text-foreground">
-			<div class="grid gap-2 text-sm text-muted-foreground">
-				<p>{error ?? 'Opening local Maal data…'}</p>
-				{#if error}
-					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-					<a class="text-primary underline underline-offset-4" href="/recovery"
-						>Open local recovery</a
-					>
-				{/if}
-			</div>
-		</div>
+		<OpeningPlace {error} />
 	{/if}
 </div>

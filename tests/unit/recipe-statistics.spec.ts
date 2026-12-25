@@ -25,6 +25,8 @@ import {
 	recipeAggregateToMenuItem
 } from '$lib/menu/recipe-local-adapter.js';
 
+import { signIn } from '../fixtures/local-member.js';
+
 const at = (day: number): `${string}Z` => `2026-08-${String(day).padStart(2, '0')}T10:00:00.000Z`;
 const deviceId = uuidv7();
 const aliceProfileId = uuidv7();
@@ -93,6 +95,7 @@ const openKitchen = async () => {
 	const database = await openMaalDatabase(`recipe-statistics-${crypto.randomUUID()}`);
 	databases.push(database);
 	await database.profiles.put(alice);
+	await signIn(database);
 	await database.households.bulkPut([household('org_family'), household('org_other')]);
 	await database.memberships.bulkPut([membership('org_family'), membership('org_other')]);
 	await database.uiState.bulkPut([
@@ -169,7 +172,7 @@ describe('recipe statistics', () => {
 			plannedCount: 4,
 			timesCooked: 2,
 			lastCookedAt: '2026-08-12',
-			averageActualMinutes: 35,
+			ownCookTimeMinutes: 35,
 			latestVerdict: 'avoid',
 			reviewSummary: {
 				worthRepeating: 1,
@@ -257,7 +260,7 @@ describe('recipe menu adapter statistics', () => {
 			plannedCount: 3,
 			timesCooked: 2,
 			lastCookedAt: '2026-08-12',
-			averageActualMinutes: 35,
+			ownCookTimeMinutes: 35,
 			latestVerdict: 'repeat' as const,
 			reviewSummary: { worthRepeating: 2, neutral: 0, neverAgain: 0, notes: ['Again'] }
 		};
@@ -269,7 +272,7 @@ describe('recipe menu adapter statistics', () => {
 			timesCooked: item.timesCooked,
 			plannedCount: item.plannedCount,
 			lastCookedAt: item.lastCookedAt,
-			averageActualMinutes: item.averageActualMinutes,
+			ownCookTimeMinutes: item.ownCookTimeMinutes,
 			latestVerdict: item.latestVerdict,
 			reviewSummary: item.reviewSummary
 		}).toEqual(emptyRecipeStats());

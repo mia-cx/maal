@@ -40,7 +40,7 @@ test('reopens the local shell offline without content API requests', async ({ co
 	await page.reload({ waitUntil: 'domcontentloaded' });
 
 	await expect(page).toHaveTitle('Meal plan · Maal');
-	await expect(page.getByText(/Choose a local profile|Opening local Maal data/)).toBeVisible();
+	await expect(page.getByText(/Sign in to plan your meals|Opening Maal/)).toBeVisible();
 	const offlineStatuses = await page.evaluate(() =>
 		Promise.all(
 			['/manifest.webmanifest', '/icon-192.png', '/favicon.svg'].map(
@@ -55,6 +55,8 @@ test('reopens the local shell offline without content API requests', async ({ co
 
 test('opens the landing page offline after setting up the planner', async ({ context, page }) => {
 	await page.goto('/plan');
+	// Ready means the whole app is stored, however long that takes.
+	await page.evaluate(async () => navigator.serviceWorker.ready.then(() => undefined));
 	await expect
 		.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller)))
 		.toBe(true);
@@ -73,7 +75,7 @@ test('starts the PWA coordinator silently on the recovery route', async ({ page 
 	await page.goto('/recovery');
 	await page.evaluate(async () => navigator.serviceWorker.ready.then(() => undefined));
 
-	await expect(page.getByText('Local data recovery', { exact: true })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Save your readable data first' })).toBeVisible();
 	await expect(page.getByText('Maal update ready')).toHaveCount(0);
 	expect(pageErrors).toEqual([]);
 });

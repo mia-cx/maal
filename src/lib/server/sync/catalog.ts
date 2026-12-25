@@ -1,7 +1,9 @@
 /**
- * D1 reads and writes for the shared catalog of foods, units, aliases, and food weights
- * (spec §5.5). Devices only push rows they submitted, while those are in review. The submitter's
- * households receive them read-only, so an ingredient shows the same food to every member.
+ * D1 reads and writes for the catalog of foods, units, aliases, and food weights (spec §5.5).
+ *
+ * A shared row in review syncs in its submitter's scope, and their households receive it read-only,
+ * so an ingredient shows the same food to every member. A row that a household keeps to itself syncs
+ * in that household's scope like its meals do, and this module never sends it anywhere else.
  */
 import { Schema } from 'effect';
 import { uuidv7 } from 'uuidv7';
@@ -9,13 +11,16 @@ import { uuidv7 } from 'uuidv7';
 import {
 	CATALOG_ENTITY_KINDS,
 	CatalogSchemas,
+	catalogOwner,
+	isShippedId,
+	sameCatalogOwner,
 	type CatalogEntityKind,
+	type CatalogOwner,
 	type CatalogRow
 } from '$lib/domain/taxonomy/schema.js';
-import { CATALOG_ROW_NOT_EDITABLE } from '$lib/sync/contracts.js';
+import { CATALOG_ROW_NOT_EDITABLE, REFERENCE_MISSING } from '$lib/sync/contracts.js';
 
-import { ServerSyncUnavailable } from './errors.js';
-import { JSON_IDS, camelize, queryAll } from './d1-snapshot.js';
+import { camelize, queryAll } from './d1-snapshot.js';
 import { sharedChangeStatements, type SharedEntity } from './shared-changes.js';
 
 export const CATALOG_TABLES = {
@@ -31,6 +36,7 @@ const CATALOG_COLUMNS = [
 	'status',
 	'source',
 	'submittedByUserId',
+	'householdId',
 	'correctsId',
 	'schemaVersion',
 	'revision',
@@ -73,51 +79,132 @@ export const catalogRowFromD1 = (row: Record<string, unknown>): Record<string, u
 	return record;
 };
 
-/** Why this push may not write the row, or null when it may. */
-export const refuseCatalogWrite = async (
+/** Whether D1 has every one of these foods and units, shared or kept by `householdId`. */
+const hasRowsFor = async (
 	database: D1Database,
-	kind: CatalogEntityKind,
-	actorUserId: string,
-	row: CatalogRow
-): Promise<string | null> => {
-	if (row.status !== 'in_review' || row.source !== 'community') return CATALOG_ROW_NOT_EDITABLE;
-	const stored = await database
-		.prepare(`SELECT status, submitted_by_user_id FROM ${CATALOG_TABLES[kind]} WHERE id = ?`)
-		.bind(row.id)
-		.first<{ status: string; submitted_by_user_id: string | null }>();
-	return stored === null ||
-		(stored.status === 'in_review' && stored.submitted_by_user_id === actorUserId)
-		? null
-		: CATALOG_ROW_NOT_EDITABLE;
+	householdId: string | null,
+	foodIds: ReadonlySet<string>,
+	unitIds: ReadonlySet<string>
+): Promise<boolean> => {
+	const count = foodIds.size + unitIds.size;
+	if (count === 0) return true;
+	const visible = 'AND (household_id IS NULL OR household_id = ?3)';
+	const held = await queryAll(
+		database,
+		`SELECT id FROM foods WHERE id IN (SELECT value FROM json_each(?1)) ${visible}
+		 UNION ALL SELECT id FROM units WHERE id IN (SELECT value FROM json_each(?2)) ${visible}`,
+		JSON.stringify([...foodIds]),
+		JSON.stringify([...unitIds]),
+		householdId
+	);
+	return held.length === count;
+};
+
+interface MeasuredPart {
+	readonly unitId: string | null;
+	readonly baseUnitId: string | null;
+}
+
+/**
+ * Whether a recipe or meal names a food or unit by an ID that nothing can ever have: it is not random,
+ * like the ID of a row someone added, and it did not ship with the app either.
+ */
+export const namesMadeUpId = async (
+	database: D1Database,
+	content: {
+		readonly ingredients: readonly (MeasuredPart & { readonly foodId: string | null })[];
+		readonly instructionEvents: readonly MeasuredPart[];
+		readonly nutritionFacts: readonly MeasuredPart[];
+	}
+): Promise<boolean> => {
+	const ids = [
+		...content.ingredients.map(({ foodId }) => foodId),
+		...[...content.ingredients, ...content.instructionEvents, ...content.nutritionFacts].flatMap(
+			({ unitId, baseUnitId }) => [unitId, baseUnitId]
+		)
+	];
+	const shipped = new Set(ids.filter((id) => id !== null && isShippedId(id)));
+	if (shipped.size === 0) return false;
+	const held = await queryAll(
+		database,
+		`SELECT id FROM foods WHERE id IN (SELECT value FROM json_each(?1))
+		 UNION SELECT id FROM units WHERE id IN (SELECT value FROM json_each(?1))`,
+		JSON.stringify([...shipped])
+	);
+	return held.length < shipped.size;
 };
 
 /**
- * Makes the device retry while an ingredient uses a food or unit D1 does not hold yet. User and
- * household scopes sync independently, so a meal can arrive before the food it uses.
+ * SQL for the name that a household gave food `?1`, which it keeps to itself, and that household. Only
+ * for its member `?2`: anyone else can meet the food's ID in a recipe, and may not learn its name.
  */
-export const requireCatalogRows = async (
-	database: D1Database,
-	ingredients: readonly { readonly foodId: string | null; readonly unitId: string | null }[]
-): Promise<void> => {
-	const used = (key: 'foodId' | 'unitId') => [
-		...new Set(ingredients.flatMap((ingredient) => ingredient[key] ?? []))
-	];
-	const foodIds = used('foodId');
-	const unitIds = used('unitId');
-	if (foodIds.length + unitIds.length === 0) return;
-	const held = await database
-		.prepare(
-			`SELECT (SELECT COUNT(*) FROM foods WHERE id IN (${JSON_IDS})) AS foods,
-			 (SELECT COUNT(*) FROM units WHERE id IN (${JSON_IDS})) AS units`
+export const KEPT_FOOD_SQL = `SELECT name.alias AS foodName, food.household_id AS foodHouseholdId
+	FROM food_aliases name
+	JOIN foods food ON food.id = name.food_id
+	JOIN household_memberships member ON member.household_id = food.household_id
+	WHERE name.food_id = ?1 AND name.deleted_at IS NULL
+	AND member.workos_user_id = ?2 AND member.status = 'active'
+	ORDER BY name.default_for_locale DESC, name.created_at, name.id LIMIT 1`;
+
+/** The foods and units a catalog row says something about, or is based on. */
+const describedRows = (kind: CatalogEntityKind, row: CatalogRow) => {
+	const fields = row as CatalogRow & Record<string, unknown>;
+	const ids = (...names: string[]) =>
+		new Set(
+			names.flatMap((name) => {
+				const id = fields[name];
+				return typeof id === 'string' && id !== row.id ? [id] : [];
+			})
+		);
+	return {
+		foodIds: ids('foodId', 'mergedIntoId', ...(kind === 'food' ? ['correctsId'] : [])),
+		unitIds: ids(
+			'unitId',
+			'baseUnitId',
+			'defaultMeasureUnitId',
+			'defaultMeasureBaseUnitId',
+			...(kind === 'unit' ? ['correctsId'] : [])
 		)
-		.bind(JSON.stringify(foodIds), JSON.stringify(unitIds))
-		.first<{ foods: number; units: number }>();
-	if (held?.foods !== foodIds.length || held.units !== unitIds.length) {
-		throw new ServerSyncUnavailable({
-			code: 'catalog_row_pending',
-			message: 'An ingredient uses a food or unit that has not been uploaded yet.'
-		});
+	};
+};
+
+/**
+ * The server's one rule for who changes a catalog row (spec §5.5): `writer` pushes only rows of its
+ * own, while they are in review. A person's scope owns what they submitted, and a household's scope
+ * owns what that household keeps to itself. A row about a food or unit that a household keeps stays
+ * in that household too, or it would carry the name to other people.
+ *
+ * Returns why the row may not be written, or null when it may.
+ */
+export const refuseCatalogWrite = async (
+	database: D1Database,
+	kind: CatalogEntityKind,
+	writer: CatalogOwner,
+	row: CatalogRow
+): Promise<string | null> => {
+	if (
+		row.status !== 'in_review' ||
+		row.source !== 'community' ||
+		!sameCatalogOwner(catalogOwner(row), writer)
+	) {
+		return CATALOG_ROW_NOT_EDITABLE;
 	}
+	const stored = await database
+		.prepare(
+			`SELECT status, submitted_by_user_id AS submittedByUserId, household_id AS householdId
+			 FROM ${CATALOG_TABLES[kind]} WHERE id = ?`
+		)
+		.bind(row.id)
+		.first<{ status: string; submittedByUserId: string | null; householdId: string | null }>();
+	if (
+		stored !== null &&
+		(stored.status !== 'in_review' || !sameCatalogOwner(catalogOwner(stored), writer))
+	) {
+		return CATALOG_ROW_NOT_EDITABLE;
+	}
+	const { foodIds, unitIds } = describedRows(kind, row);
+	// The same answer for a row that another household keeps, or this would tell that it exists.
+	return (await hasRowsFor(database, row.householdId, foodIds, unitIds)) ? null : REFERENCE_MISSING;
 };
 
 export const activeHouseholdIds = async (
@@ -162,6 +249,10 @@ const sharedEntity = (
 	}
 };
 
+/**
+ * Reads shared rows in review. A row a household keeps never matches, whatever `where` says: a
+ * meal planned elsewhere can use one, and a row without a submitter equals another without one.
+ */
 const readCatalog = async (
 	database: D1Database,
 	where: (kind: CatalogEntityKind) => string,
@@ -173,7 +264,8 @@ const readCatalog = async (
 				(
 					await queryAll(
 						database,
-						`SELECT * FROM ${CATALOG_TABLES[kind]} AS shared WHERE status = 'in_review' AND (${where(kind)})`,
+						`SELECT * FROM ${CATALOG_TABLES[kind]} AS shared
+						 WHERE status = 'in_review' AND household_id IS NULL AND (${where(kind)})`,
 						...binds
 					)
 				).flatMap((row) => sharedEntity(kind, row) ?? [])
@@ -199,8 +291,8 @@ const USED_FOODS = `${used('food_id', 'foodId')}
 
 /** Rows about a food or unit in review that is in use, from the person who submitted it. */
 const fromSubmitterOf = (table: 'units' | 'foods', reference: string, used: string): string =>
-	`EXISTS (SELECT 1 FROM ${table} parent WHERE parent.id = ${reference}
-	  AND parent.status = 'in_review' AND parent.id IN (${used})
+	`EXISTS (SELECT 1 FROM ${table} parent WHERE parent.id = shared.${reference}
+	  AND parent.status = 'in_review' AND parent.household_id IS NULL AND parent.id IN (${used})
 	  AND parent.submitted_by_user_id IS shared.submitted_by_user_id)`;
 
 const preferredAs = (kind: 'food' | 'unit'): string => {
@@ -225,8 +317,8 @@ const stillInUse: Record<CatalogEntityKind, string> = {
 };
 
 /**
- * Every catalog row in review that this household receives. `readerUserId` adds what that member's
- * own recipes and preferences use, for them alone.
+ * Every shared catalog row in review that this household receives read-only. `readerUserId` adds what
+ * that member's own recipes and preferences use, for them alone.
  */
 export const readHouseholdCatalog = (
 	database: D1Database,
@@ -333,23 +425,31 @@ export const forgetSubmitterStatements = (
 
 /**
  * Statements that share what someone already has in review with the households they are joining.
- * Put them in the batch that records the memberships. Households they were already in get nothing.
+ * Put them after the statements that store these memberships, in the same batch. They share nothing
+ * with a household unless exactly this membership of it is active by then.
  */
 export const newMemberCatalogStatements = async (
 	database: D1Database,
 	workosUserId: string,
-	householdIds: readonly string[],
+	joining: readonly { readonly membershipId: string; readonly householdId: string }[],
 	now: string
 ): Promise<D1PreparedStatement[]> => {
-	const current = new Set(await activeHouseholdIds(database, workosUserId));
-	const joining = householdIds.filter((householdId) => !current.has(householdId));
 	if (joining.length === 0) return [];
-	return sharedChangeStatements(database, {
-		entities: await readCatalog(database, () => 'submitted_by_user_id = ?1', workosUserId),
-		householdIds: joining,
-		actorUserId: workosUserId,
-		deviceId: uuidv7(),
-		occurredAt: now,
-		receivedAt: now
-	});
+	const entities = await readCatalog(database, () => 'submitted_by_user_id = ?1', workosUserId);
+	return joining.flatMap(({ membershipId, householdId }) =>
+		sharedChangeStatements(database, {
+			onlyIf: {
+				sql: `(SELECT COUNT(*) FROM household_memberships WHERE membership_id = ?
+					AND household_id = ? AND workos_user_id = ? AND status = 'active')`,
+				binds: [membershipId, householdId, workosUserId],
+				value: 1
+			},
+			entities,
+			householdIds: [householdId],
+			actorUserId: workosUserId,
+			deviceId: uuidv7(),
+			occurredAt: now,
+			receivedAt: now
+		})
+	);
 };
