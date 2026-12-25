@@ -23,6 +23,8 @@ import {
 	type RecipeVersion
 } from '$lib/domain/recipes/versions.js';
 
+import { addsUnlinkedLine, linkRecipeFoods, waitingForFoods } from './food-links.js';
+
 const decode = <A, I>(schema: Schema.Schema<A, I>, value: unknown, operation: string): A => {
 	try {
 		return Schema.decodeUnknownSync(schema)(value);
@@ -83,19 +85,24 @@ const readStoredRecipe = async (database: MaalDatabase, recipeId: string) => {
  * Commits one gesture's commands in a single transaction, adding the version each recipe command
  * makes (spec §5.2). The version holds the recipe exactly as committed, and its mutation ID is
  * minted before the commands run, so it uploads ahead of the recipe change it records. Every recipe
- * write of this device goes through here. Results follow `commands`.
+ * write of this device goes through here. Results follow `commands`. New lines get their foods right
+ * after, without waiting for them here.
  */
-export const executeRecipeCommands = (
+export const executeRecipeCommands = async (
 	database: MaalDatabase,
 	commands: readonly LocalCommand[]
 ): Promise<LocalCommandResult[]> => {
+	const changesLines = commands.some(
+		({ entityKind, operation }) => entityKind === 'recipe' && operation === 'upsert'
+	);
 	const tables = new Set([
 		database.recipes,
 		database.recipeVersions,
 		database.outbox,
+		...(changesLines ? [database.meta] : []),
 		...commands.flatMap(({ writes }) => writes.map(({ store }) => database.table(store)))
 	]);
-	return database.transaction('rw', [...tables], async () => {
+	const results = await database.transaction('rw', [...tables], async () => {
 		const recipeCommands = commands.flatMap((command, index) =>
 			command.entityKind === 'recipe' ? [{ command, index, mutationId: uuidv7() }] : []
 		);
@@ -103,8 +110,15 @@ export const executeRecipeCommands = (
 			recipeCommands.map(({ command }) => readStoredRecipe(database, command.aggregateId))
 		);
 		const results = await executeLocalCommands(database, commands);
-		const versions = recipeCommands.flatMap(({ command, index, mutationId }, position) => {
-			const after = decode(StoredRecipeSchema, results[index]!.aggregates[0], 'read recipe');
+		const written = recipeCommands.map(({ index }) =>
+			decode(StoredRecipeSchema, results[index]!.aggregates[0], 'read recipe')
+		);
+		const unlinked = written.filter((after, position) => addsUnlinkedLine(before[position], after));
+		if (unlinked.length > 0) {
+			await database.meta.bulkPut(unlinked.map(({ id }) => waitingForFoods(id)));
+		}
+		const versions = recipeCommands.flatMap(({ command, mutationId }, position) => {
+			const after = written[position]!;
 			const change = versionChange(before[position], after);
 			if (change === null) return [];
 			const version = recipeVersion({
@@ -119,6 +133,8 @@ export const executeRecipeCommands = (
 		if (versions.length > 0) await executeLocalCommands(database, versions);
 		return results;
 	});
+	if (changesLines) void linkRecipeFoods(database);
+	return results;
 };
 
 /**

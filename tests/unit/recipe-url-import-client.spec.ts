@@ -14,6 +14,7 @@ import {
 	permanentlyDeleteRecipe,
 	type RecipeCommandContext
 } from '$lib/client/recipes/commands.js';
+import { linkRecipeFoods } from '$lib/client/recipes/food-links.js';
 import {
 	RecipeUrlImportError,
 	confirmUrlImport,
@@ -257,8 +258,16 @@ describe('fetchRecipeUrlCandidate', () => {
 			sourceUnitLabel: 'glugs',
 			sourceFoodLabel: 'nettle oil',
 			quantity: 2,
-			unitId: unit.id,
-			foodId: food.id
+			unitId: unit.id
+		});
+		const { id } = await commitImportedRecipeCandidate(
+			database,
+			{ ...context, ownerUserId: USER_ID },
+			imported
+		);
+		await linkRecipeFoods(database);
+		await expect(database.recipes.get(id)).resolves.toMatchObject({
+			ingredients: [{ sourceFoodLabel: 'nettle oil', unitId: unit.id, foodId: food.id }]
 		});
 	});
 

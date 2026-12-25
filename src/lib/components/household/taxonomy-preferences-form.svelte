@@ -7,14 +7,17 @@
 		HouseholdTaxonomyEditorView,
 		SaveHouseholdDisplayOverridesInput
 	} from '$lib/client/taxonomy/display-overrides.js';
+	import type { FoodOptions } from '$lib/client/taxonomy/queries.js';
 
 	let {
 		view,
+		foods,
 		canManageHousehold,
 		saving = false,
 		onsave
 	}: {
 		view: HouseholdTaxonomyEditorView;
+		foods: FoodOptions;
 		canManageHousehold: boolean;
 		saving?: boolean;
 		onsave: (input: SaveHouseholdDisplayOverridesInput) => void | Promise<void>;
@@ -81,7 +84,7 @@
 		);
 	const changed = $derived(currentValues() !== initialValues);
 	const applyView = (nextView: HouseholdTaxonomyEditorView) => {
-		const { displayOverrideRows: rows, taxonomyOptions: options } = nextView;
+		const { displayOverrideRows: rows, unitOptions: options } = nextView;
 		const persisted = serializeValues(
 			rows.preferredMassUnit ?? '',
 			rows.preferredVolumeUnit ?? '',
@@ -170,38 +173,38 @@
 					{m.household_weight_unit()}
 					<SearchCombobox
 						bind:value={preferredMassUnit}
-						options={view.taxonomyOptions.weightPresetOptions}
+						options={view.unitOptions.weightPresetOptions}
 						disabled={fieldDisabled}
 						placeholder={m.household_select_weight_unit()}
 						searchPlaceholder={m.household_search_units()}
 						allowCustom
-						customOptionLabel={nameLabel('grams', view.taxonomyOptions.weightPresetOptions)}
+						customOptionLabel={nameLabel('grams', view.unitOptions.weightPresetOptions)}
 					/>
 				</label>
 				<label class="grid min-w-0 gap-1 text-xs font-medium">
 					{m.household_volume_unit()}
 					<SearchCombobox
 						bind:value={preferredVolumeUnit}
-						options={view.taxonomyOptions.volumePresetOptions}
+						options={view.unitOptions.volumePresetOptions}
 						disabled={fieldDisabled}
 						placeholder={m.household_select_volume_unit()}
 						searchPlaceholder={m.household_search_units()}
 						allowCustom
-						customOptionLabel={nameLabel('milliliters', view.taxonomyOptions.volumePresetOptions)}
+						customOptionLabel={nameLabel('milliliters', view.unitOptions.volumePresetOptions)}
 					/>
 				</label>
 				<label class="grid min-w-0 gap-1 text-xs font-medium">
 					{m.household_temperature_unit()}
 					<SearchCombobox
 						bind:value={preferredTemperatureUnit}
-						options={view.taxonomyOptions.temperaturePresetOptions}
+						options={view.unitOptions.temperaturePresetOptions}
 						disabled={fieldDisabled}
 						placeholder={m.household_select_temperature_unit()}
 						searchPlaceholder={m.household_search_units()}
 						allowCustom
 						customOptionLabel={nameLabel(
 							'degrees Celsius',
-							view.taxonomyOptions.temperaturePresetOptions
+							view.unitOptions.temperaturePresetOptions
 						)}
 					/>
 				</label>
@@ -214,7 +217,7 @@
 							{m.household_base_unit()}
 							<SearchCombobox
 								bind:value={override.baseUnit}
-								options={view.taxonomyOptions.baseUnitOptions}
+								options={view.unitOptions.baseUnitOptions}
 								disabled={fieldDisabled}
 								placeholder={m.household_base_unit_2()}
 								searchPlaceholder={m.household_search_units()}
@@ -224,7 +227,7 @@
 							{m.household_preferred_alias()}
 							<SearchCombobox
 								bind:value={override.preferredUnitAlias}
-								options={view.taxonomyOptions.unitAliasOptions}
+								options={view.unitOptions.unitAliasOptions}
 								disabled={fieldDisabled}
 								placeholder={m.household_alias_placeholder()}
 								searchPlaceholder={m.household_search_units()}
@@ -270,7 +273,7 @@
 							{m.household_base_food()}
 							<SearchCombobox
 								bind:value={override.baseFood}
-								options={view.taxonomyOptions.foodOptions}
+								options={foods.foodOptions}
 								disabled={fieldDisabled}
 								placeholder={m.household_base_food_2()}
 								searchPlaceholder={m.household_search_foods()}
@@ -280,7 +283,7 @@
 							{m.household_preferred_alias()}
 							<SearchCombobox
 								bind:value={override.preferredFoodAlias}
-								options={view.taxonomyOptions.foodAliasOptions}
+								options={foods.foodAliasOptions}
 								disabled={fieldDisabled}
 								placeholder={m.household_alias_placeholder()}
 								searchPlaceholder={m.household_search_foods()}
@@ -292,7 +295,7 @@
 							{m.household_measure_unit()}
 							<SearchCombobox
 								bind:value={override.preferredMeasureUnit}
-								options={view.taxonomyOptions.measureUnitOptions}
+								options={view.unitOptions.measureUnitOptions}
 								disabled={fieldDisabled}
 								placeholder={m.household_unit_placeholder()}
 								searchPlaceholder={m.household_search_units()}

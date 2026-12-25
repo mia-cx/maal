@@ -95,7 +95,7 @@ describe('URL import', () => {
 				quantityMax: null,
 				sourceUnitLabel: 'cups',
 				sourceFoodLabel: 'flour',
-				foodId: null,
+				foodId: 'flour',
 				unitId: 'cups',
 				baseUnitId: 'milliliters'
 			}),

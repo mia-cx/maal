@@ -528,7 +528,7 @@ describe('portable archives', () => {
 		await expect(
 			target.unitAliases.filter((row) => row.sourceDomain === 'recipes.example').count()
 		).resolves.toBe(1);
-		const weights = await target.foodWeights.toArray();
+		const weights = await target.foodWeights.filter((row) => row.status === 'in_review').toArray();
 		expect(weights.map(({ grams }) => grams).toSorted()).toEqual([110, 125]);
 	});
 
