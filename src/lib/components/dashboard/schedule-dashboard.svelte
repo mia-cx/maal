@@ -1,7 +1,8 @@
 <script lang="ts">
 	import * as m from '$lib/paraglide/messages';
-	import { untrack } from 'svelte';
+	import { untrack, type ComponentProps } from 'svelte';
 	import { keyboardShortcut } from '$lib/actions/keyboard-shortcut';
+	import UnreadableRecordsNotice from '$lib/components/unreadable-records-notice.svelte';
 	import { createDraftRecipe } from '$lib/menu/recipe-draft.js';
 	import type { UnitPreferences } from '$lib/recipes/ingredient-text.js';
 	import AddMealDialog from './add-meal-dialog.svelte';
@@ -54,6 +55,7 @@
 		unitPreferences = {},
 		initialUiState,
 		error: loadError = null,
+		unreadable = {},
 		onplanrecipe,
 		onmealchange,
 		onmealsreorder,
@@ -75,6 +77,8 @@
 		initialUiState: ScheduleUiSnapshot;
 		/** A local read or write failure owned by the route, shown in the schedule notice bar. */
 		error?: string | null;
+		/** How many damaged records the route left out of `meals` and `recipes`. */
+		unreadable?: ComponentProps<typeof UnreadableRecordsNotice>;
 		onplanrecipe?: (recipe: RecipeMenuItem, date?: string) => Promise<Meal>;
 		onmealchange?: (meal: Meal, previous?: Meal) => void | Promise<void>;
 		/** Drag gesture touching several meals: one call so the route can commit it atomically. */
@@ -432,6 +436,7 @@
 			{notice}
 		</div>
 	{/if}
+	<UnreadableRecordsNotice {...unreadable} />
 
 	<div class="min-h-0 min-w-0 flex-1 overflow-hidden">
 		{#if mode === 'daily'}

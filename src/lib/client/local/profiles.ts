@@ -9,6 +9,7 @@ import type { CatalogRow } from '$lib/domain/taxonomy/schema.js';
 
 import { catalogIdsInUse } from './catalog-usage.js';
 import type { MaalDatabase } from './database.js';
+import { decodeRows, isDeletedRow } from './decode-rows.js';
 
 const ACTIVE_PROFILE_KEY = 'activeProfileId';
 export const profileLockKey = (profileId: string) => `profileLock:${profileId}`;
@@ -349,22 +350,21 @@ export const removeProfileFromDevice = async (
 		}
 
 		// The versions of removed recipes that retained meals follow stay, so those meals keep
-		// showing on this device, even offline or without sync (spec §4.3).
+		// showing on this device, even offline or without sync (spec §4.3). A damaged meal
+		// keeps its versions too, unless it is known to be deleted.
 		const removedHouseholds = new Set(removedHouseholdIds);
 		const ownRecipes = database.recipes.where('ownerUserId').equals(profile.workosUserId);
 		const ownRecipeIds = await ownRecipes.primaryKeys();
-		const retainedFollowing = (
-			await database.meals
-				.where('sourceRecipeId')
-				.anyOf(ownRecipeIds)
-				.filter((meal) => !removedHouseholds.has(meal.householdId ?? ''))
-				.toArray()
-		)
-			.map((row) => Schema.decodeUnknownSync(StoredMealSchema)(row))
-			.filter(isRecipeFollowingMeal)
-			.filter(({ deletedAt }) => deletedAt === null);
+		const retained = await database.meals
+			.where('sourceRecipeId')
+			.anyOf(ownRecipeIds)
+			.filter((meal) => !removedHouseholds.has(meal.householdId ?? '') && !isDeletedRow(meal))
+			.toArray();
+		const { decoded, damaged } = decodeRows(StoredMealSchema, retained);
 		const followedRecipeIds = new Set(
-			retainedFollowing.map(({ sourceRecipeId }) => sourceRecipeId)
+			[...decoded.filter(isRecipeFollowingMeal), ...damaged].map(({ sourceRecipeId }) =>
+				String(sourceRecipeId)
+			)
 		);
 		await ownRecipes.delete();
 		await database.recipeVersions

@@ -1650,6 +1650,72 @@ describe('bootstrap reconciliation', () => {
 		expect(backfilledIds(backfills)).toEqual([localOnly.id]);
 	});
 
+	test('syncs everything else around damaged records, and leaves those as they are', async () => {
+		const database = await openDatabase();
+		await seedPaidProfile(database);
+		const [pulled, old, damagedOld] = [userUnit(), userUnit(), userUnit()];
+		await applyUserPullPage(database, userScope, {
+			...emptyPull(1),
+			changes: [unitChange(pulled, 1)]
+		});
+		await database.unitAliases.bulkPut([old, damagedOld]);
+		const context = { database, authSlotId, originDeviceId: await deviceIdOf(database) };
+		const [edited, damagedEdit] = [uuidv7(), uuidv7()];
+		for (const id of [damagedEdit, edited]) {
+			await upsertTaxonomyRecord({ ...context, occurredAt: timestamp }, 'unitAlias', unitDraft(id));
+		}
+		const damagedIds = [pulled.id, damagedOld.id, damagedEdit];
+		for (const id of damagedIds) await database.unitAliases.update(id, { alias: '' });
+		const damagedRows = await database.unitAliases.bulkGet(damagedIds);
+		const pushes: PushRequest[] = [];
+		const backfills: BackfillRequest[] = [];
+		let bootstrapped = false;
+		const coordinator = createUserSyncCoordinator({
+			database,
+			authSlotId,
+			workosUserId: userId,
+			transport: {
+				...validatingTransport(pushes),
+				pull: async (_slot, request) => {
+					if (!bootstrapped) {
+						throw new SyncBootstrapRequired({
+							code: 'cursor_expired',
+							message: 'expired',
+							retainedFloor: 0,
+							bootstrapGeneration: 1
+						});
+					}
+					return emptyPull(request.after);
+				},
+				// The server holds nothing, so it asks to delete whatever it knows this device had.
+				bootstrap: async (_slot, request) => {
+					bootstrapped = true;
+					return {
+						protocolVersion: 1,
+						aggregates: [],
+						instructions: reconciliationInstructions(request.manifest, new Set()),
+						throughSequence: 1,
+						retainedFloor: 0,
+						bootstrapGeneration: 1,
+						hasMore: false,
+						nextEntityKey: null
+					};
+				},
+				backfill: recordingBackfill(backfills)
+			},
+			environment: environment({ saveData: false })
+		});
+
+		await expect(coordinator.syncNow()).resolves.toBe('complete');
+
+		expect(pushes.flatMap(({ mutations }) => mutations.map(({ entityId }) => entityId))).toEqual([
+			edited
+		]);
+		expect(backfilledIds(backfills)).toEqual([old.id]);
+		expect(await database.unitAliases.bulkGet(damagedIds)).toEqual(damagedRows);
+		expect((await outboxRowFor(database, damagedEdit)).status).toBe('pending');
+	});
+
 	test('counts a pulled record as server-acknowledged, so its later absence deletes it', async () => {
 		const database = await openDatabase();
 		const unit = userUnit();
