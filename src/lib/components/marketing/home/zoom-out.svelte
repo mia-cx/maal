@@ -2,30 +2,29 @@
 	import MonthDayCell from '$lib/components/dashboard/month-day-cell.svelte';
 	import { setScheduleContext } from '$lib/components/dashboard/schedule-context.js';
 	import { addDays, dateKey } from '$lib/components/dashboard/schedule-date.js';
-	import { scheduleDays } from '$lib/components/dashboard/schedule-types.js';
-	import { demoNow, monthMeals, monthStart } from './sample-week';
+	import * as m from '$lib/paraglide/messages';
+	import { getLocale } from '$lib/paraglide/runtime';
+	import { demoNow, demoWeek, monthMeals, monthStart } from './sample-week';
 
 	setScheduleContext({ now: demoNow, inPage: true, landedMealId: null });
+	const weekday = new Intl.DateTimeFormat(getLocale(), { weekday: 'short' });
 	const days = Array.from({ length: 35 }, (_, index) => addDays(monthStart, index));
-	const mealsOn = (key: string) => monthMeals.filter(({ date }) => date === key);
+	const meals = monthMeals();
+	const mealsOn = (key: string) => meals.filter(({ date }) => date === key);
 </script>
 
 <!-- The month view, starting so close that only tonight fits on the screen. -->
 <section class="zoom">
 	<div class="stage">
-		<h2 class="sr-only">The month view</h2>
-		<div
-			class="month"
-			role="img"
-			aria-label="A month calendar with empty plates for past dinners and full plates for planned ones"
-		>
+		<h2 class="sr-only">{m.landing_month_title()}</h2>
+		<div class="month" role="img" aria-label={m.landing_month_label()}>
 			<div class="sheet @container/month" inert>
 				<div class="grid grid-cols-7">
-					{#each scheduleDays as day (day)}
+					{#each demoWeek as day (dateKey(day))}
 						<div
 							class="py-2 text-center text-[0.8125rem] font-semibold text-muted-foreground @min-[49rem]/month:pl-3 @min-[49rem]/month:text-left"
 						>
-							{day}
+							{weekday.format(day)}
 						</div>
 					{/each}
 				</div>

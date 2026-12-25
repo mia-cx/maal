@@ -1,33 +1,30 @@
 <script lang="ts">
 	import MealCheckInForm from '$lib/components/dashboard/meal-check-in-form.svelte';
 	import type { MealCheckInPayload } from '$lib/components/dashboard/schedule-types.js';
+	import * as m from '$lib/paraglide/messages';
 	import { checkInMeal } from './sample-week';
 
-	const recipeMinutes = checkInMeal.cookTimeMinutes ?? 0;
+	const meal = checkInMeal();
 	let saved = $state<MealCheckInPayload | null>(null);
 	const outcome = $derived(
 		!saved
 			? ''
 			: !saved.cooked
-				? 'Marked as skipped'
-				: saved.cookTime && saved.cookTime !== recipeMinutes
-					? `Tomato pasta takes you ${saved.cookTime} minutes`
-					: 'Check-in saved'
+				? m.landing_check_in_skipped()
+				: saved.cookTime && saved.cookTime !== meal.cookTimeMinutes
+					? m.landing_check_in_minutes({ dish: meal.title, minutes: saved.cookTime })
+					: m.landing_check_in_saved()
 	);
 </script>
 
 <section class="check-in">
 	<div class="copy">
-		<h2>How did it go?</h2>
-		<p>My Menu then shows how long each recipe takes in your household.</p>
+		<h2>{m.landing_check_in_title()}</h2>
+		<p>{m.landing_check_in_body()}</p>
 	</div>
 	<p class="outcome" role="status">{outcome}</p>
 	<div class="form">
-		<MealCheckInForm
-			meal={checkInMeal}
-			canReportCookTime
-			onsubmit={(payload) => void (saved = payload)}
-		/>
+		<MealCheckInForm {meal} canReportCookTime onsubmit={(payload) => void (saved = payload)} />
 	</div>
 </section>
 

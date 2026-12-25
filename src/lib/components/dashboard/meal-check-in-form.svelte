@@ -99,7 +99,7 @@
 		<div class="grid grid-cols-3 gap-1.5">
 			{#each verdicts as option (option)}
 				{@render choice(
-					mealFeedbackVerdictLabels[option],
+					mealFeedbackVerdictLabels[option](),
 					verdict === option,
 					() => (verdict = option)
 				)}
@@ -139,7 +139,7 @@
 			disabled={busy}
 			class="h-11 rounded-full bg-[var(--brand-salmon)] px-6 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
 		>
-			{busy ? 'Saving…' : 'Save check-in'}
+			{busy ? m.plan_saving() : m.plan_save_check_in()}
 		</button>
 	</div>
 </form>

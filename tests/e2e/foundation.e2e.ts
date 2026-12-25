@@ -143,8 +143,7 @@ test('serves localized landing pages and reciprocal search metadata without Java
 	await page.getByRole('link', { name: 'Nederlands' }).click();
 	await expect(page).toHaveURL(/\/nl\/$/);
 	await expect(page.locator('html')).toHaveAttribute('lang', 'nl');
-	// The page copy is English until the final version is translated.
-	await expect(page.getByRole('heading', { level: 1 })).toContainText('Meal planning built for');
+	await expect(page.getByRole('heading', { level: 1 })).toContainText('De maaltijdplanner voor');
 	await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', dutchUrl);
 	for (const language of ['en', 'x-default']) {
 		await expect(page.locator(`link[hreflang="${language}"]`)).toHaveAttribute(
