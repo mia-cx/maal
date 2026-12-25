@@ -13,11 +13,14 @@ const transitions = {
 	grip: ['14 14', '14 14', '14 14']
 };
 
-/** Change the browser's cursor in place. The OS handles every pixel of pointer movement. */
+/** Share each cursor frame and hotspot between the browser and the arrow under the cat’s paw. */
 export function animateCursors(home: HTMLElement) {
+	const sprite = home.querySelector<HTMLElement>('[data-cat-pointer]')!;
 	const motion = matchMedia('(prefers-reduced-motion: no-preference)');
 	const supportsImageSet = CSS.supports('cursor', 'image-set(url("a") 1x) 0 0, auto');
-	const frames = new Map<string, string[]>();
+	type Frame = { cursor: string; background: string };
+	const frames = new Map<string, Frame[]>();
+	const resting = new Map<string, Frame>();
 	const images: HTMLImageElement[] = [];
 
 	function cursor(name: string, hotspot: string, fallback: string) {
@@ -27,32 +30,47 @@ export function animateCursors(home: HTMLElement) {
 		image.src = `${src}.svg`;
 		images.push(image);
 		const url = `url("${src}.svg")`;
-		return `${supportsImageSet ? `image-set(${url} 1x, url("${src}@2x.svg") 2x)` : url} ${hotspot}, ${fallback}`;
+		const asset = supportsImageSet ? `image-set(${url} 1x, url("${src}@2x.svg") 2x)` : url;
+		const [x, y] = hotspot.split(' ').map(Number);
+		return {
+			cursor: `${asset} ${hotspot}, ${fallback}`,
+			background: `${asset} ${28 - x}px ${28 - y}px / 28px 28px no-repeat`
+		};
 	}
 
 	for (const [name, [hotspot, fallback]] of Object.entries(poses)) {
-		home.style.setProperty(`--${name}`, cursor(name, hotspot, fallback));
+		const frame = cursor(name, hotspot, fallback);
+		resting.set(name, frame);
+		home.style.setProperty(`--${name}`, frame.cursor);
 	}
 	for (const [to, hotspots] of Object.entries(transitions)) {
 		const from = to === 'grip' ? 'grab' : 'arrow';
 		const sequence = hotspots.map((spot, i) => cursor(to + (i + 1), spot, 'auto'));
-		sequence.unshift(home.style.getPropertyValue(`--${from}`));
-		sequence.push(home.style.getPropertyValue(`--${to}`));
+		sequence.unshift(resting.get(from)!);
+		sequence.push(resting.get(to)!);
 		frames.set(from + to, sequence);
 		frames.set(to + from, sequence.toReversed());
 	}
 
 	let current: Pose = 'arrow';
 	let animation: Animation | undefined;
+	let drawn: Animation | undefined;
+	sprite.style.setProperty('--sprite', resting.get('arrow')!.background);
 	function change(next: Pose, target: Element) {
 		if (next === current) return;
 		const sequence = frames.get(current + next);
 		current = next;
+		sprite.style.setProperty('--sprite', resting.get(next)!.background);
 		const interrupted = animation?.playState === 'running';
 		animation?.cancel();
+		drawn?.cancel();
 		if (!sequence || interrupted || !motion.matches || !images.every((image) => image.complete))
 			return;
-		animation = target.animate({ cursor: sequence }, 110);
+		animation = target.animate({ cursor: sequence.map((frame) => frame.cursor) }, 110);
+		drawn = sprite.animate(
+			sequence.map((frame) => ({ '--sprite': frame.background })),
+			110
+		);
 	}
 
 	function hover(event: PointerEvent) {
@@ -86,5 +104,6 @@ export function animateCursors(home: HTMLElement) {
 		down();
 		up();
 		animation?.cancel();
+		drawn?.cancel();
 	};
 }

@@ -2,11 +2,13 @@
 export const paws = [71, 167];
 export const table = 119;
 export const reach = 56;
+export const upReach = 186;
 
 type Target = { x: number; y: number; paw: number; over: boolean; touch: boolean };
 type Phase = 'rest' | 'wind-up' | 'hover' | 'reach' | 'hold' | 'return';
 
-const grip = 5;
+const cursorSize = 28;
+const pawRadius = 22;
 const rest = {
 	x: 0,
 	y: 0,
@@ -25,6 +27,15 @@ function spring(t: number) {
 	return (1 - (1 + 6 * t) * Math.exp(-6 * t)) / (1 - 7 * Math.exp(-6));
 }
 
+/** Shift the pad along the arrow shaft so its coral tail stays clear of either paw. */
+export function pawOffset(pose: typeof rest, scale: number) {
+	const side = pose.paw === paws[0] ? -1 : 1;
+	const direction = Math.atan(0.5) + (side * pose.wrist * Math.PI) / 180;
+	const radius = Math.hypot(pawRadius * Math.sin(direction), 16 * Math.cos(direction));
+	const offset = scale ? (Math.max(0, radius - 12 * scale) * pose.pressure) / Math.sqrt(5) : 0;
+	return [side * offset, 2 * offset];
+}
+
 /** Feed pointer positions in drawing units and sample the right paw, mirrored for the left. */
 export function createPlay() {
 	let phase: Phase = 'rest';
@@ -39,6 +50,8 @@ export function createPlay() {
 	let escaped = Infinity;
 	let slow = false;
 	let double = false;
+	let near = false;
+	let grip = 0;
 
 	function enter(next: Phase, now: number) {
 		phase = next;
@@ -47,11 +60,14 @@ export function createPlay() {
 		due = Infinity;
 	}
 
-	function aim(x: number, y: number, now: number, touch = false) {
+	function aim(x: number, y: number, now: number, touch = false, scale = 1, height = upReach) {
 		const left = x < 119;
 		const paw = left ? paws[0] : paws[1];
 		const target = { x: (x - paw) * (left ? -1 : 1), y: y - table, paw, over: y >= table, touch };
-		if (Math.hypot(target.x, target.y) > reach) {
+		// Allow for the tail of the arrow while it is passing beneath an extended paw.
+		near = !touch && Math.hypot(target.x, target.y) <= reach + pawRadius + cursorSize * scale;
+		grip = 2 * scale;
+		if (Math.hypot(target.x / reach, target.y / (target.over ? reach : height)) > 1) {
 			if (pointer && !pointer.touch) {
 				pointer = undefined;
 				escaped = now + 250;
@@ -66,7 +82,11 @@ export function createPlay() {
 		pointer = target;
 		escaped = Infinity;
 		moved = now;
-		if (phase === 'hold' && !goal.touch) {
+		if (phase !== 'hold') return;
+		if (touch) {
+			goal = target;
+			enter('reach', now);
+		} else if (!goal.touch) {
 			due = distance(pose, target) > grip ? Math.min(due, now + wait(60, 120)) : Infinity;
 		}
 	}
@@ -110,17 +130,24 @@ export function createPlay() {
 					break;
 				}
 				const t = spring(elapsed(230));
-				const sway = Math.sin(now / 154) + 0.6 * Math.sin(now / 85);
+				const effort = -pointer.y / upReach;
+				const beat = now / (1 + effort * 0.5);
+				const sway = (Math.sin(beat / 154) + 0.6 * Math.sin(beat / 85)) * (1 - 0.6 * effort);
 				const lag = 1 - Math.exp(-(now - lastFrame) / 85);
 				// A paw is about 40 units wide. Leave daylight between the pads and the tip.
 				const curl = Math.max(0, 1 - Math.hypot(pointer.x, pointer.y) / 42);
 				const x = pointer.x * 0.45 + 26 * curl + 2 * sway;
-				const y = Math.min(-14, pointer.y * 0.45) + 1.5 * Math.cos(now / 165);
+				const y =
+					Math.min(-14, pointer.y + Math.min(-pointer.y * 0.55, 30 - 17 * effort)) +
+					1.5 * Math.cos(beat / 165);
 				const wrist = -154 + Math.atan2(x, 15 - y) * 40 + 4 * sway;
 				pose = {
 					...pose,
 					x: age < 230 ? from.x + (x - from.x) * t + 30 * t * (1 - t) : pose.x + (x - pose.x) * lag,
-					y: age < 230 ? from.y + (y - from.y) * t - 22 * t * (1 - t) : pose.y + (y - pose.y) * lag,
+					y:
+						age < 230
+							? from.y + (y - from.y) * t - 22 * (1 - from.extension) * t * (1 - t)
+							: pose.y + (y - pose.y) * lag,
 					wrist: pose.wrist + (wrist - pose.wrist) * lag,
 					extension: from.extension + (1 - from.extension) * t,
 					pull: from.pull * (1 - t)
@@ -128,7 +155,7 @@ export function createPlay() {
 				break;
 			}
 			case 'reach': {
-				const t = spring(elapsed(120));
+				const t = spring(elapsed(goal.over ? 120 : 120 - goal.y * 0.35));
 				const hop = 4 * t * (1 - t);
 				const wrist = goal.over
 					? Math.atan2(-goal.x, goal.y) * 42
@@ -136,7 +163,7 @@ export function createPlay() {
 				pose = {
 					...pose,
 					x: from.x + (goal.x - from.x) * t,
-					y: from.y + (goal.y - from.y) * t - (goal.over ? 15 : 3) * hop,
+					y: from.y + (goal.y - from.y) * t - (goal.over ? 15 : 2) * hop,
 					wrist: from.wrist + (wrist - from.wrist) * t,
 					extension: from.extension + (1 - from.extension) * t,
 					pull: from.pull * (1 - t),
@@ -196,15 +223,8 @@ export function createPlay() {
 		get sleepy() {
 			return slow;
 		},
-		get caught() {
-			return (
-				phase === 'hold' &&
-				!!pointer &&
-				!pointer.touch &&
-				pointer.over &&
-				pointer.paw === pose.paw &&
-				distance(pose, pointer) <= grip
-			);
+		get underPaw() {
+			return near && pose.over && phase !== 'rest' && !goal.touch;
 		},
 		get moving() {
 			if (phase === 'hold')

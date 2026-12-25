@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { createPlay } from './hero-cat-motion';
+import { createPlay, pawOffset } from './hero-cat-motion';
 
 it('pins the pointer, lifts to catch it again, then waits where it escaped', () => {
 	const cat = createPlay();
@@ -21,9 +21,8 @@ it('puts the first paw down before the other paw crosses the table edge', () => 
 	const cat = createPlay();
 	cat.aim(185, 140, 0);
 	for (let ms = 0; ms < 300; ms += 10) cat.step(ms);
-	expect(cat.caught).toBe(true);
+	expect(cat.underPaw).toBe(true);
 	cat.aim(43, 78, 300);
-	expect(cat.caught).toBe(false);
 	let down = false;
 	for (let ms = 300; ms < 980; ms += 10) {
 		const pose = cat.step(ms);
@@ -54,8 +53,75 @@ it('holds a phone tap briefly without hiding a cursor', () => {
 	cat.aim(50, 142, 0, true);
 	for (let ms = 0; ms < 700; ms += 10) cat.step(ms);
 	expect(cat.step(700).pressure).toBe(1);
-	expect(cat.caught).toBe(false);
+	expect(cat.underPaw).toBe(false);
 	for (let ms = 710; ms < 1200; ms += 10) cat.step(ms);
 	expect(cat.step(1200).extension).toBe(0);
 	expect(cat.moving).toBe(false);
+});
+
+it('hops to a second tap immediately and gives it a fresh hold', () => {
+	const cat = createPlay();
+	cat.aim(185, 140, 0, true);
+	for (let ms = 0; ms <= 400; ms += 10) cat.step(ms);
+	expect(cat.step(410)).toMatchObject({ x: 18, pressure: 1 });
+	cat.aim(160, 140, 420, true);
+	expect(cat.step(450).y).toBeLessThan(21);
+	for (let ms = 460; ms <= 1100; ms += 10) cat.step(ms);
+	expect(cat.step(1110)).toMatchObject({ x: -7, y: 21, pressure: 1 });
+	cat.step(1160);
+	expect(cat.step(1400).extension).toBe(0);
+});
+
+it('keeps the cursor under the paw between table pats and through the return', () => {
+	const cat = createPlay();
+	expect(cat.underPaw).toBe(false);
+	cat.aim(185, 140, 0);
+	for (let ms = 0; ms < 300; ms += 10) cat.step(ms);
+	cat.aim(145, 140, 300);
+	for (let ms = 300; ms < 600; ms += 10) {
+		cat.step(ms);
+		expect(cat.underPaw).toBe(true);
+	}
+	cat.aim(162, 85, 600);
+	cat.step(600);
+	expect(cat.underPaw).toBe(true);
+	cat.step(850);
+	expect(cat.underPaw).toBe(false);
+	cat.step(880);
+	expect(cat.underPaw).toBe(false);
+});
+
+it('can bat above her ears without reaching farther sideways or over the button', () => {
+	const cat = createPlay();
+	cat.aim(225, 118, 0);
+	expect(cat.moving).toBe(false);
+	cat.aim(167, -50, 0);
+	let highest = 0;
+	for (let ms = 0; ms <= 2000; ms += 10) highest = Math.min(highest, cat.step(ms).y);
+	expect(highest).toBe(-169);
+	const limited = createPlay();
+	limited.aim(167, -50, 0, false, 1, 125);
+	expect(limited.moving).toBe(false);
+});
+
+it('leaves the arrow tail visible after returning to either paw and nudging the mouse', () => {
+	for (const paw of [71, 167]) {
+		const cat = createPlay();
+		const scale = 0.6;
+		cat.aim(paw, 149, 0, false, scale);
+		for (let ms = 0; ms < 300; ms += 10) cat.step(ms);
+		cat.aim(400, 149, 300, false, scale);
+		expect(cat.underPaw).toBe(false);
+		for (let ms = 300; ms < 650; ms += 10) cat.step(ms);
+		cat.aim(paw, 149, 650, false, scale);
+		for (let ms = 650; ms < 1100; ms += 10) cat.step(ms);
+		cat.aim(paw - 2, 145, 1100, false, scale);
+		for (let ms = 1100; ms < 1400; ms += 10) cat.step(ms);
+		const pose = cat.step(1400);
+		expect(cat.underPaw).toBe(true);
+		expect(pose).toMatchObject({ paw, y: 26, pressure: 1 });
+		// 16 units of pad against a 25 px arrow. Expose at least its last third.
+		const covered = (16 - Math.hypot(...pawOffset(pose, scale))) / scale;
+		expect(covered).toBeLessThan(16);
+	}
 });

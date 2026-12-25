@@ -225,9 +225,9 @@
 			--pose: point;
 			cursor: var(--point, pointer);
 		}
-		.home :global(.table:hover:has([data-caught]):not(:has(:hover))) {
-			--caught-arrow: inline;
-			cursor: none;
+		.home:has(:global([data-under-paw])) :global(:is(.hero, .hero *)) {
+			--draw-pointer: inline;
+			cursor: none !important;
 		}
 		.home .board :global(.cursor-grab) {
 			cursor: inherit;
