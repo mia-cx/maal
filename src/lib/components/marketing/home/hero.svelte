@@ -215,6 +215,7 @@
 		translate: -50% 0;
 	}
 	.cat {
+		pointer-events: none;
 		width: var(--cat-size);
 		bottom: calc(100% - var(--cat-size) * 0.09);
 		z-index: 1;
