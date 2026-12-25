@@ -1,7 +1,7 @@
 import { Schema } from 'effect';
 
 import { createDecodedLiveQuery } from '$lib/client/local/live-query.js';
-import type { MaalDatabase } from '$lib/client/local/database.js';
+import { catalogReady, type MaalDatabase } from '$lib/client/local/database.js';
 import { derivedId } from '$lib/domain/contracts/derived-id.js';
 import { TaxonomyInvariantError } from '$lib/domain/contracts/errors.js';
 import {
@@ -22,8 +22,7 @@ import {
 	PRESET_BASE_UNIT_IDS,
 	emptyTaxonomyOptions,
 	loadTaxonomyOptions,
-	readTaxonomySnapshot,
-	usableCatalog,
+	usableInHousehold,
 	type TaxonomyOptions
 } from './queries.js';
 
@@ -260,12 +259,10 @@ const saveUnitFamily = async (
 			active(saved).map(({ preferredUnitAliasId }) => preferredUnitAliasId ?? '')
 		)
 	).filter((row) => row !== undefined);
-	const { unitAliases } = await usableCatalog(
-		database,
-		await readTaxonomySnapshot(database),
-		params
+	const usable = await usableInHousehold(database, params);
+	const inFamily = usable(
+		await database.unitAliases.filter((row) => row.baseUnitId === baseUnitId).toArray()
 	);
-	const inFamily = unitAliases.filter((row) => row.baseUnitId === baseUnitId);
 
 	const kept = new Set<string>();
 	for (const name of params.entered) {
@@ -327,18 +324,13 @@ const saveFoodDisplayOverride = async (
 			: undefined;
 	const keepsName = inUse && normalizedAlias(inUse.alias) === normalizedAlias(aliasText);
 	if (keepsName && existing?.preferredMeasureUnitId === measureUnit.id) return;
-	const { foodAliases } = await usableCatalog(
-		context.database,
-		await readTaxonomySnapshot(context.database),
-		params
+	const usable = await usableInHousehold(context.database, params);
+	const foodNames = usable(
+		await context.database.foodAliases.filter((row) => row.foodId === baseFood).toArray()
 	);
 	const alias =
 		(keepsName ? inUse : undefined) ??
-		findAlias(
-			foodAliases.filter((row) => row.foodId === baseFood),
-			aliasText,
-			params.locale
-		) ??
+		findAlias(foodNames, aliasText, params.locale) ??
 		(await submitCatalogRow(context, 'foodAlias', {
 			submittedByUserId: params.workosUserId,
 			foodId: baseFood,
@@ -366,6 +358,7 @@ export const saveHouseholdDisplayOverrides = async (
 	params: HouseholdTaxonomyEditorParams,
 	input: SaveHouseholdDisplayOverridesInput
 ): Promise<void> => {
+	await catalogReady(context.database);
 	const presetRows = [
 		{ baseUnit: WEIGHT_FAMILY, preferredUnitAlias: input.preferredMassUnit.trim() },
 		{ baseUnit: VOLUME_FAMILY, preferredUnitAlias: input.preferredVolumeUnit.trim() },

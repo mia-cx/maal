@@ -1,18 +1,11 @@
-import { Schema } from 'effect';
-
 import type { MaalDatabase } from '$lib/client/local/database.js';
-import { DomainIdSchema } from '$lib/domain/contracts/primitives.js';
 import {
 	DURATION_FAMILY,
 	TEMPERATURE_FAMILY,
 	VOLUME_FAMILY,
 	WEIGHT_FAMILY
 } from '$lib/domain/taxonomy/regional-units.js';
-import {
-	TaxonomySnapshotSchema,
-	type TaxonomySnapshot,
-	type UnitAlias
-} from '$lib/domain/taxonomy/schema.js';
+import { isShippedId, type FoodAlias, type UnitAlias } from '$lib/domain/taxonomy/schema.js';
 import { byScopeAndLocale, localeRank } from '$lib/taxonomy/aliases.js';
 
 import { loadEffectiveTaxonomyPreferences } from './effective-preferences.js';
@@ -54,61 +47,6 @@ export const emptyTaxonomyOptions = (): TaxonomyOptions => ({
 	foodAliasOptions: []
 });
 
-export const readTaxonomySnapshot = async (database: MaalDatabase): Promise<TaxonomySnapshot> => {
-	return database.transaction(
-		'r',
-		[
-			database.foods,
-			database.foodAliases,
-			database.foodWeights,
-			database.units,
-			database.unitAliases,
-			database.userFoodPreferences,
-			database.userFoodDisplayPreferences,
-			database.householdFoodDisplayPreferences,
-			database.userUnitDisplayPreferences,
-			database.householdUnitDisplayPreferences
-		],
-		async () => {
-			const [
-				foods,
-				foodAliases,
-				foodWeights,
-				units,
-				unitAliases,
-				userFoodPreferences,
-				userFoodDisplayPreferences,
-				householdFoodDisplayPreferences,
-				userUnitDisplayPreferences,
-				householdUnitDisplayPreferences
-			] = await Promise.all([
-				database.foods.toArray(),
-				database.foodAliases.toArray(),
-				database.foodWeights.toArray(),
-				database.units.toArray(),
-				database.unitAliases.toArray(),
-				database.userFoodPreferences.toArray(),
-				database.userFoodDisplayPreferences.toArray(),
-				database.householdFoodDisplayPreferences.toArray(),
-				database.userUnitDisplayPreferences.toArray(),
-				database.householdUnitDisplayPreferences.toArray()
-			]);
-			return Schema.decodeUnknownSync(TaxonomySnapshotSchema)({
-				foods,
-				foodAliases,
-				foodWeights,
-				units,
-				unitAliases,
-				userFoodPreferences,
-				userFoodDisplayPreferences,
-				householdFoodDisplayPreferences,
-				userUnitDisplayPreferences,
-				householdUnitDisplayPreferences
-			});
-		}
-	);
-};
-
 const bestByKey = <T extends { locale: string; scopeRank: number }, K>(
 	rows: readonly T[],
 	key: (row: T) => K,
@@ -123,31 +61,22 @@ const bestByKey = <T extends { locale: string; scopeRank: number }, K>(
 };
 
 /**
- * Keeps the catalog rows someone in this household can pick. Look a row up by ID in the whole
- * snapshot instead: a meal may still use one its submitter left.
+ * Keeps the catalog rows someone in this household can pick. Look a row up by ID instead when a meal
+ * uses it: its submitter may have left. The catalog has thousands of food names, so read only the
+ * rows you need.
  */
-export const usableCatalog = async (
+export const usableInHousehold = async (
 	database: MaalDatabase,
-	snapshot: TaxonomySnapshot,
 	params: { workosUserId: string; householdId: string }
-): Promise<Pick<TaxonomySnapshot, 'units' | 'unitAliases' | 'foods' | 'foodAliases'>> => {
-	const usable = usableRows(
+): Promise<ReturnType<typeof usableRows>> =>
+	usableRows(
 		params.workosUserId,
 		await database.memberships.where('householdId').equals(params.householdId).toArray()
 	);
-	return {
-		units: usable(snapshot.units),
-		unitAliases: usable(snapshot.unitAliases),
-		foods: usable(snapshot.foods).filter((food) => food.mergedIntoId === null),
-		foodAliases: usable(snapshot.foodAliases)
-	};
-};
 
 const labelFromId = (id: string): string => id.replaceAll('_', ' ');
 
-/** The words in an ID that ships with the app, such as "fluid_ounces". Added rows have random IDs. */
-const wordsOfId = (id: string): string[] =>
-	Schema.is(DomainIdSchema)(id) ? [] : [labelFromId(id)];
+const wordsOfId = (id: string): string[] => (isShippedId(id) ? [labelFromId(id)] : []);
 
 /** Weight, volume, and temperature have their own setting, so they are not unit overrides too. */
 export const PRESET_BASE_UNIT_IDS: ReadonlySet<string> = new Set([
@@ -160,12 +89,24 @@ export const loadTaxonomyOptions = async (
 	database: MaalDatabase,
 	params: { workosUserId: string; householdId: string; locale: string }
 ): Promise<TaxonomyOptions> => {
-	const snapshot = await readTaxonomySnapshot(database);
 	const effective = await loadEffectiveTaxonomyPreferences(database, params);
 	const ranks = localeRank(params.locale);
-	const catalog = await usableCatalog(database, snapshot, params);
-	const globalUnitAliases = catalog.unitAliases.filter((row) => row.sourceDomain === null);
-	const globalFoodAliases = catalog.foodAliases.filter((row) => row.sourceDomain === null);
+	const usable = await usableInHousehold(database, params);
+	// A saved name must be in a language this household reads, so names in others are no choice.
+	const isOffered = ({ locale }: { locale: string }) => ranks.has(locale);
+	// Shipped names come in every language, so read only the names that can label something here.
+	const canLabel = (row: UnitAlias | FoodAlias) =>
+		row.sourceDomain === null && (isOffered(row) || row.status === 'in_review');
+	const [units, globalUnitAliases, foods, globalFoodAliases] = await Promise.all([
+		database.units.toArray().then(usable),
+		database.unitAliases.filter(canLabel).toArray().then(usable),
+		database.foods
+			.filter((food) => food.mergedIntoId === null)
+			.toArray()
+			.then(usable),
+		database.foodAliases.filter(canLabel).toArray().then(usable)
+	]);
+	const offeredUnitAliases = globalUnitAliases.filter(isOffered);
 	/**
 	 * The names of each food or unit: the one to show, and all to search by. A housemate can add one
 	 * in another language, and any name says more than an ID.
@@ -181,7 +122,7 @@ export const loadTaxonomyOptions = async (
 			locale,
 			scopeRank: defaultForLocale ? 0 : 1
 		}));
-		const spoken = names.filter(({ locale }) => ranks.has(locale));
+		const spoken = names.filter(isOffered);
 		const inLanguage = bestByKey(spoken, ({ id }) => id, ranks);
 		const inAny = bestByKey(names, ({ id }) => id, ranks);
 		const all = Map.groupBy(spoken, ({ id }) => id);
@@ -206,7 +147,7 @@ export const loadTaxonomyOptions = async (
 	});
 	const byLabel = (left: TaxonomyOption, right: TaxonomyOption) =>
 		left.label.localeCompare(right.label);
-	const measureUnitOptions = catalog.units.map(unitOption).toSorted(byLabel);
+	const measureUnitOptions = units.map(unitOption).toSorted(byLabel);
 	const nameOptions = (names: readonly { alias: string; of: string }[]): TaxonomyOption[] =>
 		[...new Map(names.map((name) => [`${name.of}\u0000${name.alias}`, name])).values()]
 			.map(({ alias, of }) => ({ value: alias, label: alias, of }))
@@ -217,15 +158,15 @@ export const loadTaxonomyOptions = async (
 		const regional = effective.regionalUnits[baseUnitId] ?? [];
 		const order = (unitId: string) =>
 			regional.includes(unitId) ? regional.indexOf(unitId) : regional.length;
-		return globalUnitAliases
-			.filter((alias) => alias.baseUnitId === baseUnitId && ranks.has(alias.locale))
+		return offeredUnitAliases
+			.filter((alias) => alias.baseUnitId === baseUnitId)
 			.toSorted((left, right) => order(left.unitId) - order(right.unitId))
 			.map((alias) => ({ value: alias.alias, label: alias.alias }))
 			.filter(
 				(option, index, rows) => rows.findIndex(({ value }) => value === option.value) === index
 			);
 	};
-	const foodOptions = catalog.foods
+	const foodOptions = foods
 		.map(({ id }) => ({
 			value: id,
 			label: effective.foods[id]?.name ?? foodNames.label(id),
@@ -238,7 +179,7 @@ export const loadTaxonomyOptions = async (
 			...(effective.regionalUnits[family] ?? [])
 		])
 	);
-	const families = new Map(catalog.units.map((unit) => [unit.id, unit.baseUnitId]));
+	const families = new Map(units.map((unit) => [unit.id, unit.baseUnitId]));
 
 	return {
 		weightPresetOptions: preset(WEIGHT_FAMILY),
@@ -247,10 +188,10 @@ export const loadTaxonomyOptions = async (
 		baseUnitOptions: measureUnitOptions.filter(
 			(unit) =>
 				!PRESET_BASE_UNIT_IDS.has(unit.value) &&
-				snapshot.units.some((row) => row.id === unit.value && row.id === row.baseUnitId)
+				units.some((row) => row.id === unit.value && row.id === row.baseUnitId)
 		),
 		unitAliasOptions: nameOptions(
-			globalUnitAliases.map(({ alias, baseUnitId }) => ({ alias, of: baseUnitId }))
+			offeredUnitAliases.map(({ alias, baseUnitId }) => ({ alias, of: baseUnitId }))
 		),
 		measureUnitOptions,
 		ingredientUnitOptions: measureUnitOptions.filter(({ value }) => {
@@ -263,7 +204,7 @@ export const loadTaxonomyOptions = async (
 		}),
 		foodOptions,
 		foodAliasOptions: nameOptions(
-			globalFoodAliases.map(({ alias, foodId }) => ({ alias, of: foodId }))
+			globalFoodAliases.filter(isOffered).map(({ alias, foodId }) => ({ alias, of: foodId }))
 		)
 	};
 };

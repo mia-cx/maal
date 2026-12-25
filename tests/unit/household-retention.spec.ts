@@ -112,11 +112,13 @@ describe('scheduled household purge', () => {
 		await expect(
 			database
 				.prepare(
-					`SELECT (SELECT COUNT(*) FROM foods) + (SELECT COUNT(*) FROM food_aliases)
-					 + (SELECT COUNT(*) FROM units WHERE household_id IS NOT NULL) AS kept`
+					`SELECT (SELECT COUNT(*) FROM foods WHERE household_id IS NOT NULL)
+					 + (SELECT COUNT(*) FROM food_aliases WHERE household_id IS NOT NULL)
+					 + (SELECT COUNT(*) FROM units WHERE household_id IS NOT NULL) AS kept,
+					 (SELECT COUNT(*) FROM foods WHERE id = 'flour') AS shipped`
 				)
 				.first()
-		).resolves.toEqual({ kept: 0 });
+		).resolves.toEqual({ kept: 0, shipped: 1 });
 		await expect(
 			database.prepare('SELECT original_text, food_id, unit_id FROM recipe_ingredients').first()
 		).resolves.toEqual({ original_text: '1 mug chili crisp', food_id: null, unit_id: null });

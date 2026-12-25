@@ -22,13 +22,7 @@ import {
 import type { LocalStoreName, MaalDatabase } from '$lib/client/local/database.js';
 import { decodeRows, isDeletedRow } from '$lib/client/local/decode-rows.js';
 import { PortableArchiveError } from '$lib/domain/contracts/errors.js';
-import {
-	GLOBAL_FOOD_ALIAS_SEED,
-	GLOBAL_FOOD_SEED,
-	GLOBAL_TAXONOMY_SEED_VERSION,
-	GLOBAL_UNIT_ALIAS_SEED,
-	GLOBAL_UNIT_SEED
-} from '$lib/domain/taxonomy/global-seed.js';
+import { GLOBAL_TAXONOMY_SEED_VERSION } from '$lib/domain/taxonomy/seed/version.js';
 import {
 	PORTABLE_ARCHIVE_FORMAT_VERSION,
 	PORTABLE_FILE_VERSION,
@@ -56,7 +50,7 @@ import {
 } from '$lib/domain/meals/schema.js';
 import { StoredRecipeSchema, isRecipeAggregate } from '$lib/domain/recipes/schema.js';
 import { RecipeVersionSchema } from '$lib/domain/recipes/versions.js';
-import type { CatalogRow } from '$lib/domain/taxonomy/schema.js';
+import { isShippedId, type CatalogRow } from '$lib/domain/taxonomy/schema.js';
 
 configure({ useWebWorkers: false });
 
@@ -249,14 +243,6 @@ export const exportedMeals = (source: PortableSource, exporterId: string): LiveM
 		});
 };
 
-/** A recovery source holds no rows in production, but they come back with the app. */
-const SHIPPED_IDS: readonly string[] = [
-	...GLOBAL_UNIT_SEED,
-	...GLOBAL_UNIT_ALIAS_SEED,
-	...GLOBAL_FOOD_SEED,
-	...GLOBAL_FOOD_ALIAS_SEED
-].map(({ id }) => id);
-
 /**
  * The catalog rows in review an archive holds: everything the `referring` records need, and what the
  * people in the exporter's households now have in review. A member's row about something the archive does
@@ -264,7 +250,8 @@ const SHIPPED_IDS: readonly string[] = [
  * household keeps to itself is there only when the archive holds that household. Rows in production
  * ship with the app, so they stay out too (spec §9).
  *
- * `isKnown` says whether the archive can restore a link to a row: it holds the row, or it ships.
+ * `isKnown` says whether the archive can restore a link to a row: it holds the row, or it ships. A
+ * shipped row can be missing here, in a recovery or while a new version of the app installs it.
  */
 const exportedCatalog = (
 	source: PortableSource,
@@ -306,14 +293,13 @@ const exportedCatalog = (
 	const held = new Set(
 		catalog.filter((row) => row.status === 'in_review' && available.has(row.id)).map(({ id }) => id)
 	);
-	const shipped = new Set([
-		...SHIPPED_IDS,
-		...catalog.filter(({ status }) => status === 'in_production').map(({ id }) => id)
-	]);
+	const inProduction = new Set(
+		catalog.filter(({ status }) => status === 'in_production').map(({ id }) => id)
+	);
 	const exported = <T extends CatalogRow>(rows: readonly T[]) =>
 		rows.filter(({ id }) => held.has(id)).map(withoutConflictClocks);
 	return {
-		isKnown: (id: string) => held.has(id) || shipped.has(id),
+		isKnown: (id: string) => held.has(id) || inProduction.has(id) || isShippedId(id),
 		rows: {
 			units: exported(source.units),
 			unitAliases: exported(source.unitAliases),

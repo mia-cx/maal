@@ -15,12 +15,6 @@ import { PortableUserAttributionSchema } from '$lib/domain/portability/schema.js
 import { StoredRecipeSchema, isRecipeAggregate } from '$lib/domain/recipes/schema.js';
 import { RecipeVersionSchema } from '$lib/domain/recipes/versions.js';
 import {
-	GLOBAL_FOOD_ALIAS_SEED,
-	GLOBAL_FOOD_SEED,
-	GLOBAL_UNIT_ALIAS_SEED,
-	GLOBAL_UNIT_SEED
-} from '$lib/domain/taxonomy/global-seed.js';
-import {
 	FoodAliasSchema,
 	FoodSchema,
 	FoodWeightSchema,
@@ -100,7 +94,10 @@ export interface RecoveryArchiveExport {
 	readonly unreadable: RecoveryExport['unreadable'];
 }
 
+type GlobalSeed = typeof import('$lib/domain/taxonomy/global-seed.js');
+
 const closeRecoverySource = (
+	seed: GlobalSeed,
 	source: RecoverySource,
 	exporterId: string,
 	report: (store: keyof PortableSource, row: object, outcome: 'skipped' | 'repaired') => void
@@ -169,14 +166,14 @@ const closeRecoverySource = (
 			({ status }) => status === 'in_review'
 		) as never;
 	}
-	const idsWith = (seed: readonly { id: string }[], rows: readonly { id: string }[]) =>
-		new Set([...seed, ...rows].map(({ id }) => id));
+	const idsWith = (shipped: readonly { id: string }[], rows: readonly { id: string }[]) =>
+		new Set([...shipped, ...rows].map(({ id }) => id));
 	const baseUnitIds = idsWith(
-		GLOBAL_UNIT_SEED,
+		seed.GLOBAL_UNIT_SEED,
 		closed.units.filter((row) => row.baseUnitId === row.id)
 	);
 	repairStore('units', (row) => (baseUnitIds.has(row.baseUnitId) ? row : null));
-	const unitIds = idsWith(GLOBAL_UNIT_SEED, closed.units);
+	const unitIds = idsWith(seed.GLOBAL_UNIT_SEED, closed.units);
 	const isUnit = (id: string) => unitIds.has(id);
 	repairStore('unitAliases', (row) =>
 		unitIds.has(row.unitId) && unitIds.has(row.baseUnitId) ? row : null
@@ -184,7 +181,7 @@ const closeRecoverySource = (
 	repairStore('foods', (row) =>
 		clearUnknownPair(row, 'defaultMeasureUnitId', 'defaultMeasureBaseUnitId', isUnit)
 	);
-	const foodIds = idsWith(GLOBAL_FOOD_SEED, closed.foods);
+	const foodIds = idsWith(seed.GLOBAL_FOOD_SEED, closed.foods);
 	repairStore('foodAliases', (row) =>
 		foodIds.has(row.foodId)
 			? clearUnknownPair(row, 'defaultMeasureUnitId', 'defaultMeasureBaseUnitId', isUnit)
@@ -193,8 +190,8 @@ const closeRecoverySource = (
 	repairStore('foodWeights', (row) =>
 		foodIds.has(row.foodId) && unitIds.has(row.unitId) ? row : null
 	);
-	const foodAliasIds = idsWith(GLOBAL_FOOD_ALIAS_SEED, closed.foodAliases);
-	const unitAliasIds = idsWith(GLOBAL_UNIT_ALIAS_SEED, closed.unitAliases);
+	const foodAliasIds = idsWith(seed.GLOBAL_FOOD_ALIAS_SEED, closed.foodAliases);
+	const unitAliasIds = idsWith(seed.GLOBAL_UNIT_ALIAS_SEED, closed.unitAliases);
 	const isKnown = (id: string) =>
 		[unitIds, foodIds, unitAliasIds, foodAliasIds].some((ids) => ids.has(id));
 	repairStore('userFoodPreferences', (row) => (foodIds.has(row.foodId) ? row : null));
@@ -229,7 +226,10 @@ const closeRecoverySource = (
 export const exportRecoveryArchives = async (
 	database: Parameters<typeof exportDecodableRecoveryData>[0]
 ): Promise<RecoveryArchiveExport> => {
-	const recovery = await exportDecodableRecoveryData(database, recoveryDecoders);
+	const [seed, recovery] = await Promise.all([
+		import('$lib/domain/taxonomy/global-seed.js'),
+		exportDecodableRecoveryData(database, recoveryDecoders)
+	]);
 	// Every list was decoded with its own store's schema, so it has that store's row shape.
 	const source = Object.fromEntries(
 		PORTABLE_SOURCE_STORES.map((store) => [store, recovery.records[store] ?? []])
@@ -284,7 +284,12 @@ export const exportRecoveryArchives = async (
 			displayName: exporter.displayName,
 			blob: await createPortableArchiveBlob(
 				buildPortableArchive(
-					closeRecoverySource(source, exporter.workosUserId, report) as unknown as PortableSource,
+					closeRecoverySource(
+						seed,
+						source,
+						exporter.workosUserId,
+						report
+					) as unknown as PortableSource,
 					exporter,
 					profiles,
 					{ createdAt }

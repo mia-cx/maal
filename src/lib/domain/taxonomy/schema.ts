@@ -167,6 +167,9 @@ export type CatalogRow = (typeof CatalogSchemas)[CatalogEntityKind]['Type'];
 
 export const isCatalogEntityKind = Schema.is(CatalogEntityKindSchema);
 
+/** Whether a catalog row came with the app: its ID is words, such as "olive_oil". Added rows have random IDs. */
+export const isShippedId = (id: string): boolean => !Schema.is(DomainIdSchema)(id);
+
 /** The person or household a catalog row belongs to, which is also the scope it syncs in. */
 export interface CatalogOwner {
 	readonly scopeKind: ScopeKind;

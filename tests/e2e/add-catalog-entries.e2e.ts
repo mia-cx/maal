@@ -163,6 +163,15 @@ test('adds a missing food and unit while editing a recipe offline', async ({ con
 	// The next recipe suggests both.
 	await page.getByRole('button', { name: 'Add recipe' }).click();
 	await page.getByRole('button', { name: 'Ingredient 1', exact: true }).click();
-	await page.getByPlaceholder('Search foods').fill('crisp');
-	await expect(page.getByRole('option')).toHaveText(['chili crisp', 'Add “crisp”']);
+	const search = page.getByPlaceholder('Search foods');
+	await search.fill('chili cris');
+	await expect(page.getByRole('option')).toHaveText(['chili crisp', 'Add “chili cris”']);
+
+	// Foods that ship go first too, and one of their other names adds nothing.
+	await search.fill('flou');
+	await expect(page.getByRole('option').first()).toHaveText('all-purpose flour');
+	await expect(page.getByRole('option').last()).toHaveText('Add “flou”');
+	await search.fill('plain flour');
+	await expect(page.getByRole('option').first()).toHaveText('all-purpose flour');
+	await expect(page.getByRole('option', { name: /^Add/ })).toHaveCount(0);
 });

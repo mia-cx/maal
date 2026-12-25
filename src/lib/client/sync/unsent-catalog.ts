@@ -2,6 +2,7 @@ import { collectCatalogIds, unlinkUnknownRows } from '$lib/client/local/catalog-
 import type { MaalDatabase } from '$lib/client/local/database.js';
 import type { StoredMeal } from '$lib/domain/meals/schema.js';
 import type { StoredRecipe } from '$lib/domain/recipes/schema.js';
+import { isShippedId } from '$lib/domain/taxonomy/schema.js';
 
 import { resolveLocalHouseholdSyncCapability } from './household-capability.js';
 
@@ -38,5 +39,6 @@ export const withoutUnsentRows = async <A>(
 			arriving.add(row.id);
 		}
 	}
-	return unlinkUnknownRows(record, (id) => arriving.has(id)) as A;
+	// The server has every shipped row, also when this device has yet to install it.
+	return unlinkUnknownRows(record, (id) => isShippedId(id) || arriving.has(id)) as A;
 };

@@ -30,7 +30,7 @@ import {
 	fromBaseQuantity,
 	toBaseQuantity
 } from '$lib/domain/taxonomy/conversion.js';
-import { GLOBAL_TAXONOMY_SEED_VERSION } from '$lib/domain/taxonomy/global-seed.js';
+import { GLOBAL_TAXONOMY_SEED_VERSION } from '$lib/domain/taxonomy/seed/version.js';
 import {
 	FoodAliasSchema,
 	HouseholdFoodDisplayPreferenceSchema,
@@ -38,7 +38,11 @@ import {
 } from '$lib/domain/taxonomy/schema.js';
 import { displayIngredients } from '$lib/recipes/ingredient-display.js';
 import { createRecipeReader, SHIPPED_CATALOG } from '$lib/recipes/source-normalization.js';
-import { bindIngredientCatalog, ingredientCatalogStore } from '$lib/stores/ingredient-catalog.js';
+import {
+	bindIngredientCatalog,
+	ingredientCatalogStore,
+	type IngredientCatalog
+} from '$lib/stores/ingredient-catalog.js';
 
 const databases: MaalDatabase[] = [];
 const databaseNames = new Set<string>();
@@ -128,8 +132,6 @@ describe('global taxonomy seed', () => {
 	test('installs the complete versioned prototype unit families and localized aliases idempotently', async () => {
 		const database = await openDatabase();
 
-		expect(await database.units.count()).toBe(40);
-		expect(await database.unitAliases.count()).toBeGreaterThan(150);
 		await expect(database.units.get('fahrenheit')).resolves.toMatchObject({
 			id: 'fahrenheit',
 			status: 'in_production',
@@ -138,7 +140,9 @@ describe('global taxonomy seed', () => {
 			toBaseOffset: -17.7777777777778
 		});
 		await expect(
-			database.unitAliases.filter((row) => row.alias === 'teentje').first()
+			database.unitAliases
+				.filter((row) => row.alias === 'teentje' && row.locale === 'nl-NL')
+				.first()
 		).resolves.toMatchObject({
 			unitId: 'cloves',
 			baseUnitId: 'cloves',
@@ -156,6 +160,35 @@ describe('global taxonomy seed', () => {
 		const reopened = await openMaalDatabase(database.name.slice('maal-v2:'.length));
 		databases.push(reopened);
 		await expect(reopened.unitAliases.count()).resolves.toBe(count);
+	});
+
+	test('a device with the first seed gets the foods and keeps what someone added', async () => {
+		const database = await openDatabase();
+		const own = await submitCatalogRow(commandContext(database), 'food', {
+			submittedByUserId: 'user_alice',
+			defaultMeasureUnitId: null,
+			defaultMeasureBaseUnitId: null,
+			mergedIntoId: null
+		});
+		// The first seed had 40 units with English and Dutch names, and no foods.
+		await database.foods.filter((row) => row.status === 'in_production').delete();
+		await database.foodAliases.clear();
+		await database.foodWeights.clear();
+		await database.units.delete('metric_cups');
+		await database.meta.put({ key: 'taxonomySeedVersion', value: 1, updatedAt: timestamp });
+		database.close();
+
+		const updated = await openMaalDatabase(database.name.slice('maal-v2:'.length));
+		databases.push(updated);
+		await expect(updated.units.get('metric_cups')).resolves.toMatchObject({ toBaseFactor: 250 });
+		await expect(updated.foods.get('garlic')).resolves.toMatchObject({
+			status: 'in_production',
+			defaultMeasureUnitId: 'cloves'
+		});
+		await expect(
+			updated.foodAliases.where('id').equals('food_alias_seed_nl_garlic_0').first()
+		).resolves.toMatchObject({ alias: 'knoflook', foodId: 'garlic' });
+		await expect(updated.foods.get(own.id)).resolves.toEqual(own);
 	});
 });
 
@@ -360,7 +393,9 @@ describe('offline taxonomy commands and lossless round trips', () => {
 				defaultMeasureBaseUnitId: 'milliliters'
 			})
 		).rejects.toMatchObject({ _tag: 'TaxonomyInvariantError' });
-		await expect(database.foodAliases.count()).resolves.toBe(1);
+		await expect(
+			database.foodAliases.filter((row) => row.status === 'in_review').count()
+		).resolves.toBe(0);
 		await expect(database.outbox.count()).resolves.toBe(0);
 	});
 
@@ -836,11 +871,53 @@ describe('prototype display compatibility', () => {
 			{ key: 'activeHouseholdId:profile_alice', value: 'household_one' }
 		]);
 		const unbind = bindIngredientCatalog(database);
+		const closeEditor = ingredientCatalogStore.subscribe(() => {});
 
 		await expect.poll(() => get(ingredientCatalogStore).addFood).not.toBeNull();
 		expect(get(ingredientCatalogStore).canKeep).toBe(false);
 		await database.memberships.update('alice', { permissions: ['meals:read', 'meals:write'] });
 		await expect.poll(() => get(ingredientCatalogStore).canKeep).toBe(true);
+		closeEditor();
+		unbind();
+	});
+
+	test('nothing can be added before the shipped foods are there to pick', async () => {
+		const database = await openDatabase();
+		await database.profiles.put({
+			profileId: 'profile_alice',
+			workosUserId: 'user_alice',
+			displayName: 'Alice',
+			email: 'alice@example.test',
+			profilePictureUrl: null,
+			locale: 'en-US',
+			timezone: 'Europe/Amsterdam',
+			pinSalt: null,
+			pinVerifier: null,
+			lockPolicy: 'none',
+			lastUsedAt: timestamp,
+			authState: 'authenticated'
+		});
+		await database.uiState.put({ key: 'activeProfileId', value: 'profile_alice' });
+		// As on a device that opens an editor before the install is done.
+		await Promise.all([database.foods.clear(), database.foodAliases.clear()]);
+		await database.meta.delete('taxonomySeedVersion');
+		const unbind = bindIngredientCatalog(database);
+
+		const first = await new Promise<IngredientCatalog>((resolve) => {
+			const closeEditor = ingredientCatalogStore.subscribe((catalog) => {
+				if (catalog.addFood === null) return;
+				resolve(catalog);
+				queueMicrotask(() => closeEditor());
+			});
+		});
+
+		expect(first.foods).toContainEqual(
+			expect.objectContaining({
+				value: 'flour',
+				label: 'all-purpose flour',
+				keywords: expect.arrayContaining(['flour'])
+			})
+		);
 		unbind();
 	});
 
@@ -929,7 +1006,8 @@ describe('prototype display compatibility', () => {
 			).foodOptions.map(({ value }) => value);
 
 		expect(await offered('user_bob', 'household_one')).toContain(food.id);
-		expect(await offered('user_carol', 'household_two')).toEqual(['tomatoes']);
+		expect(await offered('user_carol', 'household_two')).toContain('tomatoes');
+		expect(await offered('user_carol', 'household_two')).not.toContain(food.id);
 
 		// Someone removed from the household keeps an old copy of it on this device.
 		await database.memberships.update('household_one:user_bob', { status: 'detached' });
@@ -956,6 +1034,15 @@ describe('prototype display compatibility', () => {
 		};
 		expect(await firstChoices('en-US')).toEqual(['oz', 'cup', '°F']);
 		expect(await firstChoices('nl-NL')).toEqual(['g', 'ml', '°C']);
+	});
+
+	test('a Bokmål household gets the Norwegian names', async () => {
+		const { volumePresetOptions } = await loadTaxonomyOptions(await openDatabase(), {
+			workosUserId: 'user_alice',
+			householdId: 'household_one',
+			locale: 'nb-NO'
+		});
+		expect(volumePresetOptions.map(({ value }) => value)).toContain('spiseskje');
 	});
 
 	test('shows the names a household chose for a unit and a food', async () => {

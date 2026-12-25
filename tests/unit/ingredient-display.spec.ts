@@ -46,25 +46,12 @@ const foods = {
 
 beforeAll(async () => {
 	database = await openMaalDatabase(`ingredient-display-${crypto.randomUUID()}`);
-	// Australia's cup is a unit of its own, as #183 adds it.
-	await database.units.put({
-		...inProduction,
-		id: 'metric_cups',
-		baseUnitId: 'milliliters',
-		toBaseFactor: 250,
-		toBaseOffset: 0
-	});
-	await database.unitAliases.put({
-		...inProduction,
-		id: 'alias_metric_cups',
-		unitId: 'metric_cups',
-		baseUnitId: 'milliliters',
-		alias: 'cup',
-		pluralAlias: 'cups',
-		locale: 'en-AU',
-		sourceDomain: null,
-		defaultForLocale: false
-	});
+	// The foods below replace the shipped ones, so a corrected weight does not change these results.
+	await Promise.all([
+		database.foods.clear(),
+		database.foodAliases.clear(),
+		database.foodWeights.clear()
+	]);
 	for (const [id, { unit, names, grams }] of Object.entries(foods)) {
 		const measure = await database.units.get(unit);
 		await database.foods.put({
@@ -216,17 +203,17 @@ describe('amounts in the reader’s units', () => {
 		['½ cayenne pepper', 1 / 8, 'en-US', '1/16 cayenne pepper'],
 		['1 cup rice ($0.50)', 2, 'en-US', '2 cups rice ($1.00)'],
 		['2 (14 oz) cans tomatoes', 2, 'en-US', '4 (14 oz) cans tomatoes'],
-		['2 cans tomatoes (400 g each)', 2, 'en-GB', '4 cans tomatoes (400 g each)'],
-		['2 cans tomatoes (800 g total)', 2, 'en-GB', '4 cans tomatoes (1.6 kg total)'],
+		['2 cans tomatoes (400 g each)', 2, 'en-GB', '4 tins tomatoes (400 g each)'],
+		['2 cans tomatoes (800 g total)', 2, 'en-GB', '4 tins tomatoes (1.6 kg total)'],
 		[
 			'2 cans tomatoes (400 g each for a total of 800 g)',
 			2,
 			'en-GB',
-			'4 cans tomatoes (400 g each for a total of 1.6 kg)'
+			'4 tins tomatoes (400 g each for a total of 1.6 kg)'
 		],
 		['2 x 400g tins tomatoes', 2, 'en-GB', '4 x 400 g tins tomatoes'],
 		['1 cup plus 2 tbsp rice', 2, 'en-US', '2 cups plus ¼ cup rice'],
-		['1/2 cup (1 stick) butter', 2, 'en-US', '1 cup (2 stick) butter'],
+		['1/2 cup (1 stick) butter', 2, 'en-US', '1 cup (2 sticks) butter'],
 		['2 lb thighs (about 8)', 1 / 2, 'en-US', '1 lb thighs (about 4)'],
 		['1 (15-ounce) can beans', 2, 'nl-NL', '2 (425 g) can beans'],
 		['1 onion, cut in 4', 2, 'nl-NL', '2 onion, cut in 4'],
@@ -299,8 +286,17 @@ describe('recipes in their own language', () => {
 		['1 500 g farine', 'fr-FR', '1500 g farine'],
 		['2 à 3 el olie', 'nl-NL', '2–3 el olie'],
 		['2 cups bloem', 'nl-NL', '240 g bloem'],
-		// An Australian cup is 250 ml.
+		// A cup, a pint, a tablespoon and a pound are not the same size everywhere.
 		['1 cup rice', 'en-AU', '250 ml rice'],
+		['1 cup rice', 'en-US', '240 ml rice'],
+		['1 cup rice', 'en', '240 ml rice'],
+		['1 tasse de riz', 'fr-CA', '250 ml de riz'],
+		['2 tbsp oil', 'en-AU', '40 ml oil'],
+		['1 pint stock', 'en-GB', '575 ml stock'],
+		['1 pint stock', 'en-US', '475 ml stock'],
+		['2 pond bieten', 'nl-NL', '1 kg bieten'],
+		['3 ons ham', 'nl-NL', '300 g ham'],
+		['2 etti di prosciutto', 'it-IT', '200 g di prosciutto'],
 		// "Pak" is a package in Dutch, not in English.
 		['2 pak choi', 'en-GB', '2 pak choi']
 	])('%s in %s reads %s', async (line, language, shown) => {

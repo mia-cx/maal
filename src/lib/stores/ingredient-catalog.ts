@@ -1,8 +1,8 @@
 import { Schema } from 'effect';
-import { writable } from 'svelte/store';
+import { derived, writable, type Readable } from 'svelte/store';
 
+import { catalogReady, type MaalDatabase } from '$lib/client/local/database.js';
 import { createDecodedLiveQuery } from '$lib/client/local/live-query.js';
-import type { MaalDatabase } from '$lib/client/local/database.js';
 import { activeHouseholdKey, signedOutAuthSlotId } from '$lib/client/local/profiles.js';
 import { addFood, addUnit, type UnitSize } from '$lib/client/taxonomy/add-entries.js';
 import type { TaxonomyCommandContext } from '$lib/client/taxonomy/commands.js';
@@ -38,8 +38,6 @@ const EMPTY: IngredientCatalog = {
 	addFood: null,
 	addUnit: null
 };
-
-export const ingredientCatalogStore = writable<IngredientCatalog>(EMPTY);
 
 const ViewSchema = Schema.NullOr(
 	Schema.Struct({
@@ -81,9 +79,10 @@ const readView = async (database: MaalDatabase): Promise<unknown> => {
 	};
 };
 
-/** Keeps the store in step with the active profile and household. Returns how to stop. */
-export const bindIngredientCatalog = (database: MaalDatabase): (() => void) => {
-	const context = async (profileId: string): Promise<TaxonomyCommandContext> => {
+const toCatalog = (database: MaalDatabase, view: typeof ViewSchema.Type): IngredientCatalog => {
+	if (view === null) return EMPTY;
+	const { profileId, workosUserId, householdId, locale, options } = view;
+	const context = async (): Promise<TaxonomyCommandContext> => {
 		const slot = await database.authSlots.where('profileId').equals(profileId).first();
 		const device = await database.meta.get('deviceId');
 		return {
@@ -92,36 +91,56 @@ export const bindIngredientCatalog = (database: MaalDatabase): (() => void) => {
 			originDeviceId: String(device?.value)
 		};
 	};
-	const unsubscribe = createDecodedLiveQuery({
-		database,
-		schema: ViewSchema,
-		initialValue: null,
-		query: () => readView(database)
-	}).subscribe((view) => {
-		if (view === null) {
-			ingredientCatalogStore.set(EMPTY);
-			return;
-		}
-		const { profileId, workosUserId, householdId, locale, options } = view;
-		const entry = ({ name, householdOnly }: NewEntry) => ({
-			name,
-			locale,
-			submittedByUserId: workosUserId,
-			keptBy: householdOnly ? householdId : null
-		});
-		ingredientCatalogStore.set({
-			locale,
-			foods: options.foodOptions,
-			units: options.ingredientUnitOptions,
-			sizeUnits: options.sizeUnitOptions,
-			canKeep: householdId !== null,
-			addFood: async (added) => addFood(await context(profileId), entry(added)),
-			addUnit: async (added) =>
-				addUnit(await context(profileId), { ...entry(added), size: added.size })
-		});
+	const entry = ({ name, householdOnly }: NewEntry) => ({
+		name,
+		locale,
+		submittedByUserId: workosUserId,
+		keptBy: householdOnly ? householdId : null
 	});
-	return () => {
-		unsubscribe();
-		ingredientCatalogStore.set(EMPTY);
+	return {
+		locale,
+		foods: options.foodOptions,
+		units: options.ingredientUnitOptions,
+		sizeUnits: options.sizeUnitOptions,
+		canKeep: householdId !== null,
+		addFood: async (added) => addFood(await context(), entry(added)),
+		addUnit: async (added) => addUnit(await context(), { ...entry(added), size: added.size })
 	};
+};
+
+const boundDatabase = writable<MaalDatabase | null>(null);
+
+/**
+ * Follows the active profile and household of the bound database. It reads the whole catalog, so it
+ * does so only while an editor subscribes. It stays empty until the shipped foods are installed:
+ * someone could otherwise add "flour" again.
+ */
+export const ingredientCatalogStore: Readable<IngredientCatalog> = derived(
+	boundDatabase,
+	(database, set) => {
+		set(EMPTY);
+		if (database === null) return;
+		let stop: (() => void) | null = null;
+		let stopped = false;
+		void catalogReady(database).then(() => {
+			if (stopped) return;
+			stop = createDecodedLiveQuery({
+				database,
+				schema: ViewSchema,
+				initialValue: null,
+				query: () => readView(database)
+			}).subscribe((view) => set(toCatalog(database, view)));
+		});
+		return () => {
+			stopped = true;
+			stop?.();
+		};
+	},
+	EMPTY
+);
+
+/** Points the store at an open database. Returns how to let go of it. */
+export const bindIngredientCatalog = (database: MaalDatabase): (() => void) => {
+	boundDatabase.set(database);
+	return () => boundDatabase.update((bound) => (bound === database ? null : bound));
 };

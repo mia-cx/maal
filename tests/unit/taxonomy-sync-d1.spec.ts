@@ -828,11 +828,19 @@ test('a recipe that uses a food of a household without sync still syncs, with it
 			prepTimeMinutes: null,
 			cookTimeMinutes: null,
 			yield: 2,
-			ingredients: [{ id: null, amount: '1', unit: 'tbsp', item: 'chili crisp' }],
+			ingredients: [
+				{ id: null, amount: '1', unit: 'tbsp', item: 'chili crisp' },
+				{ id: null, amount: '200', unit: 'g', item: 'flour' }
+			],
 			instructions: []
 		}
 	);
-	expect(recipe.ingredients[0]).toMatchObject({ foodId: food, unitId: 'tablespoons' });
+	expect(recipe.ingredients).toMatchObject([
+		{ foodId: food, unitId: 'tablespoons' },
+		{ foodId: 'flour', unitId: 'grams' }
+	]);
+	// As on a device that has yet to install the foods that ship.
+	await database.foods.delete('flour');
 	let clock = Date.parse(timestamp);
 	const sync = createUserSyncCoordinator({
 		database,
@@ -852,12 +860,17 @@ test('a recipe that uses a food of a household without sync still syncs, with it
 
 	expect(state).toBe('complete');
 	await expect(
-		d1.prepare('SELECT original_text, food_id, unit_id FROM recipe_ingredients').all()
+		d1
+			.prepare('SELECT original_text, food_id, unit_id FROM recipe_ingredients ORDER BY line_index')
+			.all()
 	).resolves.toMatchObject({
-		results: [{ original_text: '1 tbsp chili crisp', food_id: null, unit_id: 'tablespoons' }]
+		results: [
+			{ original_text: '1 tbsp chili crisp', food_id: null, unit_id: 'tablespoons' },
+			{ original_text: '200 g flour', food_id: 'flour', unit_id: 'grams' }
+		]
 	});
 	// On this device, that household still sees its food.
 	await expect(database.recipes.get(recipe.id)).resolves.toMatchObject({
-		ingredients: [{ foodId: food }]
+		ingredients: [{ foodId: food }, { foodId: 'flour' }]
 	});
 });

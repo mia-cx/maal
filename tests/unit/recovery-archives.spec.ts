@@ -351,8 +351,9 @@ describe('recovery archive reference closure', () => {
 		});
 		await expect(target.meals.count()).resolves.toBe(1);
 		await expect(target.mealCheckIns.count()).resolves.toBe(1);
-		await expect(target.foods.count()).resolves.toBe(1);
-		await expect(target.foodWeights.count()).resolves.toBe(1);
+		for (const store of [target.foods, target.foodWeights]) {
+			await expect(store.where('submittedByUserId').above('').count()).resolves.toBe(1);
+		}
 		await expect(target.units.where('submittedByUserId').equals(userId).count()).resolves.toBe(0);
 	});
 
