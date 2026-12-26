@@ -18,7 +18,6 @@ const resting = {
 	y: 0,
 	paw: paws[1],
 	over: false,
-	front: 0,
 	extension: 0,
 	pull: 0,
 	pressure: 0,
@@ -279,8 +278,6 @@ function createPaw(paw: number) {
 					x: from.x + (targetX - from.x) * t,
 					y,
 					over: crossing && t < 1 ? y >= -10 : goal.over,
-					// Slide the arm past the cloth with the paw, even if it reverses mid-swat.
-					front: from.front + (Number(goal.over) - from.front) * t,
 					wrist: from.wrist + (wristAngle(goal) - from.wrist) * t,
 					recoil: from.recoil * (1 - t),
 					extension: from.extension + (1 - from.extension) * t,
