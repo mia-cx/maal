@@ -248,13 +248,12 @@
 		translate: -50% 0;
 	}
 	.cat {
-		/* A fractional transform here would blur the pointer under her paw. */
+		/* Keep the face and forelegs in separate layers on either side of the pointer. */
 		inset-inline: 0;
 		margin-inline: auto;
 		pointer-events: none;
 		width: var(--cat-size);
 		bottom: calc(100% - var(--cat-size) * 0.09);
-		z-index: 1;
 	}
 	.sparkles {
 		width: min(106%, calc(var(--cat-size) * 2.45));

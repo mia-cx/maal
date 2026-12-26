@@ -29,7 +29,7 @@ export function trackCursorScale() {
 			if (measured >= 0.19 && measured <= 4.01) scale = measured;
 			anchor = undefined;
 		}
-		return scale ?? 1;
+		return scale ?? 1 / devicePixelRatio;
 	};
 }
 
@@ -46,9 +46,17 @@ const transitions = {
 	grip: ['14 14', '14 14', '14 14']
 };
 
-/** Share each cursor frame and hotspot between the browser and the arrow under the cat’s paw. */
+/** Draw the pointer between the cat and her paws throughout the hero. */
 export function animateCursors(home: HTMLElement) {
 	const sprite = home.querySelector<HTMLElement>('[data-cat-pointer]')!;
+	const hero = home.querySelector<HTMLElement>('.hero')!;
+	const header = home.querySelector('header')!;
+	const fade = header.querySelector<HTMLElement>('.fade')!;
+	const cat = hero.querySelector<HTMLElement>('div.cat')!;
+	const mask = cat.querySelector<SVGMaskElement>('.occlusion')!;
+	const silhouette = mask.querySelector('use')!;
+	const belowHeader = cat.querySelector<SVGRectElement>('.below-header')!;
+	sprite.style.setProperty('--paws', `url("#${mask.id}")`);
 	const motion = matchMedia('(prefers-reduced-motion: no-preference)');
 	const supportsImageSet = !gecko && CSS.supports('cursor', 'image-set(url("a") 1x) 0 0, auto');
 	type Frame = { cursor: string; background: string };
@@ -85,6 +93,102 @@ export function animateCursors(home: HTMLElement) {
 		frames.set(to + from, sequence.toReversed());
 	}
 
+	// The hero starts at the top of the page and the dishes extend well past her reach.
+	// Keep the pointer fixed in the viewport as the page scrolls under a still mouse.
+	let bottom = 0;
+	let frame = 0;
+	let scale = trackCursorScale();
+	let density = devicePixelRatio;
+	let mouse: { x: number; y: number; size: number } | undefined;
+	let ready = false;
+	let veiledCat: { left: number; top: number; unit: number; header: number } | undefined;
+	function paint() {
+		const show = ready && mouse && mouse.y < bottom && !document.hidden;
+		home.toggleAttribute('data-drawn', !!show);
+		if (!show || !mouse) return;
+		sprite.style.transform = `translate3d(${mouse.x}px, ${mouse.y}px, 0) scale(${mouse.size})`;
+		if (!veiledCat) return;
+		// Project the paws into the 56px pointer, keeping the part over the header clear.
+		const x = 28 + (veiledCat.left - mouse.x) / mouse.size;
+		const y = 28 + (veiledCat.top - mouse.y) / mouse.size;
+		silhouette.setAttribute(
+			'transform',
+			`translate(${x} ${y}) scale(${veiledCat.unit / mouse.size})`
+		);
+		belowHeader.setAttribute(
+			'y',
+			String(Math.max(0, 28 + (veiledCat.header - mouse.y) / mouse.size))
+		);
+	}
+	function measure() {
+		bottom = hero.getBoundingClientRect().bottom;
+		// Once even an outstretched paw could enter the veil, leave both paws below it.
+		if (bottom > 0) {
+			const box = cat.getBoundingClientRect();
+			const edge = fade.getBoundingClientRect().bottom;
+			veiledCat =
+				edge > 0 && box.top - box.height / 2 < edge && box.bottom + box.height > 0
+					? {
+							left: box.left,
+							top: box.top,
+							unit: box.width / 240,
+							header: header.getBoundingClientRect().bottom
+						}
+					: undefined;
+			home.toggleAttribute('data-veiled', !!veiledCat);
+		}
+		paint();
+	}
+	function move(event: Event) {
+		if (!(event instanceof PointerEvent)) return;
+		mouse =
+			(event.pointerType === 'mouse' || event.pointerType === 'pen') &&
+			event.target instanceof Node &&
+			home.contains(event.target)
+				? { x: event.clientX, y: event.clientY, size: scale(event) }
+				: undefined;
+		paint();
+	}
+	function leave() {
+		mouse = undefined;
+		paint();
+	}
+	function loaded() {
+		ready = images.every((image) => image.complete && image.naturalWidth);
+		paint();
+	}
+	for (const image of images) image.onload = image.onerror = loaded;
+	const observer = new ResizeObserver(measure);
+	observer.observe(hero);
+	observer.observe(header);
+	const off = [
+		on(window, 'pointerrawupdate', move),
+		on(window, 'pointermove', move),
+		on(window, 'pointerdown', move),
+		on(window, 'pointercancel', leave),
+		on(document, 'pointerleave', leave),
+		on(window, 'blur', () => home.removeAttribute('data-drawn')),
+		on(window, 'focus', paint),
+		on(document, 'visibilitychange', paint),
+		on(motion, 'change', measure),
+		// Scroll-driven animations get their new transforms after the scroll event.
+		on(window, 'scroll', () => {
+			cancelAnimationFrame(frame);
+			frame = requestAnimationFrame(measure);
+		}),
+		on(window, 'resize', () => {
+			// A stationary mouse keeps its screen position as the page zooms underneath.
+			if (mouse) {
+				const ratio = density / devicePixelRatio;
+				mouse.x *= ratio;
+				mouse.y *= ratio;
+				mouse.size *= ratio;
+			}
+			density = devicePixelRatio;
+			scale = trackCursorScale();
+			measure();
+		})
+	];
 	let current: Pose = 'arrow';
 	let animation: Animation | undefined;
 	let drawn: Animation | undefined;
@@ -97,8 +201,7 @@ export function animateCursors(home: HTMLElement) {
 		const interrupted = animation?.playState === 'running';
 		animation?.cancel();
 		drawn?.cancel();
-		if (!sequence || interrupted || !motion.matches || !images.every((image) => image.complete))
-			return;
+		if (!sequence || interrupted || !motion.matches || !ready) return;
 		animation = target.animate({ cursor: sequence.map((frame) => frame.cursor) }, 110);
 		drawn = sprite.animate(
 			sequence.map((frame) => ({ '--sprite': frame.background })),
@@ -133,6 +236,11 @@ export function animateCursors(home: HTMLElement) {
 		if (current === 'grip') hover(event);
 	});
 	return () => {
+		for (const remove of off) remove();
+		cancelAnimationFrame(frame);
+		observer.disconnect();
+		for (const image of images) image.onload = image.onerror = null;
+		leave();
 		over();
 		down();
 		up();

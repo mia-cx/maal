@@ -14,14 +14,12 @@ motion she keeps both paws on the table and watches the dish.
 	const clip = $props.id();
 	let play = createPlay();
 	let drawing: SVGSVGElement;
-	let pointer: SVGForeignObjectElement;
+	let bounds: ReturnType<typeof measure> | undefined;
 	let cursorScale = trackCursorScale();
 	let unit = $state(0);
-	let button: HTMLAnchorElement;
 	let look = $state(rest);
 	let strike = $state.raw(play.step(0));
 	let other = $state.raw(play.other);
-	let underPaw = $state(false);
 	let lids = $state(0);
 	let frame = 0;
 	let timer: ReturnType<typeof setTimeout>;
@@ -69,25 +67,16 @@ motion she keeps both paws on the table and watches the dish.
 	const mirror = 'translate(238 0) scale(-1 1)';
 
 	$effect(() => {
-		button = drawing.closest('.hero')!.querySelector('a')!;
 		const observer = new IntersectionObserver(([entry]) => (visible = entry.isIntersecting));
 		observer.observe(drawing);
 		hidden = document.hidden;
-		const raw = (event: Event) => {
-			if (event instanceof PointerEvent && event.pointerType !== 'touch' && awake) locate(event);
-		};
-		window.addEventListener('pointerrawupdate', raw);
+		const resize = new ResizeObserver(() => (bounds = undefined));
+		resize.observe(drawing.closest('.hero')!);
+		resize.observe(drawing);
 		return () => {
 			observer.disconnect();
-			window.removeEventListener('pointerrawupdate', raw);
+			resize.disconnect();
 		};
-	});
-
-	// Only swap the pointer for the copy behind her paws during contact.
-	$effect(() => {
-		const hero = drawing.closest('.hero')!;
-		hero.toggleAttribute('data-under-paw', underPaw);
-		return () => hero.removeAttribute('data-under-paw');
 	});
 
 	function blink(sleepy: boolean) {
@@ -105,7 +94,6 @@ motion she keeps both paws on the table and watches the dish.
 		const now = performance.now();
 		strike = play.step(now);
 		other = play.other;
-		underPaw = play.underPaw;
 		if (play.sleepy && !blinkAt) blink(true);
 		if (blinkAt) {
 			const ms = now - blinkAt;
@@ -159,24 +147,31 @@ motion she keeps both paws on the table and watches the dish.
 		// The underside meets the edge of the cloth. Leave the shoulder open into the chest.
 		if (over) {
 			const horizontal = x - shoulderX;
-			const slope = Math.atan2(y - table + 20, horizontal);
+			// Turn the shoulder over the width of one foreleg as the paw comes across her chest.
+			const foreleg = 32;
+			const fold = Math.min(1, Math.max(0, -horizontal / foreleg));
+			// While the paw hops, bend at the wrist instead of turning the arm inside out.
+			const wrist = Math.max(y, Math.min(y + 14, table, table + foreleg - Math.abs(horizontal)));
+			const slope = Math.atan2(Math.max(8, wrist - table + 20), horizontal);
 			const across = Math.cos(slope);
 			const down = Math.sin(slope);
-			const outerX = x + 13 * down;
-			const outerY = y - 13 * across;
+			const radius = Math.min(13, length * 0.45, 18 + y - wrist);
+			const outerX = x + radius * down;
+			const outerY = wrist - radius * across;
 			const width = Math.min(18, length * 0.6);
 			const root = shoulderX - width + 32 * sideways;
 			const top = table - 11 - width / 3 - 4 * sideways;
-			const inward = Math.max(0, -across);
-			const crest = shoulderX + 3 + 16 * sideways;
+			const crest = shoulderX + 3 + 16 * sideways + 14 * fold;
+			const elbow = top + 10 * fold;
+			const crease = table - Math.min(5, 16 * fold);
 			return {
 				...limb,
-				stripes: `${transform} translate(${length * 0.6} ${-5 - 4 * sideways})`,
-				outline: `M${shoulderX - 12} ${top + 8}
-				 Q${crest - 10} ${top} ${crest} ${top}
-				 C${crest + 23 + 9 * inward} ${top} ${outerX - horizontal * 0.36 + 6 * down} ${outerY - length * 0.36 * down + 20 * inward} ${outerX} ${outerY}
-				 l${-26 * down} ${26 * across}
-				 Q${root + 0.45 * horizontal} ${table + (y - table) * 0.36 + 14 * sideways - 12 * inward} ${root} ${table}`
+				stripes: `${transform} translate(${length * 0.6} ${-5 - 4 * sideways - 6 * fold})`,
+				outline: `M${shoulderX - 12 + 24 * fold} ${top + 8 - 12 * fold}
+				 Q${crest - 10 + 10 * fold} ${top + 3 * fold} ${crest} ${elbow}
+				 C${crest + 23 * (1 - fold)} ${elbow + 19 * fold} ${outerX - horizontal * 0.36 + 6 * down} ${outerY - length * 0.36 * down + 8 * fold} ${outerX} ${outerY}
+				 l${-2 * radius * down} ${2 * radius * across}
+				 Q${root + 0.45 * horizontal} ${crease + (wrist - table) * 0.36 + 14 * sideways} ${root} ${crease}`
 			};
 		}
 
@@ -200,48 +195,41 @@ motion she keeps both paws on the table and watches the dish.
 		};
 	}
 
-	function locate(event: PointerEvent) {
-		const { clientX, clientY } = event;
+	function measure() {
 		const box = drawing.getBoundingClientRect();
+		const button = drawing.closest('.hero')!.querySelector('a')!;
 		const scale = drawing.viewBox.baseVal.width / box.width;
+		const clearance = (box.top - button.getBoundingClientRect().bottom - 6) * scale;
 		// The browser paints the SVG at a whole device pixel, even for a fractional layout box.
-		const x = (clientX - Math.round(box.left * devicePixelRatio) / devicePixelRatio) * scale;
-		const y = (clientY - Math.round(box.top * devicePixelRatio) / devicePixelRatio) * scale;
-		const pixel = scale * cursorScale(event);
-		pointer.setAttribute('transform', `translate(${x} ${y}) scale(${pixel})`);
-		return { x, y, scale, pixel, top: box.top };
+		return {
+			left: Math.round(box.left * devicePixelRatio) / devicePixelRatio,
+			top: Math.round(box.top * devicePixelRatio) / devicePixelRatio,
+			width: document.documentElement.clientWidth,
+			height: Math.min(upReach, table + clearance - 22),
+			scale
+		};
 	}
 
 	function follow(event: PointerEvent) {
 		const touch = event.pointerType === 'touch';
 		if (!awake || (touch && event.type === 'pointermove')) return;
-		const { x, y, scale, pixel, top } = locate(event);
-		unit = touch ? 0 : pixel;
+		const { left, top, width, height, scale } = (bounds ??= measure());
+		const x = (event.clientX - left) * scale;
+		const y = (event.clientY - top) * scale;
+		unit = touch ? 0 : scale * cursorScale(event);
 		const dx = x - eyes.x;
 		const dy = y - eyes.y;
 		const distance = Math.max(72, Math.hypot(dx, dy));
 		look = { x: (dx / distance) * 7.5, y: (dy / distance) * 8 };
 		lastMove = performance.now();
-		const clearance = (top - button.getBoundingClientRect().bottom - 6) * scale;
 		// Keep the paw and its offset inside the viewport.
 		const edge = 32 / scale;
-		const safeX = Math.max(
-			edge,
-			Math.min(document.documentElement.clientWidth - edge, event.clientX)
-		);
+		const safeX = Math.max(edge, Math.min(width - edge, event.clientX));
 		const control =
 			event.target instanceof Element &&
 			event.target.closest('a,button,input,label,[role="button"]');
 		if (!touch && (control || safeX !== event.clientX)) play.release(lastMove);
-		else
-			play.aim(
-				x + (safeX - event.clientX) * scale,
-				y,
-				lastMove,
-				touch,
-				Math.min(upReach, table + clearance - 22)
-			);
-		underPaw = play.underPaw;
+		else play.aim(x + (safeX - event.clientX) * scale, y, lastMove, touch, height);
 		if (play.moving) {
 			clearTimeout(timer);
 			wake();
@@ -257,7 +245,7 @@ motion she keeps both paws on the table and watches the dish.
 		play = createPlay();
 		strike = play.step(0);
 		other = play.other;
-		underPaw = false;
+		bounds = undefined;
 		if (prefersReducedMotion.current) look = rest;
 	}
 
@@ -376,61 +364,81 @@ motion she keeps both paws on the table and watches the dish.
 			</g>
 		</g>
 	</g>
-	<foreignObject bind:this={pointer} class="cursor" x="-28" y="-28" width="56" height="56">
-		<div data-cat-pointer></div>
-	</foreignObject>
-	{#each legs as leg (leg.pawId)}
-		{#if leg.extension}
-			<g
-				transform={leg.pawId === paws[0] ? mirror : undefined}
-				clip-path={leg.over ? undefined : `url(#${clip})`}
-			>
-				{#if leg.over}
-					<ellipse
-						cx={leg.x}
-						cy={leg.y + 13}
-						rx="19"
-						ry="5"
-						stroke="none"
-						fill="var(--ink)"
-						opacity={0.2 * leg.pressure}
-					/>
-				{/if}
-				<path d={leg.outline} fill="var(--fur)" />
-				{#if leg.length > 35}
-					<path
-						transform={leg.stripes}
-						stroke-width="4"
-						stroke="var(--stripe)"
-						d="M-5 11Q-8 7 -6 3M5 10Q2 6 4 4"
-					/>
-				{/if}
-			</g>
-		{/if}
-	{/each}
-	{#each legs as leg (leg.pawId)}
-		{@const t = leg.extension}
-		<g transform={leg.pawId === paws[0] ? mirror : undefined}>
-			<g
-				transform={t
-					? leg.paw + ` scale(${leg.width} ${leg.height})`
-					: `translate(${paws[1]} ${table + 1.5 * extension})`}
-			>
-				<path fill="#fff" d="M-19 3c-2-26 37-29 38-4q1 14-12 12-6 6-13 1-11 3-13-9Z" />
-				<path d="M-7 12l-1-5m15 4-1-5" stroke-width="3" />
-				<g opacity={leg.pads * Math.max(0, t * 2 - 1)} stroke="none" fill="#ff9e90">
-					<path d="M-9 -5Q-10 -10 -4 -9Q0 -8 4 -9Q10 -10 9 -5Q8 -2 4 -2Q0 3 -4 -2Q-8 -2 -9 -5" />
-					<circle cx="-12" cy="4" r="3" />
-					<circle cy="7" r="3.5" />
-					<circle cx="12" cy="3" r="3" />
+	<!-- In the veil, cut the paw silhouette out of the pointer so the header can blur the real paw. -->
+	<clipPath id="{clip}-below-header">
+		<rect class="below-header" width="56" height="56" />
+	</clipPath>
+	<mask id="{clip}-pointer" class="occlusion" style="mask-type: alpha">
+		<g clip-path="url(#{clip}-below-header)">
+			<use href="#{clip}-legs" />
+		</g>
+	</mask>
+</svg>
+<svg
+	class="forelegs"
+	viewBox="0 0 240 140"
+	fill="none"
+	stroke="var(--ink)"
+	stroke-width="4"
+	stroke-linecap="round"
+	stroke-linejoin="round"
+	aria-hidden="true"
+>
+	<g id="{clip}-legs">
+		{#each legs as leg (leg.pawId)}
+			{#if leg.extension}
+				<g
+					transform={leg.pawId === paws[0] ? mirror : undefined}
+					clip-path={leg.over ? undefined : `url(#${clip})`}
+				>
+					{#if leg.over}
+						<ellipse
+							cx={leg.x}
+							cy={leg.y + 13}
+							rx="19"
+							ry="5"
+							stroke="none"
+							fill="var(--ink)"
+							opacity={0.2 * leg.pressure}
+						/>
+					{/if}
+					<path d={leg.outline} fill="var(--fur)" />
+					{#if leg.length > 35}
+						<path
+							transform={leg.stripes}
+							stroke-width="4"
+							stroke="var(--stripe)"
+							d="M-5 11Q-8 7 -6 3M5 10Q2 6 4 4"
+						/>
+					{/if}
+				</g>
+			{/if}
+		{/each}
+		{#each legs as leg (leg.pawId)}
+			{@const t = leg.extension}
+			<g transform={leg.pawId === paws[0] ? mirror : undefined}>
+				<g
+					transform={t
+						? leg.paw + ` scale(${leg.width} ${leg.height})`
+						: `translate(${paws[1]} ${table + 1.5 * extension})`}
+				>
+					<path fill="#fff" d="M-19 3c-2-26 37-29 38-4q1 14-12 12-6 6-13 1-11 3-13-9Z" />
+					<path d="M-7 12l-1-5m15 4-1-5" stroke-width="3" />
+					<g opacity={leg.pads * Math.max(0, t * 2 - 1)} stroke="none" fill="#ff9e90">
+						<path d="M-9 -5Q-10 -10 -4 -9Q0 -8 4 -9Q10 -10 9 -5Q8 -2 4 -2Q0 3 -4 -2Q-8 -2 -9 -5" />
+						<circle cx="-12" cy="4" r="3" />
+						<circle cy="7" r="3.5" />
+						<circle cx="12" cy="3" r="3" />
+					</g>
 				</g>
 			</g>
-		</g>
-	{/each}
+		{/each}
+	</g>
 </svg>
 
 <style>
-	.cat {
+	.cat,
+	.forelegs {
 		overflow: visible;
 		--ink: #26221f;
 		--fur: var(--brand-salmon);
@@ -440,13 +448,14 @@ motion she keeps both paws on the table and watches the dish.
 	.whiskers {
 		stroke: var(--foreground);
 	}
-	.cursor {
-		display: var(--draw-pointer, none);
+	.cat {
+		position: relative;
+		z-index: 1;
 	}
-	[data-cat-pointer] {
-		width: 100%;
-		height: 100%;
-		background: var(--sprite);
+	.forelegs {
+		position: absolute;
+		inset: 0;
+		z-index: 2;
 	}
 	.pupils {
 		transform: translate(var(--x), var(--y));
