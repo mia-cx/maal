@@ -3,6 +3,35 @@ import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import LandingPage from '../../src/routes/(public)/+page.svelte';
 
+test('the far foreleg stays solid under the chin when both paws meet above the cloth', async () => {
+	await render(LandingPage, { data: { prices: [] } });
+	const cat = document.querySelector<SVGSVGElement>('svg.cat')!;
+	const box = cat.getBoundingClientRect();
+	const unit = box.width / 240;
+	await expect
+		.poll(() => {
+			cat.dispatchEvent(
+				new PointerEvent('pointerdown', {
+					bubbles: true,
+					pointerType: 'touch',
+					clientX: box.left + 165 * unit,
+					clientY: box.top + 113 * unit
+				})
+			);
+			return document.querySelectorAll('.forelegs path[fill="var(--fur)"]').length;
+		})
+		.toBe(2);
+	// The left paw crosses her chest and lands on the other paw a beat later.
+	const paw = document.querySelector<SVGPathElement>(
+		'.forelegs [transform*="scale(-1"] path[fill="#fff"]'
+	)!;
+	await expect.poll(() => paw.getBoundingClientRect().left).toBeGreaterThan(box.left + 130 * unit);
+	const arm = document.querySelector<SVGPathElement>(
+		'.forelegs [transform*="scale(-1"] path[fill="var(--fur)"]'
+	)!;
+	for (const y of [106, 116]) expect(arm.isPointInFill(new DOMPoint(134, y))).toBe(true);
+});
+
 test.each(['mouse', 'pen'])(
 	'the %s passes under either resting paw before the cat swats',
 	async (pointerType) => {
