@@ -133,13 +133,15 @@ motion she keeps both paws on the table and watches the dish.
 		const fold = fraction((chest - x - 10) / 20) * fraction((y - 60) / 24);
 		const shoulderX = chest + 6 * fold - 3 * raised;
 		const horizontal = x - shoulderX;
-		// Trace the inner arm up to the jaw as the paw folds in or reaches down.
-		const trace = Math.max(fold, fraction((y - table) / 22));
+		const tucked = Math.max(fold, fraction((y - table) / 22));
+		// Trace the inner arm up to the jaw as the paw folds in or reaches down. Finish within
+		// a short stretch, or a resting paw leaves a loose line end on her chest.
+		const trace = fraction((tucked - 0.4) * 8);
 		const tuck = Math.min(11, Math.max(6, -headY - 5));
 		// Lift the elbow clear of the cloth before the wrist leaves it.
 		const contact = fraction((y - (table - 16)) / 4);
 		const shoulderY = Math.min(
-			table - 4 - tuck * trace,
+			table - 4 - tuck * tucked,
 			Math.max(table - 19, y - 9 + 10 * fold * contact)
 		);
 		const length = Math.hypot(horizontal, y - shoulderY);
