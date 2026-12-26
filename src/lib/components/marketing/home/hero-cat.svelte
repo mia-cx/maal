@@ -34,6 +34,9 @@ motion she keeps both paws on the table and watches the dish.
 		stance(strike, other)
 	);
 	const head = $derived(`translate(${headX} ${headY}) rotate(${angle} 119 113)`);
+	const jaw = 'Q191 98 174 106Q119 128 59 105Q43 96 48 73';
+	const body = $derived(`M54 140Q54 ${94 - lift} 82 ${90 - lift}H156Q185 ${93 - lift} 184 140Z`);
+	const lean = $derived(`translate(${shift} 0) rotate(${turn} 119 113)`);
 	const left = $derived(strike.paw === paws[0] ? strike : other);
 	const right = $derived(strike.paw === paws[1] ? strike : other);
 	function twitch(paw: typeof strike) {
@@ -124,10 +127,15 @@ motion she keeps both paws on the table and watches the dish.
 		const x = paws[1] + strike.x + dx;
 		const y = table + strike.y + dy;
 		const side = strike.paw === paws[0] ? -1 : 1;
-		const shoulderX = paws[1] + side * shift;
+		const chest = paws[1] + side * shift;
+		const raised = fraction((table - y - 10) / 30);
+		// The paw covers the shoulder for the first half paw-width of an inward reach.
+		const fold = fraction((chest - x - 10) / 20) * fraction((y - 60) / 24);
+		const shoulderX = chest + 6 * fold - 3 * raised;
 		const horizontal = x - shoulderX;
-		// Raise the elbow with the paw. Only the body sits behind the cloth.
-		const shoulderY = table - 4 - 15 * fraction((table - y - 15) / 38);
+		// Follow the rising jaw on a quick reversal, keeping the folded elbow over the cloth.
+		const tuck = Math.min(11, Math.max(6, -headY - 5));
+		const shoulderY = table - 4 - 16 * raised - tuck * fold;
 		const length = Math.hypot(horizontal, y - shoulderY);
 		const direction = Math.atan2(y - shoulderY, horizontal);
 		const transform = `translate(${shoulderX} ${shoulderY}) rotate(${(direction * 180) / Math.PI})`;
@@ -138,7 +146,7 @@ motion she keeps both paws on the table and watches the dish.
 		const wrist = 13 * size;
 		// Both sides follow the same bend so a turn of the wrist can't pinch the arm.
 		const bend =
-			size * (10 * Math.max(0, -across) + 8 * Math.min(0, down) + 4 * Math.max(0, across));
+			size * (5 * Math.max(0, -across) + 8 * Math.min(0, down) + 4 * Math.max(0, across));
 		const point = (along: number, offset: number) =>
 			`${shoulderX + along * across + offset * down} ${shoulderY + along * down - offset * across}`;
 		const forearm = length * 0.6;
@@ -148,6 +156,8 @@ motion she keeps both paws on the table and watches the dish.
 			over,
 			length,
 			pawId: strike.paw,
+			side,
+			fold,
 			extension: strike.extension,
 			pressure: strike.pressure,
 			pads: over ? 0 : fraction((-strike.wrist - 65) / 45),
@@ -263,20 +273,25 @@ motion she keeps both paws on the table and watches the dish.
 			<ellipse cx="142" cy="72" rx="17.25" ry="21.25" />
 		</clipPath>
 		<clipPath id={clip}><rect x="-140" y="-96" width="520" height={table + 96} /></clipPath>
+		<!-- Always ink the arm over the face, beyond the flank and below the table.
+		     Over the chest the same outline fades in as the elbow folds. -->
+		{#each legs as leg (leg.pawId)}
+			<clipPath id="{clip}-seam-{leg.pawId}" transform={leg.side < 0 ? mirror : undefined}>
+				<path d="M-200 -180V300H500V-180Z {body}" transform="translate({-leg.side * 2} 0) {lean}" />
+				<path d="M184 75{jaw}V0H184Z" transform="translate(0 2) {head}" />
+				<rect x="-140" y={table} width="520" height="160" />
+			</clipPath>
+		{/each}
 	</defs>
 	<g clip-path="url(#{clip})">
-		<path
-			fill="var(--fur)"
-			transform="translate({shift} 0) rotate({turn} 119 113)"
-			d="M54 140Q54 {94 - lift} 82 {90 - lift}H156Q185 {93 - lift} 184 140Z"
-		/>
+		<path fill="var(--fur)" transform={lean} d={body} />
 	</g>
 	<g clip-path="url(#{clip})">
 		<g transform={head}>
 			<path
 				fill="var(--fur)"
-				d="M59 105Q43 96 48 73Q47 47 {53 + leftEar} {10 + droop}q1-7 9-1L95 37Q120 31 146 38L{181 +
-					rightEar} {12 + droop}q8-6 7 5L184 75Q191 98 174 106Q119 128 59 105Z"
+				d="M184 75{jaw}Q47 47 {53 + leftEar} {10 + droop}q1-7 9-1L95 37Q120 31 146 38L{181 +
+					rightEar} {12 + droop}q8-6 7 5Z"
 			/>
 			<g stroke="none" fill="var(--soft)">
 				<path
@@ -367,7 +382,8 @@ motion she keeps both paws on the table and watches the dish.
 							opacity={0.2 * leg.pressure}
 						/>
 					{/if}
-					<path d={leg.outline} fill="var(--fur)" />
+					<path d={leg.outline} fill="var(--fur)" stroke-opacity={leg.fold} />
+					<path d={leg.outline} clip-path="url(#{clip}-seam-{leg.pawId})" />
 					{#if leg.length > 35}
 						<path
 							transform={leg.stripes}
