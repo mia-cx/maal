@@ -242,6 +242,18 @@
 		.home:global([data-drawn]) :global(.forelegs) {
 			z-index: 82;
 		}
+		.home:global([data-drawn]) :global([data-veiled] .veiled) {
+			display: block;
+			clip-path: inset(-100% -100% calc(100% - var(--veil-end)));
+		}
+		.home:global([data-drawn]) :global([data-veiled] .forelegs) {
+			/* Let the blurred paws underneath show through until the veil is nearly clear. */
+			mask-image: linear-gradient(
+				transparent var(--start),
+				rgb(0 0 0 / 5%) calc((var(--start) + var(--end)) / 2),
+				black var(--end)
+			);
+		}
 		.home:global([data-drawn]),
 		.home:global([data-drawn]) :global(*) {
 			cursor: none !important;

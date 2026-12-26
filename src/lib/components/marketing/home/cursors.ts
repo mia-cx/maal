@@ -51,7 +51,9 @@ export function animateCursors(home: HTMLElement) {
 	const sprite = home.querySelector<HTMLElement>('[data-cat-pointer]')!;
 	const hero = home.querySelector<HTMLElement>('.hero')!;
 	const header = home.querySelector('header')!;
-	const arms = hero.querySelector<SVGSVGElement>('.forelegs')!;
+	const fade = header.querySelector<HTMLElement>('.fade')!;
+	const cat = hero.querySelector<HTMLElement>('div.cat')!;
+	const arms = cat.querySelector<SVGSVGElement>('.forelegs')!;
 	const motion = matchMedia('(prefers-reduced-motion: no-preference)');
 	const supportsImageSet = !gecko && CSS.supports('cursor', 'image-set(url("a") 1x) 0 0, auto');
 	type Frame = { cursor: string; background: string };
@@ -91,6 +93,7 @@ export function animateCursors(home: HTMLElement) {
 	// The hero starts at the top of the page and the dishes extend well past her reach.
 	// Keep the pointer fixed in the viewport as the page scrolls under a still mouse.
 	let bottom = 0;
+	let frame = 0;
 	let scale = trackCursorScale();
 	let density = devicePixelRatio;
 	let mouse: { x: number; y: number; size: number } | undefined;
@@ -103,18 +106,29 @@ export function animateCursors(home: HTMLElement) {
 	}
 	function measure() {
 		bottom = hero.getBoundingClientRect().bottom;
-		// The rest of the cat scrolls behind the floating header. Keep the paws with her.
+		// Follow the header's actual fade, including when the blur is disabled.
 		if (bottom > 0) {
 			const box = arms.getBoundingClientRect();
-			const cut = header.getBoundingClientRect().bottom - box.top;
-			arms.style.clipPath = cut > -box.height ? `inset(${cut}px -100% -100%)` : '';
+			const edge = fade.getBoundingClientRect().bottom;
+			const veiled = edge > 0 && box.top < edge && box.bottom > 0;
+			if (veiled) {
+				// The SVG behind the header and the larger masked layer have different origins.
+				const body = cat.getBoundingClientRect();
+				const start = header.getBoundingClientRect().bottom;
+				cat.style.setProperty('--veil-end', `${((edge - body.top) / body.height) * 100}%`);
+				arms.style.setProperty('--start', `${start - box.top}px`);
+				arms.style.setProperty('--end', `${edge - box.top}px`);
+			}
+			cat.toggleAttribute('data-veiled', veiled);
 		}
 		paint();
 	}
 	function move(event: Event) {
 		if (!(event instanceof PointerEvent)) return;
 		mouse =
-			event.pointerType === 'mouse' && event.target instanceof Node && home.contains(event.target)
+			(event.pointerType === 'mouse' || event.pointerType === 'pen') &&
+			event.target instanceof Node &&
+			home.contains(event.target)
 				? { x: event.clientX, y: event.clientY, size: scale(event) }
 				: undefined;
 		paint();
@@ -140,7 +154,12 @@ export function animateCursors(home: HTMLElement) {
 		on(window, 'blur', () => home.removeAttribute('data-drawn')),
 		on(window, 'focus', paint),
 		on(document, 'visibilitychange', paint),
-		on(window, 'scroll', measure),
+		on(motion, 'change', measure),
+		// Scroll-driven animations get their new transforms after the scroll event.
+		on(window, 'scroll', () => {
+			cancelAnimationFrame(frame);
+			frame = requestAnimationFrame(measure);
+		}),
 		on(window, 'resize', () => {
 			// A stationary mouse keeps its screen position as the page zooms underneath.
 			if (mouse) {
@@ -202,6 +221,7 @@ export function animateCursors(home: HTMLElement) {
 	});
 	return () => {
 		for (const remove of off) remove();
+		cancelAnimationFrame(frame);
 		observer.disconnect();
 		for (const image of images) image.onload = image.onerror = null;
 		leave();

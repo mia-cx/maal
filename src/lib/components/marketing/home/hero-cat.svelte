@@ -364,10 +364,13 @@ motion she keeps both paws on the table and watches the dish.
 			</g>
 		</g>
 	</g>
+	<!-- Keep the part in the veil behind the header so the real blur reaches it. -->
+	<use href="#{clip}-legs" class="veiled" />
 </svg>
+<!-- The mask clips at the SVG bounds. Leave room for swats on all four sides. -->
 <svg
 	class="forelegs"
-	viewBox="0 0 240 140"
+	viewBox="-120 -70 480 350"
 	fill="none"
 	stroke="var(--ink)"
 	stroke-width="4"
@@ -375,54 +378,56 @@ motion she keeps both paws on the table and watches the dish.
 	stroke-linejoin="round"
 	aria-hidden="true"
 >
-	{#each legs as leg (leg.pawId)}
-		{#if leg.extension}
-			<g
-				transform={leg.pawId === paws[0] ? mirror : undefined}
-				clip-path={leg.over ? undefined : `url(#${clip})`}
-			>
-				{#if leg.over}
-					<ellipse
-						cx={leg.x}
-						cy={leg.y + 13}
-						rx="19"
-						ry="5"
-						stroke="none"
-						fill="var(--ink)"
-						opacity={0.2 * leg.pressure}
-					/>
-				{/if}
-				<path d={leg.outline} fill="var(--fur)" />
-				{#if leg.length > 35}
-					<path
-						transform={leg.stripes}
-						stroke-width="4"
-						stroke="var(--stripe)"
-						d="M-5 11Q-8 7 -6 3M5 10Q2 6 4 4"
-					/>
-				{/if}
-			</g>
-		{/if}
-	{/each}
-	{#each legs as leg (leg.pawId)}
-		{@const t = leg.extension}
-		<g transform={leg.pawId === paws[0] ? mirror : undefined}>
-			<g
-				transform={t
-					? leg.paw + ` scale(${leg.width} ${leg.height})`
-					: `translate(${paws[1]} ${table + 1.5 * extension})`}
-			>
-				<path fill="#fff" d="M-19 3c-2-26 37-29 38-4q1 14-12 12-6 6-13 1-11 3-13-9Z" />
-				<path d="M-7 12l-1-5m15 4-1-5" stroke-width="3" />
-				<g opacity={leg.pads * Math.max(0, t * 2 - 1)} stroke="none" fill="#ff9e90">
-					<path d="M-9 -5Q-10 -10 -4 -9Q0 -8 4 -9Q10 -10 9 -5Q8 -2 4 -2Q0 3 -4 -2Q-8 -2 -9 -5" />
-					<circle cx="-12" cy="4" r="3" />
-					<circle cy="7" r="3.5" />
-					<circle cx="12" cy="3" r="3" />
+	<g id="{clip}-legs">
+		{#each legs as leg (leg.pawId)}
+			{#if leg.extension}
+				<g
+					transform={leg.pawId === paws[0] ? mirror : undefined}
+					clip-path={leg.over ? undefined : `url(#${clip})`}
+				>
+					{#if leg.over}
+						<ellipse
+							cx={leg.x}
+							cy={leg.y + 13}
+							rx="19"
+							ry="5"
+							stroke="none"
+							fill="var(--ink)"
+							opacity={0.2 * leg.pressure}
+						/>
+					{/if}
+					<path d={leg.outline} fill="var(--fur)" />
+					{#if leg.length > 35}
+						<path
+							transform={leg.stripes}
+							stroke-width="4"
+							stroke="var(--stripe)"
+							d="M-5 11Q-8 7 -6 3M5 10Q2 6 4 4"
+						/>
+					{/if}
+				</g>
+			{/if}
+		{/each}
+		{#each legs as leg (leg.pawId)}
+			{@const t = leg.extension}
+			<g transform={leg.pawId === paws[0] ? mirror : undefined}>
+				<g
+					transform={t
+						? leg.paw + ` scale(${leg.width} ${leg.height})`
+						: `translate(${paws[1]} ${table + 1.5 * extension})`}
+				>
+					<path fill="#fff" d="M-19 3c-2-26 37-29 38-4q1 14-12 12-6 6-13 1-11 3-13-9Z" />
+					<path d="M-7 12l-1-5m15 4-1-5" stroke-width="3" />
+					<g opacity={leg.pads * Math.max(0, t * 2 - 1)} stroke="none" fill="#ff9e90">
+						<path d="M-9 -5Q-10 -10 -4 -9Q0 -8 4 -9Q10 -10 9 -5Q8 -2 4 -2Q0 3 -4 -2Q-8 -2 -9 -5" />
+						<circle cx="-12" cy="4" r="3" />
+						<circle cy="7" r="3.5" />
+						<circle cx="12" cy="3" r="3" />
+					</g>
 				</g>
 			</g>
-		</g>
-	{/each}
+		{/each}
+	</g>
 </svg>
 
 <style>
@@ -443,8 +448,13 @@ motion she keeps both paws on the table and watches the dish.
 	}
 	.forelegs {
 		position: absolute;
-		inset: 0;
+		inset: -50% -50% -100%;
+		width: 200%;
+		height: 250%;
 		z-index: 2;
+	}
+	.veiled {
+		display: none;
 	}
 	.pupils {
 		transform: translate(var(--x), var(--y));
