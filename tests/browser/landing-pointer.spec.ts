@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import LandingPage from '../../src/routes/(public)/+page.svelte';
 
@@ -38,3 +39,32 @@ test.each(['mouse', 'pen'])(
 		}
 	}
 );
+
+test('a resting paw still covers the pointer in the header fade', async () => {
+	await render(LandingPage, { data: { prices: [] } });
+	const paw = document.querySelector<SVGPathElement>('.cat path[fill="#fff"]')!;
+	const cursor = document.querySelector<HTMLElement>('[data-cat-pointer]')!;
+	const box = paw.getBoundingClientRect();
+	const clientX = box.x + box.width / 2;
+	const clientY = 96;
+	window.scrollBy({ top: box.y + box.height / 2 - clientY, behavior: 'instant' });
+	// Move just the pointer, before the next pointermove wakes the cat.
+	paw.dispatchEvent(
+		new PointerEvent('pointerrawupdate', {
+			bubbles: true,
+			pointerType: 'mouse',
+			clientX,
+			clientY
+		})
+	);
+	await expect.element(cursor).toBeVisible();
+	await expect
+		.poll(() => document.querySelector('.veil .fade')!.getBoundingClientRect().bottom)
+		.toBeGreaterThan(clientY);
+	const capture = () => page.screenshot({ element: paw, save: false });
+	// A mark fully inside the paw must make no difference to the rendered pixels.
+	cursor.style.background = 'linear-gradient(black,black) center / 4px 4px no-repeat';
+	const marked = await capture();
+	cursor.style.background = 'none';
+	expect(await capture()).toBe(marked);
+});

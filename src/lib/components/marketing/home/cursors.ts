@@ -53,7 +53,10 @@ export function animateCursors(home: HTMLElement) {
 	const header = home.querySelector('header')!;
 	const fade = header.querySelector<HTMLElement>('.fade')!;
 	const cat = hero.querySelector<HTMLElement>('div.cat')!;
-	const arms = cat.querySelector<SVGSVGElement>('.forelegs')!;
+	const mask = cat.querySelector<SVGMaskElement>('.occlusion')!;
+	const silhouette = mask.querySelector('use')!;
+	const belowHeader = cat.querySelector<SVGRectElement>('.below-header')!;
+	sprite.style.setProperty('--paws', `url("#${mask.id}")`);
 	const motion = matchMedia('(prefers-reduced-motion: no-preference)');
 	const supportsImageSet = !gecko && CSS.supports('cursor', 'image-set(url("a") 1x) 0 0, auto');
 	type Frame = { cursor: string; background: string };
@@ -98,28 +101,41 @@ export function animateCursors(home: HTMLElement) {
 	let density = devicePixelRatio;
 	let mouse: { x: number; y: number; size: number } | undefined;
 	let ready = false;
+	let veiledCat: { left: number; top: number; unit: number; header: number } | undefined;
 	function paint() {
 		const show = ready && mouse && mouse.y < bottom && !document.hidden;
 		home.toggleAttribute('data-drawn', !!show);
 		if (!show || !mouse) return;
 		sprite.style.transform = `translate3d(${mouse.x}px, ${mouse.y}px, 0) scale(${mouse.size})`;
+		if (!veiledCat) return;
+		// Project the paws into the 56px pointer, keeping the part over the header clear.
+		const x = 28 + (veiledCat.left - mouse.x) / mouse.size;
+		const y = 28 + (veiledCat.top - mouse.y) / mouse.size;
+		silhouette.setAttribute(
+			'transform',
+			`translate(${x} ${y}) scale(${veiledCat.unit / mouse.size})`
+		);
+		belowHeader.setAttribute(
+			'y',
+			String(Math.max(0, 28 + (veiledCat.header - mouse.y) / mouse.size))
+		);
 	}
 	function measure() {
 		bottom = hero.getBoundingClientRect().bottom;
-		// Follow the header's actual fade, including when the blur is disabled.
+		// Once even an outstretched paw could enter the veil, leave both paws below it.
 		if (bottom > 0) {
-			const box = arms.getBoundingClientRect();
+			const box = cat.getBoundingClientRect();
 			const edge = fade.getBoundingClientRect().bottom;
-			const veiled = edge > 0 && box.top < edge && box.bottom > 0;
-			if (veiled) {
-				// The SVG behind the header and the larger masked layer have different origins.
-				const body = cat.getBoundingClientRect();
-				const start = header.getBoundingClientRect().bottom;
-				cat.style.setProperty('--veil-end', `${((edge - body.top) / body.height) * 100}%`);
-				arms.style.setProperty('--start', `${start - box.top}px`);
-				arms.style.setProperty('--end', `${edge - box.top}px`);
-			}
-			cat.toggleAttribute('data-veiled', veiled);
+			veiledCat =
+				edge > 0 && box.top - box.height / 2 < edge && box.bottom + box.height > 0
+					? {
+							left: box.left,
+							top: box.top,
+							unit: box.width / 240,
+							header: header.getBoundingClientRect().bottom
+						}
+					: undefined;
+			home.toggleAttribute('data-veiled', !!veiledCat);
 		}
 		paint();
 	}

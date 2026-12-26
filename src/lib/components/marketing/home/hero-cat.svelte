@@ -364,13 +364,19 @@ motion she keeps both paws on the table and watches the dish.
 			</g>
 		</g>
 	</g>
-	<!-- Keep the part in the veil behind the header so the real blur reaches it. -->
-	<use href="#{clip}-legs" class="veiled" />
+	<!-- In the veil, cut the paw silhouette out of the pointer so the header can blur the real paw. -->
+	<clipPath id="{clip}-below-header">
+		<rect class="below-header" width="56" height="56" />
+	</clipPath>
+	<mask id="{clip}-pointer" class="occlusion" style="mask-type: alpha">
+		<g clip-path="url(#{clip}-below-header)">
+			<use href="#{clip}-legs" />
+		</g>
+	</mask>
 </svg>
-<!-- The mask clips at the SVG bounds. Leave room for swats on all four sides. -->
 <svg
 	class="forelegs"
-	viewBox="-120 -70 480 350"
+	viewBox="0 0 240 140"
 	fill="none"
 	stroke="var(--ink)"
 	stroke-width="4"
@@ -448,13 +454,8 @@ motion she keeps both paws on the table and watches the dish.
 	}
 	.forelegs {
 		position: absolute;
-		inset: -50% -50% -100%;
-		width: 200%;
-		height: 250%;
+		inset: 0;
 		z-index: 2;
-	}
-	.veiled {
-		display: none;
 	}
 	.pupils {
 		transform: translate(var(--x), var(--y));
