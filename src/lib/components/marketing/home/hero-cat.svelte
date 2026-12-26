@@ -65,6 +65,7 @@ motion she keeps both paws on the table and watches the dish.
 	const legs = $derived((left.catch === 'top' ? [right, left] : [left, right]).map(pose));
 	const squash = $derived(Math.max(left.squash, right.squash));
 	const mirror = 'translate(238 0) scale(-1 1)';
+	const fraction = (value: number) => Math.max(0, Math.min(1, value));
 
 	$effect(() => {
 		const observer = new IntersectionObserver(([entry]) => (visible = entry.isIntersecting));
@@ -123,75 +124,78 @@ motion she keeps both paws on the table and watches the dish.
 		const x = paws[1] + strike.x + dx;
 		const y = table + strike.y + dy;
 		const side = strike.paw === paws[0] ? -1 : 1;
-		const stretch = Math.max(0, -strike.y / upReach);
-		const sideways = Math.max(0, strike.x - 20) / 98;
 		const shoulderX = paws[1] + side * shift;
-		const shoulderY = over ? table - 4 : table - 10 * stretch;
-		const length = Math.hypot(x - shoulderX, y - shoulderY);
-		const direction = Math.atan2(y - shoulderY, x - shoulderX);
+		const horizontal = x - shoulderX;
+		const stretch = Math.max(0, (table - y) / upReach);
+		const sideways = Math.max(0, x - paws[1] - 20) / 98;
+		// A low, inward reach stays folded longer. Open into the familiar raised
+		// silhouette over one paw width, independently of which side of the cloth she's on.
+		const raised = fraction((table - y - 13 - Math.max(0, -horizontal) * 0.65) / 27);
+		const blend = (low: number, high: number) => low + (high - low) * raised;
+		const shoulderY = table - blend(4, 10 * stretch);
+		const length = Math.hypot(horizontal, y - shoulderY);
+		const direction = Math.atan2(y - shoulderY, horizontal);
 		const transform = `translate(${shoulderX} ${shoulderY}) rotate(${(direction * 180) / Math.PI})`;
-		const limb = {
+		const across = Math.cos(direction);
+		const down = Math.sin(direction);
+		const size = Math.min(1, length / 28);
+		// Rotate the folded arm's control points with the wrist. The raised
+		// shoulder follows her jaw instead, so blend in drawing coordinates.
+		const point = (along: number, offset: number, highX: number, highY: number) => {
+			const px = shoulderX + blend(along * across + offset * down, highX);
+			const py = blend(shoulderY + along * down - offset * across, highY);
+			return `${px} ${py}`;
+		};
+		const inward = Math.max(0, -across);
+		const outward = Math.max(0, across);
+		const up = Math.max(0, -down);
+		const fold = fraction(down - 1.4 * across);
+		const elbow = 16 * size;
+		const wrist = 13 * size;
+		const bend = size * (10 * inward - 8 * up + 4 * outward);
+		const back = elbow * fold;
+		const start = size * (7 * up - 7 * fold - 13 * outward);
+		// Close the shoulder as the foreleg lies horizontally under the chin.
+		const tuck = fraction(inward * 1.6 - 2.5 * Math.abs(down));
+		const open = size * (16 * inward - 11 * up - 14 * outward * down);
+		const end = open + (start + size - open) * tuck;
+		const crease =
+			elbow -
+			size * ((8 + 4 * strike.front) * outward ** 2 + 12 * inward * Math.max(0, down) * (1 - tuck));
+		const hollow = 113 + headY + side * angle * 0.57 + 18 * stretch + 10 * sideways;
+		const wristX = x + wrist * down;
+		const wristY = y - wrist * across;
+		const curveX = x - 0.4 * horizontal;
+		const curveY = y - 0.4 * (y - shoulderY);
+		const bowX = bend * down * (1 - raised);
+		const bowY = bend * across * (1 - raised);
+		const elbowStart = Math.min(0, start);
+		const shoulder = (along: number, offset: number) => point(along, offset, -15, hollow);
+		return {
 			x,
 			y,
 			over,
+			clearance: Math.max(0, strike.y) + strike.front * (28 + Math.max(0, dy)),
 			length,
 			pawId: strike.paw,
 			extension: strike.extension,
 			pressure: strike.pressure,
-			pads: over ? 0 : Math.min(1, Math.max(0, (-strike.wrist - 65) / 45)),
+			pads: over ? 0 : fraction((-strike.wrist - 65) / 45),
 			paw: `translate(${x} ${y}) rotate(${strike.wrist})`,
 			width: 1 + (over ? 0.05 * strike.pressure : strike.extension * 0.1) + 0.09 * squash,
-			height: 1 - 0.08 * strike.pressure - 0.1 * squash
-		};
-
-		// The underside meets the edge of the cloth. Leave the shoulder open into the chest.
-		if (over) {
-			const horizontal = x - shoulderX;
-			// Turn the shoulder over the width of one foreleg as the paw comes across her chest.
-			const foreleg = 32;
-			const fold = Math.min(1, Math.max(0, -horizontal / foreleg));
-			// While the paw hops, bend at the wrist instead of turning the arm inside out.
-			const wrist = Math.max(y, Math.min(y + 14, table, table + foreleg - Math.abs(horizontal)));
-			const slope = Math.atan2(Math.max(8, wrist - table + 20), horizontal);
-			const across = Math.cos(slope);
-			const down = Math.sin(slope);
-			const radius = Math.min(13, length * 0.45, 18 + y - wrist);
-			const outerX = x + radius * down;
-			const outerY = wrist - radius * across;
-			const width = Math.min(18, length * 0.6);
-			const root = shoulderX - width + 32 * sideways;
-			const top = table - 11 - width / 3 - 4 * sideways;
-			const crest = shoulderX + 3 + 16 * sideways + 14 * fold;
-			const elbow = top + 10 * fold;
-			const crease = table - Math.min(5, 16 * fold);
-			return {
-				...limb,
-				stripes: `${transform} translate(${length * 0.6} ${-5 - 4 * sideways - 6 * fold})`,
-				outline: `M${shoulderX - 12 + 24 * fold} ${top + 8 - 12 * fold}
-				 Q${crest - 10 + 10 * fold} ${top + 3 * fold} ${crest} ${elbow}
-				 C${crest + 23 * (1 - fold)} ${elbow + 19 * fold} ${outerX - horizontal * 0.36 + 6 * down} ${outerY - length * 0.36 * down + 8 * fold} ${outerX} ${outerY}
-				 l${-2 * radius * down} ${2 * radius * across}
-				 Q${root + 0.45 * horizontal} ${crease + (wrist - table) * 0.36 + 14 * sideways} ${root} ${crease}`
-			};
-		}
-
-		// Keep the crease below the jaw. Trace the inside to the wrist, then
-		// follow the outside all the way down her side to the table.
-		const up = -Math.sin(direction);
-		const out = Math.cos(direction);
-		const wristX = x - 13 * up;
-		const wristY = y - 13 * out;
-		const flank = shoulderX + 21 + 18 * stretch;
-		const inner = shoulderX - 15;
-		const hollow = 113 + headY + side * angle * 0.57 + 18 * stretch + 10 * sideways;
-		const forearm = length * 0.4;
-		return {
-			...limb,
-			stripes: `${transform} translate(${length * 0.6} ${1 - sideways * 9})`,
-			outline: `M${inner} ${hollow}
-				C${inner + 12 * out + 9 * up} ${hollow - 7} ${wristX - forearm * out} ${wristY + forearm * up - 10 * sideways} ${wristX} ${wristY}
-				l${26 * up} ${26 * out}
-				C${x + 22 * up - forearm * out} ${y + 13 * out + forearm * up} ${flank} ${table - 33 * stretch} ${shoulderX + 15} 125`
+			height: 1 - 0.08 * strike.pressure - 0.1 * squash,
+			stripes: `${transform} translate(${length * 0.6} ${blend(-5 - bend * 0.65, 1 - sideways * 9)})`,
+			outline: `M${shoulder(start, elbow - 2 * back - 8 * size * outward)}
+				C${shoulder(start - back * inward * 0.8 - elbowStart * 0.4 * outward, elbow - 2 * back)}
+				 ${shoulder(start - elbowStart * 0.45 - back, elbow)}
+				 ${shoulder(Math.max(0, start), elbow)}
+				C${point(length * 0.34, elbow + bend * 0.55, -15 + 12 * across - 9 * down, hollow - 7)}
+				 ${curveX + wrist * down + bowX} ${curveY - wrist * across - bowY - 10 * raised * sideways}
+				 ${wristX} ${wristY}
+				l${-2 * wrist * down} ${2 * wrist * across}
+				C${curveX - (wrist + 9 * raised) * down + bowX} ${curveY + wrist * across - bowY}
+				 ${point(end * 0.7 + length * 0.33, -elbow + bend * 0.55 - 9 * size * up, 21 + 18 * stretch, table - 33 * stretch)}
+				 ${point(end, -crease, 15, 125)}`
 		};
 	}
 
@@ -295,6 +299,11 @@ motion she keeps both paws on the table and watches the dish.
 			<ellipse cx="142" cy="72" rx="17.25" ry="21.25" />
 		</clipPath>
 		<clipPath id={clip}><rect x="-140" y="-96" width="520" height={table + 96} /></clipPath>
+		{#each legs as leg (leg.pawId)}
+			<clipPath id="{clip}-cloth-{leg.pawId}">
+				<rect x="-140" y="-96" width="520" height={table + 96 + leg.clearance} />
+			</clipPath>
+		{/each}
 	</defs>
 	<g clip-path="url(#{clip})">
 		<path
@@ -389,7 +398,7 @@ motion she keeps both paws on the table and watches the dish.
 			{#if leg.extension}
 				<g
 					transform={leg.pawId === paws[0] ? mirror : undefined}
-					clip-path={leg.over ? undefined : `url(#${clip})`}
+					clip-path="url(#{clip}-cloth-{leg.pawId})"
 				>
 					{#if leg.over}
 						<ellipse
