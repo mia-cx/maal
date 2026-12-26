@@ -141,27 +141,27 @@ motion she keeps both paws on the table and watches the dish.
 		const size = Math.min(1, length / 28);
 		// Rotate the folded arm's control points with the wrist. The raised
 		// shoulder follows her jaw instead, so blend in drawing coordinates.
-		const point = (along: number, offset: number, highX: number, highY: number) => {
+		const point = (along: number, offset: number, highX: number, highY: number, shiftY = 0) => {
 			const px = shoulderX + blend(along * across + offset * down, highX);
-			const py = blend(shoulderY + along * down - offset * across, highY);
+			const py = blend(shoulderY + along * down - offset * across + shiftY, highY);
 			return `${px} ${py}`;
 		};
 		const inward = Math.max(0, -across);
 		const outward = Math.max(0, across);
 		const up = Math.max(0, -down);
-		const fold = fraction(down - 1.4 * across);
+		const below = Math.max(0, down);
+		const fold = fraction(below - 1.4 * across);
 		const elbow = 16 * size;
 		const wrist = 13 * size;
 		const bend = size * (10 * inward - 8 * up + 4 * outward);
 		const back = elbow * fold;
 		const start = size * (7 * up - 7 * fold - 13 * outward);
 		// Close the shoulder as the foreleg lies horizontally under the chin.
-		const tuck = fraction(inward * 1.6 - 2.5 * Math.abs(down));
+		const tuck = fraction(inward * 1.6 - 2.5 * below);
 		const open = size * (16 * inward - 11 * up - 14 * outward * down);
 		const end = open + (start + size - open) * tuck;
 		const crease =
-			elbow -
-			size * ((8 + 4 * strike.front) * outward ** 2 + 12 * inward * Math.max(0, down) * (1 - tuck));
+			elbow - size * ((8 + 4 * strike.front) * outward ** 2 + 12 * inward * below * (1 - tuck));
 		const hollow = 113 + headY + side * angle * 0.57 + 18 * stretch + 10 * sideways;
 		const wristX = x + wrist * down;
 		const wristY = y - wrist * across;
@@ -170,12 +170,37 @@ motion she keeps both paws on the table and watches the dish.
 		const bowX = bend * down * (1 - raised);
 		const bowY = bend * across * (1 - raised);
 		const elbowStart = Math.min(0, start);
-		const shoulder = (along: number, offset: number) => point(along, offset, -15, hollow);
+
+		// Keep the folded shoulder against the sloping jaw. Once the paw turns
+		// inward and up, trace the elbow from the outside so the seam stays below the cloth.
+		const edge = 2 * back - elbow;
+		const base = -edge - 8 * size * outward * fraction(outward * 2 - up);
+		const rootX = start * across + base * down;
+		const jaw = 109 + headY + side * angle * 0.75 - rootX * 0.25;
+		const gap = jaw - (shoulderY + start * down - base * across);
+		const adjust = gap * fold * fraction(4 * size) * fraction(4 * down);
+		const roll = up > 0 && inward > 0;
+		const inner = (along: number, offset: number, dy = 0) => point(along, offset, -15, hollow, dy);
+		const outer = (along: number, offset: number, dy = 0) => point(along, offset, 15, 125, dy);
+		const tip = -size - (1 - fold) * Math.min(16, length);
+		const inside = inner(Math.max(0, start), elbow);
+		const outside = outer(end, -crease, adjust * tuck);
+		const from = roll
+			? inside
+			: `${inner(start, base, adjust)}
+			C${inner(start - back * inward * 0.8 - elbowStart * 0.4 * outward, -edge, adjust)}
+			 ${inner(start - elbowStart * 0.45 - back, elbow)} ${inside}`;
+		const to = roll
+			? `${outside}
+			C${outer(end - back * (0.9 + 0.2 * up), -crease)}
+			 ${outer(tip - 1.2 * back, edge)} ${outer(tip, edge)}`
+			: outside;
+		const clearance = strike.front * fraction(1 + (y - table) / 10);
 		return {
 			x,
 			y,
 			over,
-			clearance: Math.max(0, strike.y) + strike.front * (28 + Math.max(0, dy)),
+			clearance: Math.max(0, strike.y) + clearance * (28 + Math.max(0, dy)),
 			length,
 			pawId: strike.paw,
 			extension: strike.extension,
@@ -185,17 +210,14 @@ motion she keeps both paws on the table and watches the dish.
 			width: 1 + (over ? 0.05 * strike.pressure : strike.extension * 0.1) + 0.09 * squash,
 			height: 1 - 0.08 * strike.pressure - 0.1 * squash,
 			stripes: `${transform} translate(${length * 0.6} ${blend(-5 - bend * 0.65, 1 - sideways * 9)})`,
-			outline: `M${shoulder(start, elbow - 2 * back - 8 * size * outward)}
-				C${shoulder(start - back * inward * 0.8 - elbowStart * 0.4 * outward, elbow - 2 * back)}
-				 ${shoulder(start - elbowStart * 0.45 - back, elbow)}
-				 ${shoulder(Math.max(0, start), elbow)}
+			outline: `M${from}
 				C${point(length * 0.34, elbow + bend * 0.55, -15 + 12 * across - 9 * down, hollow - 7)}
 				 ${curveX + wrist * down + bowX} ${curveY - wrist * across - bowY - 10 * raised * sideways}
 				 ${wristX} ${wristY}
 				l${-2 * wrist * down} ${2 * wrist * across}
 				C${curveX - (wrist + 9 * raised) * down + bowX} ${curveY + wrist * across - bowY}
 				 ${point(end * 0.7 + length * 0.33, -elbow + bend * 0.55 - 9 * size * up, 21 + 18 * stretch, table - 33 * stretch)}
-				 ${point(end, -crease, 15, 125)}`
+				 ${to}`
 		};
 	}
 
