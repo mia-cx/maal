@@ -147,24 +147,31 @@ motion she keeps both paws on the table and watches the dish.
 		// The underside meets the edge of the cloth. Leave the shoulder open into the chest.
 		if (over) {
 			const horizontal = x - shoulderX;
-			const slope = Math.atan2(y - table + 20, horizontal);
+			// Turn the shoulder over the width of one foreleg as the paw comes across her chest.
+			const foreleg = 32;
+			const fold = Math.min(1, Math.max(0, -horizontal / foreleg));
+			// While the paw hops, bend at the wrist instead of turning the arm inside out.
+			const wrist = Math.max(y, Math.min(y + 14, table, table + foreleg - Math.abs(horizontal)));
+			const slope = Math.atan2(Math.max(8, wrist - table + 20), horizontal);
 			const across = Math.cos(slope);
 			const down = Math.sin(slope);
-			const outerX = x + 13 * down;
-			const outerY = y - 13 * across;
+			const radius = Math.min(13, length * 0.45, 18 + y - wrist);
+			const outerX = x + radius * down;
+			const outerY = wrist - radius * across;
 			const width = Math.min(18, length * 0.6);
 			const root = shoulderX - width + 32 * sideways;
 			const top = table - 11 - width / 3 - 4 * sideways;
-			const inward = Math.max(0, -across);
-			const crest = shoulderX + 3 + 16 * sideways;
+			const crest = shoulderX + 3 + 16 * sideways + 14 * fold;
+			const elbow = top + 10 * fold;
+			const crease = table - Math.min(5, 16 * fold);
 			return {
 				...limb,
-				stripes: `${transform} translate(${length * 0.6} ${-5 - 4 * sideways})`,
-				outline: `M${shoulderX - 12} ${top + 8}
-				 Q${crest - 10} ${top} ${crest} ${top}
-				 C${crest + 23 + 9 * inward} ${top} ${outerX - horizontal * 0.36 + 6 * down} ${outerY - length * 0.36 * down + 20 * inward} ${outerX} ${outerY}
-				 l${-26 * down} ${26 * across}
-				 Q${root + 0.45 * horizontal} ${table + (y - table) * 0.36 + 14 * sideways - 12 * inward} ${root} ${table}`
+				stripes: `${transform} translate(${length * 0.6} ${-5 - 4 * sideways - 6 * fold})`,
+				outline: `M${shoulderX - 12 + 24 * fold} ${top + 8 - 12 * fold}
+				 Q${crest - 10 + 10 * fold} ${top + 3 * fold} ${crest} ${elbow}
+				 C${crest + 23 * (1 - fold)} ${elbow + 19 * fold} ${outerX - horizontal * 0.36 + 6 * down} ${outerY - length * 0.36 * down + 8 * fold} ${outerX} ${outerY}
+				 l${-2 * radius * down} ${2 * radius * across}
+				 Q${root + 0.45 * horizontal} ${crease + (wrist - table) * 0.36 + 14 * sideways} ${root} ${crease}`
 			};
 		}
 
