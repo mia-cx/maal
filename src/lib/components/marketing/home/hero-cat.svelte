@@ -133,9 +133,15 @@ motion she keeps both paws on the table and watches the dish.
 		const fold = fraction((chest - x - 10) / 20) * fraction((y - 60) / 24);
 		const shoulderX = chest + 6 * fold - 3 * raised;
 		const horizontal = x - shoulderX;
-		// Follow the rising jaw on a quick reversal, keeping the folded elbow over the cloth.
+		// Trace the inner arm up to the jaw as the paw folds in or reaches down.
+		const trace = Math.max(fold, fraction((y - table) / 22));
 		const tuck = Math.min(11, Math.max(6, -headY - 5));
-		const shoulderY = table - 4 - 16 * raised - tuck * fold;
+		// Lift the elbow clear of the cloth before the wrist leaves it.
+		const contact = fraction((y - (table - 16)) / 4);
+		const shoulderY = Math.min(
+			table - 4 - tuck * trace,
+			Math.max(table - 19, y - 9 + 10 * fold * contact)
+		);
 		const length = Math.hypot(horizontal, y - shoulderY);
 		const direction = Math.atan2(y - shoulderY, horizontal);
 		const transform = `translate(${shoulderX} ${shoulderY}) rotate(${(direction * 180) / Math.PI})`;
@@ -145,8 +151,8 @@ motion she keeps both paws on the table and watches the dish.
 		const elbow = 16 * size;
 		const wrist = 13 * size;
 		// Both sides follow the same bend so a turn of the wrist can't pinch the arm.
-		const bend =
-			size * (5 * Math.max(0, -across) + 8 * Math.min(0, down) + 4 * Math.max(0, across));
+		const inward = Math.max(0, -across) * contact;
+		const bend = size * (5 * inward + 8 * Math.min(0, down) + 4 * Math.max(0, across));
 		const point = (along: number, offset: number) =>
 			`${shoulderX + along * across + offset * down} ${shoulderY + along * down - offset * across}`;
 		const forearm = length * 0.6;
@@ -157,7 +163,7 @@ motion she keeps both paws on the table and watches the dish.
 			length,
 			pawId: strike.paw,
 			side,
-			fold,
+			trace,
 			extension: strike.extension,
 			pressure: strike.pressure,
 			pads: over ? 0 : fraction((-strike.wrist - 65) / 45),
@@ -165,11 +171,10 @@ motion she keeps both paws on the table and watches the dish.
 			width: 1 + (over ? 0.05 * strike.pressure : strike.extension * 0.1) + 0.09 * squash,
 			height: 1 - 0.08 * strike.pressure - 0.1 * squash,
 			stripes: `${transform} translate(${forearm} ${-5 - bend * 0.5})`,
-			outline: `M${point(0, elbow)}
-				C${point(length / 3, elbow)} ${point(forearm, wrist + bend)} ${point(length, wrist)}
-				l${-2 * wrist * down} ${2 * wrist * across}
+			outline: `M${x} ${y}L${point(length, -wrist)}
 				C${point(forearm, -wrist + bend)} ${point(length / 3, -elbow)} ${point(0, -elbow)}
-				A${elbow} ${elbow} 0 0 1 ${point(0, elbow)}Z`
+				A${elbow} ${elbow} 0 0 1 ${point(0, elbow)}
+				C${point(length / 3, elbow)} ${point(forearm, wrist + bend)} ${point(length, wrist)}Z`
 		};
 	}
 
@@ -274,7 +279,7 @@ motion she keeps both paws on the table and watches the dish.
 		</clipPath>
 		<clipPath id={clip}><rect x="-140" y="-96" width="520" height={table + 96} /></clipPath>
 		<!-- Always ink the arm over the face, beyond the flank and below the table.
-		     Over the chest the same outline fades in as the elbow folds. -->
+		     On the chest the solid line grows from the wrist around the folding elbow. -->
 		{#each legs as leg (leg.pawId)}
 			<clipPath id="{clip}-seam-{leg.pawId}" transform={leg.side < 0 ? mirror : undefined}>
 				<path d="M-200 -180V300H500V-180Z {body}" transform="translate({-leg.side * 2} 0) {lean}" />
@@ -382,7 +387,13 @@ motion she keeps both paws on the table and watches the dish.
 							opacity={0.2 * leg.pressure}
 						/>
 					{/if}
-					<path d={leg.outline} fill="var(--fur)" stroke-opacity={leg.fold} />
+					<path
+						d={leg.outline}
+						fill="var(--fur)"
+						pathLength="1"
+						stroke-dasharray="{leg.trace} {1 - leg.trace}"
+						stroke-dashoffset={leg.trace / 2}
+					/>
 					<path d={leg.outline} clip-path="url(#{clip}-seam-{leg.pawId})" />
 					{#if leg.length > 35}
 						<path
