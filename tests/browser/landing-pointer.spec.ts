@@ -3,9 +3,10 @@ import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import LandingPage from '../../src/routes/(public)/+page.svelte';
 
-test('the far foreleg stays solid under the chin when both paws meet above the cloth', async () => {
+async function catchAboveCloth(x: number) {
 	await render(LandingPage, { data: { prices: [] } });
 	const cat = document.querySelector<SVGSVGElement>('svg.cat')!;
+	cat.scrollIntoView({ block: 'center', behavior: 'instant' });
 	const box = cat.getBoundingClientRect();
 	const unit = box.width / 240;
 	await expect
@@ -14,13 +15,35 @@ test('the far foreleg stays solid under the chin when both paws meet above the c
 				new PointerEvent('pointerdown', {
 					bubbles: true,
 					pointerType: 'touch',
-					clientX: box.left + 165 * unit,
+					clientX: box.left + x * unit,
 					clientY: box.top + 113 * unit
 				})
 			);
 			return document.querySelectorAll('.forelegs path[fill="var(--fur)"]').length;
 		})
 		.toBe(2);
+	return { box, unit };
+}
+
+test('both elbows rest on the cloth when the paws hang over the edge', async () => {
+	const { box, unit } = await catchAboveCloth(125);
+	// Hit-test painted elbows. The SVG bounds include parts hidden by a clip.
+	await expect
+		.poll(() => {
+			const arms = [
+				...document.querySelectorAll<SVGPathElement>('.forelegs path[fill="var(--fur)"]')
+			];
+			for (const arm of arms) arm.style.pointerEvents = 'all';
+			return [71, 167].every((x) => {
+				const stack = document.elementsFromPoint(box.left + x * unit, box.top + 124 * unit);
+				return arms.some((arm) => stack.includes(arm));
+			});
+		})
+		.toBe(true);
+});
+
+test('the far foreleg stays solid under the chin when both paws meet above the cloth', async () => {
+	const { box, unit } = await catchAboveCloth(165);
 	// The left paw crosses her chest and lands on the other paw a beat later.
 	const paw = document.querySelector<SVGPathElement>(
 		'.forelegs [transform*="scale(-1"] path[fill="#fff"]'
