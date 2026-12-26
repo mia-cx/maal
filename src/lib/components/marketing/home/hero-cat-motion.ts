@@ -27,7 +27,7 @@ const resting = {
 	squash: 0
 };
 const wait = (min: number, max: number) => min + Math.random() * (max - min);
-const distance = (a: typeof resting | Target, b: Target) => Math.hypot(a.x - b.x, a.y - b.y);
+const distance = (a: Target, b: Target) => Math.hypot(a.x - b.x, a.y - b.y);
 
 function effort({ x, y, extension, pull, recoil }: typeof resting) {
 	const stretch = Math.max(0, -y / upReach);
@@ -135,9 +135,6 @@ export function createPlay() {
 		},
 		get sleepy() {
 			return arms[lead].sleepy;
-		},
-		get underPaw() {
-			return arms.some((arm) => arm.underPaw);
 		},
 		get moving() {
 			return arms.some((arm) => arm.moving);
@@ -347,12 +344,6 @@ function createPaw(paw: number) {
 		step,
 		get sleepy() {
 			return slow;
-		},
-		get underPaw() {
-			if (!pointer || pointer.touch || !pose.pressure || missed()) return false;
-			return (
-				phase === 'hold' || (phase === 'reach' && lastFrame > started && distance(pose, goal) < 12)
-			);
 		},
 		get moving() {
 			if (phase === 'hold')

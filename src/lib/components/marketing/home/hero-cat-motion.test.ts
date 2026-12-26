@@ -121,7 +121,6 @@ it('lets the other paw bat in the air as the first one leaves the table', () => 
 	const cat = createPlay();
 	cat.aim(185, 140, 0);
 	for (let ms = 0; ms < 300; ms += 10) cat.step(ms);
-	expect(cat.underPaw).toBe(true);
 	cat.aim(43, 78, 300);
 	for (let ms = 300; ms < 500; ms += 10) cat.step(ms);
 	expect(cat.step(500)).toMatchObject({ paw: 71, over: false });
@@ -147,12 +146,11 @@ it('hovers short of the tip, bats at it, then loses interest until it moves', ()
 	expect(cat.moving).toBe(true);
 });
 
-it('holds a phone tap briefly without hiding a cursor', () => {
+it('holds a phone tap briefly', () => {
 	const cat = createPlay();
 	cat.aim(50, 142, 0, true);
 	for (let ms = 0; ms < 700; ms += 10) cat.step(ms);
 	expect(cat.step(700).pressure).toBe(1);
-	expect(cat.underPaw).toBe(false);
 	for (let ms = 710; ms < 1200; ms += 10) cat.step(ms);
 	expect(cat.step(1200).extension).toBe(0);
 	expect(cat.moving).toBe(false);
@@ -169,24 +167,6 @@ it('hops to a second tap immediately and gives it a fresh hold', () => {
 	expect(cat.step(1110)).toMatchObject({ x: -7, y: 21, pressure: 1 });
 	cat.step(1160);
 	expect(cat.step(1400).extension).toBe(0);
-});
-
-it('immediately frees the pointer when it slips out, then pins it again', () => {
-	const cat = createPlay();
-	expect(cat.underPaw).toBe(false);
-	cat.aim(185, 140, 0);
-	for (let ms = 0; ms < 300; ms += 10) cat.step(ms);
-	cat.aim(145, 140, 300);
-	expect(cat.underPaw).toBe(false);
-	for (let ms = 300; ms < 600; ms += 10) cat.step(ms);
-	expect(cat.underPaw).toBe(true);
-	cat.aim(162, 85, 600);
-	cat.step(600);
-	expect(cat.underPaw).toBe(false);
-	for (let ms = 610; ms <= 900; ms += 10) cat.step(ms);
-	expect(cat.underPaw).toBe(true);
-	cat.aim(400, 85, 900);
-	expect(cat.underPaw).toBe(false);
 });
 
 it('can bat above her ears without hitting the button', () => {
@@ -210,15 +190,12 @@ it('centres either paw on the body of the arrow even after a one-pixel nudge', (
 		cat.aim(x, 149, 0);
 		for (let ms = 0; ms < 300; ms += 10) cat.step(ms);
 		cat.aim(400, 149, 300);
-		expect(cat.underPaw).toBe(false);
 		for (let ms = 300; ms < 650; ms += 10) cat.step(ms);
 		cat.aim(x, 149, 650);
 		for (let ms = 650; ms < 1100; ms += 10) cat.step(ms);
 		cat.aim(x, 149 - scale, 1100);
-		expect(cat.underPaw).toBe(false);
 		for (let ms = 1100; ms < 1400; ms += 10) cat.step(ms);
 		const pose = cat.step(1400);
-		expect(cat.underPaw).toBe(true);
 		expect(pose).toMatchObject({ paw, pressure: 1 });
 		expect(pose.y).toBeCloseTo(29.4);
 		const [dx, dy] = pawOffset(pose, scale);

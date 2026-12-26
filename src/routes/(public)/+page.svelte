@@ -91,6 +91,7 @@
 <PublicHead {title} {description} {canonical} {alternates} {structuredData} />
 
 <div class="home" class:carrying {@attach animateCursors}>
+	<div data-cat-pointer aria-hidden="true"></div>
 	<SiteHeader pricingHref="#pricing" />
 
 	<main>
@@ -191,6 +192,18 @@
 		}
 	}
 
+	/* Above the header (50) and carried plate (80), below the cat's forelegs (82). */
+	[data-cat-pointer] {
+		display: none;
+		position: fixed;
+		z-index: 81;
+		top: -28px;
+		left: -28px;
+		width: 56px;
+		height: 56px;
+		background: var(--sprite);
+		pointer-events: none;
+	}
 	@media (hover: hover) and (pointer: fine) and (prefers-contrast: no-preference) and (forced-colors: none) {
 		.home {
 			--pose: arrow;
@@ -201,23 +214,19 @@
 				:is(a[href], button, [role='button'], .choice label, .serve):not(
 					:disabled,
 					[aria-disabled='true'],
-					[data-meal-card-id]
+					[data-meal-card-id],
+					[data-meal-card-id] > button:empty
 				)
 			) {
 			--pose: point;
 			cursor: var(--point, pointer);
 		}
-		/* The cat and the board set these two themselves. A rule that looks for them with `:has()` makes
-		   the browser style the whole page again for every step of the cat. */
-		.home :global(.hero[data-under-paw]),
-		.home :global(.hero[data-under-paw] *) {
-			--draw-pointer: inline;
-			cursor: none !important;
-		}
 		.home .board :global(.cursor-grab) {
 			cursor: inherit;
 		}
-		.home .board :global([data-meal-card-id]) {
+		/* The empty button covers the meal. The check-in button keeps its pointing hand. */
+		.home .board :global([data-meal-card-id]),
+		.home .board :global([data-meal-card-id] > button:empty) {
 			--pose: grab;
 			cursor: var(--grab, grab);
 		}
@@ -226,6 +235,16 @@
 		}
 		.home .board :global([data-meal-card-id]:active) {
 			cursor: var(--grip, grabbing);
+		}
+		.home:global([data-drawn]) [data-cat-pointer] {
+			display: block;
+		}
+		.home:global([data-drawn]) :global(.forelegs) {
+			z-index: 82;
+		}
+		.home:global([data-drawn]),
+		.home:global([data-drawn]) :global(*) {
+			cursor: none !important;
 		}
 	}
 

@@ -14,14 +14,12 @@ motion she keeps both paws on the table and watches the dish.
 	const clip = $props.id();
 	let play = createPlay();
 	let drawing: SVGSVGElement;
-	let pointer: SVGForeignObjectElement;
+	let bounds: ReturnType<typeof measure> | undefined;
 	let cursorScale = trackCursorScale();
 	let unit = $state(0);
-	let button: HTMLAnchorElement;
 	let look = $state(rest);
 	let strike = $state.raw(play.step(0));
 	let other = $state.raw(play.other);
-	let underPaw = $state(false);
 	let lids = $state(0);
 	let frame = 0;
 	let timer: ReturnType<typeof setTimeout>;
@@ -69,25 +67,16 @@ motion she keeps both paws on the table and watches the dish.
 	const mirror = 'translate(238 0) scale(-1 1)';
 
 	$effect(() => {
-		button = drawing.closest('.hero')!.querySelector('a')!;
 		const observer = new IntersectionObserver(([entry]) => (visible = entry.isIntersecting));
 		observer.observe(drawing);
 		hidden = document.hidden;
-		const raw = (event: Event) => {
-			if (event instanceof PointerEvent && event.pointerType !== 'touch' && awake) locate(event);
-		};
-		window.addEventListener('pointerrawupdate', raw);
+		const resize = new ResizeObserver(() => (bounds = undefined));
+		resize.observe(drawing.closest('.hero')!);
+		resize.observe(drawing);
 		return () => {
 			observer.disconnect();
-			window.removeEventListener('pointerrawupdate', raw);
+			resize.disconnect();
 		};
-	});
-
-	// Only swap the pointer for the copy behind her paws during contact.
-	$effect(() => {
-		const hero = drawing.closest('.hero')!;
-		hero.toggleAttribute('data-under-paw', underPaw);
-		return () => hero.removeAttribute('data-under-paw');
 	});
 
 	function blink(sleepy: boolean) {
@@ -105,7 +94,6 @@ motion she keeps both paws on the table and watches the dish.
 		const now = performance.now();
 		strike = play.step(now);
 		other = play.other;
-		underPaw = play.underPaw;
 		if (play.sleepy && !blinkAt) blink(true);
 		if (blinkAt) {
 			const ms = now - blinkAt;
@@ -200,48 +188,41 @@ motion she keeps both paws on the table and watches the dish.
 		};
 	}
 
-	function locate(event: PointerEvent) {
-		const { clientX, clientY } = event;
+	function measure() {
 		const box = drawing.getBoundingClientRect();
+		const button = drawing.closest('.hero')!.querySelector('a')!;
 		const scale = drawing.viewBox.baseVal.width / box.width;
+		const clearance = (box.top - button.getBoundingClientRect().bottom - 6) * scale;
 		// The browser paints the SVG at a whole device pixel, even for a fractional layout box.
-		const x = (clientX - Math.round(box.left * devicePixelRatio) / devicePixelRatio) * scale;
-		const y = (clientY - Math.round(box.top * devicePixelRatio) / devicePixelRatio) * scale;
-		const pixel = scale * cursorScale(event);
-		pointer.setAttribute('transform', `translate(${x} ${y}) scale(${pixel})`);
-		return { x, y, scale, pixel, top: box.top };
+		return {
+			left: Math.round(box.left * devicePixelRatio) / devicePixelRatio,
+			top: Math.round(box.top * devicePixelRatio) / devicePixelRatio,
+			width: document.documentElement.clientWidth,
+			height: Math.min(upReach, table + clearance - 22),
+			scale
+		};
 	}
 
 	function follow(event: PointerEvent) {
 		const touch = event.pointerType === 'touch';
 		if (!awake || (touch && event.type === 'pointermove')) return;
-		const { x, y, scale, pixel, top } = locate(event);
-		unit = touch ? 0 : pixel;
+		const { left, top, width, height, scale } = (bounds ??= measure());
+		const x = (event.clientX - left) * scale;
+		const y = (event.clientY - top) * scale;
+		unit = touch ? 0 : scale * cursorScale(event);
 		const dx = x - eyes.x;
 		const dy = y - eyes.y;
 		const distance = Math.max(72, Math.hypot(dx, dy));
 		look = { x: (dx / distance) * 7.5, y: (dy / distance) * 8 };
 		lastMove = performance.now();
-		const clearance = (top - button.getBoundingClientRect().bottom - 6) * scale;
 		// Keep the paw and its offset inside the viewport.
 		const edge = 32 / scale;
-		const safeX = Math.max(
-			edge,
-			Math.min(document.documentElement.clientWidth - edge, event.clientX)
-		);
+		const safeX = Math.max(edge, Math.min(width - edge, event.clientX));
 		const control =
 			event.target instanceof Element &&
 			event.target.closest('a,button,input,label,[role="button"]');
 		if (!touch && (control || safeX !== event.clientX)) play.release(lastMove);
-		else
-			play.aim(
-				x + (safeX - event.clientX) * scale,
-				y,
-				lastMove,
-				touch,
-				Math.min(upReach, table + clearance - 22)
-			);
-		underPaw = play.underPaw;
+		else play.aim(x + (safeX - event.clientX) * scale, y, lastMove, touch, height);
 		if (play.moving) {
 			clearTimeout(timer);
 			wake();
@@ -257,7 +238,7 @@ motion she keeps both paws on the table and watches the dish.
 		play = createPlay();
 		strike = play.step(0);
 		other = play.other;
-		underPaw = false;
+		bounds = undefined;
 		if (prefersReducedMotion.current) look = rest;
 	}
 
@@ -376,9 +357,17 @@ motion she keeps both paws on the table and watches the dish.
 			</g>
 		</g>
 	</g>
-	<foreignObject bind:this={pointer} class="cursor" x="-28" y="-28" width="56" height="56">
-		<div data-cat-pointer></div>
-	</foreignObject>
+</svg>
+<svg
+	class="forelegs"
+	viewBox="0 0 240 140"
+	fill="none"
+	stroke="var(--ink)"
+	stroke-width="4"
+	stroke-linecap="round"
+	stroke-linejoin="round"
+	aria-hidden="true"
+>
 	{#each legs as leg (leg.pawId)}
 		{#if leg.extension}
 			<g
@@ -430,7 +419,8 @@ motion she keeps both paws on the table and watches the dish.
 </svg>
 
 <style>
-	.cat {
+	.cat,
+	.forelegs {
 		overflow: visible;
 		--ink: #26221f;
 		--fur: var(--brand-salmon);
@@ -440,13 +430,14 @@ motion she keeps both paws on the table and watches the dish.
 	.whiskers {
 		stroke: var(--foreground);
 	}
-	.cursor {
-		display: var(--draw-pointer, none);
+	.cat {
+		position: relative;
+		z-index: 1;
 	}
-	[data-cat-pointer] {
-		width: 100%;
-		height: 100%;
-		background: var(--sprite);
+	.forelegs {
+		position: absolute;
+		inset: 0;
+		z-index: 2;
 	}
 	.pupils {
 		transform: translate(var(--x), var(--y));
