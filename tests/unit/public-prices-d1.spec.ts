@@ -63,9 +63,13 @@ const pass = (minutes: number) => vi.setSystemTime(Date.now() + minutes * 60_000
 test('no visitor waits for Stripe once it answered, also in a new instance while Stripe is down', async () => {
 	const first = await startInstance();
 	stripe.mockRejectedValueOnce(new TypeError('network down'));
+	expect(await Promise.all([first.visit(), first.visit()])).toEqual([502, 502]);
 	expect(await first.visit()).toBe(502);
+	expect(stripe).toHaveBeenCalledTimes(1);
+
+	pass(1);
 	stripe.mockImplementationOnce(answerWith(450));
-	expect(await first.visit()).toEqual([450]);
+	expect(await Promise.all([first.visit(), first.visit()])).toEqual([[450], [450]]);
 
 	pass(60 * 24);
 	stripe.mockRejectedValue(new TypeError('network down'));

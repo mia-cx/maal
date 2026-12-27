@@ -31,6 +31,7 @@ const decodePrices = Schema.decodeUnknownSync(Schema.NonEmptyArray(BillingPriceS
 /** Kept per Worker instance. The database has them for an instance that just started. */
 let known: KnownPrices | null = null;
 let askAgainAt = 0;
+let asking: Promise<readonly BillingPrice[]> | null = null;
 
 const isFresh = ({ refreshedAt }: KnownPrices): boolean => Date.now() - refreshedAt < FRESH_MS;
 
@@ -72,6 +73,24 @@ const askStripe = async (
 	return prices;
 };
 
+/**
+ * What Stripe says while there are no prices yet. Everyone who comes at the same time shares one
+ * question, and an error or an empty answer counts for everyone until it is time to ask again.
+ */
+const firstAnswer = (
+	env: Env | undefined,
+	productId: string,
+	ctx: Pick<ExecutionContext, 'waitUntil'> | undefined
+): Promise<readonly BillingPrice[]> => {
+	if (!asking || Date.now() >= askAgainAt) {
+		askAgainAt = Date.now() + ASK_AGAIN_MS;
+		asking = askStripe(env, productId);
+		// The others still wait for it when the visitor who asked leaves.
+		ctx?.waitUntil(asking.catch(() => {}));
+	}
+	return asking;
+};
+
 /** Another instance may have asked Stripe already. */
 const refresh = async (env: Env | undefined, productId: string): Promise<void> => {
 	const stored = await readStored(env, productId);
@@ -87,8 +106,12 @@ export const GET: RequestHandler = async ({ platform }) => {
 	const env = platform?.env;
 	try {
 		const productId = stripeProductId(env);
-		known ??= await readStored(env, productId);
-		if (!known) return json(await askStripe(env, productId));
+		if (!known) {
+			const stored = await readStored(env, productId);
+			// Someone else's answer can be here by now, and it is newer.
+			known ??= stored;
+		}
+		if (!known) return json(await firstAnswer(env, productId, platform?.ctx));
 		if (!isFresh(known) && Date.now() >= askAgainAt) {
 			askAgainAt = Date.now() + ASK_AGAIN_MS;
 			platform?.ctx.waitUntil(
