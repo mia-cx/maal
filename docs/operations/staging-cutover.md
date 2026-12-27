@@ -68,7 +68,8 @@ evidence. The committed `wrangler.jsonc` must keep these contracts:
 - rate-limit bindings: `RECIPE_URL_RATE_LIMIT`, `MCP_CONNECT_RATE_LIMIT`, `MCP_TOKEN_RATE_LIMIT`
 - cron: `17 3 * * *` (03:17 UTC)
 - assets directory: `.svelte-kit/cloudflare`
-- observability enabled, logs at `1`, traces at `0.01`
+- observability enabled, logs at `1` without invocation logs, traces at `0.01`. Invocation logs would keep an MCP
+  key sent in a header with an unusual name. The Worker's Metrics page shows the request and error rates.
 - staging-only non-secret var: `MAAL_PROOF_TELEMETRY=staging-only` (omit it from production)
 
 Confirm the config matches the candidate commit and inspect the resolved staging configuration without
