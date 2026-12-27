@@ -32,16 +32,13 @@
 </script>
 
 <div class="grid gap-1.5">
-	<label
-		for={`${id}-value`}
-		id={`${id}-label`}
-		class={labelHidden ? 'sr-only' : 'text-sm font-semibold'}
-	>
-		{label}
-	</label>
+	{#if !labelHidden}
+		<label for={`${id}-value`} id={`${id}-label`} class="text-sm font-semibold">{label}</label>
+	{/if}
 	<div class="flex flex-wrap items-center gap-2">
 		<Input
 			id={`${id}-value`}
+			aria-label={labelHidden ? label : undefined}
 			readonly
 			{value}
 			class="min-w-0 flex-[1_1_12rem] font-mono text-[length:min(0.875rem,4.5vw)]"
@@ -50,7 +47,7 @@
 		<Button
 			id={`${id}-copy`}
 			variant="secondary"
-			aria-labelledby={`${id}-copy ${id}-label`}
+			aria-labelledby={`${id}-copy ${id}-${labelHidden ? 'value' : 'label'}`}
 			onclick={copy}
 		>
 			<span class="grid *:col-start-1 *:row-start-1">
