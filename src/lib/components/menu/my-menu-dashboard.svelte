@@ -16,7 +16,7 @@
 	import { toggleMenuSelection } from '$lib/menu/menu-selection';
 	import type { PictureChoice, RecipeMenuItem } from '$lib/menu/menu-types';
 	import { createDraftRecipe } from '$lib/menu/recipe-draft';
-	import { rankRecipeWindow } from '$lib/menu/recipe-ranking';
+	import { keepRecipePlaces, rankRecipeWindow } from '$lib/menu/recipe-ranking';
 	import ArchivedRecipes from './archived-recipes.svelte';
 	import MyMenuRecipeSheet from './recipe-edit-sheet.svelte';
 	import RecipeMenuCard from './recipe-menu-card.svelte';
@@ -84,8 +84,10 @@
 	const selectedRecipe = $derived(
 		draftRecipe ?? recipes.find((recipe) => recipe.id === selectedRecipeId) ?? null
 	);
+	/** For as long as the menu is open, so nobody taps a recipe that just moved. */
+	const placeOf = keepRecipePlaces();
 	const rankedRecipeWindow = $derived(
-		rankRecipeWindow(recipes, searchedQuery, displayedRecipeLimit)
+		rankRecipeWindow(recipes, searchedQuery, displayedRecipeLimit, placeOf)
 	);
 	const displayedRecipes = $derived(rankedRecipeWindow.recipes);
 	const hasHiddenRecipes = $derived(rankedRecipeWindow.total > displayedRecipes.length);

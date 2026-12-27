@@ -12,7 +12,13 @@
 		updateRecipeFromEditor,
 		type RecipeCommandContext
 	} from '$lib/client/recipes/index.js';
-	import { liveRecipeStatistics, type RecipeStatistics } from '$lib/client/recipes/statistics.js';
+	import {
+		liveRecipeStatistics,
+		noRecipeStatistics,
+		recallRecipeStatistics,
+		rememberRecipeStatistics,
+		type RecipeStatistics
+	} from '$lib/client/recipes/statistics.js';
 	import { confirmUrlImport, fetchRecipeUrlCandidate } from '$lib/client/recipes/url-import.js';
 	import { getBrowserDatabase } from '$lib/client/local/browser.js';
 	import { lostPhotoMessage, savePicture } from '$lib/client/pictures/store.js';
@@ -47,10 +53,11 @@
 		unreadableIds: [],
 		reinstatedIds: new Set()
 	});
-	let statistics = $state.raw<RecipeStatistics>({
-		byRecipeId: new Map(),
-		unreadable: { meals: [], checkIns: [], recipes: [] }
-	});
+	/**
+	 * First the numbers of the last visit, then the current ones. The menu sorts by them, so it waits
+	 * for the current ones when this device remembers none.
+	 */
+	let statistics = $state.raw<RecipeStatistics | null>(null);
 	/** Set by the first read, so an empty menu never shows while the recipes still open. */
 	let libraryWasRead = $state(false);
 	let activeOwnerUserId = $state<string | null>(null);
@@ -61,16 +68,16 @@
 	let pictureError = $state<string | null>(null);
 
 	const toMenuItem = (recipe: RecipeAggregate) => ({
-		...recipeAggregateToMenuItem(recipe, statistics.byRecipeId.get(recipe.id)),
+		...recipeAggregateToMenuItem(recipe, statistics?.byRecipeId.get(recipe.id)),
 		reinstated: library.reinstatedIds.has(recipe.id)
 	});
 	const recipes = $derived(library.recipes.map(toMenuItem));
 	const archivedRecipes = $derived(library.archivedRecipes.map(toMenuItem));
 	// Damaged meals and check-ins are missing from the counters on the cards.
 	const unreadable = $derived({
-		recipes: new Set([...library.unreadableIds, ...statistics.unreadable.recipes]).size,
-		meals: statistics.unreadable.meals.length,
-		checkIns: statistics.unreadable.checkIns.length
+		recipes: new Set([...library.unreadableIds, ...(statistics?.unreadable.recipes ?? [])]).size,
+		meals: statistics?.unreadable.meals.length,
+		checkIns: statistics?.unreadable.checkIns.length
 	});
 
 	const commandContext = async (): Promise<RecipeCommandContext> => {
@@ -149,8 +156,11 @@
 			next: (next) => {
 				statistics = next;
 				statisticsError = null;
+				// Without them, as on a full device, the next visit counts first.
+				void rememberRecipeStatistics(opened, next).catch(() => undefined);
 			},
 			error: () => {
+				statistics ??= noRecipeStatistics;
 				statisticsError = m.menu_not_read();
 			}
 		});
@@ -167,6 +177,8 @@
 					return;
 				}
 				database = opened;
+				// Starts along with the recipes, so they don't wait for it.
+				let recalled = recallRecipeStatistics(opened).catch(() => null);
 				subscription = liveQuery(async () => {
 					const empty = {
 						ownerUserId: null,
@@ -192,12 +204,24 @@
 					};
 				}).subscribe({
 					next: (next) => {
+						const isOtherOwner = libraryWasRead && activeOwnerUserId !== next.ownerUserId;
 						activeOwnerUserId = next.ownerUserId;
 						library = next;
 						libraryWasRead = true;
 						loadError = null;
+						if (isOtherOwner) {
+							statisticsSubscription?.unsubscribe();
+							statisticsSubscription = undefined;
+							statistics = null;
+							recalled = recallRecipeStatistics(opened).catch(() => null);
+						}
+						if (statisticsSubscription) return;
+						const recalling = recalled;
+						void recalling.then((numbers) => {
+							if (recalling === recalled) statistics ??= numbers;
+						});
 						// They read years of meals, which would hold up the recipes on a slow computer.
-						statisticsSubscription ??= followStatistics(opened);
+						statisticsSubscription = followStatistics(opened);
 					},
 					error: () => {
 						loadError = m.menu_not_read();
@@ -218,7 +242,7 @@
 
 <svelte:head><title>{m.menu_my_menu_maal()}</title></svelte:head>
 
-{#if !libraryWasRead}
+{#if !libraryWasRead || (activeOwnerUserId && !statistics)}
 	<OpeningPlace error={visibleError} />
 {:else if !activeOwnerUserId}
 	<section class="flex h-full flex-col">

@@ -20,6 +20,18 @@ import { decodeRows, isDeletedRow } from './decode-rows.js';
 const ACTIVE_PROFILE_KEY = 'activeProfileId';
 export const profileLockKey = (profileId: string) => `profileLock:${profileId}`;
 export const activeHouseholdKey = (profileId: string) => `activeHouseholdId:${profileId}`;
+const RECIPE_NUMBERS_PREFIX = 'recipeNumbers:';
+/** Holds the numbers the menu starts with: see `recallRecipeStatistics`. */
+export const recipeNumbersKey = (profileId: string, householdId: string) =>
+	`${RECIPE_NUMBERS_PREFIX}${profileId}:${householdId}`;
+/** Call it when the profile or household with this ID leaves the device. */
+export const forgetRecipeNumbers = async (database: MaalDatabase, id: string): Promise<void> => {
+	await database.uiState
+		.where('key')
+		.startsWith(RECIPE_NUMBERS_PREFIX)
+		.filter(({ key }) => key.split(':').includes(id))
+		.delete();
+};
 /** Binds "Forgot PIN" to the fresh sign-in that may clear this profile's PIN. */
 export const pinResetKey = (profileId: string) => `pinReset:${profileId}`;
 /** Outbox owner for work a profile queues while it has no slot; rebound on its next sign-in. */
@@ -474,6 +486,7 @@ export const removeProfileFromDevice = async (
 			activeHouseholdKey(profileId),
 			pinResetKey(profileId)
 		]);
+		for (const id of [profileId, ...removedHouseholdIds]) await forgetRecipeNumbers(database, id);
 
 		const activeProfile = await database.uiState.get(ACTIVE_PROFILE_KEY);
 		if (activeProfile?.value === profileId) {

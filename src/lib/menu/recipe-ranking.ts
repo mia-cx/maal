@@ -1,9 +1,5 @@
 import type { RecipeMenuItem } from '$lib/menu/menu-types';
 
-/**
- * Rank a whole list with one `now`. With a clock that ticks halfway, recipes that score the same
- * trade places when more of them are drawn, and the browser scrolls along with the card that moved.
- */
 const recipeFrecencyScore = (recipe: RecipeMenuItem, now: number): number => {
 	const lastCookedAt = recipe.lastCookedAt ? Date.parse(recipe.lastCookedAt) : Number.NaN;
 	const daysSinceCooked = Number.isFinite(lastCookedAt)
@@ -11,6 +7,29 @@ const recipeFrecencyScore = (recipe: RecipeMenuItem, now: number): number => {
 		: Number.POSITIVE_INFINITY;
 	const recencyScore = Number.isFinite(daysSinceCooked) ? 20 / (1 + daysSinceCooked / 14) : 0;
 	return recipe.timesCooked * 10 + recipe.plannedCount * 3 + recencyScore;
+};
+
+/** What decides where a recipe goes when nobody searches. */
+interface RecipePlace {
+	readonly frecencyScore: number;
+	readonly title: string;
+}
+
+/**
+ * Remembers the place each recipe gets the first time it is ranked. Rank a list that stays on screen
+ * with the same one, and no recipe moves when someone cooks or renames it, or when time passes.
+ */
+export const keepRecipePlaces = (): ((recipe: RecipeMenuItem) => RecipePlace) => {
+	const now = Date.now();
+	const places = new Map<string, RecipePlace>();
+	return (recipe) => {
+		const place = places.get(recipe.id) ?? {
+			frecencyScore: recipeFrecencyScore(recipe, now),
+			title: recipe.title
+		};
+		places.set(recipe.id, place);
+		return place;
+	};
 };
 
 type PreparedRecipeSearch = {
@@ -84,26 +103,26 @@ export const fuzzyRecipeScore = (recipe: RecipeMenuItem, search: string): number
 
 type RankedRecipeCandidate = {
 	recipe: RecipeMenuItem;
-	frecencyScore: number;
+	place: RecipePlace;
 	fuzzyScore: number;
 };
 
 const compareRankedRecipes = (left: RankedRecipeCandidate, right: RankedRecipeCandidate): number =>
 	right.fuzzyScore - left.fuzzyScore ||
-	right.frecencyScore - left.frecencyScore ||
-	left.recipe.title.localeCompare(right.recipe.title) ||
+	right.place.frecencyScore - left.place.frecencyScore ||
+	left.place.title.localeCompare(right.place.title) ||
 	left.recipe.id.localeCompare(right.recipe.id);
 
 const createRankedCandidate = (
 	recipe: RecipeMenuItem,
 	search: string,
 	words: readonly string[],
-	now: number
+	placeOf: ReturnType<typeof keepRecipePlaces>
 ): RankedRecipeCandidate => {
 	const preparedRecipe = prepareRecipeSearch(recipe);
 	return {
 		recipe,
-		frecencyScore: recipeFrecencyScore(recipe, now),
+		place: placeOf(recipe),
 		fuzzyScore: search ? scorePreparedRecipe(preparedRecipe, search, words) : 1
 	};
 };
@@ -142,15 +161,15 @@ const sinkWorstCandidate = (heap: RankedRecipeCandidate[]) => {
 export const rankRecipeWindow = (
 	recipes: readonly RecipeMenuItem[],
 	query = '',
-	limit = 120
+	limit = 120,
+	placeOf = keepRecipePlaces()
 ): { recipes: RecipeMenuItem[]; total: number } => {
 	const search = query.toLowerCase().trim();
 	const words = search.split(/\s+/).filter(Boolean);
-	const now = Date.now();
 	const heap: RankedRecipeCandidate[] = [];
 	let total = 0;
 	for (const recipe of recipes) {
-		const candidate = createRankedCandidate(recipe, search, words, now);
+		const candidate = createRankedCandidate(recipe, search, words, placeOf);
 		if (search && candidate.fuzzyScore <= 0) continue;
 		total += 1;
 		if (heap.length < limit) {
@@ -174,9 +193,9 @@ export const rankRecipesByRelevance = (
 ): RecipeMenuItem[] => {
 	const search = query.toLowerCase().trim();
 	const words = search.split(/\s+/).filter(Boolean);
-	const now = Date.now();
+	const placeOf = keepRecipePlaces();
 	return recipes
-		.map((recipe) => createRankedCandidate(recipe, search, words, now))
+		.map((recipe) => createRankedCandidate(recipe, search, words, placeOf))
 		.filter((candidate) => !search || candidate.fuzzyScore > 0)
 		.sort(compareRankedRecipes)
 		.map((candidate) => candidate.recipe);
