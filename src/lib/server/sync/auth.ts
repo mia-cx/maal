@@ -8,6 +8,10 @@ import {
 	routeSlotId,
 	type LiveWorkOSMembership
 } from '$lib/server/auth-slots/index.js';
+import {
+	endAbsentMemberships,
+	readStoredMemberships
+} from '$lib/server/household-administration/memberships.js';
 
 import { ServerSyncUnauthenticated } from './errors.js';
 
@@ -18,8 +22,15 @@ export interface AuthenticatedSyncSlot {
 	readonly activeMemberships: readonly LiveWorkOSMembership[];
 }
 
+/**
+ * Signs the request in and asks WorkOS for the person's current memberships. With `shares`, what the
+ * request writes also goes to the person's households in D1. Then a membership that WorkOS no longer
+ * lists ends first, because the person was removed outside Maal and that household must not get it.
+ * When WorkOS doesn't answer, this throws and no membership ends.
+ */
 export const authenticateSyncSlot = async (
-	event: Pick<RequestEvent, 'cookies' | 'params' | 'platform'>
+	event: Pick<RequestEvent, 'cookies' | 'params' | 'platform'>,
+	{ shares = false } = {}
 ): Promise<AuthenticatedSyncSlot> => {
 	const authSlotId = routeSlotId(event);
 	const sealedSession = event.cookies.get(authSlotCookieName(authSlotId));
@@ -47,10 +58,20 @@ export const authenticateSyncSlot = async (
 			recoverableUntil: deletion.recoverableUntil
 		});
 	}
-	const activeMemberships = await adapter.listActiveMemberships(authentication.user.id);
+	const workosUserId = authentication.user.id;
+	const stored = database && shares ? await readStoredMemberships(database, { workosUserId }) : [];
+	const activeMemberships = await adapter.listActiveMemberships(workosUserId);
+	if (database) {
+		await endAbsentMemberships(
+			database,
+			stored,
+			activeMemberships.map(({ householdId }) => ({ householdId, workosUserId })),
+			new Date().toISOString()
+		);
+	}
 	return {
 		authSlotId,
-		workosUserId: authentication.user.id,
+		workosUserId,
 		activeOrganizationIds: activeMemberships.map(({ householdId }) => householdId),
 		activeMemberships
 	};
