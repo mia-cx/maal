@@ -170,18 +170,21 @@ const refreshIsOutdated = (
 
 type PlanGrants = NonNullable<AuthSlotRecord['planGrants']>;
 
-/** The `answered` grants, except for households whose grant changed here since the server was asked. */
+/**
+ * The `answered` grants, with the ones that arrived here since the server was asked. One that went
+ * away meanwhile doesn't count: a refused sync can be older than the answer, and when it isn't, the
+ * next sync is refused again.
+ */
 const grantsAfterAnswer = (
 	answered: PlanGrants,
 	stored: PlanGrants = {},
 	asked: PlanGrants = {}
-): PlanGrants => {
-	const changed = (householdId: string) => stored[householdId] !== asked[householdId];
-	return Object.fromEntries([
-		...Object.entries(answered).filter(([householdId]) => !changed(householdId)),
-		...Object.entries(stored).filter(([householdId]) => changed(householdId))
-	]);
-};
+): PlanGrants => ({
+	...answered,
+	...Object.fromEntries(
+		Object.entries(stored).filter(([householdId, grant]) => grant !== asked[householdId])
+	)
+});
 
 /**
  * Marks the slot and its profile. An outdated `refresh` leaves them alone and returns `null`.
@@ -344,11 +347,14 @@ const upsertAuthenticatedSlot = async (
 			);
 			const plan = (rows: HeldWhenAsked['capabilities'], householdId: string) =>
 				JSON.stringify(comparablePlan(rows.get(householdId)));
+			// As with grants, a plan that was switched off here meanwhile takes the answer.
 			await database.billingCapabilities.bulkPut(
 				discovered
 					.map(({ capability }) => capability)
 					.filter(
-						({ householdId }) => plan(stored, householdId) === plan(held.capabilities, householdId)
+						({ householdId }) =>
+							stored.get(householdId)?.state === 'disabled' ||
+							plan(stored, householdId) === plan(held.capabilities, householdId)
 					)
 			);
 		}

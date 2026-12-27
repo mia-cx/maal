@@ -248,7 +248,8 @@ describe('background refresh of the open profile', () => {
 	const refreshDuring = async (
 		meanwhile: (database: MaalDatabase, alice: Profile, bob: Profile) => Promise<unknown>,
 		answer: () => Response | Promise<Response> = () =>
-			authenticatedResponse(ALICE_SLOT, 'user_alice', 'Alicia', {})
+			authenticatedResponse(ALICE_SLOT, 'user_alice', 'Alicia', {}),
+		before?: (database: MaalDatabase) => Promise<unknown>
 	) => {
 		const database = await openDatabase();
 		const alice = profile('user_alice', 'Alice');
@@ -257,6 +258,7 @@ describe('background refresh of the open profile', () => {
 		await addSlot(database, alice, ALICE_SLOT);
 		await addSlot(database, bob, BOB_SLOT);
 		await switchActiveProfile(database, alice.profileId);
+		await before?.(database);
 		await refreshActiveProfileSlot(database, {
 			fetcher: async () => {
 				await meanwhile(database, alice, bob);
@@ -438,6 +440,47 @@ describe('background refresh of the open profile', () => {
 		]);
 		expect((await database.authSlots.get(ALICE_SLOT))?.planGrants).toEqual({
 			org_new: 'personal',
+			org_listed: 'personal'
+		});
+	});
+
+	test('takes the plan and grant the server lists after a refused sync switched them off here', async () => {
+		const paid: BillingCapability = {
+			...unpaid('org_listed'),
+			state: 'enabled',
+			stripeStatus: 'active',
+			validUntil: '2026-09-21T09:00:00.000Z'
+		};
+		const { database } = await refreshDuring(
+			async (database) => {
+				await database.billingCapabilities.update('org_listed', { state: 'disabled' });
+				await database.authSlots.update(ALICE_SLOT, { planGrants: {} });
+			},
+			async () =>
+				Response.json({
+					...((await authenticatedResponse(
+						ALICE_SLOT,
+						'user_alice',
+						'Alice',
+						{}
+					).json()) as object),
+					households: [
+						{
+							household: householdOf('org_listed'),
+							membership: membershipOf('org_listed'),
+							capability: paid,
+							planGrant: 'personal'
+						}
+					]
+				}),
+			async (database) => {
+				await database.billingCapabilities.put(paid);
+				await database.authSlots.update(ALICE_SLOT, { planGrants: { org_listed: 'personal' } });
+			}
+		);
+
+		expect((await database.billingCapabilities.get('org_listed'))?.state).toBe('enabled');
+		expect((await database.authSlots.get(ALICE_SLOT))?.planGrants).toEqual({
 			org_listed: 'personal'
 		});
 	});
