@@ -208,6 +208,23 @@ describe('global taxonomy seed', () => {
 		await expect(updated.foods.get(own.id)).resolves.toEqual(own);
 	});
 
+	test('a tab with an older app keeps the names that a newer one installed', async () => {
+		const database = await openDatabase();
+		await database.foodNames.put({ language: 'nl', locales: { nl: { garlic: 'look | knof' } } });
+		await database.meta.put({
+			key: 'taxonomySeedVersion',
+			value: GLOBAL_TAXONOMY_SEED_VERSION + 1,
+			updatedAt: timestamp
+		});
+		database.close();
+
+		const older = await openMaalDatabase(database.name.slice('maal-v2:'.length));
+		databases.push(older);
+		await expect(getFoodAliases(older, ['food_alias_seed_nl_garlic_1'])).resolves.toMatchObject([
+			{ alias: 'knof' }
+		]);
+	});
+
 	test('a device with a row per shipped name keeps every name and preference', async () => {
 		const environment = `taxonomy-${crypto.randomUUID()}`;
 		const before = new Dexie(getMaalDatabaseName(environment));

@@ -289,9 +289,12 @@ const installNames = <Names, Row>(
 		await added.where('id').startsWith(seedAliasPrefix(kind)).delete();
 	});
 
-/** Whether every food and unit this version of the app ships is on the device. */
+/**
+ * Whether every food and unit this version of the app ships is on the device. A tab that is still on
+ * an older version leaves a newer catalog alone.
+ */
 export const hasCurrentCatalog = async (database: MaalDatabase): Promise<boolean> =>
-	(await database.meta.get('taxonomySeedVersion'))?.value === GLOBAL_TAXONOMY_SEED_VERSION;
+	Number((await database.meta.get('taxonomySeedVersion'))?.value) >= GLOBAL_TAXONOMY_SEED_VERSION;
 
 const installUnits = async (database: MaalDatabase): Promise<void> => {
 	if (await hasCurrentCatalog(database)) return;
