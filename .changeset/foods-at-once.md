@@ -2,4 +2,4 @@
 'maal': patch
 ---
 
-On a new device, you can pick from the 488 starter foods almost at once.
+On a new device, and after an update of the food list, the starter foods and units are ready to pick much sooner.

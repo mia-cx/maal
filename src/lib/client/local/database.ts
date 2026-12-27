@@ -253,7 +253,10 @@ export const openMaalDatabase = async (
 	}
 };
 
-/** Everything someone saves during the install waits for the batch before it, several times over. */
+/**
+ * Everything someone saves during the install waits for the batch before it, several times over.
+ * Bigger batches install sooner, but on a slow computer a save then takes several times as long.
+ */
 const SEED_BATCH_ROWS = 100;
 
 /**
