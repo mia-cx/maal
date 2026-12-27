@@ -183,7 +183,7 @@ const seed = async (page: Page) => {
 			page.evaluate(async () => {
 				const databases = await indexedDB.databases();
 				return databases.some(
-					({ name, version }) => name === 'maal-v2:production' && version === 20
+					({ name, version }) => name === 'maal-v2:production' && version === 30
 				);
 			})
 		)
@@ -285,7 +285,7 @@ test('renders the first-visit plan with an error when the saved schedule state c
 			page.evaluate(async () => {
 				const databases = await indexedDB.databases();
 				return databases.some(
-					({ name, version }) => name === 'maal-v2:production' && version === 20
+					({ name, version }) => name === 'maal-v2:production' && version === 30
 				);
 			})
 		)
@@ -732,7 +732,7 @@ test.describe('meal sheet', () => {
 		page
 	}) => {
 		await seed(page);
-		const unitAliases = await readStore(page, 'unitAliases');
+		const unitAliases = (await readStore(page, 'unitNames')).flatMap(({ rows }) => rows as Row[]);
 		for (const [locale, preferredUnitId, id] of [
 			['en-NL', 'celsius', '01990c69-7f00-7000-8000-0000000000c0'],
 			['nl-NL', 'fahrenheit', '01990c69-7f00-7000-8000-0000000000c1']

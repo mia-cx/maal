@@ -30,6 +30,7 @@ import {
 	pictureType,
 	uploadedPictureId
 } from '$lib/domain/pictures.js';
+import { shippedAliasLanguage } from '$lib/domain/taxonomy/seed/shipped.js';
 import { GLOBAL_TAXONOMY_SEED_VERSION } from '$lib/domain/taxonomy/seed/version.js';
 import {
 	PORTABLE_ARCHIVE_FORMAT_VERSION,
@@ -344,7 +345,10 @@ const exportedCatalog = (
 	const refersToAvailable = (row: CatalogRow): boolean => {
 		const references = new Set<string>();
 		collectCatalogIds(row, references);
-		return [...references].every((id) => available.has(id));
+		// `source` holds the names people added. The device keeps the shipped ones apart.
+		return [...references].every(
+			(id) => available.has(id) || shippedAliasLanguage(id) !== undefined
+		);
 	};
 	// Leaving a row out can leave another one without what it refers to.
 	let before: number;

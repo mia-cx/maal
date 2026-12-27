@@ -10,6 +10,7 @@ import {
 	openMaalDatabase,
 	type MaalDatabase
 } from '$lib/client/local/database.js';
+import { getUnitAliases, readUnitAliases } from '$lib/client/taxonomy/alias-names.js';
 import {
 	createHouseholdTaxonomyEditorLiveQuery,
 	createTaxonomyPreferencesLiveQuery,
@@ -41,14 +42,9 @@ test('keeps Fahrenheit through fallback-locale live updates and a fresh database
 	await signIn(database);
 	await joinHousehold(database, params.householdId);
 
-	await expect(
-		database.unitAliases
-			.filter(
-				(row) =>
-					row.baseUnitId === 'celsius' && (row.locale === params.locale || row.locale === 'fi')
-			)
-			.count()
-	).resolves.toBe(0);
+	expect((await readUnitAliases(database)).filter(({ locale }) => locale.startsWith('fi'))).toEqual(
+		[]
+	);
 
 	const editor = createHouseholdTaxonomyEditorLiveQuery(database, params);
 	const preferences = createTaxonomyPreferencesLiveQuery(database, params);
@@ -91,12 +87,14 @@ test('keeps Fahrenheit through fallback-locale live updates and a fresh database
 		preferredUnitId: 'fahrenheit',
 		deletedAt: null
 	});
-	await expect(database.unitAliases.get(stored!.preferredUnitAliasId!)).resolves.toMatchObject({
-		unitId: 'fahrenheit',
-		baseUnitId: 'celsius',
-		alias: '°F',
-		locale: 'en-US'
-	});
+	await expect(getUnitAliases(database, [stored!.preferredUnitAliasId!])).resolves.toMatchObject([
+		{
+			unitId: 'fahrenheit',
+			baseUnitId: 'celsius',
+			alias: '°F',
+			locale: 'en-US'
+		}
+	]);
 
 	unsubscribeEditor();
 	unsubscribePreferences();

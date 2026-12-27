@@ -2,6 +2,11 @@ import Dexie, { type Table } from 'dexie';
 import { uuidv7 } from 'uuidv7';
 
 import { LocalMigrationError } from '$lib/domain/contracts/errors.js';
+import {
+	seedAliasPrefix,
+	type ShippedFoodNames,
+	type ShippedUnitNames
+} from '$lib/domain/taxonomy/seed/shipped.js';
 import { GLOBAL_TAXONOMY_SEED_VERSION } from '$lib/domain/taxonomy/seed/version.js';
 import type {
 	Food,
@@ -39,8 +44,12 @@ import type {
 import { pauseLocalCommits } from './commit-activity.js';
 import { publishLocalDatabaseEvent } from './database-events.js';
 
-/** Version 2 adds uploaded pictures and the indexes that find the records using them. */
-export const CURRENT_DATABASE_VERSION = 2 as const;
+/**
+ * Version 2 adds uploaded pictures and the indexes that find the records using them. Version 3 adds
+ * `foodNames` and `unitNames`, for the shipped names that were rows in `foodAliases` and
+ * `unitAliases` before.
+ */
+export const CURRENT_DATABASE_VERSION = 3 as const;
 
 /**
  * Every index here serves a query or a uniqueness rule. Add one together with the query that needs
@@ -60,9 +69,13 @@ export const DATABASE_STORES = {
 	pictures: '&id,uploadUserId',
 	mealCheckIns: '&id,&[mealId+reporterUserId],mealId',
 	units: '&id,submittedByUserId',
+	// `unitAliases` and `foodAliases` hold only the names people add. Read them with
+	// `client/taxonomy/alias-names.ts`, together with the shipped ones.
 	unitAliases: '&id,submittedByUserId',
+	unitNames: '&language',
 	foods: '&id,submittedByUserId',
 	foodAliases: '&id,submittedByUserId',
+	foodNames: '&language',
 	foodWeights: '&id,submittedByUserId',
 	userFoodPreferences: '&id,&[workosUserId+foodId],workosUserId',
 	userFoodDisplayPreferences: '&id,&[workosUserId+foodId+locale],workosUserId',
@@ -111,9 +124,11 @@ export class MaalDatabase extends Dexie {
 	pictures!: Table<PictureRecord, string>;
 	foods!: Table<Food, string>;
 	foodAliases!: Table<FoodAlias, string>;
+	foodNames!: Table<ShippedFoodNames, string>;
 	foodWeights!: Table<FoodWeight, string>;
 	units!: Table<Unit, string>;
 	unitAliases!: Table<UnitAlias, string>;
+	unitNames!: Table<ShippedUnitNames, string>;
 	userFoodPreferences!: Table<UserFoodPreference, string>;
 	userFoodDisplayPreferences!: Table<UserFoodDisplayPreference, string>;
 	householdFoodDisplayPreferences!: Table<HouseholdFoodDisplayPreference, string>;
@@ -134,13 +149,16 @@ export class MaalDatabase extends Dexie {
 
 		this.version(CURRENT_DATABASE_VERSION)
 			.stores(DATABASE_STORES)
-			.upgrade((transaction) =>
-				transaction.table<MetaRecord, string>('meta').put({
+			.upgrade(async (transaction) => {
+				const meta = transaction.table<MetaRecord, string>('meta');
+				await meta.put({
 					key: 'databaseVersion',
 					value: CURRENT_DATABASE_VERSION,
 					updatedAt: nowUtc()
-				})
-			);
+				});
+				// Installs the catalog again, in the background, which moves the food names to their new store.
+				await meta.delete('taxonomySeedVersion');
+			});
 
 		this.on('populate', (transaction) => {
 			const timestamp = nowUtc();
@@ -235,35 +253,74 @@ export const openMaalDatabase = async (
 	}
 };
 
-/** Everything someone saves during the install waits for the batch before it, several times over. */
+/**
+ * Everything someone saves during the install waits for the batch before it, several times over.
+ * Bigger batches install sooner, but on a slow computer a save then takes several times as long.
+ */
 const SEED_BATCH_ROWS = 100;
 
-/** Writes in batches, so the page stays responsive. */
-const installRows = async <T>(table: Table<T, string>, rows: readonly T[]): Promise<void> => {
-	for (let start = 0; start < rows.length; start += SEED_BATCH_ROWS) {
-		await table.bulkPut(rows.slice(start, start + SEED_BATCH_ROWS));
+/**
+ * Writes the rows this device lacks or holds differently, in batches, so the page stays responsive.
+ * A new version of the app changes few rows, and every write makes the open views read again.
+ */
+const installRows = async <T extends { readonly id: string }>(
+	table: Table<T, string>,
+	rows: readonly T[]
+): Promise<void> => {
+	const stored = new Map((await table.toArray()).map((row) => [row.id, JSON.stringify(row)]));
+	const changed = rows.filter((row) => stored.get(row.id) !== JSON.stringify(row));
+	for (let start = 0; start < changed.length; start += SEED_BATCH_ROWS) {
+		await table.bulkPut(changed.slice(start, start + SEED_BATCH_ROWS));
 	}
 };
 
-/** Whether every food and unit this version of the app ships is on the device. */
+/**
+ * Stores the shipped names of one kind. Before version 3, each was a row among the names people add.
+ * Those rows go in the same transaction, so a name is always in exactly one of the two stores.
+ */
+const installNames = <Names, Row>(
+	database: MaalDatabase,
+	kind: 'unit' | 'food',
+	{ shipped, added }: { shipped: Table<Names, string>; added: Table<Row, string> },
+	names: readonly Names[]
+): Promise<void> =>
+	database.transaction('rw', shipped, added, async () => {
+		await shipped.bulkPut(names);
+		await added.where('id').startsWith(seedAliasPrefix(kind)).delete();
+	});
+
+/**
+ * Whether every food and unit this version of the app ships is on the device. A tab that is still on
+ * an older version leaves a newer catalog alone.
+ */
 export const hasCurrentCatalog = async (database: MaalDatabase): Promise<boolean> =>
-	(await database.meta.get('taxonomySeedVersion'))?.value === GLOBAL_TAXONOMY_SEED_VERSION;
+	Number((await database.meta.get('taxonomySeedVersion'))?.value) >= GLOBAL_TAXONOMY_SEED_VERSION;
 
 const installUnits = async (database: MaalDatabase): Promise<void> => {
 	if (await hasCurrentCatalog(database)) return;
 	const seed = await import('$lib/domain/taxonomy/seed/units.js');
 	await installRows(database.units, seed.GLOBAL_UNIT_SEED);
-	await installRows(database.unitAliases, seed.GLOBAL_UNIT_ALIAS_SEED);
+	await installNames(
+		database,
+		'unit',
+		{ shipped: database.unitNames, added: database.unitAliases },
+		seed.buildUnitNames()
+	);
 };
 
 /** Call it after the units. It records the version last, so an interrupted install starts over. */
 const installFoods = async (database: MaalDatabase): Promise<void> => {
 	if (await hasCurrentCatalog(database)) return;
 	// The seed holds thousands of names, so a device downloads it only to install it.
-	const seed = await import('$lib/domain/taxonomy/global-seed.js');
-	await installRows(database.foods, seed.GLOBAL_FOOD_SEED);
-	await installRows(database.foodWeights, seed.GLOBAL_FOOD_WEIGHT_SEED);
-	await installRows(database.foodAliases, seed.GLOBAL_FOOD_ALIAS_SEED);
+	const seed = await import('$lib/domain/taxonomy/seed/rows.js');
+	await installRows(database.foods, seed.buildFoods());
+	await installRows(database.foodWeights, seed.buildFoodWeights());
+	await installNames(
+		database,
+		'food',
+		{ shipped: database.foodNames, added: database.foodAliases },
+		seed.buildFoodNames()
+	);
 	await database.meta.put({
 		key: 'taxonomySeedVersion',
 		value: GLOBAL_TAXONOMY_SEED_VERSION,
@@ -300,13 +357,13 @@ const installInBackground = (database: MaalDatabase): Install => {
 };
 
 /**
- * Waits until the foods and units are on this device, which takes seconds on a new one. Never let a
+ * Waits until the foods and units are on this device, which a new one downloads first. Never let a
  * person wait for it: a recipe save uses `linkRecipeFoods` for its foods. Offline, it goes on with
  * what is there.
  */
 export const catalogReady = (database: MaalDatabase): Promise<void> =>
 	installInBackground(database).catalog;
 
-/** Like `catalogReady`, but does not wait for the foods, which take seconds on a slow phone. */
+/** Like `catalogReady`, but does not wait for the foods. */
 export const unitsReady = (database: MaalDatabase): Promise<void> =>
 	installInBackground(database).units;

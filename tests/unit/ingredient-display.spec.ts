@@ -51,7 +51,7 @@ beforeAll(async () => {
 	// The foods below replace the shipped ones, so a corrected weight does not change these results.
 	await Promise.all([
 		database.foods.clear(),
-		database.foodAliases.clear(),
+		database.foodNames.clear(),
 		database.foodWeights.clear()
 	]);
 	for (const [id, { unit, names, grams }] of Object.entries(foods)) {
