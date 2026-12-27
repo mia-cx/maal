@@ -70,9 +70,15 @@
 		...otherAddresses.split(/\s+/).filter((address) => address !== '')
 	]);
 
+	/** Joins two lists by ID, because the first list can arrive after someone created a client. */
+	const joined = (first: readonly McpOAuthClient[], second: readonly McpOAuthClient[]) => [
+		...new Map([...first, ...second].map((client) => [client.id, client])).values()
+	];
+
 	onMount(async () => {
 		try {
-			clients = await listMcpOAuthClients(database, profileId);
+			const listed = await listMcpOAuthClients(database, profileId);
+			clients = joined(clients, listed);
 		} catch (cause) {
 			loadError = mcpKeyErrorMessage(cause, m.settings_oauth_clients_could_not_load);
 		}
@@ -112,7 +118,7 @@
 				name: name.trim(),
 				redirectUris
 			});
-			clients = [created.client, ...clients];
+			clients = joined([created.client], clients);
 			await tick();
 			doneButton?.focus();
 		} catch (cause) {
