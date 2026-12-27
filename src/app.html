@@ -21,8 +21,11 @@
 			}
 		</style>
 		<script>
-			if (matchMedia('(prefers-color-scheme: dark)').matches) {
-				document.documentElement.classList.add('dark');
+			{
+				const dark = matchMedia('(prefers-color-scheme: dark)');
+				const follow = () => document.documentElement.classList.toggle('dark', dark.matches);
+				follow();
+				dark.addEventListener('change', follow);
 			}
 		</script>
 		%sveltekit.head%

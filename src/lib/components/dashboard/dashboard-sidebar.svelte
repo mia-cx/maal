@@ -1,6 +1,8 @@
 <script lang="ts">
-	import { afterNavigate } from '$app/navigation';
+	import { onMount } from 'svelte';
+	import { afterNavigate, preloadCode } from '$app/navigation';
 	import { page } from '$app/state';
+	import { afterFirstScreen } from '$lib/first-screen';
 	import * as m from '$lib/paraglide/messages';
 	import CalendarDaysIcon from '@lucide/svelte/icons/calendar-days';
 	import HomeIcon from '@lucide/svelte/icons/house';
@@ -66,6 +68,13 @@
 		},
 		{ href: '/household', label: m.app_household, nav: 'household', icon: HomeIcon }
 	] as const;
+
+	// The other screens open at once, and getting them ready doesn't hold up this one.
+	onMount(() => {
+		void afterFirstScreen().then(async () => {
+			for (const { href } of links) await preloadCode(href);
+		});
+	});
 </script>
 
 <!-- eslint-disable svelte/no-navigation-without-resolve -->
@@ -73,7 +82,6 @@
 	collapsible="icon"
 	onMobileCloseAutoFocus={focusPage}
 	data-testid="app-sidebar"
-	data-sveltekit-preload-code="eager"
 	data-sveltekit-preload-data="hover"
 >
 	<Sidebar.Header class="h-20 justify-center px-5 group-data-[collapsible=icon]:px-1.5">

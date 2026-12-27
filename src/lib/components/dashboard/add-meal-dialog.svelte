@@ -26,7 +26,8 @@
 		onurl
 	}: {
 		open?: boolean;
-		recipes: readonly RecipeMenuItem[];
+		/** Null until they are read. The list then stays empty, and says nothing about them. */
+		recipes: readonly RecipeMenuItem[] | null;
 		showExistingRecipes?: boolean;
 		busy?: boolean;
 		error?: string | null;
@@ -48,11 +49,16 @@
 	const showExistingRecipeOptions = $derived(showExistingRecipes ?? true);
 
 	const matches = $derived(
-		showExistingRecipeOptions ? rankRecipesByRelevance(recipes, normalizedSearch).slice(0, 10) : []
+		showExistingRecipeOptions
+			? rankRecipesByRelevance(recipes ?? [], normalizedSearch).slice(0, 10)
+			: []
 	);
 
 	const options = $derived.by((): PickerOption[] => {
 		if (isUrl) return [{ id: 'url-import', type: 'url', url: normalizedQuery }];
+		// A new recipe goes below the ones that match. Alone, it would move down, and Enter would add
+		// a recipe that someone may have already.
+		if (!recipes) return [];
 		return [
 			...matches.map((recipe) => ({
 				id: `recipe-${recipe.id}`,
@@ -220,7 +226,9 @@
 						{/if}
 					</button>
 				{:else}
-					<p class="px-3 py-2 text-muted-foreground">{m.app_no_saved_recipes_match()}</p>
+					{#if recipes}
+						<p class="px-3 py-2 text-muted-foreground">{m.app_no_saved_recipes_match()}</p>
+					{/if}
 				{/each}
 			</div>
 		</div>

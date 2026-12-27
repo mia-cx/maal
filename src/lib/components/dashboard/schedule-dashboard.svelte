@@ -1,3 +1,18 @@
+<script lang="ts" module>
+	import { importOnline } from '$lib/import-online.js';
+
+	// Out here, so that coming back to the plan without a connection finds what was loaded before.
+	const importPreview = importOnline(() => import('./meal-preview-dialog.svelte'));
+	const importDialogs = importOnline(async () => {
+		const [add, edit, checkIn] = await Promise.all([
+			import('./add-meal-dialog.svelte'),
+			import('$lib/components/menu/recipe-edit-sheet.svelte'),
+			import('./meal-check-in-dialog.svelte')
+		]);
+		return { AddMeal: add.default, RecipeEdit: edit.default, CheckIn: checkIn.default };
+	});
+</script>
+
 <script lang="ts">
 	import * as m from '$lib/paraglide/messages';
 	import { errorText } from '$lib/readable-error';
@@ -8,15 +23,11 @@
 	import type { MeasurePreferences } from '$lib/taxonomy/preferences.js';
 	import { intoView } from '$lib/components/into-view.js';
 	import NoticeStrip from '$lib/components/notice-strip.svelte';
-	import AddMealDialog from './add-meal-dialog.svelte';
 	import ContinuousSchedule from './continuous-schedule.svelte';
-	import { RecipeEditSheet, type RecipeMenuItem } from '$lib/components/menu/index.js';
-	import type { PictureChoice } from '$lib/menu/menu-types.js';
-	import MealCheckInDialog from './meal-check-in-dialog.svelte';
+	import type { PictureChoice, RecipeMenuItem } from '$lib/menu/menu-types.js';
 	import { MealDrag } from './meal-drag.svelte.js';
 	import MealDragOverlay from './meal-drag-overlay.svelte';
 	import MealPool from './meal-pool.svelte';
-	import MealPreviewDialog from './meal-preview-dialog.svelte';
 	import MonthSchedule from './month-schedule.svelte';
 	import MultiDaySchedule from './multi-day-schedule.svelte';
 	import ScheduleHeader from './schedule-header.svelte';
@@ -54,6 +65,7 @@
 
 	let {
 		meals: incomingMeals = [],
+		mealsRead = true,
 		recipes = [],
 		weekStartsOn = 'monday',
 		householdTimeZone,
@@ -78,12 +90,16 @@
 		onuistatechange
 	}: {
 		meals?: Meal[];
-		recipes?: RecipeMenuItem[];
+		/** False while the route still reads the first `meals`. */
+		mealsRead?: boolean;
+		/** Null until they are read. */
+		recipes?: RecipeMenuItem[] | null;
 		weekStartsOn?: 'sunday' | 'monday';
 		householdTimeZone?: string;
 		currentUserId?: string;
 		householdMembers?: HouseholdMember[];
-		unitPreferences?: MeasurePreferences;
+		/** Null until they are read. A meal opens once its amounts can show in the right units. */
+		unitPreferences?: MeasurePreferences | null;
 		initialUiState: ScheduleUiSnapshot;
 		/** The person may look at the plan and open its meals, and change nothing. */
 		readOnly?: boolean;
@@ -145,6 +161,21 @@
 			: monthHeading(mode === 'daily' && dailyScroll ? dateFromKey(dailyScroll.date) : anchorDate)
 	);
 	const notice = $derived(mealWriteError ?? loadError);
+
+	/** What a tap on a meal opens. Its code loads while the route reads the meals. */
+	let Preview = $state.raw<(typeof import('./meal-preview-dialog.svelte'))['default'] | null>(null);
+	void importPreview().then((preview) => (Preview = preview.default));
+
+	/** They carry the recipe editor, so they load after the meals are there. */
+	let dialogs = $state.raw<Awaited<ReturnType<typeof importDialogs>> | null>(null);
+	const loadDialogs = async () => {
+		dialogs = await importDialogs();
+	};
+	// Someone can be faster than the meals. The dialog then opens as soon as it is there.
+	$effect(() => {
+		if ((mealsRead && Preview) || addMealOpen || checkInOpen) void loadDialogs();
+	});
+
 	const scheduleModeByKey: Record<string, ScheduleMode> = {
 		d: 'daily',
 		w: 'multi-day',
@@ -509,6 +540,7 @@
 
 	<MealPool
 		meals={mealPool}
+		{mealsRead}
 		draggingMealId={drag.meal?.id}
 		draggedMeal={drag.meal}
 		dropTarget={drag.target}
@@ -517,34 +549,38 @@
 		onselect={previewMeal}
 	/>
 	<MealDragOverlay {drag} />
-	<AddMealDialog
-		bind:open={addMealOpen}
-		{recipes}
-		busy={addMealBusy}
-		error={addMealError}
-		onexisting={(recipe) => void planAndPreview(recipe)}
-		onnewrecipe={createRecipeFromTitle}
-		onurl={importRecipeFromUrl}
-	/>
-	<RecipeEditSheet
-		bind:open={recipeEditorOpen}
-		recipe={draftRecipe}
-		onsaved={saveDraftRecipe}
-		{onupload}
-	/>
-	<MealPreviewDialog
-		bind:open={previewOpen}
-		meal={selectedMeal}
-		{householdMembers}
-		{unitPreferences}
-		{weekStartsOn}
-		onmealchange={readOnly ? undefined : saveMealChange}
-		onmealdelete={readOnly ? undefined : removeMeal}
-	/>
-	<MealCheckInDialog
-		bind:open={checkInOpen}
-		meal={checkInMeal}
-		{currentUserId}
-		onsubmit={saveMealCheckIn}
-	/>
+	{#if Preview}
+		<Preview
+			bind:open={() => previewOpen && unitPreferences !== null, (opened) => (previewOpen = opened)}
+			meal={selectedMeal}
+			{householdMembers}
+			unitPreferences={unitPreferences ?? undefined}
+			{weekStartsOn}
+			onmealchange={readOnly ? undefined : saveMealChange}
+			onmealdelete={readOnly ? undefined : removeMeal}
+		/>
+	{/if}
+	{#if dialogs}
+		<dialogs.AddMeal
+			bind:open={addMealOpen}
+			{recipes}
+			busy={addMealBusy}
+			error={addMealError}
+			onexisting={(recipe) => void planAndPreview(recipe)}
+			onnewrecipe={createRecipeFromTitle}
+			onurl={importRecipeFromUrl}
+		/>
+		<dialogs.RecipeEdit
+			bind:open={recipeEditorOpen}
+			recipe={draftRecipe}
+			onsaved={saveDraftRecipe}
+			{onupload}
+		/>
+		<dialogs.CheckIn
+			bind:open={checkInOpen}
+			meal={checkInMeal}
+			{currentUserId}
+			onsubmit={saveMealCheckIn}
+		/>
+	{/if}
 </section>

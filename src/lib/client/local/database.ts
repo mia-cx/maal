@@ -43,6 +43,7 @@ import type {
 } from './records.js';
 import { pauseLocalCommits } from './commit-activity.js';
 import { publishLocalDatabaseEvent } from './database-events.js';
+import { getMaalDatabaseName } from './database-name.js';
 
 /**
  * Version 2 adds uploaded pictures and the indexes that find the records using them. Version 3 adds
@@ -95,17 +96,7 @@ export const DATABASE_STORES = {
 
 export type LocalStoreName = keyof typeof DATABASE_STORES;
 
-/**
- * `maal-v1` databases belong to pre-launch staging builds, whose version numbers are higher than
- * this one's. The app never opens or deletes them.
- */
-export const getMaalDatabaseName = (environment: string): string => {
-	const normalized = environment.trim();
-	if (normalized.length === 0 || normalized.includes(':')) {
-		throw new TypeError('The database environment must be a non-empty name without a colon.');
-	}
-	return `maal-v2:${normalized}`;
-};
+export { getMaalDatabaseName };
 
 const nowUtc = (): `${string}Z` => new Date().toISOString() as `${string}Z`;
 

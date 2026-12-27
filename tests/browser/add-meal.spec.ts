@@ -15,6 +15,20 @@ test('a recipe is listed with the household’s own time', async () => {
 	await expect.element(page.getByRole('option', { name: 'Soup' })).toHaveTextContent('35 min');
 });
 
+test('a search from before the recipes are read finds them, and never says there are none', async () => {
+	const props = { open: true, onexisting: vi.fn(), onnewrecipe: vi.fn() };
+	const { rerender } = await render(AddMealDialog, { ...props, recipes: null });
+	await page.getByRole('combobox').fill('Soup');
+	await userEvent.keyboard('{Enter}');
+	expect(props.onnewrecipe).not.toHaveBeenCalled();
+	await expect.element(page.getByText('No matching recipes')).not.toBeInTheDocument();
+
+	await rerender({ recipes: [{ ...myMenuRecipes[0]!, title: 'Soup' }] });
+	await expect.element(page.getByRole('option', { selected: true })).toHaveTextContent('Soup');
+	await userEvent.keyboard('{Enter}');
+	expect(props.onexisting).toHaveBeenCalledOnce();
+});
+
 test('the arrow keys keep the active recipe in sight, and the field points to it', async () => {
 	await page.viewport(390, 844);
 	const onexisting = vi.fn<(recipe: RecipeMenuItem) => void>();

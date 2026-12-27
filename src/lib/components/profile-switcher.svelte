@@ -29,7 +29,6 @@
 	import type { Profile } from '$lib/domain/household/contracts.js';
 	import DeleteConfirmDialog from '$lib/components/delete-confirm-dialog.svelte';
 	import { intoView } from '$lib/components/into-view.js';
-	import PortableDataDialog from '$lib/components/portable-data-dialog.svelte';
 	import ProfileAvatar from '$lib/components/profile-avatar.svelte';
 	import ProfileUnlockForm from '$lib/components/profile-unlock-form.svelte';
 	import { pinChangeErrorMessage } from '$lib/components/settings/pin-errors.js';
@@ -187,13 +186,23 @@
 		}
 	};
 
+	// It brings the code for archives, so it loads when someone opens the menu that leads to it.
+	const loadPortableData = () => import('$lib/components/portable-data-dialog.svelte');
+	let PortableDataDialog = $state.raw<
+		Awaited<ReturnType<typeof loadPortableData>>['default'] | null
+	>(null);
 	const openPortableData = async (profileId: string) => {
 		if (onexport) {
 			await onexport(profileId);
 			return;
 		}
+		PortableDataDialog ??= (await loadPortableData()).default;
 		portableProfileId = profileId;
 		portableOpen = true;
+	};
+	const menuChanged = (opened: boolean) => {
+		menuError = null;
+		if (opened) void loadPortableData();
 	};
 </script>
 
@@ -213,11 +222,13 @@
 	{/if}
 {/snippet}
 
-<PortableDataDialog
-	{database}
-	profileId={portableProfileId ?? activeProfileId}
-	bind:open={portableOpen}
-/>
+{#if PortableDataDialog}
+	<PortableDataDialog
+		{database}
+		profileId={portableProfileId ?? activeProfileId}
+		bind:open={portableOpen}
+	/>
+{/if}
 
 <Dialog.Root bind:open={unlockOpen}>
 	<Dialog.Content class="sm:max-w-sm">
@@ -329,7 +340,7 @@
 
 <Sidebar.Menu>
 	<Sidebar.MenuItem>
-		<DropdownMenu.Root bind:open={menuOpen} onOpenChange={() => (menuError = null)}>
+		<DropdownMenu.Root bind:open={menuOpen} onOpenChange={menuChanged}>
 			<DropdownMenu.Trigger>
 				{#snippet child({ props })}
 					<Sidebar.MenuButton

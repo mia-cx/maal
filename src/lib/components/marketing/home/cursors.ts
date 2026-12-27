@@ -1,5 +1,7 @@
 import { on } from 'svelte/events';
 
+import { nextTask } from '$lib/next-task';
+
 type Position = Pick<PointerEvent, 'screenX' | 'screenY' | 'clientX' | 'clientY'>;
 
 /** CSS pixels per native cursor pixel, independent of the cat's own scale. */
@@ -82,8 +84,11 @@ export function animateCursors(home: HTMLElement) {
 	for (const [name, [hotspot, fallback]] of Object.entries(poses)) {
 		const frame = cursor(name, hotspot, fallback);
 		resting.set(name, frame);
-		home.style.setProperty(`--${name}`, frame.cursor);
 	}
+	// The browser styles the whole page again for these, so they get a task of their own.
+	void nextTask().then(() => {
+		for (const [name, frame] of resting) home.style.setProperty(`--${name}`, frame.cursor);
+	});
 	for (const [to, hotspots] of Object.entries(transitions)) {
 		const from = to === 'grip' ? 'grab' : 'arrow';
 		const sequence = hotspots.map((spot, i) => cursor(to + (i + 1), spot, 'auto'));

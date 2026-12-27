@@ -1,5 +1,5 @@
 {
-	"initialSpaEntryGzipBytes": 256000,
+	"initialSpaEntryGzipBytes": 133120,
 	"initialShellRenderMs": 1000,
 	"interactionResponseMs": 100,
 	"maxInteractionTaskMs": 50,

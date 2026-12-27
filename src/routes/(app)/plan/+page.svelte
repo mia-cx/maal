@@ -41,6 +41,7 @@
 	import OpeningPlace from '$lib/components/opening-place.svelte';
 	import PageHeader from '$lib/components/page-header.svelte';
 	import StartPlace from '$lib/components/start-place.svelte';
+	import { firstScreenShown } from '$lib/first-screen.js';
 	import * as m from '$lib/paraglide/messages.js';
 	import type {
 		HouseholdMember,
@@ -69,12 +70,12 @@
 		defaultMealServings: number;
 		weekStartsOn: 'sunday' | 'monday';
 		householdTimeZone?: string;
-		recipes: RecipeMenuItem[];
-		unreadableRecipeIds: string[];
 		householdMembers: HouseholdMember[];
 		readOnly: boolean;
 	};
+	type RecipesToPlan = { recipes: RecipeMenuItem[]; unreadableIds: string[] };
 
+	/** Stands for "not read yet". After a failed read there is a copy instead, so the rest goes on. */
 	const noMeals: MealCalendarRangeResult = {
 		meals: [],
 		checkIns: [],
@@ -90,8 +91,10 @@
 	/** Set by the first read, so nobody is asked to sign in while their plan still opens. */
 	let viewWasRead = $state(false);
 	let uiState = $state<{ scope: string; state: ScheduleUiState } | null>(null);
-	let rangeMeals = $state<MealCalendarRangeResult>(noMeals);
-	let poolMeals = $state<MealCalendarRangeResult>(noMeals);
+	let rangeMeals = $state.raw(noMeals);
+	let poolMeals = $state.raw(noMeals);
+	/** Null until read, so nobody hears that a recipe they have doesn't exist. */
+	let library = $state.raw<RecipesToPlan | null>(null);
 	/** Null until read, so no meal first shows the recipe's time and then jumps to the household's. */
 	let ownCookTimes = $state.raw<ReadonlyMap<string, number> | null>(null);
 	let reinstatedMealIds = $state.raw<ReadonlySet<string>>(new Set());
@@ -103,6 +106,7 @@
 
 	const scope = $derived(view ? `${view.profileId}:${view.householdId}` : null);
 	const householdId = $derived(view?.householdId ?? null);
+	const userId = $derived(view?.userId ?? null);
 	const locale = $derived(view?.locale ?? null);
 	/** What every card needs beside its own meal. */
 	const cardContext = $derived({
@@ -135,17 +139,16 @@
 		}));
 	});
 	const recipesToPlan = $derived(
-		(view?.recipes ?? []).map((recipe) => {
+		library?.recipes.map((recipe) => {
 			const ownCookTimeMinutes = ownCookTimes?.get(recipe.id);
 			return ownCookTimeMinutes === undefined ? recipe : { ...recipe, ownCookTimeMinutes };
-		})
+		}) ?? null
 	);
 	// The three reads can meet the same damaged record, which counts once.
 	const unreadable = $derived.by(() => {
 		const [range, pool] = [rangeMeals.unreadable, poolMeals.unreadable];
 		return {
-			recipes: new Set([...(view?.unreadableRecipeIds ?? []), ...range.recipes, ...pool.recipes])
-				.size,
+			recipes: new Set([...(library?.unreadableIds ?? []), ...range.recipes, ...pool.recipes]).size,
 			meals: new Set([...range.meals, ...pool.meals]).size,
 			checkIns: new Set([...range.checkIns, ...pool.checkIns]).size
 		};
@@ -334,8 +337,7 @@
 					if (typeof activeHousehold?.value !== 'string') return null;
 					const household = await opened.households.get(activeHousehold.value);
 					if (!household) return null;
-					const [library, memberships, profiles, attributions] = await Promise.all([
-						readRecipeLibrary(opened, profile.workosUserId),
+					const [memberships, profiles, attributions] = await Promise.all([
 						opened.memberships.where('householdId').equals(household.householdId).toArray(),
 						opened.profiles.toArray(),
 						opened.userAttributions.toArray()
@@ -348,8 +350,6 @@
 						defaultMealServings: household.defaultPlannedYield,
 						weekStartsOn: household.weekStartsOn === 0 ? 'sunday' : 'monday',
 						householdTimeZone: household.timezone ?? undefined,
-						recipes: library.active.map(recipeAggregateToPickerItem),
-						unreadableRecipeIds: library.unreadableIds,
 						householdMembers: membershipsToHouseholdMembers(memberships, profiles, attributions),
 						readOnly: !hasCachedPermission(
 							memberships.find(({ workosUserId }) => workosUserId === profile.workosUserId),
@@ -411,7 +411,16 @@
 		};
 	});
 
-	$effect(() => (database ? bindIngredientCatalog(database) : undefined));
+	// The plan opens in this order: the week, what a tap on a meal needs, what "Add meal" needs, and
+	// then the rest of the app. Side by side they would all be late on a small computer.
+	const weekRead = $derived(
+		Boolean(view) && rangeMeals !== noMeals && poolMeals !== noMeals && ownCookTimes !== null
+	);
+	const unitsRead = $derived($taxonomyPreferencesStore !== null);
+	const libraryRead = $derived(library !== null);
+	$effect(() => {
+		if (viewWasRead && (!view || (weekRead && unitsRead && libraryRead))) firstScreenShown();
+	});
 
 	// Unit and temperature preferences for the meal sheet, live for this profile and household.
 	$effect(() => {
@@ -423,6 +432,28 @@
 
 	$effect(() => {
 		const opened = database;
+		const owner = userId;
+		if (!opened || !weekRead || !unitsRead || !owner) return;
+		const subscription = liveQuery(() => readRecipeLibrary(opened, owner)).subscribe({
+			next: ({ active, unreadableIds }) => {
+				library = { recipes: active.map(recipeAggregateToPickerItem), unreadableIds };
+			},
+			error: () => {
+				error = readError;
+				// The plan says that something could not be read, and a new recipe can still be added.
+				library ??= { recipes: [], unreadableIds: [] };
+			}
+		});
+		return () => {
+			subscription.unsubscribe();
+			library = null;
+		};
+	});
+
+	$effect(() => (database && libraryRead ? bindIngredientCatalog(database) : undefined));
+
+	$effect(() => {
+		const opened = database;
 		if (!opened || !householdId) return;
 		const subscription = liveMealPool(opened, householdId).subscribe({
 			next: (result) => {
@@ -430,6 +461,7 @@
 			},
 			error: () => {
 				error = readError;
+				if (poolMeals === noMeals) poolMeals = { ...noMeals };
 			}
 		});
 		return () => {
@@ -466,6 +498,7 @@
 			},
 			error: () => {
 				error = readError;
+				if (rangeMeals === noMeals) rangeMeals = { ...noMeals };
 			}
 		});
 		return () => subscription.unsubscribe();
@@ -481,6 +514,7 @@
 			{#key scope}
 				<ScheduleDashboard
 					meals={dashboardMeals}
+					mealsRead={weekRead}
 					recipes={recipesToPlan}
 					weekStartsOn={view.weekStartsOn}
 					householdTimeZone={view.householdTimeZone}

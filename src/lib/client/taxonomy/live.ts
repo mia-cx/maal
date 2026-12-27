@@ -9,10 +9,12 @@ import { loadEffectiveTaxonomyPreferences } from './effective-preferences.js';
 
 export const createTaxonomyPreferencesLiveQuery = (
 	database: MaalDatabase,
-	params: { workosUserId: string; householdId: string; locale: string }
+	params: { workosUserId: string; householdId: string; locale: string },
+	onError?: () => void
 ) =>
 	createDecodedLiveQuery({
 		database,
+		onError,
 		schema: EffectiveTaxonomyPreferencesSchema,
 		initialValue: emptyTaxonomyPreferences(params.locale),
 		query: () => loadEffectiveTaxonomyPreferences(database, params)

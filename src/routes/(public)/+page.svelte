@@ -2,18 +2,23 @@
 	import { onMount } from 'svelte';
 	import { animateCursors } from '$lib/components/marketing/home/cursors';
 	import { resolve } from '$app/paths';
-	import AgentScene from '$lib/components/marketing/home/agent-scene.svelte';
-	import CheckInScene from '$lib/components/marketing/home/check-in-scene.svelte';
-	import ClosingScene from '$lib/components/marketing/home/closing-scene.svelte';
-	import CrookedWeek from '$lib/components/marketing/home/crooked-week.svelte';
-	import DemoBoard from '$lib/components/marketing/home/demo-board.svelte';
+	import { isSignedInOnThisDevice } from '$lib/client/local/signed-in';
 	import Hero from '$lib/components/marketing/home/hero.svelte';
-	import ServingsScene from '$lib/components/marketing/home/servings-scene.svelte';
-	import TimerScene from '$lib/components/marketing/home/timer-scene.svelte';
-	import ZoomOut from '$lib/components/marketing/home/zoom-out.svelte';
+	import { sectionsStarted } from '$lib/components/marketing/home/section';
+	import {
+		agentScene,
+		checkInScene,
+		closingScene,
+		crookedWeek,
+		demoBoard,
+		servingsScene,
+		timerScene,
+		zoomOut
+	} from '$lib/components/marketing/home/sections';
 	import PricingTable from '$lib/components/marketing/pricing-table.svelte';
 	import SiteHeader from '$lib/components/marketing/site-header.svelte';
 	import PublicHead from '$lib/components/public-head.svelte';
+	import { firstScreenShown } from '$lib/first-screen';
 	import * as m from '$lib/paraglide/messages';
 	import { rememberLanguage } from '$lib/current-language.svelte.js';
 	import { languageNames } from '$lib/language.js';
@@ -25,12 +30,14 @@
 	let signedIn = $state(false);
 	let carrying = $state(false);
 
-	const readSignedIn = async () => {
-		const { isSignedInOnThisDevice } = await import('$lib/client/local/browser.js');
-		signedIn = await isSignedInOnThisDevice();
-	};
-	// Without local data the subscribe link goes through sign-in, which is right for a new visitor.
-	onMount(() => void readSignedIn().catch(() => {}));
+	onMount(() => {
+		// Without local data the subscribe link goes through sign-in, which is right for a new visitor.
+		isSignedInOnThisDevice().then(
+			(answer) => (signedIn = answer),
+			() => {}
+		);
+		void sectionsStarted().then(firstScreenShown);
+	});
 
 	const locale = getLocale();
 	const alternates = alternatesFor('/');
@@ -104,21 +111,21 @@
 				<h2>{m.landing_board_title()}</h2>
 				<p>{m.landing_board_body({ tray: m.plan_no_day_yet() })}</p>
 			</div>
-			<DemoBoard oncarry={(held) => (carrying = held)} />
+			{@render demoBoard.show({ oncarry: (held) => (carrying = held) })}
 		</section>
 
-		<CrookedWeek />
-		<CheckInScene />
-		<TimerScene />
-		<ServingsScene />
-		<ZoomOut />
+		{@render crookedWeek.show({})}
+		{@render checkInScene.show({})}
+		{@render timerScene.show({})}
+		{@render servingsScene.show({})}
+		{@render zoomOut.show({})}
 
 		<section class="offline">
 			<h2>{m.landing_offline_title()}</h2>
 			<p class="lines">{m.landing_offline_body()}</p>
 		</section>
 
-		<AgentScene />
+		{@render agentScene.show({})}
 
 		<section class="pricing" id="pricing">
 			<h2>{m.landing_pricing_title()}</h2>
@@ -147,7 +154,7 @@
 			</div>
 		</section>
 
-		<ClosingScene />
+		{@render closingScene.show({})}
 	</main>
 
 	<footer>

@@ -57,9 +57,71 @@ const inChromium = () => ({
  */
 const reportsErrors = Boolean(process.env.VITE_SENTRY_DSN);
 
+/**
+ * Puts the code of the first screens in a few files. Without it the planner starts with 120 files,
+ * half of them under 1 KB, and a small computer spends more time on each file than on what is in it.
+ *
+ * Each group holds the files it names and everything they import that no group before it has. So the
+ * order matters: from what every page needs to what only the plan needs. A page that takes one line
+ * from a group downloads all of it. `pnpm perf:budget` fails when that happens to the homepage.
+ */
+const fewerFiles = {
+	groups: [
+		{
+			name: 'every-page',
+			test: [
+				/src\/hooks\.client\.ts$/,
+				/src\/routes\/\+layout\.svelte$/,
+				// SvelteKit loads the error page along with every page.
+				/src\/lib\/components\/error-place\.svelte$/,
+				/src\/lib\/components\/marketing\/marketing-shell\.svelte$/,
+				/svelte\/src\/(?:motion|reactivity)\//,
+				/@sveltejs\/kit\/src\/exports\/index\.js$/,
+				/@lucide\/svelte\/dist\/(?:Icon\.svelte|utils\/)/,
+				/src\/lib\/next-task\.ts$/,
+				/src\/lib\/client\/local\/signed-in\.ts$/,
+				// The week and the month, which the homepage shows too. Styles in a later group never reach it.
+				/dashboard\/(?:multi-day-column|month-day-cell|meal-pool|meal-drag-overlay)\.svelte$/,
+				/dashboard\/meal-check-in-form\.svelte$/,
+				/dashboard\/(?:meal-drag\.svelte|schedule-dnd|schedule-ordering)\.ts$/,
+				/src\/lib\/taxonomy\/empty-preferences\.ts$/
+			]
+		},
+		// The homepage shows amounts too, and it can't need the database.
+		{ name: 'amounts', test: [/src\/lib\/recipes\/ingredient-display\.ts$/] },
+		// `shipped.ts` reads the food names from the device. It is here, or it would bring all of them.
+		{
+			name: 'data',
+			test: [
+				/src\/lib\/client\/local\/(?:browser|recovery)\.ts$/,
+				/src\/lib\/client\/profile-language\.ts$/,
+				/taxonomy\/seed\/shipped\.ts$/
+			]
+		},
+		{ name: 'units', test: [/taxonomy\/seed\/units\.ts$/] },
+		// Only for the first visit, which stores them on the device.
+		{ name: 'foods', test: [/taxonomy\/(?:global-seed|seed\/rows|seed\/foods[^/]*)\.ts$/] },
+		// Sync and the other background work. After the names, or it would bring all of them.
+		{ name: 'start', test: [/src\/lib\/client\/start\.ts$/] },
+		// Before the app, which shares some of it, so that someone new doesn't wait for the whole app.
+		{ name: 'onboarding', test: [/src\/routes\/onboarding\/\+page\.svelte$/] },
+		{ name: 'app', test: [/src\/routes\/\(app\)\/\+layout\.svelte$/] },
+		{ name: 'plan', test: [/src\/routes\/\(app\)\/plan\/\+page\.svelte$/] }
+	].map(({ name, test }, index, { length }) => ({
+		name,
+		test: (id: string) => test.some((pattern) => pattern.test(id)),
+		priority: length - index
+	}))
+};
+
 export default defineConfig({
 	environments: {
-		client: { build: { sourcemap: reportsErrors && 'hidden' } },
+		client: {
+			build: {
+				sourcemap: reportsErrors && 'hidden',
+				rolldownOptions: { output: { codeSplitting: fewerFiles } }
+			}
+		},
 		ssr: { build: { sourcemap: reportsErrors } }
 	},
 	plugins: [
@@ -73,6 +135,8 @@ export default defineConfig({
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
 			adapter: adapter({ config: 'wrangler.sveltekit.jsonc' }),
+			// `hooks.client.ts` does it, once the first screen is there.
+			serviceWorker: { register: false },
 			typescript: {
 				config: (config) => {
 					config.include.push('../drizzle.config.ts');

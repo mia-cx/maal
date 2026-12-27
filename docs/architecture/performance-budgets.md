@@ -2,7 +2,7 @@
 
 Initial enforceable values live in `performance-budgets.json`:
 
-- Initial SPA entry: at most 250 KiB gzip; editor and schedule routes must lazy-load.
+- Initial SPA entry: at most 130 KiB gzip; editor and schedule routes must lazy-load.
 - Initial shell render: at most 1,000 ms in the standard desktop fixture.
 - Interaction response: at most 100 ms, with no task longer than 50 ms.
 - Cumulative layout shift: at most 0.1.
