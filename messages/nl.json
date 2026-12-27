@@ -645,6 +645,7 @@
 	"data_too_large": "Dit archief is te groot.",
 	"data_damaged": "Dit bestand is beschadigd, of het is geen Maal-archief.",
 	"data_not_saved": "Het archief kon niet worden opgeslagen. Je gegevens op dit apparaat zijn niet veranderd.",
+	"data_changed_meanwhile": "Er is iets op dit apparaat veranderd nadat je het archief koos, dus er is nog niets geïmporteerd. Bekijk de lijst en importeer opnieuw.",
 	"data_kind_membership": "Lidmaatschap",
 	"data_kind_appliance": "Keukenapparaat",
 	"data_kind_recipe": "Recept",

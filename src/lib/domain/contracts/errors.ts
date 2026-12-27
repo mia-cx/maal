@@ -39,6 +39,8 @@ export class PortableArchiveError extends Data.TaggedError('PortableArchiveError
 			| 'unsupported_version'
 			| 'invalid_content'
 			| 'unresolved_collision'
+			/** Something the import is about changed after its plan was made. */
+			| 'changed_since_plan'
 			| 'commit_failed';
 	}
 > {}

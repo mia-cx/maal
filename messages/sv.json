@@ -645,6 +645,7 @@
 	"data_too_large": "Arkivet är för stort.",
 	"data_damaged": "Filen är skadad, eller så är den inget Maal-arkiv.",
 	"data_not_saved": "Arkivet kunde inte sparas. Dina data på enheten har inte ändrats.",
+	"data_changed_meanwhile": "Något på den här enheten ändrades efter att du valde arkivet, så inget har importerats än. Titta igenom listan och importera igen.",
 	"data_kind_membership": "Medlemskap",
 	"data_kind_appliance": "Köksapparat",
 	"data_kind_recipe": "Recept",
