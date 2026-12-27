@@ -6,6 +6,8 @@ import { nextTask } from '$lib/next-task.js';
 /** The sections start one after the other, each in its own task, so the page answers in between. */
 let started: Promise<unknown> = Promise.resolve();
 
+let sectionCount = 0;
+
 /** Resolves once every section on the page answers to clicks. */
 export const sectionsStarted = (): Promise<unknown> => started;
 
@@ -21,6 +23,8 @@ export const section = <Props extends Record<string, unknown>>(
 	get: () => Promise<{ default: Component<Props> }>,
 	{ still = false }: { still?: boolean } = {}
 ) => {
+	// The server draws each section by itself, and would number the IDs in each from 1.
+	const idPrefix = `section-${(sectionCount += 1)}`;
 	let Content: Component<Props> | undefined;
 	const load = async (): Promise<void> => {
 		Content ??= (await get()).default;
@@ -28,7 +32,8 @@ export const section = <Props extends Record<string, unknown>>(
 
 	const show = createRawSnippet<[Props]>((props) => ({
 		render: () => {
-			const html = import.meta.env.SSR && Content ? render(Content, { props: props() }).body : '';
+			const html =
+				import.meta.env.SSR && Content ? render(Content, { props: props(), idPrefix }).body : '';
 			return `<div style="display:contents">${html}</div>`;
 		},
 		setup: (target) => {

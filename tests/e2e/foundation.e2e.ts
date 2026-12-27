@@ -190,6 +190,9 @@ test('serves localized landing pages and reciprocal search metadata without Java
 	const page = await context.newPage();
 	await page.goto('/');
 	await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+	// The server draws the sections one by one. A shared ID gives a list another list's name.
+	const ids = await page.locator('[id]').evaluateAll((nodes) => nodes.map(({ id }) => id));
+	expect(ids.filter((id, index) => ids.indexOf(id) !== index)).toEqual([]);
 	await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://maal.is/');
 	await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
 		'content',
