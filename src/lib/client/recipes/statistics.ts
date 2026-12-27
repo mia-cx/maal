@@ -2,7 +2,11 @@ import { liveQuery } from 'dexie';
 
 import type { MaalDatabase } from '$lib/client/local/database.js';
 import { listHouseholdsForProfile } from '$lib/client/local/households.js';
-import { activeHouseholdKey, readActiveProfile } from '$lib/client/local/profiles.js';
+import {
+	activeHouseholdKey,
+	readActiveProfile,
+	recipeNumbersKey
+} from '$lib/client/local/profiles.js';
 import { readHouseholdMeals, type UnreadableMealRecords } from '$lib/client/meals/queries.js';
 import { ownCookTimes } from '$lib/domain/meals/own-cook-time.js';
 import type { MealAggregate, MealCheckIn, MealVerdict } from '$lib/domain/meals/schema.js';
@@ -14,15 +18,21 @@ const reviewCounter = {
 	avoid: 'neverAgain'
 } as const satisfies Record<MealVerdict, keyof RecipeMenuStats['reviewSummary']>;
 
-/** The active profile's active household, or null when that profile cannot see it. */
-const readAccessibleActiveHouseholdId = async (database: MaalDatabase): Promise<string | null> => {
+/** Whose recipes and whose meals the statistics are about. */
+interface StatisticsScope {
+	readonly profileId: string;
+	readonly householdId: string;
+}
+
+/** The active profile with its active household, or null when that profile cannot see it. */
+const readScope = async (database: MaalDatabase): Promise<StatisticsScope | null> => {
 	const profile = await readActiveProfile(database);
 	if (!profile) return null;
 	const householdId = (await database.uiState.get(activeHouseholdKey(profile.profileId)))?.value;
 	if (typeof householdId !== 'string') return null;
 	const households = await listHouseholdsForProfile(database, profile.profileId);
 	return households.some(({ household }) => household.householdId === householdId)
-		? householdId
+		? { profileId: profile.profileId, householdId }
 		: null;
 };
 
@@ -72,22 +82,28 @@ const deriveRecipeStatistics = (
 };
 
 export interface RecipeStatistics {
+	/** Null when there is no household to count in. */
+	readonly scope: StatisticsScope | null;
 	readonly byRecipeId: ReadonlyMap<string, RecipeMenuStats>;
 	/** Damaged records the statistics could not count. */
 	readonly unreadable: UnreadableMealRecords;
 }
+
+export const noRecipeStatistics: RecipeStatistics = {
+	scope: null,
+	byRecipeId: new Map(),
+	unreadable: { meals: [], checkIns: [], recipes: [] }
+};
 
 /**
  * Menu statistics for the active profile's active household. Deleted meals and check-ins never
  * count; an inaccessible or unset household yields no statistics.
  */
 export const readRecipeStatistics = async (database: MaalDatabase): Promise<RecipeStatistics> => {
-	const householdId = await readAccessibleActiveHouseholdId(database);
-	if (!householdId) {
-		return { byRecipeId: new Map(), unreadable: { meals: [], checkIns: [], recipes: [] } };
-	}
-	const { meals, checkIns, unreadable } = await readHouseholdMeals(database, householdId);
-	return { byRecipeId: deriveRecipeStatistics(meals, checkIns), unreadable };
+	const scope = await readScope(database);
+	if (!scope) return noRecipeStatistics;
+	const { meals, checkIns, unreadable } = await readHouseholdMeals(database, scope.householdId);
+	return { scope, byRecipeId: deriveRecipeStatistics(meals, checkIns), unreadable };
 };
 
 /**
@@ -97,3 +113,66 @@ export const readRecipeStatistics = async (database: MaalDatabase): Promise<Reci
 export const liveRecipeStatistics = (database: MaalDatabase) =>
 	// Keep the querier `async`: Dexie only tracks reads after the first `await` for async functions.
 	liveQuery(async () => readRecipeStatistics(database));
+
+/** What a card shows and what its place in the menu follows from. No review notes, which are personal. */
+type RememberedNumbers = Readonly<Record<string, Omit<RecipeMenuStats, 'reviewSummary'>>>;
+
+/**
+ * The numbers of the last visit, for the first draw of the menu: counting years of meals takes a slow
+ * computer more than a second. Null when this profile has none for its active household.
+ */
+export const recallRecipeStatistics = async (
+	database: MaalDatabase
+): Promise<RecipeStatistics | null> => {
+	// These tables are small. Reading them together is one wait, and it has to end before the recipes.
+	const [entries, profiles, memberships] = await Promise.all([
+		database.uiState.toArray(),
+		database.profiles.toArray(),
+		database.memberships.toArray()
+	]);
+	const state = new Map(entries.map(({ key, value }) => [key, value]));
+	const profile = profiles.find(({ profileId }) => profileId === state.get('activeProfileId'));
+	if (!profile) return null;
+	const { profileId, workosUserId } = profile;
+	const membership = memberships.find(
+		({ householdId, workosUserId: member, status }) =>
+			member === workosUserId &&
+			status !== 'revoked' &&
+			householdId === state.get(activeHouseholdKey(profileId))
+	);
+	if (!membership) return null;
+	const { householdId } = membership;
+	const numbers = state.get(recipeNumbersKey(profileId, householdId)) as
+		RememberedNumbers | undefined;
+	if (!numbers) return null;
+	return {
+		...noRecipeStatistics,
+		scope: { profileId, householdId },
+		byRecipeId: new Map(
+			Object.entries(numbers).map(([id, remembered]) => [
+				id,
+				{ ...emptyRecipeStats(), ...remembered }
+			])
+		)
+	};
+};
+
+/** Keeps these for `recallRecipeStatistics`, while the profile and household are on this device. */
+export const rememberRecipeStatistics = async (
+	database: MaalDatabase,
+	{ scope, byRecipeId }: RecipeStatistics
+): Promise<void> => {
+	if (!scope) return;
+	const { profileId, householdId } = scope;
+	const { profiles, households, uiState } = database;
+	const value: RememberedNumbers = Object.fromEntries(
+		[...byRecipeId].map(([id, { reviewSummary, ...numbers }]) => {
+			void reviewSummary;
+			return [id, numbers];
+		})
+	);
+	await database.transaction('rw', profiles, households, uiState, async () => {
+		if (!(await profiles.get(profileId)) || !(await households.get(householdId))) return;
+		await uiState.put({ key: recipeNumbersKey(profileId, householdId), value });
+	});
+};

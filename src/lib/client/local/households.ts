@@ -29,6 +29,7 @@ import type { MaalDatabase } from './database.js';
 import { decodeRows, isDeletedRow } from './decode-rows.js';
 import {
 	activeHouseholdKey,
+	forgetRecipeNumbers,
 	catalogTables,
 	deleteHouseholdCatalogRows,
 	deleteUnusedSubmissions,
@@ -532,6 +533,7 @@ const deleteHouseholdRows = async (database: MaalDatabase, householdId: string):
 	await database.uiState
 		.filter((entry) => entry.key.startsWith('activeHouseholdId:') && entry.value === householdId)
 		.delete();
+	await forgetRecipeNumbers(database, householdId);
 	await deleteHouseholdCatalogRows(database, householdId);
 	await deleteUnusedSubmissions(database, null);
 };
