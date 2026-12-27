@@ -118,11 +118,13 @@
 					.toSorted((left, right) => right.score - left.score)
 					.map(({ option }) => option)
 	);
-	/** How many of them are drawn. It starts over with each letter, and always holds the current option. */
-	let limit = $derived.by(() => {
+	/** Always holds the current option. */
+	const firstLimit = () => {
 		const current = shown.findIndex((option) => option.value === value);
 		return PAGE + Math.max(0, freeText ? 0 : current);
-	});
+	};
+	/** How many of them are drawn. It starts over with each letter, and each time the list opens. */
+	let limit = $derived(firstLimit());
 	const drawn = $derived(shown.slice(0, limit));
 	const isKnown = $derived(
 		searched.some(({ label, keywords }) => label === typed || keywords.includes(typed))
@@ -161,6 +163,14 @@
 		const needed = goesToEnd || (goesUp && at <= 0) ? shown.length : at + PAGE;
 		if (needed > limit) flushSync(() => (limit = needed));
 	};
+	/** Scrolls to the option that Enter picks, in the next frame. */
+	const showHighlighted = () =>
+		requestAnimationFrame(() =>
+			input
+				?.closest('[data-slot="command"]')
+				?.querySelector('[aria-selected="true"]')
+				?.scrollIntoView({ block: 'nearest' })
+		);
 	const drawMoreNear = (end: HTMLElement) => {
 		const observer = new IntersectionObserver(
 			([entry]) => {
@@ -173,8 +183,10 @@
 	};
 
 	const start = (text: string) => {
-		if (!open) highlighted = freeText ? '' : value;
+		const opens = !open;
+		if (opens) highlighted = freeText ? '' : value;
 		search = text;
+		if (opens) limit = firstLimit();
 		open = true;
 		wasOpened = true;
 	};
@@ -267,12 +279,7 @@
 				input?.focus();
 				if (!startedTyping) input?.select();
 				// The list gets its height a moment after it opens. Then the current option can come into view.
-				requestAnimationFrame(() =>
-					input
-						?.closest('[data-slot="command"]')
-						?.querySelector('[aria-selected="true"]')
-						?.scrollIntoView({ block: 'nearest' })
-				);
+				showHighlighted();
 			}}
 		>
 			{#if step}
@@ -286,6 +293,8 @@
 						aria-label={searchPlaceholder}
 						onkeydown={(event: KeyboardEvent) => {
 							drawForKey(event);
+							// Bits-ui does this too, but not for the option it chose last, before the mouse moved on.
+							showHighlighted();
 							if (event.key !== 'Enter' || !freeText || shown.length > 0 || canAdd) return;
 							event.preventDefault();
 							dismiss();

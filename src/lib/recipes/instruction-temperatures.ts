@@ -58,7 +58,10 @@ const formatTemperature = (value: number): string => {
 };
 
 /** Kept, because each one goes through more than a thousand names and a recipe has many steps. */
-const findersByNames = new WeakMap<UnitNames, ReturnType<typeof createTemperatureFinder>>();
+const findersByPreferences = new WeakMap<
+	MeasurePreferences,
+	ReturnType<typeof createTemperatureFinder>
+>();
 
 /** Shows the temperatures in one instruction in the reader's unit. */
 export const convertInstructionTemperatures = (
@@ -75,8 +78,8 @@ export const convertInstructionTemperatures = (
 	let result = '';
 	let position = 0;
 	const findTemperatures =
-		findersByNames.get(unitNames) ?? createTemperatureFinder(unitNames, units);
-	findersByNames.set(unitNames, findTemperatures);
+		findersByPreferences.get(preferences) ?? createTemperatureFinder(unitNames, units);
+	findersByPreferences.set(preferences, findTemperatures);
 	for (const found of findTemperatures(instruction)) {
 		const source = units[found.unitId];
 		if (!source || found.unitId === targetId) continue;
