@@ -645,6 +645,7 @@
 	"data_too_large": "This archive is too large.",
 	"data_damaged": "This file is damaged, or it isn’t a Maal archive.",
 	"data_not_saved": "The archive could not be saved. Your data on this device didn’t change.",
+	"data_changed_meanwhile": "Something on this device changed after you chose the archive, so nothing is imported yet. Check the list and import again.",
 	"data_kind_membership": "Membership",
 	"data_kind_appliance": "Appliance",
 	"data_kind_recipe": "Recipe",

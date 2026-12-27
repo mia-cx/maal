@@ -645,6 +645,7 @@
 	"data_too_large": "Esta cópia é demasiado grande.",
 	"data_damaged": "Este ficheiro está danificado ou não é uma cópia do Maal.",
 	"data_not_saved": "Não foi possível guardar a cópia. Os teus dados neste dispositivo não mudaram.",
+	"data_changed_meanwhile": "Algo mudou neste dispositivo depois de escolheres a cópia, por isso ainda nada foi importado. Vê a lista e importa de novo.",
 	"data_kind_membership": "Membro",
 	"data_kind_appliance": "Aparelho de cozinha",
 	"data_kind_recipe": "Receita",

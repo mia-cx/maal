@@ -6,6 +6,7 @@
 	import { downloadPortableArchive, exportedMessage } from '$lib/client/portability/download.js';
 	import {
 		bulkResolutions,
+		changedBetween,
 		commitPortableImport,
 		planPortableImport,
 		type ImportResolution,
@@ -32,6 +33,8 @@
 	let resolutions = $state<Record<string, ImportResolution>>({});
 	let fileName = $state('');
 	let pending = $state(false);
+	/** Nobody can choose while an import is being saved. */
+	let saving = $state(false);
 	let message = $state('');
 	let failed = $state(false);
 
@@ -98,9 +101,37 @@
 		}
 	};
 
-	const buildPlan = async (nextArchive: PortableArchive) => {
+	/** The choices that the plan on screen was made with. */
+	let planned: Record<string, ImportResolution> = {};
+	let lastRequest = 0;
+
+	/**
+	 * Plans with the current choices. When that fails, the choices of the plan on screen come back.
+	 * Someone can choose again before a plan is ready, and then only the last one counts.
+	 */
+	const makePlan = async (chosenArchive: PortableArchive) => {
 		if (!profileId) return;
-		plan = await planPortableImport(database, nextArchive, profileId, resolutions);
+		const request = ++lastRequest;
+		const choices = resolutions;
+		pending = true;
+		message = '';
+		failed = false;
+		try {
+			const next = await planPortableImport(database, chosenArchive, profileId, choices);
+			// A choice for one record also plans the others again, with whatever is here by now.
+			const changed = plan !== null && (await changedBetween(database, plan, next));
+			if (request !== lastRequest) return;
+			plan = next;
+			planned = choices;
+			if (changed) message = m.data_changed_meanwhile();
+		} catch (error) {
+			if (request !== lastRequest) return;
+			resolutions = planned;
+			failed = true;
+			message = errorMessage(error);
+		} finally {
+			if (request === lastRequest) pending = false;
+		}
 	};
 
 	const chooseFile = async (event: Event) => {
@@ -113,10 +144,11 @@
 		archive = null;
 		plan = null;
 		resolutions = {};
+		planned = {};
 		fileName = file.name;
 		try {
 			archive = await decodePortableArchive(file);
-			await buildPlan(archive);
+			await makePlan(archive);
 		} catch (error) {
 			failed = true;
 			message = errorMessage(error);
@@ -126,23 +158,10 @@
 		}
 	};
 
-	/** Plans again with these choices. When that fails, the choices of the plan on screen come back. */
 	const resolveCollisions = async (chosen: Record<string, ImportResolution>) => {
 		if (!archive) return;
-		const before = resolutions;
 		resolutions = { ...resolutions, ...chosen };
-		pending = true;
-		message = '';
-		failed = false;
-		try {
-			await buildPlan(archive);
-		} catch (error) {
-			resolutions = before;
-			failed = true;
-			message = errorMessage(error);
-		} finally {
-			pending = false;
-		}
+		await makePlan(archive);
 	};
 
 	const resolveAll = async (resolution: ImportResolution) => {
@@ -150,8 +169,10 @@
 	};
 
 	const importData = async () => {
-		if (!plan || plan.unresolvedCollisionIds.length > 0) return;
+		const chosenArchive = archive;
+		if (!plan || !chosenArchive || pending || plan.unresolvedCollisionIds.length > 0) return;
 		pending = true;
+		saving = true;
 		message = '';
 		failed = false;
 		try {
@@ -161,10 +182,16 @@
 			plan = null;
 			resolutions = {};
 		} catch (error) {
+			if (error instanceof PortableArchiveError && error.code === 'changed_since_plan') {
+				await makePlan(chosenArchive);
+				if (!failed) message = m.data_changed_meanwhile();
+				return;
+			}
 			failed = true;
 			message = errorMessage(error);
 		} finally {
 			pending = false;
+			saving = false;
 		}
 	};
 </script>
@@ -260,6 +287,7 @@
 									class="w-44 max-w-full"
 									aria-label={m.data_what_to_do({ name: collision.label || kind })}
 									value={resolutions[collision.collisionId] ?? ''}
+									disabled={saving}
 									onchange={(event) =>
 										void resolveCollisions({
 											[collision.collisionId]: (event.currentTarget as HTMLSelectElement)

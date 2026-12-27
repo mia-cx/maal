@@ -102,6 +102,8 @@ export type PortableImportStore = Exclude<
 	| 'unitNames'
 >;
 
+type LocalRows = ReadonlyMap<PortableImportStore, ReadonlyMap<string, Record<string, unknown>>>;
+
 export interface PortableImportPlan {
 	readonly profileId: string;
 	readonly importerWorkosUserId: string;
@@ -112,6 +114,8 @@ export interface PortableImportPlan {
 	readonly writes: ReadonlyMap<PortableImportStore, readonly Record<string, unknown>[]>;
 	/** IDs of written rows that overwrite a local row because the user chose `replace`. */
 	readonly replacements: ReadonlyMap<PortableImportStore, ReadonlySet<string>>;
+	/** The local rows the plan was made from, by ID. A written row that is not among them is new here. */
+	readonly seen: LocalRows;
 	readonly summary: Readonly<Record<string, number>>;
 }
 
@@ -143,7 +147,9 @@ const rowId = (store: PortableImportStore, row: Record<string, unknown>): string
 		? text(row.householdId)
 		: store === 'userAttributions'
 			? text(row.workosUserId)
-			: text(row.id);
+			: store === 'memberships'
+				? text(row.membershipId)
+				: text(row.id);
 
 /** Bookkeeping, and what follows from other fields. */
 const NOT_COMPARED = new Set([
@@ -362,6 +368,23 @@ const naturalKey = (store: PortableImportStore, row: Record<string, unknown>): s
 	return fields.map((field) => text(row[field])).join('\u0000');
 };
 
+/** The local rows that hold the natural key of one of `rows`. */
+const rowsWithNaturalKeys = async (
+	database: MaalDatabase,
+	store: PortableImportStore,
+	rows: readonly Record<string, unknown>[]
+): Promise<Record<string, unknown>[]> => {
+	const fields = UNIQUE_KEYS.get(store);
+	const keyed = rows.filter((row) => naturalKey(store, row) !== null);
+	if (!fields || keyed.length === 0) return [];
+	// The database has a unique index on exactly these fields.
+	return database
+		.table(store)
+		.where(`[${fields.join('+')}]`)
+		.anyOf(keyed.map((row) => fields.map((field) => text(row[field]))))
+		.toArray();
+};
+
 const remapTaxonomyRow = (
 	input: object,
 	store: PortableImportStore,
@@ -401,8 +424,8 @@ interface PlannerState {
 	/** Records that are here already as they would be written. They still use the planned catalog. */
 	readonly matched: Record<string, unknown>[];
 	readonly resolutions: Readonly<Record<string, ImportResolution>>;
-	/** The local records with an ID from the archive. */
-	readonly local: ReadonlyMap<PortableImportStore, ReadonlyMap<string, Record<string, unknown>>>;
+	/** The local records with an ID from the archive, and every other one a decision was based on. */
+	readonly local: Map<PortableImportStore, Map<string, Record<string, unknown>>>;
 	/** Display names by archive ID, for labelling records that only reference a food, unit, or meal. */
 	readonly names: () => ReadonlyMap<string, string>;
 	readonly pause: ReturnType<typeof pauseInParts>;
@@ -498,6 +521,18 @@ const addWrite = (
 	state.writes.set(store, rows);
 };
 
+/** Keeps a local row that decided something, so the import can check that it is still the same. */
+const see = (
+	state: PlannerState,
+	store: PortableImportStore,
+	row: Record<string, unknown> | undefined
+): void => {
+	if (row === undefined) return;
+	const rows = state.local.get(store) ?? new Map<string, Record<string, unknown>>();
+	rows.set(rowId(store, row), row);
+	state.local.set(store, rows);
+};
+
 /**
  * Decides whether `row`, an archived record as it would be written here, is written or clashes with a
  * local record. `archivedCatalogRow` makes the same record with the catalog IDs the archive has. A
@@ -516,14 +551,9 @@ const resolveCandidate = async (
 	const findByNaturalKey = async (
 		version: Record<string, unknown>
 	): Promise<Record<string, unknown> | undefined> => {
-		const fields = UNIQUE_KEYS.get(store);
-		if (!fields || naturalKey(store, version) === null) return;
-		// The database has a unique index on exactly these fields.
-		return database
-			.table(store)
-			.where(`[${fields.join('+')}]`)
-			.equals(fields.map((field) => text(version[field])))
-			.first();
+		const [found] = await rowsWithNaturalKeys(database, store, [version]);
+		see(state, store, found);
+		return found;
 	};
 	const localById = state.local.get(store)?.get(importedId);
 	const local = localById ?? (await findByNaturalKey(row));
@@ -661,6 +691,11 @@ const planCatalogRows = async (
 			const householdId = mapId(householdIds, original.householdId);
 			const isKept = typeof original.householdId === 'string';
 			const staysPut = householdId === original.householdId;
+			// What ships never changes under an import, and is not a row of its own.
+			const seeInReview = (row: Record<string, unknown> | undefined) => {
+				if (row?.status === 'in_review') see(state, store, row);
+			};
+			seeInReview(localById.get(originalId));
 			if (staysPut && mayReuse(store, originalId)) continue;
 			const own = isKept ? staysPut : original.submittedByUserId === importerWorkosUserId;
 			const here = localById.get(originalId);
@@ -684,6 +719,7 @@ const planCatalogRows = async (
 			// archive again finds it here.
 			const copyId = derivedId(importerWorkosUserId, originalId, contentOf(row));
 			const earlierCopy = localById.get(copyId);
+			seeInReview(earlierCopy);
 			if (earlierCopy?.deletedAt === null && mayReuse(store, copyId)) {
 				catalogIds.set(originalId, copyId);
 				continue;
@@ -697,6 +733,7 @@ const planCatalogRows = async (
 			const key = row.correctsId === null && !isKept ? catalogKey(store, row) : null;
 			const known = key === null ? undefined : idByKey.get(key);
 			if (known !== undefined) {
+				seeInReview(localById.get(known));
 				catalogIds.set(originalId, known);
 				continue;
 			}
@@ -1356,6 +1393,7 @@ export const planPortableImport = async (
 		warnings,
 		writes: state.writes,
 		replacements: state.replacements,
+		seen: state.local,
 		summary
 	};
 };
@@ -1424,6 +1462,80 @@ const importedAggregate = (
 	};
 };
 
+/** Few enough rows to compare without stopping the page. */
+const CHECKED_AT_ONCE = 50;
+
+/** Whether a row is as the plan saw it. Sync can store the same revision with its fields in another order. */
+const isUnchanged = (
+	now: Record<string, unknown> | undefined,
+	seen: Record<string, unknown> | undefined
+): boolean =>
+	JSON.stringify(now) === JSON.stringify(seen) ||
+	(now !== undefined &&
+		seen !== undefined &&
+		now.revision === seen.revision &&
+		portableRecordsEqual(now, seen));
+
+/**
+ * Whether a local row that `before` was made from changed or went away by the time of `after`. A row
+ * that is new here needs no word: it shows as a match without a choice.
+ */
+export const changedBetween = async (
+	database: MaalDatabase,
+	before: PortableImportPlan,
+	after: PortableImportPlan
+): Promise<boolean> => {
+	const pause = pauseInParts();
+	for (const [store, rows] of before.seen) {
+		for (const [id, row] of rows) {
+			await pause();
+			// Another choice can lead to a plan that never looked at this row.
+			const now = after.seen.get(store)?.get(id) ?? (await database.table(store).get(id));
+			if (!isUnchanged(now, row)) return true;
+		}
+	}
+	return false;
+};
+
+/**
+ * Someone can read the preview for minutes, and sync, another tab or a housemate goes on meanwhile.
+ * Call it in the transaction that writes. It throws when a row the plan was made from changed, or when
+ * something is in the place of a new one.
+ */
+const requireUnchanged = async (
+	database: MaalDatabase,
+	{ seen, writes }: PortableImportPlan
+): Promise<void> => {
+	const changed = () =>
+		archiveError(
+			'changed_since_plan',
+			'commit archive import',
+			'A record changed after the import was planned.'
+		);
+	for (const store of new Set([...seen.keys(), ...writes.keys()])) {
+		// The names of people are never planned over the ones that are here.
+		if (store === 'userAttributions') continue;
+		const written = writes.get(store) ?? [];
+		const before = seen.get(store);
+		const ids = [
+			...new Set([...(before?.keys() ?? []), ...written.map((row) => rowId(store, row))])
+		];
+		for (let start = 0; start < ids.length; start += CHECKED_AT_ONCE) {
+			const part = ids.slice(start, start + CHECKED_AT_ONCE);
+			const rows = (await database.table(store).bulkGet(part)) as (
+				Record<string, unknown> | undefined
+			)[];
+			if (!part.every((id, index) => isUnchanged(rows[index], before?.get(id)))) throw changed();
+		}
+		const idByKey = new Map(written.map((row) => [naturalKey(store, row), rowId(store, row)]));
+		const sameKey = await rowsWithNaturalKeys(database, store, written);
+		if (sameKey.some((row) => idByKey.get(naturalKey(store, row)) !== rowId(store, row))) {
+			throw changed();
+		}
+	}
+};
+
+/** Writes what is planned, or nothing and `changed_since_plan`. Then plan again with the same choices. */
 export const commitPortableImport = async (
 	database: MaalDatabase,
 	plan: PortableImportPlan
@@ -1451,6 +1563,7 @@ export const commitPortableImport = async (
 	try {
 		await runTrackedLocalCommit(database.name, 'commit archive import', () =>
 			database.transaction('rw', database.tables, async () => {
+				await requireUnchanged(database, plan);
 				const writes = [...plan.writes].flatMap(([store, all]) =>
 					[...Map.groupBy(all, (row) => descriptorFor(store, row))].map(([descriptor, rows]) => ({
 						store,
@@ -1459,6 +1572,13 @@ export const commitPortableImport = async (
 					}))
 				);
 				for (const { store, descriptor, rows } of writes) {
+					if (store === 'userAttributions') {
+						// The name someone has here comes from the server, and the archive's can be years old.
+						const known = new Set(await database.userAttributions.toCollection().primaryKeys());
+						const missing = rows.filter((row) => !known.has(rowId(store, row)));
+						await database.table(store).bulkAdd(missing);
+						continue;
+					}
 					if (!descriptor) {
 						await database.table(store).bulkPut([...rows]);
 						continue;

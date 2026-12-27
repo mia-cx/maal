@@ -645,6 +645,7 @@
 	"data_too_large": "Dieses Archiv ist zu groß.",
 	"data_damaged": "Diese Datei ist beschädigt oder kein Maal-Archiv.",
 	"data_not_saved": "Das Archiv konnte nicht gespeichert werden. Deine Daten auf diesem Gerät sind unverändert.",
+	"data_changed_meanwhile": "Auf diesem Gerät hat sich etwas geändert, nachdem du das Archiv gewählt hast. Es wurde noch nichts importiert. Sieh dir die Liste an und importiere noch einmal.",
 	"data_kind_membership": "Mitgliedschaft",
 	"data_kind_appliance": "Küchengerät",
 	"data_kind_recipe": "Rezept",

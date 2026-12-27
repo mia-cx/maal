@@ -645,6 +645,7 @@
 	"data_too_large": "Cette archive est trop grosse.",
 	"data_damaged": "Ce fichier est abîmé, ou ce n’est pas une archive Maal.",
 	"data_not_saved": "Impossible d’enregistrer l’archive. Vos données sur cet appareil n’ont pas changé.",
+	"data_changed_meanwhile": "Quelque chose a changé sur cet appareil après le choix de l’archive : rien n’est encore importé. Vérifiez la liste et importez à nouveau.",
 	"data_kind_membership": "Membre",
 	"data_kind_appliance": "Appareil de cuisine",
 	"data_kind_recipe": "Recette",

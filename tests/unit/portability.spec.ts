@@ -18,6 +18,7 @@ import { exportDecodableRecoveryData } from '$lib/client/local/recovery.js';
 import { exportRecoveryArchives } from '$lib/client/local/recovery-export.js';
 import {
 	bulkResolutions,
+	collectPortableArchive,
 	commitPortableImport,
 	createPortableArchiveBlob,
 	decodePortableArchive,
@@ -2475,5 +2476,112 @@ describe('portable imports and sync', () => {
 		});
 		expect(recovery.records.recipes).toHaveLength(1);
 		expect(recovery.unreadable).toEqual(['meals']);
+	});
+});
+
+describe('what changes while someone reads the import preview', () => {
+	/** An archive with a record of each kind, and a device of the same person without most of them. */
+	const previewed = async () => {
+		const source = await openDatabase();
+		const { profileId, meal, recipe } = await seedContent(source);
+		await planRecipeAsMeal(
+			source,
+			{
+				authSlotId: 'slot-alice',
+				householdId: 'org_family',
+				reporterUserId: 'user_alice',
+				originDeviceId: deviceId,
+				occurredAt: at(12)
+			},
+			recipe.id,
+			{ date: '2026-08-23' }
+		);
+		const archive = await collectPortableArchive(source, profileId);
+		const target = await openDatabase();
+		const importer = await seedIdentity(target);
+		await target.householdAppliances.toCollection().modify({ notes: 'Gas' });
+		const choices = bulkResolutions(
+			(await planPortableImport(target, archive, importer.profileId)).collisions,
+			'replace'
+		);
+		const plan = () => planPortableImport(target, archive, importer.profileId, choices);
+		return { target, plan, meal, recipe };
+	};
+	const changed = { code: 'changed_since_plan' };
+
+	test('a record of any kind that arrives meanwhile is never overwritten', async () => {
+		const { target, plan } = await previewed();
+		const preview = await plan();
+		const kinds = [...preview.writes.keys()].filter((store) => store !== 'userAttributions');
+		expect(kinds.toSorted()).toEqual([
+			'foods',
+			'householdAppliances',
+			'mealCheckIns',
+			'meals',
+			'recipeVersions',
+			'recipes',
+			'userFoodPreferences'
+		]);
+
+		for (const store of kinds) {
+			const row = preview.writes.get(store)![0]!;
+			const id = String(row.id);
+			const before = await target.table(store).get(id);
+			await target.table(store).put({ ...row, conflictClocks: {}, revision: 9 });
+
+			await expect(commitPortableImport(target, preview), store).rejects.toMatchObject(changed);
+
+			expect(await target.table(store).get(id), store).toMatchObject({ revision: 9 });
+			if (before) await target.table(store).put(before);
+			else await target.table(store).delete(id);
+		}
+		// A housemate's setting for the same thing has an ID of its own.
+		const preference = preview.writes.get('userFoodPreferences')![0]!;
+		const theirs = { ...preference, conflictClocks: {}, id: uuidv7() };
+		await target.table('userFoodPreferences').put(theirs);
+		await expect(commitPortableImport(target, preview)).rejects.toMatchObject(changed);
+		await target.table('userFoodPreferences').delete(theirs.id);
+
+		await commitPortableImport(target, preview);
+		await expect(target.recipes.count()).resolves.toBe(1);
+	});
+
+	test('a new version of a record someone chose to replace shows first, and the choice stays', async () => {
+		const { target, plan, recipe } = await previewed();
+		await commitPortableImport(target, await plan());
+		await target.recipes.update(recipe.id, { title: 'My soup', revision: 2 });
+		const archive = await collectPortableArchive(
+			target,
+			(await target.profiles.toArray())[0]!.profileId
+		);
+		await target.recipes.update(recipe.id, { title: 'Our soup', revision: 3 });
+		const { profileId } = (await target.profiles.toArray())[0]!;
+		const choices = bulkResolutions(
+			(await planPortableImport(target, archive, profileId)).collisions,
+			'replace'
+		);
+		const preview = await planPortableImport(target, archive, profileId, choices);
+		await target.recipes.update(recipe.id, { title: 'Newest soup', revision: 4 });
+
+		await expect(commitPortableImport(target, preview)).rejects.toMatchObject(changed);
+
+		expect(await target.recipes.get(recipe.id)).toMatchObject({ title: 'Newest soup' });
+		const next = await planPortableImport(target, archive, profileId, choices);
+		expect(next.unresolvedCollisionIds).toEqual([]);
+		await commitPortableImport(target, next);
+		expect(await target.recipes.get(recipe.id)).toMatchObject({ title: 'My soup' });
+	});
+
+	test('the name someone has on this device stays', async () => {
+		const { target, plan } = await previewed();
+		await target.userAttributions.put({
+			workosUserId: 'user_alice',
+			displayName: 'Alice de Vries',
+			profilePictureUrl: null
+		});
+		await commitPortableImport(target, await plan());
+		expect(await target.userAttributions.get('user_alice')).toMatchObject({
+			displayName: 'Alice de Vries'
+		});
 	});
 });
