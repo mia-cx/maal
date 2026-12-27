@@ -95,6 +95,7 @@ test('every option of a long list can be reached by scrolling and with the arrow
 		.toHaveAttribute('aria-selected', 'true');
 	await userEvent.keyboard('{Enter}');
 	expect(picked).toBe('food 300');
+	await expect.element(field).toHaveFocus();
 });
 
 test('a list opens on the current option, however far down it is', async () => {
