@@ -5,9 +5,11 @@ Each one is removed when it is answered.
 ## 1. May I run the full signed-in test on staging?
 
 It makes its own test accounts, households and test subscriptions on staging, in the WorkOS staging project and in Stripe
-test mode. It checks billing, sync and MCP with them and removes only what it made. No real money, and your own staging
-account stays as it is. It last ran on 19 November. I run it once the
-[updated version](https://github.com/mia-cx/maal/issues/324) is ready.
+test mode. It checks billing, sync and MCP with them, then removes what it made. No real money. It last ran on
+19 November; the [updated version](https://github.com/mia-cx/maal/pull/328) is ready.
+
+It removes one more thing: households on staging that someone deleted more than 30 days ago. The nightly clean-up does
+that anyway. Your own account and households stay as they are.
 
 Answer "yes" or "no".
 
