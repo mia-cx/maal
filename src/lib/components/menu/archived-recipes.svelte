@@ -9,6 +9,7 @@
 	import { getLocale } from '$lib/paraglide/runtime';
 	import { errorText } from '$lib/readable-error';
 	import MealPlate from '$lib/components/dashboard/meal-plate.svelte';
+	import { leave } from '$lib/components/glide.js';
 	import { intoView } from '$lib/components/into-view.js';
 	import DeleteConfirmDialog from '$lib/components/delete-confirm-dialog.svelte';
 	import { Button } from '$lib/components/ui/button';
@@ -36,6 +37,7 @@
 
 	const listId = $props.id();
 	let open = $state(false);
+	let list = $state<HTMLElement>();
 	let pickedIds = $state<string[]>([]);
 	let lastPickedId = $state<string | null>(null);
 	let rangeSelection = false;
@@ -82,11 +84,20 @@
 		lastPickedId = recipe.id;
 	};
 
-	const run = async (action: () => Promise<unknown>) => {
+	/** Does something that takes these recipes out of the archive. */
+	const run = async (gone: readonly RecipeMenuItem[], action: () => unknown) => {
 		busy = true;
 		error = null;
 		try {
-			await action();
+			if (list) {
+				const rows = [...list.children];
+				const ids = gone.map(({ id }) => id);
+				await leave(
+					list,
+					rows.filter((_, index) => ids.includes(recipes[index]?.id ?? '')),
+					action
+				);
+			} else await action();
 			clear();
 			deleteOpen = false;
 		} catch (cause) {
@@ -96,7 +107,7 @@
 		}
 	};
 	const restore = (selected: readonly RecipeMenuItem[]) =>
-		run(() => Promise.all(selected.map((recipe) => onrestore?.(recipe))));
+		run(selected, () => Promise.all(selected.map((recipe) => onrestore?.(recipe))));
 
 	const askDelete = (selected: RecipeMenuItem[]) => {
 		toDelete = selected;
@@ -123,6 +134,7 @@
 	{/if}
 	{#if open}
 		<ul
+			bind:this={list}
 			id={listId}
 			class="mt-2 grid max-w-3xl gap-1"
 			transition:slide={{ duration: prefersReducedMotion.current ? 0 : 200 }}
@@ -212,5 +224,5 @@
 	})}
 	{busy}
 	{error}
-	onconfirm={() => run(async () => onpermanentdelete?.(toDelete))}
+	onconfirm={() => run(toDelete, () => onpermanentdelete?.(toDelete))}
 />

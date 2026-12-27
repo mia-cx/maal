@@ -3,6 +3,7 @@
 	import XIcon from '@lucide/svelte/icons/x';
 
 	import * as m from '$lib/paraglide/messages';
+	import { leave } from '$lib/components/glide.js';
 	import CatalogCombobox from '$lib/components/catalog-combobox.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
@@ -26,13 +27,16 @@
 	} = $props();
 
 	const headingId = $props.id();
+	let list = $state<HTMLElement>();
+	const removeRow = (index: number, draftId: string) =>
+		list && leave(list, [list.children[index]!], () => removeIngredient(draftId));
 	/** The food in "flour, sifted". */
 	const foodIn = (text: string): string => text.trim().split(/[,;(]/, 1)[0]!.trimEnd();
 </script>
 
 <section aria-labelledby={headingId} class="@container/ingredients grid gap-3">
 	<h3 id={headingId} class="text-lg">{m.menu_ingredients()}</h3>
-	<div class="grid gap-5 @min-[34rem]/ingredients:gap-2">
+	<div bind:this={list} class="grid gap-5 @min-[34rem]/ingredients:gap-2">
 		{#each ingredients as ingredient, index (ingredient.draftId)}
 			<!-- On a phone the food gets its own line under its amount, and with large text the unit too. -->
 			<div
@@ -80,7 +84,7 @@
 					class="text-muted-foreground"
 					aria-label={m.menu_remove_ingredient({ position: index + 1 })}
 					title={m.menu_remove()}
-					onclick={() => removeIngredient(ingredient.draftId)}
+					onclick={() => void removeRow(index, ingredient.draftId)}
 				>
 					<XIcon />
 				</Button>

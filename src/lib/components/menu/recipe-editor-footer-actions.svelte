@@ -4,13 +4,13 @@
 
 	let {
 		canArchive,
-		openArchiveConfirm,
+		archiveRecipe,
 		saveRecipe,
 		saveBusy,
 		saveError
 	}: {
 		canArchive: boolean;
-		openArchiveConfirm: () => void;
+		archiveRecipe: () => void;
 		saveRecipe: () => void;
 		saveBusy: boolean;
 		saveError: string | null;
@@ -22,7 +22,7 @@
 		<p role="alert" class="w-full text-sm text-destructive">{saveError}</p>
 	{/if}
 	{#if canArchive}
-		<Button variant="ghost" class="mr-auto -ml-3" onclick={openArchiveConfirm}>
+		<Button variant="ghost" class="mr-auto -ml-3" onclick={archiveRecipe}>
 			{m.menu_archive_2()}
 		</Button>
 	{/if}

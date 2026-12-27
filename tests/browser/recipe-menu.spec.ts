@@ -257,3 +257,80 @@ test('keeps recovery controls and states that copied meals survive permanent del
 	await expect.poll(() => onpermanentdelete.mock.calls.length).toBe(1);
 	expect(onrestore).not.toHaveBeenCalled();
 });
+
+/** A menu whose recipes move to the archive and back, like the database does it. */
+const renderMenu = async (titles: string[], ondelete?: () => Promise<void>) => {
+	let recipes = titles.map((title, index) => ({ ...myMenuRecipes[index]!, title }));
+	let archivedRecipes: RecipeMenuItem[] = [];
+	const update = () => screen.rerender({ recipes, archivedRecipes });
+	const screen = await render(MyMenuDashboard, {
+		recipes,
+		archivedRecipes,
+		ondelete:
+			ondelete ??
+			(async (gone: RecipeMenuItem) => {
+				recipes = recipes.filter(({ id }) => id !== gone.id);
+				archivedRecipes = [...archivedRecipes, gone];
+				await update();
+			}),
+		onrestore: async (back: RecipeMenuItem) => {
+			archivedRecipes = archivedRecipes.filter(({ id }) => id !== back.id);
+			recipes = [...recipes, back];
+			await update();
+		}
+	});
+	return screen;
+};
+
+test('selected recipes are archived together, and one Undo brings them all back', async () => {
+	const screen = await renderMenu(['Tomato soup', 'Old stew', 'Pasta']);
+	const soup = screen.getByRole('button', { name: 'Open Tomato soup' });
+	await screen.getByRole('checkbox', { name: 'Select Tomato soup' }).click();
+	await screen.getByRole('checkbox', { name: 'Select Old stew' }).click();
+	await screen.getByRole('button', { name: 'Archive', exact: true }).click();
+
+	const undo = screen.getByRole('group', { name: '2 recipes archived' });
+	await expect.element(undo).toBeVisible();
+	expect(soup.elements()).toHaveLength(0);
+
+	await undo.getByRole('button', { name: 'Undo' }).click();
+	await expect.element(soup).toBeVisible();
+	await expect.element(screen.getByRole('button', { name: 'Open Old stew' })).toBeVisible();
+	await expect.poll(() => undo.elements().length).toBe(0);
+});
+
+test('archiving an open recipe only asks when it would lose unsaved changes', async () => {
+	const screen = await renderMenu(['Tomato soup', 'Old stew']);
+	await screen.getByRole('button', { name: 'Open Tomato soup' }).click();
+	await page.getByRole('button', { name: 'Archive', exact: true }).click();
+	await expect.element(screen.getByRole('group', { name: 'Recipe archived' })).toBeVisible();
+
+	await screen.getByRole('button', { name: 'Open Old stew' }).click();
+	await page.getByLabelText('Title', { exact: true }).fill('Better stew');
+	await page.getByRole('button', { name: 'Archive', exact: true }).click();
+	await expect.element(page.getByRole('heading', { name: 'Archive this recipe?' })).toBeVisible();
+	await page.getByRole('button', { name: 'Keep recipe' }).click();
+	await expect.element(page.getByLabelText('Title', { exact: true })).toHaveValue('Better stew');
+});
+
+test('a recipe that could not be archived shows again, with the reason', async () => {
+	const screen = await renderMenu(['Tomato soup'], () => Promise.reject(new Error('full')));
+	await screen.getByRole('button', { name: 'Open Tomato soup' }).click();
+	await page.getByRole('button', { name: 'Archive', exact: true }).click();
+
+	await expect.element(screen.getByRole('alert')).toBeVisible();
+	const card = screen.getByRole('button', { name: 'Open Tomato soup' }).element();
+	expect(getComputedStyle(card.closest('.recipe')!).opacity).toBe('1');
+});
+
+test('removing an ingredient puts the focus on the next one, not on the close button', async () => {
+	const recipe = {
+		...myMenuRecipes[0]!,
+		ingredients: ['rice', 'chicken', 'lime'].map((item) => ({ amount: '1', item }))
+	};
+	const screen = await render(MyMenuDashboard, { recipes: [recipe] });
+	await screen.getByRole('button', { name: `Open ${recipe.title}` }).click();
+	await page.getByRole('button', { name: 'Remove ingredient 1' }).click();
+	await expect.element(page.getByRole('button', { name: 'Ingredient 1: chicken' })).toBeVisible();
+	await expect.element(page.getByRole('button', { name: 'Remove ingredient 1' })).toHaveFocus();
+});

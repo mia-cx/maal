@@ -7,6 +7,7 @@
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 
 	import * as m from '$lib/paraglide/messages';
+	import { glide, leave } from '$lib/components/glide.js';
 	import { Button } from '$lib/components/ui/button';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import { Input } from '$lib/components/ui/input';
@@ -47,6 +48,16 @@
 	} = $props();
 
 	const headingId = $props.id();
+
+	const move = (draftId: string, direction: -1 | 1) => {
+		if (instructionListElement) glide(instructionListElement);
+		swapInstructionPosition(draftId, direction);
+	};
+	const removeRow = (index: number, draftId: string) =>
+		instructionListElement &&
+		leave(instructionListElement, [instructionListElement.children[index]!], () =>
+			removeInstruction(draftId)
+		);
 </script>
 
 {#snippet dropPlace()}
@@ -111,21 +122,21 @@
 					<DropdownMenu.Content align="end">
 						<DropdownMenu.Item
 							disabled={instruction.position === 1}
-							onclick={() => swapInstructionPosition(instruction.draftId, -1)}
+							onclick={() => move(instruction.draftId, -1)}
 						>
 							<ArrowUpIcon />
 							{m.menu_move_up()}
 						</DropdownMenu.Item>
 						<DropdownMenu.Item
 							disabled={instruction.position === sortedInstructionCount}
-							onclick={() => swapInstructionPosition(instruction.draftId, 1)}
+							onclick={() => move(instruction.draftId, 1)}
 						>
 							<ArrowDownIcon />
 							{m.menu_move_down()}
 						</DropdownMenu.Item>
 						<DropdownMenu.Item
 							variant="destructive"
-							onclick={() => removeInstruction(instruction.draftId)}
+							onclick={() => void removeRow(index, instruction.draftId)}
 						>
 							<Trash2Icon />
 							{m.menu_remove()}
