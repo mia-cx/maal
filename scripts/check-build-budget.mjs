@@ -85,7 +85,7 @@ const assertNoPageWideHasSelectors = async () => {
 };
 
 /** The groups in `vite.config.ts` that hold the planner's code. */
-const plannerGroups = new Set(['data', 'onboarding', 'app', 'plan']);
+const plannerGroups = new Set(['data', 'start', 'onboarding', 'app', 'plan']);
 
 /**
  * A section of the homepage that shares code with the planner must share it from the group for every

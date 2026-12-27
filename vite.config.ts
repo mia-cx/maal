@@ -79,6 +79,7 @@ const fewerFiles = {
 				/@sveltejs\/kit\/src\/exports\/index\.js$/,
 				/@lucide\/svelte\/dist\/(?:Icon\.svelte|utils\/)/,
 				/src\/lib\/next-task\.ts$/,
+				/src\/lib\/client\/local\/signed-in\.ts$/,
 				// The week and the month, which the homepage shows too. Styles in a later group never reach it.
 				/dashboard\/(?:multi-day-column|month-day-cell|meal-pool|meal-drag-overlay)\.svelte$/,
 				/dashboard\/meal-check-in-form\.svelte$/,
@@ -89,10 +90,19 @@ const fewerFiles = {
 		// The homepage shows amounts too, and it can't need the database.
 		{ name: 'amounts', test: [/src\/lib\/recipes\/ingredient-display\.ts$/] },
 		// `shipped.ts` reads the food names from the device. It is here, or it would bring all of them.
-		{ name: 'data', test: [/src\/lib\/client\/start\.ts$/, /taxonomy\/seed\/shipped\.ts$/] },
+		{
+			name: 'data',
+			test: [
+				/src\/lib\/client\/local\/(?:browser|recovery)\.ts$/,
+				/src\/lib\/client\/profile-language\.ts$/,
+				/taxonomy\/seed\/shipped\.ts$/
+			]
+		},
 		{ name: 'units', test: [/taxonomy\/seed\/units\.ts$/] },
 		// Only for the first visit, which stores them on the device.
 		{ name: 'foods', test: [/taxonomy\/(?:global-seed|seed\/rows|seed\/foods[^/]*)\.ts$/] },
+		// Sync and the other background work. After the names, or it would bring all of them.
+		{ name: 'start', test: [/src\/lib\/client\/start\.ts$/] },
 		// Before the app, which shares some of it, so that someone new doesn't wait for the whole app.
 		{ name: 'onboarding', test: [/src\/routes\/onboarding\/\+page\.svelte$/] },
 		{ name: 'app', test: [/src\/routes\/\(app\)\/\+layout\.svelte$/] },

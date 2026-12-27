@@ -75,6 +75,7 @@
 	};
 	type RecipesToPlan = { recipes: RecipeMenuItem[]; unreadableIds: string[] };
 
+	/** Stands for "not read yet". After a failed read there is a copy instead, so the rest goes on. */
 	const noMeals: MealCalendarRangeResult = {
 		meals: [],
 		checkIns: [],
@@ -412,7 +413,9 @@
 
 	// The plan opens in this order: the week, what a tap on a meal needs, what "Add meal" needs, and
 	// then the rest of the app. Side by side they would all be late on a small computer.
-	const weekRead = $derived(Boolean(view) && rangeMeals !== noMeals && ownCookTimes !== null);
+	const weekRead = $derived(
+		Boolean(view) && rangeMeals !== noMeals && poolMeals !== noMeals && ownCookTimes !== null
+	);
 	const unitsRead = $derived($taxonomyPreferencesStore !== null);
 	const libraryRead = $derived(library !== null);
 	$effect(() => {
@@ -458,6 +461,7 @@
 			},
 			error: () => {
 				error = readError;
+				if (poolMeals === noMeals) poolMeals = { ...noMeals };
 			}
 		});
 		return () => {
@@ -494,6 +498,7 @@
 			},
 			error: () => {
 				error = readError;
+				if (rangeMeals === noMeals) rangeMeals = { ...noMeals };
 			}
 		});
 		return () => subscription.unsubscribe();

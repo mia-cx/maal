@@ -7,6 +7,7 @@
 	import { createDraftRecipe } from '$lib/menu/recipe-draft.js';
 	import type { MeasurePreferences } from '$lib/taxonomy/preferences.js';
 	import { intoView } from '$lib/components/into-view.js';
+	import { importOnline } from '$lib/import-online.js';
 	import NoticeStrip from '$lib/components/notice-strip.svelte';
 	import ContinuousSchedule from './continuous-schedule.svelte';
 	import type { PictureChoice, RecipeMenuItem } from '$lib/menu/menu-types.js';
@@ -149,7 +150,9 @@
 
 	/** What a tap on a meal opens. Its code loads while the route reads the meals. */
 	let Preview = $state.raw<(typeof import('./meal-preview-dialog.svelte'))['default'] | null>(null);
-	void import('./meal-preview-dialog.svelte').then((preview) => (Preview = preview.default));
+	void importOnline(() => import('./meal-preview-dialog.svelte')).then(
+		(preview) => (Preview = preview.default)
+	);
 
 	/** They carry the recipe editor, so they load after the meals are there. */
 	const importDialogs = async () => {
@@ -161,8 +164,15 @@
 		return { AddMeal: add.default, RecipeEdit: edit.default, CheckIn: checkIn.default };
 	};
 	let dialogs = $state.raw<Awaited<ReturnType<typeof importDialogs>> | null>(null);
+	let loadingDialogs = false;
 	const loadDialogs = async () => {
-		dialogs ??= await importDialogs();
+		if (dialogs || loadingDialogs) return;
+		loadingDialogs = true;
+		try {
+			dialogs = await importOnline(importDialogs);
+		} finally {
+			loadingDialogs = false;
+		}
 	};
 	// Someone can be faster than the meals. The dialog then opens as soon as it is there.
 	$effect(() => {
@@ -533,6 +543,7 @@
 
 	<MealPool
 		meals={mealPool}
+		{mealsRead}
 		draggingMealId={drag.meal?.id}
 		draggedMeal={drag.meal}
 		dropTarget={drag.target}

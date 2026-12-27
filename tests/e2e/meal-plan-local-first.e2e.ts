@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 
 import { isSlotRead } from './slot-reads';
 
@@ -632,6 +632,40 @@ const putRow = (page: Page, store: string, row: Row) =>
 		},
 		{ name: store, value: row }
 	);
+
+test.describe('before the app is on the device', () => {
+	// Afterwards the offline worker has all the code.
+	test.use({ serviceWorkers: 'block' });
+
+	test('a meal still opens after the connection was gone while the plan opened', async ({
+		page
+	}) => {
+		await seed(page);
+		let connected = false;
+		let refused = 0;
+		/** The connection goes when only the code of the meal sheet, with this shortcut, is missing. */
+		const refuse = (route: Route) => {
+			refused += 1;
+			return route.abort();
+		};
+		await page.route('**/_app/version.json', (route) =>
+			connected ? route.continue() : refuse(route)
+		);
+		await page.route('**/_app/immutable/chunks/*.js', async (route) => {
+			const response = await route.fetch();
+			const isSheet = (await response.text()).includes('delete-open-meal');
+			return isSheet && !connected ? refuse(route) : route.fulfill({ response });
+		});
+		await page.reload();
+		await mealPool(page).getByRole('button', { name: 'Open Gingery chicken rice bowls' }).click();
+		await expect.poll(() => refused).toBeGreaterThan(0);
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+
+		// Without an `online` event, as after bad reception.
+		connected = true;
+		await expect(page.getByRole('dialog')).toBeVisible({ timeout: 15_000 });
+	});
+});
 
 test.describe('meal sheet', () => {
 	test.beforeEach(async ({ page }) => {

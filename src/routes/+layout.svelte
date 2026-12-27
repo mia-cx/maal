@@ -2,6 +2,7 @@
 	import { page } from '$app/state';
 	import { onMount, untrack, type Snippet } from 'svelte';
 	import { afterFirstScreen, firstScreenShown } from '$lib/first-screen';
+	import { importOnline } from '$lib/import-online';
 	import { getLocale } from '$lib/paraglide/runtime';
 	import { isPublicRoute } from '$lib/public-site';
 	import './layout.css';
@@ -18,7 +19,7 @@
 	const loadAppServices = async () => {
 		const signsIn = untrack(() => page.url.searchParams.has('authStatus'));
 		if (!signsIn) await afterFirstScreen();
-		return import('$lib/components/app-services.svelte');
+		return importOnline(() => import('$lib/components/app-services.svelte'));
 	};
 
 	onMount(() => {
