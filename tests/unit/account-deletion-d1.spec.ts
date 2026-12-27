@@ -33,6 +33,7 @@ import { newPictureId, pictureAddress } from '$lib/domain/pictures.js';
 import { runScheduledMaintenance } from '$lib/server/maintenance/index.js';
 import { storePicture } from '$lib/server/pictures/store.js';
 import { McpKeyRepository, authorizeMcpRequest } from '$lib/server/mcp/index.js';
+import { OAuthClientRepository } from '$lib/server/mcp/oauth/clients.js';
 import { candidateFromToolRecipe, makeCheckIn } from '$lib/server/mcp/builders.js';
 import {
 	D1HouseholdSyncRepository,
@@ -218,6 +219,18 @@ const seedAlice = async () => {
 		scopes: ['meals:read'],
 		selectedHouseholdIds: [shared]
 	});
+	const { client } = await new OAuthClientRepository(database).createOwned({
+		ownerUserId: alice,
+		name: 'Family agent',
+		redirectUris: ['https://agent.example/callback'],
+		now: requestedAt
+	});
+	await run(
+		`INSERT INTO mcp_keys (id, owner_user_id, key_hash, label, grant_mode, scopes, oauth_client_id)
+		 VALUES ('connection_bob', ?, 'hash_bob', 'Family agent', 'selected', '["meals:read"]', ?)`,
+		bob,
+		client.id
+	);
 	await run(
 		`INSERT INTO sync_devices (device_id, workos_user_id, last_seen_at, last_app_version, last_protocol_version)
 		 VALUES ('device', ?, ?, '1', 1)`,
@@ -392,6 +405,8 @@ describe('purging a deleted account', () => {
 			{ id: 'food_production', submitted_by_user_id: null }
 		]);
 		expect(after.household_invites).toMatchObject([{ id: 'invite', created_by_user_id: null }]);
+		// Bob's agent signed in with her OAuth client, so it ends with that client.
+		expect([after.mcp_oauth_clients, after.mcp_keys]).toEqual([[], []]);
 		// Bob's device was up to date, and still reloads the household without her.
 		await expect(pullShared(cursor)).rejects.toMatchObject({ _tag: 'SyncBootstrapRequired' });
 		const { aggregates, memberUserIds } = await bootstrapShared();

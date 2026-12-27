@@ -51,6 +51,13 @@ const ACCOUNT_PURGE_STATEMENTS = [
 	ownedRows('user_food_display_overrides', 'workos_user_id'),
 	ownedRows('user_unit_display_overrides', 'workos_user_id'),
 	ownedRows('mcp_keys', 'owner_user_id'),
+	// Other people's connections through a client of this person end with that client.
+	`DELETE FROM mcp_keys WHERE rowid IN (
+		SELECT connection.rowid FROM mcp_keys connection
+		JOIN mcp_oauth_clients client ON client.id = connection.oauth_client_id
+		WHERE client.owner_user_id = ?1 ORDER BY connection.rowid LIMIT ?2
+	)`,
+	ownedRows('mcp_oauth_clients', 'owner_user_id'),
 	ownedRows('sync_devices', 'workos_user_id'),
 	...[
 		'sync_mutation_receipts',

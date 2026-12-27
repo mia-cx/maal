@@ -587,8 +587,10 @@
 						onlock={lockActiveProfile}
 					/>
 				{:else if activeCategory === 'mcp'}
-					{#if view.mcpPaidAccess}
+					{#if view.activeProfile && view.mcpPaidAccess}
 						<McpSettingsSection
+							{database}
+							profileId={view.activeProfile.profileId}
 							{mcpServerUrl}
 							{mcpKeys}
 							{mcpKeysBusy}

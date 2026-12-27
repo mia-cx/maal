@@ -240,11 +240,17 @@ export const mcpKeyHouseholds = sqliteTable(
 	(table) => [primaryKey({ columns: [table.keyId, table.householdId] })]
 );
 
-/** Clients that registered themselves. A client whose ID is a web address has no row. */
+/**
+ * Clients that registered themselves, and clients someone created in the settings. Only the second
+ * kind has an owner. A client whose ID is a web address has no row.
+ */
 export const mcpOAuthClients = sqliteTable(
 	'mcp_oauth_clients',
 	{
 		id: text('id').primaryKey(),
+		ownerUserId: text('owner_user_id').references(() => users.workosUserId, {
+			onDelete: 'cascade'
+		}),
 		secretHash: text('secret_hash'),
 		name: text('name').notNull(),
 		redirectUris: text('redirect_uris').notNull(),
@@ -252,6 +258,7 @@ export const mcpOAuthClients = sqliteTable(
 		lastUsedAt: text('last_used_at')
 	},
 	(table) => [
+		index('mcp_oauth_clients_owner_idx').on(table.ownerUserId),
 		check('mcp_oauth_clients_redirect_uris_json_check', sql`json_valid(${table.redirectUris})`)
 	]
 );
