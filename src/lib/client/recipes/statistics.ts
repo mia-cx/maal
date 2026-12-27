@@ -167,7 +167,10 @@ export const rememberRecipeStatistics = async (
 	const { profileId, householdId } = scope;
 	const { profiles, households, uiState } = database;
 	const value = Object.fromEntries(
-		[...byRecipeId].map(([id, { reviewSummary: _, ...numbers }]) => [id, numbers])
+		[...byRecipeId].map(([id, { reviewSummary, ...numbers }]) => {
+			void reviewSummary;
+			return [id, numbers];
+		})
 	);
 	await database.transaction('rw', profiles, households, uiState, async () => {
 		if (!(await profiles.get(profileId)) || !(await households.get(householdId))) return;

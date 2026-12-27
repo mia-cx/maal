@@ -27,7 +27,7 @@ let recipeIds: Record<string, string>;
 
 beforeEach(async () => {
 	database = await getBrowserDatabase();
-	for (const table of [database.uiState, database.meals, database.mealCheckIns, database.recipes]) {
+	for (const table of [database.uiState, database.memberships, database.meals, database.recipes]) {
 		await table.clear();
 	}
 	await database.profiles.put({
