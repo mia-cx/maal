@@ -19,7 +19,8 @@ const expectedMigrations = [
 	'0007_food_preference_name.sql',
 	'0008_pictures.sql',
 	'0009_catalog_ids_without_keys.sql',
-	'0010_public_prices.sql'
+	'0010_public_prices.sql',
+	'0011_mcp_client_owner.sql'
 ];
 
 const run = (persistenceDirectory, args, expectedSuccess = true) => {
