@@ -13,6 +13,7 @@ import { billingOwnerMayLeave } from '$lib/server/billing/transfer.js';
 import { HouseholdAdministrationError, asHouseholdAdministrationError } from './errors.js';
 import type { IdentityMembership } from './identity.js';
 import {
+	endAbsentMemberships,
 	endMembership,
 	membershipStatements,
 	readStoredMemberships,
@@ -317,12 +318,7 @@ export class HouseholdAdministrationRepository {
 		} catch (cause) {
 			throw asHouseholdAdministrationError(cause, 'projection_write_failed');
 		}
-		const listed = new Set(memberships.map(({ workosUserId }) => workosUserId));
-		for (const { membershipId, workosUserId, active, revision } of asked) {
-			if (active && !listed.has(workosUserId)) {
-				await endMembership(this.database, membershipId, now, revision);
-			}
-		}
+		await endAbsentMemberships(this.database, asked, memberships, now);
 	}
 
 	/** The household's memberships as they are now. Read them before asking WorkOS about one. */

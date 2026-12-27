@@ -26,6 +26,8 @@ import {
 	signedOutAuthSlotId
 } from '$lib/client/local/profiles.js';
 import type { AuthSlotRecord, UiStateRecord } from '$lib/client/local/records.js';
+import { comparablePlan } from '$lib/domain/billing/capability.js';
+import type { BillingCapability } from '$lib/domain/billing/contracts.js';
 import {
 	LocaleSchema,
 	TimeZoneSchema,
@@ -123,12 +125,66 @@ const safeTimeZone = (value: string | null): string | null =>
 
 type ProjectionPurpose = 'signIn' | 'refresh';
 
+/** What this device held when it asked the server. Whatever changed since is newer than the answer. */
+interface HeldWhenAsked {
+	readonly slot: AuthSlotRecord | undefined;
+	readonly activeMembershipIds: ReadonlySet<string>;
+	readonly endedMembershipIds: ReadonlySet<string>;
+	readonly capabilities: ReadonlyMap<string, BillingCapability>;
+}
+
+const readHeld = (database: MaalDatabase, authSlotId: AuthSlotId): Promise<HeldWhenAsked> =>
+	database.transaction(
+		'r',
+		database.authSlots,
+		database.memberships,
+		database.billingCapabilities,
+		async () => {
+			const [slot, active, ended, capabilities] = await Promise.all([
+				database.authSlots.get(authSlotId),
+				database.memberships.filter(({ status }) => status === 'active').primaryKeys(),
+				endedMembershipIds(database),
+				database.billingCapabilities.toArray()
+			]);
+			return {
+				slot,
+				activeMembershipIds: new Set(active),
+				endedMembershipIds: ended,
+				capabilities: new Map(capabilities.map((row) => [row.householdId, row]))
+			};
+		}
+	);
+
 /**
- * Whether a refresh that was asked about a slot verified at `askedAt` came too late: the slot signed
- * out or was verified since, for instance by a sign-in in another tab, and what is stored is newer.
+ * Whether a refresh came too late: since it was asked, the slot signed out, was verified, for
+ * instance by a sign-in in another tab, or its account was scheduled for deletion.
  */
-const refreshIsOutdated = (slot: AuthSlotRecord | undefined, askedAt: string | null): boolean =>
-	!slot || slot.sessionState === 'revoked' || slot.lastVerifiedAt !== askedAt;
+const refreshIsOutdated = (
+	slot: AuthSlotRecord | undefined,
+	asked: AuthSlotRecord | undefined
+): boolean =>
+	!slot ||
+	slot.sessionState === 'revoked' ||
+	slot.lastVerifiedAt !== (asked?.lastVerifiedAt ?? null) ||
+	slot.accountRecoverableUntil !== asked?.accountRecoverableUntil;
+
+type PlanGrants = NonNullable<AuthSlotRecord['planGrants']>;
+
+/**
+ * The `answered` grants, with the ones that arrived here since the server was asked. One that went
+ * away meanwhile doesn't count: a refused sync can be older than the answer, and when it isn't, the
+ * next sync is refused again.
+ */
+const grantsAfterAnswer = (
+	answered: PlanGrants,
+	stored: PlanGrants = {},
+	asked: PlanGrants = {}
+): PlanGrants => ({
+	...answered,
+	...Object.fromEntries(
+		Object.entries(stored).filter(([householdId, grant]) => grant !== asked[householdId])
+	)
+});
 
 /**
  * Marks the slot and its profile. An outdated `refresh` leaves them alone and returns `null`.
@@ -138,13 +194,13 @@ const markSlotState = async (
 	authSlotId: AuthSlotId,
 	state: 'stale' | 'reauthRequired',
 	purpose: ProjectionPurpose,
-	askedAt: string | null
+	held: HeldWhenAsked
 ): Promise<AuthProjectionOutcome | null> => {
 	let profileId: string | null = null;
 	let outdated = false;
 	await database.transaction('rw', database.profiles, database.authSlots, async () => {
 		const slot = await database.authSlots.get(authSlotId);
-		outdated = purpose === 'refresh' && refreshIsOutdated(slot, askedAt);
+		outdated = purpose === 'refresh' && refreshIsOutdated(slot, held.slot);
 		if (outdated) return;
 		if (!slot) return;
 		profileId = slot.profileId;
@@ -160,16 +216,15 @@ const markSlotState = async (
 /**
  * Writes a verified slot to this device. A `signIn` creates the profile when needed and opens it. A
  * `refresh` only updates the profile the slot still belongs to, so an answer that arrives after a
- * switch or a sign-out never changes which profile is open; `null` means the slot was gone.
+ * switch or a sign-out never changes which profile is open; `null` means it came too late. Either
+ * way, a household, plan or grant that changed here since `held` was read stays as it is.
  */
 const upsertAuthenticatedSlot = async (
 	database: MaalDatabase,
 	metadata: Extract<AuthSlotMetadataType, { status: 'authenticated' }>,
 	options: { readonly locale: string; readonly timezone: string | null; readonly now: string },
 	purpose: ProjectionPurpose,
-	askedAt: string | null,
-	/** The memberships that had ended on this device before the server was asked. */
-	endedBefore: ReadonlySet<string>
+	held: HeldWhenAsked
 ): Promise<AuthProjectionOutcome | null> => {
 	const now = Schema.decodeUnknownSync(UtcInstantSchema)(options.now);
 	let projectedProfileId = '';
@@ -191,7 +246,7 @@ const upsertAuthenticatedSlot = async (
 		}
 
 		const profileForSlot = slot ? await database.profiles.get(slot.profileId) : null;
-		if (purpose === 'refresh' && (!profileForSlot || refreshIsOutdated(slot, askedAt))) return;
+		if (purpose === 'refresh' && (!profileForSlot || refreshIsOutdated(slot, held.slot))) return;
 		const existing = profileForSlot ?? profileForUser ?? null;
 		const slotByProfile = new Map(slots.map((record) => [record.profileId, record]));
 		const priorSlot = existing ? slotByProfile.get(existing.profileId) : undefined;
@@ -239,7 +294,7 @@ const upsertAuthenticatedSlot = async (
 		const endedNow = await endedMembershipIds(database);
 		const discovered = (metadata.households ?? []).filter(
 			({ membership: { membershipId } }) =>
-				!endedNow.has(membershipId) || endedBefore.has(membershipId)
+				!endedNow.has(membershipId) || held.endedMembershipIds.has(membershipId)
 		);
 		await database.authSlots.put({
 			authSlotId: metadata.authSlotId,
@@ -247,10 +302,14 @@ const upsertAuthenticatedSlot = async (
 			workosUserId: metadata.workosUserId,
 			sessionState: 'authenticated',
 			featureFlags: metadata.featureFlags ?? [],
-			planGrants: Object.fromEntries(
-				discovered.flatMap(({ household, planGrant }) =>
-					planGrant ? [[household.householdId, planGrant]] : []
-				)
+			planGrants: grantsAfterAnswer(
+				Object.fromEntries(
+					discovered.flatMap(({ household, planGrant }) =>
+						planGrant ? [[household.householdId, planGrant]] : []
+					)
+				),
+				slot?.planGrants,
+				held.slot?.planGrants
 			),
 			lastRefreshedAt: metadata.verifiedAt,
 			lastVerifiedAt: metadata.verifiedAt,
@@ -283,12 +342,26 @@ const upsertAuthenticatedSlot = async (
 					.filter(({ householdId }) => !editedHouseholdIds.has(householdId))
 			);
 			await database.memberships.bulkPut(discovered.map(({ membership }) => membership));
-			await database.billingCapabilities.bulkPut(discovered.map(({ capability }) => capability));
+			const stored = new Map(
+				(await database.billingCapabilities.toArray()).map((row) => [row.householdId, row])
+			);
+			const plan = (rows: HeldWhenAsked['capabilities'], householdId: string) =>
+				JSON.stringify(comparablePlan(rows.get(householdId)));
+			// As with grants, a plan that was switched off here meanwhile takes the answer.
+			await database.billingCapabilities.bulkPut(
+				discovered
+					.map(({ capability }) => capability)
+					.filter(
+						({ householdId }) =>
+							stored.get(householdId)?.state === 'disabled' ||
+							plan(stored, householdId) === plan(held.capabilities, householdId)
+					)
+			);
 		}
 		// An account being deleted lists no households, but restoring it brings them all back.
 		if (metadata.households && !metadata.accountDeletion) {
 			// The Worker lists every current membership, so one it left out has ended. A household
-			// created or joined on this device after the Worker answered is newer than its list.
+			// created, joined or verified on this device since the question is newer than its list.
 			const current = new Set(discovered.map(({ household }) => household.householdId));
 			const ended = await database.memberships
 				.where('[workosUserId+status]')
@@ -297,6 +370,7 @@ const upsertAuthenticatedSlot = async (
 					(row) =>
 						row.source === 'workos' &&
 						!current.has(row.householdId) &&
+						held.activeMembershipIds.has(row.membershipId) &&
 						row.lastVerifiedAt <= metadata.verifiedAt
 				)
 				.toArray();
@@ -392,14 +466,13 @@ const projectAuthSlot = async (
 	options: ProjectionOptions,
 	purpose: ProjectionPurpose
 ): Promise<AuthProjectionOutcome | null> => {
-	const askedAt = (await database.authSlots.get(authSlotId))?.lastVerifiedAt ?? null;
+	const held = await readHeld(database, authSlotId);
 	const mark = (state: 'stale' | 'reauthRequired') =>
-		markSlotState(database, authSlotId, state, purpose, askedAt);
+		markSlotState(database, authSlotId, state, purpose, held);
 	const markUnavailable = async () => {
 		if (purpose === 'signIn') await mark('stale');
 	};
 	const fetcher = options.fetcher ?? globalThis.fetch;
-	const endedBefore = await endedMembershipIds(database);
 	let response: Response;
 	try {
 		response = await fetcher(`/api/auth-slots/${encodeURIComponent(authSlotId)}/`, {
@@ -451,8 +524,7 @@ const projectAuthSlot = async (
 				now: options.now ?? new Date().toISOString()
 			},
 			purpose,
-			askedAt,
-			endedBefore
+			held
 		);
 	} catch (cause) {
 		if (cause instanceof AuthSlotProjectionIdentityMismatch) {

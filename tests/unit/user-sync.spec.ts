@@ -26,6 +26,7 @@ import { deleteTaxonomyRecord, upsertTaxonomyRecord } from '$lib/client/taxonomy
 import { CURRENT_PROTOCOL_VERSION } from '$lib/domain/contracts/versions.js';
 import { UnitAliasSchema, type UnitAlias } from '$lib/domain/taxonomy/schema.js';
 import {
+	BootstrapRequestSchema,
 	PullResponseSchema,
 	SyncBootstrapRequired,
 	SyncCapabilityDenied,
@@ -1806,6 +1807,62 @@ describe('bootstrap reconciliation', () => {
 			{ entityKind: 'unitAlias', entityId: unit.id, action: 'delete_acknowledged_absence' }
 		]);
 	});
+
+	test('a library larger than one request can list still reloads, up to its last record', async () => {
+		const database = await openDatabase();
+		await seedPaidProfile(database);
+		const template = userUnit();
+		const ids = Array.from({ length: 5_001 }, () => uuidv7()).toSorted();
+		await database.unitAliases.bulkPut(ids.map((id) => ({ ...template, id })));
+		const gone = ids.at(-1)!;
+		await applyUserPullPage(database, userScope, {
+			...emptyPull(1),
+			changes: [unitChange({ ...template, id: gone }, 1)]
+		});
+		let expired = true;
+		const coordinator = createUserSyncCoordinator({
+			database,
+			authSlotId,
+			workosUserId: userId,
+			transport: {
+				...noOpTransport(),
+				pull: async (_slot, request) => {
+					if (!expired) return emptyPull(request.after);
+					expired = false;
+					throw new SyncBootstrapRequired({
+						code: 'cursor_expired',
+						message: 'expired',
+						retainedFloor: 1,
+						bootstrapGeneration: 1
+					});
+				},
+				bootstrap: async (_slot, request) =>
+					bootstrapUserSync(
+						{
+							...acceptingRepository(),
+							bootstrap: async () => ({
+								retainedFloor: 1,
+								latestSequence: 1,
+								bootstrapGeneration: 1,
+								aggregates: [],
+								authoritativeIds: new Set(
+									ids.filter((id) => id !== gone).map((id) => syncEntityKey('unitAlias', id))
+								),
+								nextEntityKey: null
+							})
+						},
+						userId,
+						Schema.decodeUnknownSync(BootstrapRequestSchema)(request)
+					)
+			},
+			environment: environment()
+		});
+
+		await expect(coordinator.syncNow()).resolves.toBe('complete');
+
+		const kept = new Set(await database.unitAliases.toCollection().primaryKeys());
+		expect(ids.filter((id) => !kept.has(id))).toEqual([gone]);
+	}, 30_000);
 
 	test('keeps an edit committed between bootstrap pages', async () => {
 		const database = await openDatabase();
