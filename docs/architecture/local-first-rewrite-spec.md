@@ -558,6 +558,7 @@ exact list; an index is added together with the query that needs it.
 | `mealCheckIns`         | Complete check-in; unique `[mealId+reporterUserId]`; index `mealId`.                                                                                                         |
 | `pictures`             | `&id`; index `uploadUserId`. The file of an uploaded picture (§5.2) and whose upload to the server is still to come (§8.9).                                                  |
 | catalog, preferences   | One store for each catalog table and preference in §5.5.                                                                                                                     |
+| `foodNames`            | `&language`; the food names that ship with the app, one row per language. `foodAliases` holds only the names people add. `client/taxonomy/food-names.ts` reads both.         |
 | `billingCapabilities`  | `&householdId`; status, grace/deadline, subscriber, price, period end, `validUntil`, source and stale state.                                                                 |
 | `mcpKeySummaries`      | `&id`; owner, label, preset, grant mode, scopes, selected household IDs, expiry/revocation/last-use. Never raw key/hash.                                                     |
 | `outbox`               | `&mutationId`; indexes `[authSlotId+status+occurredAt]`, `[scopeKind+scopeId+status]`, `aggregateId`. Rejected rows keep `rejectionCode` and `rejectionSeenAt`.              |

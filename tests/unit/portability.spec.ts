@@ -1887,6 +1887,55 @@ describe('portable archives', () => {
 		});
 	});
 
+	test('a shipped food name someone prefers and one they corrected survive a backup', async () => {
+		const source = await openDatabase();
+		const { profileId, workosUserId } = await seedIdentity(source);
+		const correction = {
+			...inReview(workosUserId),
+			id: uuidv7(),
+			foodId: 'garlic',
+			alias: 'garlic bulb',
+			pluralAlias: null,
+			locale: 'en',
+			sourceDomain: null,
+			defaultForLocale: false,
+			defaultMeasureUnitId: null,
+			defaultMeasureBaseUnitId: null,
+			correctsId: 'food_alias_seed_en_garlic_0'
+		};
+		await source.foodAliases.put(correction);
+		await source.userFoodDisplayPreferences.put({
+			id: uuidv7(),
+			workosUserId,
+			foodId: 'garlic',
+			locale: 'nl-BE',
+			preferredFoodAliasId: 'food_alias_seed_nl_be_garlic_0',
+			preferredMeasureUnitId: null,
+			preferredMeasureBaseUnitId: null,
+			schemaVersion: 1,
+			revision: 1,
+			createdAt: at(10),
+			updatedAt: at(10),
+			deletedAt: null,
+			conflictClocks: {}
+		});
+		const archive = await decodePortableArchive(await exportPortableArchive(source, profileId));
+
+		const target = await openDatabase();
+		const importer = await seedIdentity(target, { withHousehold: false });
+		await commitPortableImport(
+			target,
+			await planPortableImport(target, archive, importer.profileId)
+		);
+
+		await expect(target.foodAliases.toArray()).resolves.toMatchObject([
+			{ alias: 'garlic bulb', correctsId: 'food_alias_seed_en_garlic_0' }
+		]);
+		await expect(target.userFoodDisplayPreferences.toArray()).resolves.toMatchObject([
+			{ foodId: 'garlic', preferredFoodAliasId: 'food_alias_seed_nl_be_garlic_0' }
+		]);
+	});
+
 	test('remaps custom taxonomy dependencies before aliases and display preferences', async () => {
 		const source = await openDatabase();
 		const seeded = await seedIdentity(source, { withHousehold: false });

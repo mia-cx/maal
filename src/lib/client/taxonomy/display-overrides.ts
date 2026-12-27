@@ -18,6 +18,7 @@ import {
 	upsertTaxonomyRecord,
 	type TaxonomyCommandContext
 } from './commands.js';
+import { getFoodAliases, readFoodAliases } from './food-names.js';
 import {
 	PRESET_BASE_UNIT_IDS,
 	loadFoodOptions,
@@ -155,12 +156,10 @@ export const loadDisplayOverrideRows = async (
 		database.unitAliases.bulkGet(
 			unitPreferences.map(({ preferredUnitAliasId }) => preferredUnitAliasId ?? '')
 		),
-		// Even an empty read of the food names waits for the batch that is installing.
-		foodPreferences.length === 0
-			? []
-			: database.foodAliases.bulkGet(
-					foodPreferences.map(({ preferredFoodAliasId }) => preferredFoodAliasId ?? '')
-				)
+		getFoodAliases(
+			database,
+			foodPreferences.map(({ preferredFoodAliasId }) => preferredFoodAliasId ?? '')
+		)
 	]);
 	const result: {
 		preferredMassUnit?: string;
@@ -350,16 +349,14 @@ const saveFoodDisplayOverride = async (
 		.equals([params.householdId, baseFood, params.locale])
 		.first();
 	// A saved name stays the same row, even when its submitter left the household.
-	const inUse =
+	const [inUse] =
 		existing?.deletedAt === null
-			? await context.database.foodAliases.get(existing.preferredFoodAliasId ?? '')
-			: undefined;
+			? await getFoodAliases(context.database, [existing.preferredFoodAliasId ?? ''])
+			: [];
 	const keepsName = inUse && normalizedAlias(inUse.alias) === normalizedAlias(aliasText);
 	if (keepsName && existing?.preferredMeasureUnitId === measureUnit.id) return;
 	const usable = await usableInHousehold(context.database, params);
-	const foodNames = usable(
-		await context.database.foodAliases.filter((row) => row.foodId === baseFood).toArray()
-	);
+	const foodNames = usable(await readFoodAliases(context.database, { foodId: baseFood }));
 	const alias =
 		(keepsName ? inUse : undefined) ??
 		findAlias(foodNames, aliasText, params.locale) ??

@@ -6,6 +6,7 @@ import type { RecipeCatalog } from '$lib/recipes/source-normalization.js';
 import { localeRank, normalizedAlias } from '$lib/taxonomy/aliases.js';
 import type { EffectiveTaxonomyPreferences, FoodMeasures } from '$lib/taxonomy/preferences.js';
 
+import { getFoodAliases, readFoodAliases } from './food-names.js';
 import { usableRows } from './usable-catalog.js';
 
 const active = <T extends { deletedAt: string | null }>(rows: readonly T[]): T[] =>
@@ -155,13 +156,10 @@ export const loadEffectiveTaxonomyPreferences = async (
 			}
 		)
 	);
-	// Even an empty read of the food names waits for the batch that is installing.
-	const foodAliases =
-		chosenFoods.size === 0
-			? []
-			: await database.foodAliases.bulkGet(
-					[...chosenFoods.values()].map(({ preferredFoodAliasId }) => preferredFoodAliasId ?? '')
-				);
+	const foodAliases = await getFoodAliases(
+		database,
+		[...chosenFoods.values()].map(({ preferredFoodAliasId }) => preferredFoodAliasId ?? '')
+	);
 	const foodNameById = new Map(
 		foodAliases.flatMap((row) =>
 			row && row.deletedAt === null && showsHere(row) ? [[row.id, row.alias]] : []
@@ -262,7 +260,7 @@ export const loadRecipeCatalog = async (
 		database.units.toArray(),
 		database.unitAliases.toArray(),
 		database.foods.toArray(),
-		database.foodAliases.toArray()
+		readFoodAliases(database)
 	]);
 	const usable = usableRows(workosUserId, memberships);
 	return {

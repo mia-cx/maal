@@ -11,7 +11,6 @@ import {
 	emptyHouseholdTaxonomyEditorView
 } from '$lib/client/taxonomy/index.js';
 import HouseholdTaxonomyPreferences from '$lib/components/household/household-taxonomy-preferences.svelte';
-import { GLOBAL_FOOD_ALIAS_SEED } from '$lib/domain/taxonomy/global-seed.js';
 import '../../src/routes/layout.css';
 import { joinHousehold, signIn } from '../fixtures/local-member.js';
 
@@ -194,9 +193,10 @@ test('a food name that arrives leaves the unit someone just picked', async () =>
 	await weight.click();
 	await page.getByText('lb', { exact: true }).click();
 
-	await database.foodAliases.put(
-		GLOBAL_FOOD_ALIAS_SEED.find(({ id }) => id === flourChoice().preferredFoodAliasId)!
-	);
+	await database.foodNames.put({
+		language: 'en',
+		locales: { 'en-US': { flour: 'all-purpose flour' } }
+	});
 
 	await expect.element(screen.getByText('all-purpose flour')).toBeVisible();
 	await expect.element(weight).toHaveTextContent('lb');

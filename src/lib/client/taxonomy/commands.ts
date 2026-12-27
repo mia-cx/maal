@@ -19,6 +19,8 @@ import {
 	type UserFoodPreference
 } from '$lib/domain/taxonomy/schema.js';
 
+import { getFoodAliases } from './food-names.js';
+
 type MutableKeys =
 	'schemaVersion' | 'revision' | 'createdAt' | 'updatedAt' | 'deletedAt' | 'conflictClocks';
 
@@ -155,7 +157,7 @@ const validateDraft = async (
 		}
 	}
 	if (typeof row.preferredFoodAliasId === 'string') {
-		const alias = await database.foodAliases.get(row.preferredFoodAliasId);
+		const [alias] = await getFoodAliases(database, [row.preferredFoodAliasId]);
 		if (alias?.foodId !== row.foodId) invariant('The preferred alias does not name the food.');
 	}
 };
@@ -204,7 +206,10 @@ const requireEditable = async (
 	id: string,
 	owner: CatalogOwner
 ): Promise<void> => {
-	const current: CatalogRow | undefined = await database.table(stores[kind]).get(id);
+	const current: CatalogRow | undefined =
+		kind === 'foodAlias'
+			? (await getFoodAliases(database, [id]))[0]
+			: await database.table(stores[kind]).get(id);
 	if (
 		current &&
 		(current.status !== 'in_review' || !sameCatalogOwner(catalogOwner(current), owner))

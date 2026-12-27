@@ -6,7 +6,12 @@ import { get } from 'svelte/store';
 import { uuidv7 } from 'uuidv7';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
-import { openMaalDatabase, type MaalDatabase } from '$lib/client/local/database.js';
+import {
+	catalogReady,
+	getMaalDatabaseName,
+	openMaalDatabase,
+	type MaalDatabase
+} from '$lib/client/local/database.js';
 import {
 	addName,
 	addUnit,
@@ -26,11 +31,13 @@ import {
 	type TaxonomyDraft,
 	type TaxonomyEditableRecordMap
 } from '$lib/client/taxonomy/index.js';
+import { getFoodAliases, readFoodAliases } from '$lib/client/taxonomy/food-names.js';
 import {
 	convertQuantity,
 	fromBaseQuantity,
 	toBaseQuantity
 } from '$lib/domain/taxonomy/conversion.js';
+import { GLOBAL_FOOD_ALIAS_SEED } from '$lib/domain/taxonomy/global-seed.js';
 import { GLOBAL_TAXONOMY_SEED_VERSION } from '$lib/domain/taxonomy/seed/version.js';
 import {
 	FoodAliasSchema,
@@ -178,7 +185,7 @@ describe('global taxonomy seed', () => {
 		});
 		// The first seed had 40 units with English and Dutch names, and no foods.
 		await database.foods.filter((row) => row.status === 'in_production').delete();
-		await database.foodAliases.clear();
+		await database.foodNames.clear();
 		await database.foodWeights.clear();
 		await database.units.delete('metric_cups');
 		await database.meta.put({ key: 'taxonomySeedVersion', value: 1, updatedAt: timestamp });
@@ -191,10 +198,86 @@ describe('global taxonomy seed', () => {
 			status: 'in_production',
 			defaultMeasureUnitId: 'cloves'
 		});
-		await expect(
-			updated.foodAliases.where('id').equals('food_alias_seed_nl_garlic_0').first()
-		).resolves.toMatchObject({ alias: 'knoflook', foodId: 'garlic' });
+		await expect(getFoodAliases(updated, ['food_alias_seed_nl_garlic_0'])).resolves.toMatchObject([
+			{ alias: 'knoflook', foodId: 'garlic' }
+		]);
 		await expect(updated.foods.get(own.id)).resolves.toEqual(own);
+	});
+
+	test('a device with a row per shipped name keeps every name and preference', async () => {
+		const environment = `taxonomy-${crypto.randomUUID()}`;
+		const before = new Dexie(getMaalDatabaseName(environment));
+		databaseNames.add(before.name);
+		before.version(2).stores({
+			meta: '&key',
+			foodAliases: '&id,submittedByUserId',
+			householdFoodDisplayPreferences: '&id,&[householdId+foodId+locale],householdId'
+		});
+		const own = {
+			...inProduction,
+			...inReview(),
+			...foodAlias('teentje geluk', 'nl'),
+			id: uuidv7(),
+			foodId: 'garlic'
+		};
+		const kept = {
+			...own,
+			id: uuidv7(),
+			alias: 'onze look',
+			submittedByUserId: null,
+			householdId: 'household_one'
+		};
+		const correction = {
+			...own,
+			id: uuidv7(),
+			alias: 'knoflookje',
+			correctsId: 'food_alias_seed_nl_garlic_0'
+		};
+		const preference = {
+			id: uuidv7(),
+			householdId: 'household_one',
+			foodId: 'garlic',
+			locale: 'nl-BE',
+			preferredFoodAliasId: 'food_alias_seed_nl_be_garlic_0',
+			preferredMeasureUnitId: 'cloves',
+			preferredMeasureBaseUnitId: 'cloves',
+			schemaVersion: 1,
+			revision: 1,
+			createdAt: timestamp,
+			updatedAt: timestamp,
+			deletedAt: null,
+			conflictClocks: {}
+		};
+		await before.table('meta').put({ key: 'taxonomySeedVersion', value: 2, updatedAt: timestamp });
+		await before.table('foodAliases').bulkPut([...GLOBAL_FOOD_ALIAS_SEED, own, kept, correction]);
+		await before.table('householdFoodDisplayPreferences').put(preference);
+		before.close();
+
+		const updated = await openMaalDatabase(environment, { waitForCatalog: false });
+		databases.push(updated);
+		const chosenName = async () =>
+			(
+				await loadEffectiveTaxonomyPreferences(updated, {
+					workosUserId: 'user_alice',
+					householdId: 'household_one',
+					locale: 'nl-BE'
+				})
+			).foods.garlic?.name;
+		// The name shows at once, before the foods are installed again.
+		await expect(getFoodAliases(updated, [preference.preferredFoodAliasId])).resolves.toMatchObject(
+			[{ alias: 'look' }]
+		);
+
+		await catalogReady(updated);
+
+		expect(await chosenName()).toBe('look');
+		await expect(updated.householdFoodDisplayPreferences.toArray()).resolves.toEqual([preference]);
+		const byId = <T extends { id: string }>(rows: readonly T[]) =>
+			rows.toSorted((left, right) => (left.id < right.id ? -1 : 1));
+		expect(byId(await updated.foodAliases.toArray())).toEqual(byId([own, kept, correction]));
+		expect(byId(await readFoodAliases(updated))).toEqual(
+			byId([...GLOBAL_FOOD_ALIAS_SEED, own, kept, correction])
+		);
 	});
 });
 
@@ -882,7 +965,7 @@ describe('prototype display compatibility', () => {
 		});
 		await database.uiState.put({ key: 'activeProfileId', value: 'profile_alice' });
 		// As on a device that opens an editor before the foods are installed.
-		await Promise.all([database.foods.clear(), database.foodAliases.clear()]);
+		await Promise.all([database.foods.clear(), database.foodNames.clear()]);
 		await database.meta.delete('taxonomySeedVersion');
 		const downloaded = Promise.withResolvers<void>();
 		const install = database.foods.bulkPut.bind(database.foods);
@@ -898,7 +981,7 @@ describe('prototype display compatibility', () => {
 		expect(get(ingredientCatalogStore)).toMatchObject({ foods: [], addFood: null });
 		// A batch of foods that is being written does not hold the unit up.
 		const written = Promise.withResolvers<void>();
-		const batch = database.transaction('rw', [database.foods, database.foodAliases], () =>
+		const batch = database.transaction('rw', [database.foods, database.foodNames], () =>
 			Dexie.waitFor(written.promise)
 		);
 		const mug = await get(ingredientCatalogStore).addUnit!({
@@ -994,18 +1077,18 @@ describe('prototype display compatibility', () => {
 
 	test('foods can be found in the household’s language and in English, not in others', async () => {
 		const database = await openDatabase();
-		const shippedGarlic = (await database.foodAliases.get('food_alias_seed_en_garlic_0'))!;
-		await database.foodAliases.bulkPut([
-			{ ...shippedGarlic, id: 'food_alias_seed_da_garlic_0', locale: 'da', alias: 'hvidløg' },
-			{
-				...shippedGarlic,
-				...inReview(),
-				id: uuidv7(),
-				locale: 'nl',
-				alias: 'bolletje geluk',
-				defaultForLocale: false
-			}
-		]);
+		await database.foodNames.put({ language: 'da', locales: { da: { garlic: 'hvidløg' } } });
+		await submitCatalogRow(commandContext(database), 'foodAlias', {
+			submittedByUserId: 'user_alice',
+			foodId: 'garlic',
+			alias: 'bolletje geluk',
+			pluralAlias: null,
+			locale: 'nl',
+			sourceDomain: null,
+			defaultForLocale: false,
+			defaultMeasureUnitId: null,
+			defaultMeasureBaseUnitId: null
+		});
 		const garlicIn = async (locale: string) => {
 			const { foodOptions } = await loadFoodOptions(database, {
 				workosUserId: 'user_alice',
