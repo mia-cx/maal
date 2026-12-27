@@ -25,21 +25,22 @@ async function catchAboveCloth(x: number) {
 	return { box, unit };
 }
 
-test('both elbows rest on the cloth when the paws hang over the edge', async () => {
+test('both legs come from under her head and rest their elbows on the cloth', async () => {
 	const { box, unit } = await catchAboveCloth(125);
-	// Hit-test painted elbows. The SVG bounds include parts hidden by a clip.
+	// Hit-test the paint. The SVG bounds include parts hidden by a clip.
+	const legAt = (x: number, y: number) => {
+		const legs = [
+			...document.querySelectorAll<SVGPathElement>('.forelegs path[fill="var(--fur)"]')
+		];
+		for (const leg of legs) leg.style.pointerEvents = 'all';
+		const stack = document.elementsFromPoint(box.left + x * unit, box.top + y * unit);
+		return legs.some((leg) => stack.includes(leg));
+	};
+	const elbows = [98, 146].map((x) => [x, 122]);
+	const cheeks = [76, 162].map((x) => [x, 95]);
 	await expect
-		.poll(() => {
-			const arms = [
-				...document.querySelectorAll<SVGPathElement>('.forelegs path[fill="var(--fur)"]')
-			];
-			for (const arm of arms) arm.style.pointerEvents = 'all';
-			return [71, 167].every((x) => {
-				const stack = document.elementsFromPoint(box.left + x * unit, box.top + 124 * unit);
-				return arms.some((arm) => stack.includes(arm));
-			});
-		})
-		.toBe(true);
+		.poll(() => [...elbows, ...cheeks].map(([x, y]) => legAt(x, y)))
+		.toEqual([true, true, false, false]);
 });
 
 test('the far foreleg stays solid under the chin when both paws meet above the cloth', async () => {

@@ -111,9 +111,10 @@ export function createPlay() {
 			const nearest = x < centre ? 0 : 1;
 			const dx = [paws[0] - x, x - paws[1]];
 			const dy = y - table;
-			// Above the chin each arm stays on its side, including during peekaboo.
-			const chin = 82;
-			const eyes = Math.abs(x - centre) <= 30 && y >= 28 && y <= chin;
+			// Above the chin each arm stays on its side, including during peekaboo. Below it the far
+			// leg crosses under her head, so no leg ever lies across her face.
+			const chin = 98;
+			const eyes = Math.abs(x - centre) <= 30 && y >= 28 && y <= 82;
 			const reachable = dx.map(
 				(d, i) => (i === nearest || eyes || y > chin) && canReach(d, dy, height)
 			);
