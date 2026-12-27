@@ -12,6 +12,7 @@
 	let faviconHref = $state('/favicon.svg');
 	const showAppServices = $derived(page.route.id !== '/recovery' && !isPublicRoute(page.route.id));
 
+	const importAppServices = importOnline(() => import('$lib/components/app-services.svelte'));
 	/**
 	 * Finishing a sign-in can't wait: it decides what the first screen shows. The address is untracked,
 	 * or every navigation would start the services again and take their messages off the screen.
@@ -19,7 +20,7 @@
 	const loadAppServices = async () => {
 		const signsIn = untrack(() => page.url.searchParams.has('authStatus'));
 		if (!signsIn) await afterFirstScreen();
-		return importOnline(() => import('$lib/components/app-services.svelte'));
+		return importAppServices();
 	};
 
 	onMount(() => {

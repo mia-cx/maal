@@ -27,11 +27,20 @@ const onlineOr = (milliseconds: number): Promise<void> =>
 	});
 
 /**
- * Loads code that the first screen left for later, however long the connection is gone. Chromium
- * never fetches a module again after one failure, not until a reload. So this asks the server first,
- * and only then imports.
+ * Makes what loads code that the first screen left for later, however long the connection is gone.
+ * Chromium never fetches a module again after one failure, not until a reload. So this asks the
+ * server first, and only then imports. Make it once and keep it: code that is here needs no server.
  */
-export const importOnline = async <Module>(load: () => Promise<Module>): Promise<Module> => {
+export const importOnline = <Module>(load: () => Promise<Module>): (() => Promise<Module>) => {
+	let loaded: Promise<Module> | null = null;
+	return () =>
+		(loaded ??= importOnceOnline(load).catch((error) => {
+			loaded = null;
+			throw error;
+		}));
+};
+
+const importOnceOnline = async <Module>(load: () => Promise<Module>): Promise<Module> => {
 	let wait = FIRST_WAIT_MS;
 	let failures = 0;
 	while (true) {

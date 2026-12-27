@@ -1,3 +1,18 @@
+<script lang="ts" module>
+	import { importOnline } from '$lib/import-online.js';
+
+	// Out here, so that coming back to the plan without a connection finds what was loaded before.
+	const importPreview = importOnline(() => import('./meal-preview-dialog.svelte'));
+	const importDialogs = importOnline(async () => {
+		const [add, edit, checkIn] = await Promise.all([
+			import('./add-meal-dialog.svelte'),
+			import('$lib/components/menu/recipe-edit-sheet.svelte'),
+			import('./meal-check-in-dialog.svelte')
+		]);
+		return { AddMeal: add.default, RecipeEdit: edit.default, CheckIn: checkIn.default };
+	});
+</script>
+
 <script lang="ts">
 	import * as m from '$lib/paraglide/messages';
 	import { errorText } from '$lib/readable-error';
@@ -7,7 +22,6 @@
 	import { createDraftRecipe } from '$lib/menu/recipe-draft.js';
 	import type { MeasurePreferences } from '$lib/taxonomy/preferences.js';
 	import { intoView } from '$lib/components/into-view.js';
-	import { importOnline } from '$lib/import-online.js';
 	import NoticeStrip from '$lib/components/notice-strip.svelte';
 	import ContinuousSchedule from './continuous-schedule.svelte';
 	import type { PictureChoice, RecipeMenuItem } from '$lib/menu/menu-types.js';
@@ -150,29 +164,12 @@
 
 	/** What a tap on a meal opens. Its code loads while the route reads the meals. */
 	let Preview = $state.raw<(typeof import('./meal-preview-dialog.svelte'))['default'] | null>(null);
-	void importOnline(() => import('./meal-preview-dialog.svelte')).then(
-		(preview) => (Preview = preview.default)
-	);
+	void importPreview().then((preview) => (Preview = preview.default));
 
 	/** They carry the recipe editor, so they load after the meals are there. */
-	const importDialogs = async () => {
-		const [add, edit, checkIn] = await Promise.all([
-			import('./add-meal-dialog.svelte'),
-			import('$lib/components/menu/recipe-edit-sheet.svelte'),
-			import('./meal-check-in-dialog.svelte')
-		]);
-		return { AddMeal: add.default, RecipeEdit: edit.default, CheckIn: checkIn.default };
-	};
 	let dialogs = $state.raw<Awaited<ReturnType<typeof importDialogs>> | null>(null);
-	let loadingDialogs = false;
 	const loadDialogs = async () => {
-		if (dialogs || loadingDialogs) return;
-		loadingDialogs = true;
-		try {
-			dialogs = await importOnline(importDialogs);
-		} finally {
-			loadingDialogs = false;
-		}
+		dialogs = await importDialogs();
 	};
 	// Someone can be faster than the meals. The dialog then opens as soon as it is there.
 	$effect(() => {

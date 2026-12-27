@@ -664,6 +664,17 @@ test.describe('before the app is on the device', () => {
 		// Without an `online` event, as after bad reception.
 		connected = true;
 		await expect(page.getByRole('dialog')).toBeVisible({ timeout: 15_000 });
+
+		// Once the code is here, coming back to the plan needs no connection for it.
+		connected = false;
+		await page.keyboard.press('Escape');
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+		const sidebar = page.getByTestId('app-sidebar');
+		await sidebar.getByRole('link', { name: 'Menu' }).click();
+		await expect(page).toHaveURL(/\/menu$/);
+		await sidebar.getByRole('link', { name: 'Meal plan' }).click();
+		await mealPool(page).getByRole('button', { name: 'Open Gingery chicken rice bowls' }).click();
+		await expect(page.getByRole('dialog')).toBeVisible();
 	});
 });
 
