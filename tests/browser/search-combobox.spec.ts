@@ -87,6 +87,12 @@ test('every option of a long list can be reached by scrolling and with the arrow
 		.element(page.getByRole('option', { name: 'food 3', exact: true }))
 		.toHaveAttribute('aria-selected', 'true');
 
+	// Every food matches this, and drawing them all would make each letter slow.
+	await userEvent.keyboard('food');
+	await expect.poll(() => page.getByRole('option').elements().length).toBeLessThan(100);
+	await userEvent.keyboard('{Backspace}{Backspace}{Backspace}{Backspace}{End}');
+	await expect.poll(() => page.getByRole('option').elements().length).toBe(300);
+
 	await userEvent.keyboard('{Escape}');
 	await expect.element(list).not.toBeInTheDocument();
 	await field.click();
