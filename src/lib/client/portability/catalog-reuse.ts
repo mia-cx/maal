@@ -23,15 +23,18 @@ export const CATALOG_STORES = [
 ] as const;
 export type CatalogStore = (typeof CATALOG_STORES)[number];
 
-/** Every row of one kind on this device, with the ones that ship. */
-export const readCatalogRows = (
-	database: MaalDatabase,
-	store: CatalogStore
-): PromiseLike<readonly CatalogRow[]> => {
-	if (store === 'foodAliases') return readFoodAliases(database);
-	if (store === 'unitAliases') return readUnitAliases(database);
-	return database.table(store).toArray();
+/** Every catalog row on this device. Read it once for a whole import: it holds thousands of names. */
+export const readLocalCatalog = async (database: MaalDatabase) => {
+	const [units, unitAliases, foods, foodAliases, foodWeights] = await Promise.all([
+		database.units.toArray(),
+		readUnitAliases(database),
+		database.foods.toArray(),
+		readFoodAliases(database),
+		database.foodWeights.toArray()
+	]);
+	return { units, unitAliases, foods, foodAliases, foodWeights };
 };
+export type LocalCatalog = Awaited<ReturnType<typeof readLocalCatalog>>;
 
 const BOOKKEEPING = new Set([
 	'schemaVersion',
@@ -60,6 +63,7 @@ export interface CatalogReuse {
 
 export const catalogReuse = async (
 	database: MaalDatabase,
+	catalog: LocalCatalog,
 	importerId: string
 ): Promise<CatalogReuse> => {
 	const memberships = await database.memberships.toArray();
@@ -84,19 +88,18 @@ export const catalogReuse = async (
 			row.submittedByUserId === importerId ||
 			householdIds.every(hasMember(row.submittedByUserId)));
 
-	const ids = new Map<CatalogStore, ReadonlySet<string>>();
-	const catalog: CatalogRow[] = [];
-	for (const store of CATALOG_STORES) {
-		const rows = await readCatalogRows(database, store);
-		ids.set(store, new Set(rows.map(({ id }) => id)));
-		catalog.push(...rows);
-	}
-	const barred = catalog.filter((row) => row.status === 'in_review' && !isSafe(row));
+	const ids = new Map(
+		CATALOG_STORES.map((store) => [store, new Set(catalog[store].map(({ id }) => id))])
+	);
+	const inReview = CATALOG_STORES.flatMap((store) =>
+		catalog[store].filter(({ status }) => status === 'in_review')
+	);
+	const barred = inReview.filter((row) => !isSafe(row));
 	return {
 		canPick,
 		mayReuse: (store, id) => {
 			if (!ids.get(store)!.has(id)) return false;
-			const broughtAlong = catalogIdsInUse([{ foodId: id }], catalog);
+			const broughtAlong = catalogIdsInUse([{ foodId: id }], inReview);
 			return !barred.some((row) => broughtAlong.has(row.id));
 		}
 	};

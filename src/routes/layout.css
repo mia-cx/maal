@@ -192,6 +192,21 @@
 		overscroll-behavior-y: none;
 		@apply bg-background text-foreground;
 	}
+	/*
+	 * bits-ui turns off pointer events on the body while a menu or dialog is open, and text selection
+	 * while someone presses in one. Every element inherits those, so each tap restyled the whole page. A
+	 * cover under the menu or dialog keeps clicks off the page instead.
+	 */
+	body {
+		pointer-events: auto !important;
+		user-select: auto !important;
+	}
+	body[style*='pointer-events: none']::before {
+		content: '';
+		position: fixed;
+		inset: 0;
+		z-index: 50;
+	}
 	h1,
 	h2,
 	h3,

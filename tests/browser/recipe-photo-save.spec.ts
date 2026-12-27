@@ -97,6 +97,8 @@ const save = async () => {
 
 const openPicker = async () => {
 	const change = page.getByRole('button', { name: 'Change picture' });
+	// The editor draws one frame after its overlay.
+	await expect.element(change).toBeVisible();
 	if (change.element().getAttribute('aria-expanded') === 'false') await change.click();
 };
 

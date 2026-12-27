@@ -487,117 +487,119 @@
 <Dialog.Root bind:open>
 	<Dialog.Portal>
 		<Dialog.Overlay />
-		<DialogPrimitive.Content
-			class="fixed inset-0 z-50 w-full overflow-hidden bg-transparent p-0 outline-none"
-		>
-			<div
-				use:keyboardShortcut={{
-					target: 'window',
-					bindings: [
-						{
-							id: 'delete-open-recipe',
-							combo: { key: 'd' },
-							handler: openArchiveConfirm,
-							when: () => open && canArchive && !deleteConfirmOpen
-						}
-					]
-				}}
-				class="contents"
+		<Dialog.AfterOverlay {open}>
+			<DialogPrimitive.Content
+				class="fixed inset-0 z-50 w-full overflow-hidden bg-transparent p-0 outline-none"
 			>
-				{#if recipe}
-					<Sheet.Frame
-						leadIn={sheetLeadIn}
-						closeLabel={m.menu_close_recipe()}
-						onclose={() => (open = false)}
-					>
-						<form class="contents" onsubmit={saveRecipe}>
-							<!-- Stays in place, so the close button never covers a row's own buttons. -->
-							<div
-								bind:this={sheetHeroElement}
-								class="sticky top-0 z-20 bg-popover px-4 pt-6 pb-4 sm:rounded-t-surface sm:px-6"
-							>
-								<Dialog.Title class="text-2xl">
-									{isDraftRecipe ? m.menu_add_recipe() : m.menu_edit_recipe()}
-								</Dialog.Title>
-							</div>
+				<div
+					use:keyboardShortcut={{
+						target: 'window',
+						bindings: [
+							{
+								id: 'delete-open-recipe',
+								combo: { key: 'd' },
+								handler: openArchiveConfirm,
+								when: () => open && canArchive && !deleteConfirmOpen
+							}
+						]
+					}}
+					class="contents"
+				>
+					{#if recipe}
+						<Sheet.Frame
+							leadIn={sheetLeadIn}
+							closeLabel={m.menu_close_recipe()}
+							onclose={() => (open = false)}
+						>
+							<form class="contents" onsubmit={saveRecipe}>
+								<!-- Stays in place, so the close button never covers a row's own buttons. -->
+								<div
+									bind:this={sheetHeroElement}
+									class="sticky top-0 z-20 bg-popover px-4 pt-6 pb-4 sm:rounded-t-surface sm:px-6"
+								>
+									<Dialog.Title class="text-2xl">
+										{isDraftRecipe ? m.menu_add_recipe() : m.menu_edit_recipe()}
+									</Dialog.Title>
+								</div>
 
-							<div class="grid gap-9 px-4 pt-2 pb-8 sm:px-6">
-								{#if isDraftRecipe}{@render linkField()}{/if}
+								<div class="grid gap-9 px-4 pt-2 pb-8 sm:px-6">
+									{#if isDraftRecipe}{@render linkField()}{/if}
 
-								<RecipeIdentityFields
-									bind:title
-									bind:description
-									bind:image={() => image, chooseImage}
-									bind:prepTimeMinutes
-									bind:cookTimeMinutes
-									bind:recipeYield
-									onupload={uploadPicture}
+									<RecipeIdentityFields
+										bind:title
+										bind:description
+										bind:image={() => image, chooseImage}
+										bind:prepTimeMinutes
+										bind:cookTimeMinutes
+										bind:recipeYield
+										onupload={uploadPicture}
+									/>
+
+									<RecipeIngredientsEditor
+										{ingredients}
+										{updateIngredientAmount}
+										{updateIngredientUnit}
+										{updateIngredientItem}
+										{removeIngredient}
+										{addIngredient}
+									/>
+
+									<RecipeInstructionsEditor
+										bind:instructionListElement
+										{visibleInstructions}
+										sortedInstructionCount={sortedInstructions.length}
+										{draggedInstruction}
+										{instructionDropIndex}
+										{instructionPositionDrafts}
+										{startInstructionDrag}
+										{swapInstructionPosition}
+										{updateInstructionPositionDraft}
+										{commitInstructionPosition}
+										{handleInstructionPositionKeydown}
+										{updateInstructionText}
+										{removeInstruction}
+										{addInstruction}
+									/>
+
+									<section aria-labelledby={sourceHeadingId} class="grid gap-3">
+										<h3 id={sourceHeadingId} class="text-lg">{m.menu_source()}</h3>
+										{#if !isDraftRecipe}{@render linkField()}{/if}
+										<div class="grid gap-3 sm:grid-cols-2">
+											<label class="grid gap-1.5 text-sm font-semibold">
+												{m.menu_source_site()}
+												<Input bind:value={sourceSiteName} />
+											</label>
+											<label class="grid gap-1.5 text-sm font-semibold">
+												{m.menu_author()}
+												<Input bind:value={sourceAuthorName} />
+											</label>
+											<label class="grid gap-1.5 text-sm font-semibold">
+												{m.menu_publisher()}
+												<Input bind:value={sourcePublisherName} />
+											</label>
+											<label class="grid gap-1.5 text-sm font-semibold">
+												{m.menu_based_on_url()}
+												<Input bind:value={sourceIsBasedOnUrl} />
+											</label>
+										</div>
+									</section>
+								</div>
+							</form>
+
+							{#snippet footer()}
+								<RecipeEditorFooterActions
+									{canArchive}
+									{openArchiveConfirm}
+									saveRecipe={() => void saveRecipe()}
+									{saveBusy}
+									{saveError}
 								/>
-
-								<RecipeIngredientsEditor
-									{ingredients}
-									{updateIngredientAmount}
-									{updateIngredientUnit}
-									{updateIngredientItem}
-									{removeIngredient}
-									{addIngredient}
-								/>
-
-								<RecipeInstructionsEditor
-									bind:instructionListElement
-									{visibleInstructions}
-									sortedInstructionCount={sortedInstructions.length}
-									{draggedInstruction}
-									{instructionDropIndex}
-									{instructionPositionDrafts}
-									{startInstructionDrag}
-									{swapInstructionPosition}
-									{updateInstructionPositionDraft}
-									{commitInstructionPosition}
-									{handleInstructionPositionKeydown}
-									{updateInstructionText}
-									{removeInstruction}
-									{addInstruction}
-								/>
-
-								<section aria-labelledby={sourceHeadingId} class="grid gap-3">
-									<h3 id={sourceHeadingId} class="text-lg">{m.menu_source()}</h3>
-									{#if !isDraftRecipe}{@render linkField()}{/if}
-									<div class="grid gap-3 sm:grid-cols-2">
-										<label class="grid gap-1.5 text-sm font-semibold">
-											{m.menu_source_site()}
-											<Input bind:value={sourceSiteName} />
-										</label>
-										<label class="grid gap-1.5 text-sm font-semibold">
-											{m.menu_author()}
-											<Input bind:value={sourceAuthorName} />
-										</label>
-										<label class="grid gap-1.5 text-sm font-semibold">
-											{m.menu_publisher()}
-											<Input bind:value={sourcePublisherName} />
-										</label>
-										<label class="grid gap-1.5 text-sm font-semibold">
-											{m.menu_based_on_url()}
-											<Input bind:value={sourceIsBasedOnUrl} />
-										</label>
-									</div>
-								</section>
-							</div>
-						</form>
-
-						{#snippet footer()}
-							<RecipeEditorFooterActions
-								{canArchive}
-								{openArchiveConfirm}
-								saveRecipe={() => void saveRecipe()}
-								{saveBusy}
-								{saveError}
-							/>
-						{/snippet}
-					</Sheet.Frame>
-				{/if}
-			</div>
-		</DialogPrimitive.Content>
+							{/snippet}
+						</Sheet.Frame>
+					{/if}
+				</div>
+			</DialogPrimitive.Content>
+		</Dialog.AfterOverlay>
 	</Dialog.Portal>
 </Dialog.Root>
 

@@ -1,6 +1,7 @@
 import type { MaalDatabase } from '$lib/client/local/database.js';
 import { decodeRows, type DecodedRows } from '$lib/client/local/decode-rows.js';
 import type { HouseholdRecord, LocalAggregateRecord } from '$lib/client/local/records.js';
+import { rowsWithAny } from '$lib/client/local/rows-with-any.js';
 import { readStoredRecipeVersions } from '$lib/client/recipes/versions.js';
 import { LocalDecodeError } from '$lib/domain/contracts/errors.js';
 import {
@@ -64,10 +65,11 @@ export const readMealSources = async (
 	);
 	const [versions, checkIns, households] = await Promise.all([
 		readStoredRecipeVersions(database, recipeIds),
-		database.mealCheckIns
-			.where('mealId')
-			.anyOf(meals.map(({ id }) => id))
-			.toArray(),
+		rowsWithAny(
+			database.mealCheckIns,
+			'mealId',
+			meals.map(({ id }) => String(id))
+		),
 		database.households.bulkGet([
 			...new Set(meals.map(({ householdId }) => householdId).filter(isId))
 		])
