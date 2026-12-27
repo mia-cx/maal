@@ -143,6 +143,18 @@
 		for (const recipe of selected) await permanentlyDeleteRecipe(database, context, recipe.id);
 	};
 
+	/** Separate from the library query so meal changes don't re-read every recipe. */
+	const followStatistics = (opened: MaalDatabase) =>
+		liveRecipeStatistics(opened).subscribe({
+			next: (next) => {
+				statistics = next;
+				statisticsError = null;
+			},
+			error: () => {
+				statisticsError = m.menu_not_read();
+			}
+		});
+
 	onMount(() => {
 		let cancelled = false;
 		let subscription: { unsubscribe: () => void } | undefined;
@@ -184,19 +196,11 @@
 						library = next;
 						libraryWasRead = true;
 						loadError = null;
+						// They read years of meals, which would hold up the recipes on a slow computer.
+						statisticsSubscription ??= followStatistics(opened);
 					},
 					error: () => {
 						loadError = m.menu_not_read();
-					}
-				});
-				// Separate from the library query so meal changes don't re-read every recipe.
-				statisticsSubscription = liveRecipeStatistics(opened).subscribe({
-					next: (next) => {
-						statistics = next;
-						statisticsError = null;
-					},
-					error: () => {
-						statisticsError = m.menu_not_read();
 					}
 				});
 			})
