@@ -155,6 +155,8 @@ test('links from legal pages to the live pricing section', async ({ page }) => {
 
 test('going back from a policy keeps the homepage language', async ({ page }) => {
 	await page.goto('/nl/');
+	// Before the page runs, the link opens the policy as a new page, which doesn't know the language.
+	await expect(page.locator('.home')).toHaveAttribute('style', /--arrow/);
 	await page.getByRole('link', { name: 'Privacybeleid' }).click();
 	await expect(page).toHaveURL(/\/legal\/privacy$/);
 	await page.getByRole('link', { name: 'Back home' }).click();

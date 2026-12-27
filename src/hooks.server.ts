@@ -46,6 +46,9 @@ const connectPageHeaders = {
 	'referrer-policy': 'same-origin'
 };
 
+/** The headings and the text of every first screen. A font that comes later moves what is there. */
+const firstFonts = /\/(?:lexend-latin-700-normal|inter-latin-wght-normal)\.[^/]+\.woff2$/;
+
 export const handle: Handle = async ({ event, resolve }) => {
 	const untranslated = event.request.method === 'GET' && untranslatedAddress(event.url);
 	if (untranslated) {
@@ -63,6 +66,8 @@ export const handle: Handle = async ({ event, resolve }) => {
 
 		return languages.run({ locale, origin: event.url.origin }, () =>
 			resolve(event, {
+				preload: ({ type, path }) =>
+					type === 'js' || type === 'css' || (type === 'font' && firstFonts.test(path)),
 				transformPageChunk: ({ html }) => {
 					const localized = html
 						.replace('%paraglide.lang%', locale)
