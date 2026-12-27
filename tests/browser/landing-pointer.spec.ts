@@ -113,18 +113,17 @@ test('a resting paw still covers the pointer in the header fade', async () => {
 	await expect
 		.poll(() => document.querySelector('.veil .fade')!.getBoundingClientRect().bottom)
 		.toBeGreaterThan(clientY);
-	const capture = () => page.screenshot({ element: paw, save: false });
-	// A mark fully inside the paw must make no difference to the rendered pixels.
-	cursor.style.background = 'linear-gradient(black,black) center / 4px 4px no-repeat';
-	// The header is still fading in, and the cat can blink, so wait until two pictures are the same.
-	let marked = await capture();
+	/**
+	 * The paw, with a mark on the pointer that is fully inside it. There is always a mark, because the
+	 * browser draws the paw a fraction of a pixel elsewhere without one.
+	 */
+	const captureWith = (color: string) => {
+		cursor.style.background = `linear-gradient(${color},${color}) center / 4px 4px no-repeat`;
+		return page.screenshot({ element: paw, save: false });
+	};
+	// Its colour must make no difference. The header still fades in and the cat can blink, so try again
+	// until nothing moves between the two. A mark that shows is never the same.
 	await expect
-		.poll(async () => {
-			const before = marked;
-			marked = await capture();
-			return marked === before;
-		})
+		.poll(async () => (await captureWith('black')) === (await captureWith('red')))
 		.toBe(true);
-	cursor.style.background = 'none';
-	expect(await capture()).toBe(marked);
 });

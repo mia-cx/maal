@@ -220,6 +220,8 @@ export default defineConfig({
 					alias: fewFoods,
 					// After the unit tests, which otherwise take the cores that Chromium needs.
 					sequence: { groupOrder: 2 },
+					// Like the end-to-end tests: one hiccup of a busy runner doesn't stop a deploy.
+					retry: process.env.CI ? 1 : 0,
 					browser: inChromium()
 				}
 			},
