@@ -74,8 +74,19 @@ const stagingWrangler = {
 					name: 'RECIPE_URL_RATE_LIMIT',
 					namespace_id: '1002',
 					simple: { limit: 10, period: 60 }
+				},
+				{
+					name: 'MCP_CONNECT_RATE_LIMIT',
+					namespace_id: '1005',
+					simple: { limit: 20, period: 60 }
+				},
+				{
+					name: 'MCP_TOKEN_RATE_LIMIT',
+					namespace_id: '1008',
+					simple: { limit: 300, period: 60 }
 				}
 			],
+			r2_buckets: [{ binding: 'UGC', bucket_name: 'maal-staging-ugc' }],
 			d1_databases: [
 				{
 					binding: 'DB',
@@ -225,6 +236,15 @@ describe('staging cutover proof safety', () => {
 				env: {
 					staging: {
 						...stagingWrangler.env.staging,
+						r2_buckets: [{ binding: 'UGC', bucket_name: 'maal-production-ugc' }]
+					}
+				}
+			},
+			{
+				...stagingWrangler,
+				env: {
+					staging: {
+						...stagingWrangler.env.staging,
 						d1_databases: [
 							{
 								...stagingWrangler.env.staging.d1_databases[0],
@@ -285,6 +305,7 @@ describe('staging cutover proof safety', () => {
 		const marker = {
 			nonce: 'nonce-proof',
 			email: 'maal-cutover+nonce-proof@example.test',
+			memberEmail: 'maal-cutover-member+nonce-proof@example.test',
 			organizationName: 'Disposable Maal proof nonce-proof'
 		};
 		const users = disposableWorkOSUsers(
@@ -292,6 +313,11 @@ describe('staging cutover proof safety', () => {
 				{
 					id: 'user_recovered',
 					email: marker.email,
+					metadata: { proof: 'staging-cutover', nonce: marker.nonce }
+				},
+				{
+					id: 'user_member',
+					email: marker.memberEmail,
 					metadata: { proof: 'staging-cutover', nonce: marker.nonce }
 				},
 				{
@@ -350,7 +376,7 @@ describe('staging cutover proof safety', () => {
 				[],
 				users.map((item: { id: string }) => item.id)
 			)
-		).toEqual(['user_recovered']);
+		).toEqual(['user_member', 'user_recovered']);
 		expect(organizations.map((item: { id: string }) => item.id)).toEqual(['org_recovered']);
 		expect(customers.map((item: { id: string }) => item.id)).toEqual(['cus_recovered']);
 		expect(subscriptions.map((item: { id: string }) => item.id)).toEqual(['sub_recovered']);
