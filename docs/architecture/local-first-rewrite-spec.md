@@ -188,7 +188,7 @@ units, whatever their role there. Without a plan or grant, nothing syncs.
   `revision`. The Worker reads the stored ones before it asks WorkOS, and leaves alone what changed since. An
   answer with a new membership ID means that the person left and joined again, so the stored membership ends
   first, with its copies. Someone can also be removed outside Maal, in WorkOS itself. Before the Worker takes a
-  sync push or backfill, it ends every stored membership of that person that a complete WorkOS answer leaves
+  sync push or backfill, or runs an MCP tool that writes, it ends every stored membership of that person that a complete WorkOS answer leaves
   out, so nothing they send reaches that household. When WorkOS doesn't answer, the request fails and nothing
   ends.
   The device follows the same rule when it refreshes a profile in the background: a household, plan, grant, or
@@ -719,6 +719,10 @@ effect at the later of the request time and one millisecond after the recipe's l
 only while the recipe head and the recipe's versions are what it read. After a race it reads again, and
 it adds nothing once a later commit changed the content, which versions its own. Overlapping tool writes
 therefore always leave the newest version matching the recipe.
+
+Planning a meal from a link or a written recipe also saves that recipe in the person's collection, but only
+with `recipes:write`. Without it the meal is a meal copy with no source recipe, and the collection stays as it
+was. A tool refuses input it can't use, including a field it doesn't have, and names each field to correct.
 
 Every recipe and meal in a tool result says `hasPicture`. A tool never gets the address or the bytes of an
 upload, only `imageUrl: null`, and it can't set one. It can set and read links and drawings.

@@ -64,6 +64,11 @@ export const resolveHousehold = (
 	return household;
 };
 
+/** Whether this agent may add to the person's own recipes, as `create_user_recipe` requires. */
+export const mayWriteRecipes = ({ principal }: McpContext): boolean =>
+	principal.scopes.includes('recipes:write') &&
+	principal.effectiveHouseholds.some(({ permissions }) => permissions.includes('recipes:write'));
+
 export const resolveUserRecipeProof = (
 	context: McpContext,
 	args: Record<string, unknown>,

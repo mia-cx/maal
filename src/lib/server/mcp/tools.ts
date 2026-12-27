@@ -2,7 +2,8 @@ import type { ToolAnnotations } from '@modelcontextprotocol/server';
 import { Schema } from 'effect';
 import { uuidv7 } from 'uuidv7';
 
-import { MEAL_CONTENT_GROUPS } from '$lib/domain/meals/schema.js';
+import { MEAL_CONTENT_GROUPS, type LiveMeal } from '$lib/domain/meals/schema.js';
+import type { RecipeAggregate, RecipeImportedCandidate } from '$lib/domain/recipes/schema.js';
 import {
 	allMealConflictGroups,
 	allRecipeConflictGroups,
@@ -26,24 +27,31 @@ import {
 	mealPatchConflictGroups,
 	patchMeal,
 	patchRecipe,
+	planRecipeCopy,
+	recipePatchConflictGroups,
 	requiredText,
 	text
 } from './builders.js';
 import type { McpContext } from './context.js';
 import {
 	householdIdsOf,
+	mayWriteRecipes,
 	requireScope,
 	resolveHousehold,
 	resolveUserDataProof,
 	resolveUserRecipeProof
 } from './context.js';
-import { isToolError, toolError } from './results.js';
+import { asToolError, toolError } from './results.js';
 import {
 	createRecipeShape,
+	decodeToolInput,
 	emptyInput,
+	mealFields,
+	mealPatchShape,
+	mealShape,
 	optionalHouseholdInput,
 	recipeShape,
-	recordInput,
+	uncheckedMeal,
 	type ToolInputSchema
 } from './schemas.js';
 
@@ -124,74 +132,56 @@ const createMeal = async (
 			'Pass exactly one meal source: url, userRecipeId, recipe, or customMeal.'
 		);
 	}
-	const date = text(args.date);
-	const time = text(args.time);
-	const plannedCookUserId = text(args.plannedCookUserId);
-	const plannedYield = optionalNumber(args.servingsPlanned, 'servingsPlanned') ?? null;
-	let meal;
+	const { ownerUserId } = context.principal;
+	const plan = {
+		householdId,
+		date: text(args.date),
+		time: text(args.time),
+		plannedCookUserId: text(args.plannedCookUserId),
+		plannedYield: optionalNumber(args.servingsPlanned, 'servingsPlanned') ?? null
+	};
+	const write = async (aggregate: LiveMeal) =>
+		written(
+			await context.domain.writeHouseholdMeal({
+				actorUserId: ownerUserId,
+				householdId,
+				aggregate,
+				conflictGroups: allMealConflictGroups,
+				operation: 'upsert'
+			})
+		);
 	if (customMeal) {
-		meal = customMealFromArgs({
-			householdId,
-			actorUserId: context.principal.ownerUserId,
-			custom: customMeal,
-			date,
-			time,
-			plannedCookUserId,
-			plannedYield
-		});
+		return write(customMealFromArgs({ ...plan, actorUserId: ownerUserId, custom: customMeal }));
+	}
+	let recipe: RecipeAggregate;
+	if (userRecipeId) {
+		recipe = await requireRecipe(context.domain, ownerUserId, userRecipeId);
 	} else {
-		let recipe;
+		let candidate: RecipeImportedCandidate;
 		if (url) {
 			authorizeMcpRecipeImport(context.principal, householdId);
 			await consumeRecipeImportLimit({
 				limiter: context.limiter,
-				workosUserId: context.principal.ownerUserId,
+				workosUserId: ownerUserId,
 				householdId,
 				mcpKeyId: context.principal.keyId
 			});
-			recipe = createRecipeAggregate({
-				ownerUserId: context.principal.ownerUserId,
-				candidate: await context.fetchRecipeCandidate(url)
-			});
-			recipe = await context.domain.writeUserRecipe({
-				actorUserId: context.principal.ownerUserId,
-				aggregate: recipe,
-				conflictGroups: allRecipeConflictGroups,
-				operation: 'upsert'
-			});
-		} else if (recipeInput) {
-			recipe = createRecipeAggregate({
-				ownerUserId: context.principal.ownerUserId,
-				candidate: candidateFromToolRecipe(recipeInput)
-			});
-			recipe = await context.domain.writeUserRecipe({
-				actorUserId: context.principal.ownerUserId,
-				aggregate: recipe,
-				conflictGroups: allRecipeConflictGroups,
-				operation: 'upsert'
-			});
+			candidate = await context.fetchRecipeCandidate(url);
 		} else {
-			recipe = await requireRecipe(context.domain, context.principal.ownerUserId, userRecipeId!);
+			candidate = candidateFromToolRecipe(recipeInput!);
 		}
-		await context.domain.ensureRecipeVersion(context.principal.ownerUserId, recipe);
-		meal = followRecipeAsMeal({
-			recipe,
-			householdId,
-			date,
-			time,
-			plannedCookUserId,
-			plannedYield
+		const unsaved = createRecipeAggregate({ ownerUserId, candidate });
+		// The collection belongs to the person, so changing meals alone may not add to it (#227).
+		if (!mayWriteRecipes(context)) return write(planRecipeCopy(unsaved, plan));
+		recipe = await context.domain.writeUserRecipe({
+			actorUserId: ownerUserId,
+			aggregate: unsaved,
+			conflictGroups: allRecipeConflictGroups,
+			operation: 'upsert'
 		});
 	}
-	return written(
-		await context.domain.writeHouseholdMeal({
-			actorUserId: context.principal.ownerUserId,
-			householdId,
-			aggregate: meal,
-			conflictGroups: allMealConflictGroups,
-			operation: 'upsert'
-		})
-	);
+	await context.domain.ensureRecipeVersion(ownerUserId, recipe);
+	return write(followRecipeAsMeal({ ...plan, recipe }));
 };
 
 export const tools: readonly ToolDefinition[] = [
@@ -306,10 +296,12 @@ export const tools: readonly ToolDefinition[] = [
 				context.principal.ownerUserId,
 				requiredText(args.recipeId, 'recipeId')
 			);
+			const conflictGroups = recipePatchConflictGroups(args.patch);
+			if (conflictGroups.length === 0) return { recipe: current };
 			const recipe = await context.domain.writeUserRecipe({
 				actorUserId: context.principal.ownerUserId,
 				aggregate: patchRecipe(current, args.patch),
-				conflictGroups: ['header', 'ingredients', 'instructions'],
+				conflictGroups,
 				operation: 'upsert'
 			});
 			return { recipe };
@@ -381,17 +373,10 @@ export const tools: readonly ToolDefinition[] = [
 	{
 		name: 'create_household_meal',
 		description:
-			'Plan one household meal. Use userRecipeId for an existing saved recipe, url to import a JSON-LD recipe from a web page, recipe for a fully specified recipe object, or customMeal for an ad-hoc meal. Omit date for a floating meal.',
+			'Plan one household meal. Use userRecipeId for an existing saved recipe, url to import a JSON-LD recipe from a web page, recipe for a fully specified recipe object, or customMeal for an ad-hoc meal. url and recipe also save the recipe in the key owner’s menu when this agent may change recipes; otherwise only the meal holds it. Omit date for a floating meal.',
 		inputSchema: Schema.Struct({
 			...optionalHouseholdInput,
-			userRecipeId: Schema.optional(Schema.String),
-			url: Schema.optional(Schema.String),
-			recipe: Schema.optional(recordInput),
-			date: Schema.optional(Schema.String),
-			time: Schema.optional(Schema.String),
-			plannedCookUserId: Schema.optional(Schema.String),
-			servingsPlanned: Schema.optional(Schema.Number),
-			customMeal: Schema.optional(recordInput)
+			...mealFields
 		}),
 		annotations: { readOnlyHint: false },
 		handler: async (context, args) => {
@@ -405,7 +390,7 @@ export const tools: readonly ToolDefinition[] = [
 			'Plan up to 50 household meals in one call. Each item accepts userRecipeId, url, recipe, or customMeal. Valid meals are created even when other items fail; errors identify the item index, meal label, URL, and import/create reason so you can retry only failures.',
 		inputSchema: Schema.Struct({
 			...optionalHouseholdInput,
-			meals: Schema.Array(recordInput)
+			meals: Schema.Array(uncheckedMeal)
 		}),
 		annotations: { readOnlyHint: false },
 		handler: async (context, args) => {
@@ -421,17 +406,15 @@ export const tools: readonly ToolDefinition[] = [
 					continue;
 				}
 				try {
-					created.push(await createMeal(context, household.householdId, value));
+					const meal = decodeToolInput(mealShape, value);
+					created.push(await createMeal(context, household.householdId, meal));
 				} catch (cause) {
 					errors.push({
 						index,
 						meal: mealFailureLabel(value, index),
 						url: text(value.url),
 						code: text(value.url) ? 'import_or_create_failed' : 'create_failed',
-						message:
-							isToolError(cause) || cause instanceof Error
-								? cause.message
-								: 'Could not create this meal.'
+						message: asToolError(cause).message
 					});
 				}
 			}
@@ -462,7 +445,7 @@ export const tools: readonly ToolDefinition[] = [
 		inputSchema: Schema.Struct({
 			...optionalHouseholdInput,
 			mealId: Schema.String,
-			patch: recordInput
+			patch: mealPatchShape
 		}),
 		annotations: { readOnlyHint: false },
 		handler: async (context, args) => {
@@ -527,15 +510,15 @@ export const tools: readonly ToolDefinition[] = [
 	{
 		name: 'create_meal_check_in',
 		description:
-			'Create or update the key owner’s personal check-in for a meal. Use after a meal is cooked or skipped to record repeat/neutral/avoid feedback, optional reason, cooked status, and cookTime when the key owner was the planned cook.',
+			'Create or update the key owner’s personal check-in for a meal. Use after a meal is cooked or skipped to record repeat/neutral/avoid feedback, optional reason, cooked status, and cookTimeMinutes when the key owner was the planned cook. An update keeps the reason and time you omit; set one to null to clear it.',
 		inputSchema: Schema.Struct({
 			...optionalHouseholdInput,
 			mealId: Schema.String,
 			verdict: Schema.Literal('repeat', 'neutral', 'avoid'),
 			cooked: Schema.optional(Schema.Boolean),
-			cookTime: Schema.optional(Schema.Number),
-			cookTimeMinutes: Schema.optional(Schema.Number),
-			reason: Schema.optional(Schema.String)
+			cookTime: Schema.optional(Schema.NullOr(Schema.Number)),
+			cookTimeMinutes: Schema.optional(Schema.NullOr(Schema.Number)),
+			reason: Schema.optional(Schema.NullOr(Schema.String))
 		}),
 		annotations: { readOnlyHint: false },
 		handler: async (context, args) => {
@@ -550,10 +533,13 @@ export const tools: readonly ToolDefinition[] = [
 			const cooked = args.cooked !== false;
 			// Only the planned cook can report how long cooking took, as in the check-in dialog.
 			const reportsCookTime = cooked && meal.plannedCookUserId === context.principal.ownerUserId;
-			const rawCookTime = args.cookTimeMinutes ?? args.cookTime;
+			const given = args.cookTimeMinutes === undefined ? args.cookTime : args.cookTimeMinutes;
+			// What a second check-in leaves out keeps what the person said before. Null clears it.
+			const rawCookTime = given === undefined ? existing?.cookTimeMinutes : given;
 			const cookTime = reportsCookTime
 				? (optionalNumber(rawCookTime, 'cookTimeMinutes') ?? null)
 				: null;
+			const reason = args.reason === undefined ? (existing?.reason ?? null) : text(args.reason);
 			const checkIn = await context.domain.writeMealCheckIn({
 				actorUserId: context.principal.ownerUserId,
 				householdId: household.householdId,
@@ -563,7 +549,7 @@ export const tools: readonly ToolDefinition[] = [
 					reporterUserId: context.principal.ownerUserId,
 					verdict: args.verdict === 'repeat' || args.verdict === 'avoid' ? args.verdict : 'neutral',
 					cookTimeMinutes: cookTime === null ? null : Math.max(1, Math.round(cookTime)),
-					reason: text(args.reason),
+					reason,
 					recipeVersionId: meal.recipeVersionId
 				})
 			});
@@ -648,7 +634,7 @@ export const tools: readonly ToolDefinition[] = [
 						args.preference === 'disallowed'
 							? args.preference
 							: 'like',
-					reason: args.reason === null ? null : text(args.reason),
+					reason: args.reason === undefined ? (existing?.reason ?? null) : text(args.reason),
 					schemaVersion: 1,
 					revision: existing?.revision ?? 0,
 					createdAt: existing?.createdAt ?? now,

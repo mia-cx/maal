@@ -1,8 +1,9 @@
 import { Server, type Tool } from '@modelcontextprotocol/server';
-import { JSONSchema, Schema } from 'effect';
+import { JSONSchema } from 'effect';
 
 import type { McpContext } from './context.js';
-import { isToolError, toolError, toolResult } from './results.js';
+import { asToolError, toolError, toolResult } from './results.js';
+import { decodeToolInput } from './schemas.js';
 import type { ToolDefinition } from './tools.js';
 
 export const schemaForToolList = (schema: ToolDefinition['inputSchema']): Tool['inputSchema'] => {
@@ -35,33 +36,14 @@ export const registerToolHandlers = (
 	server.setRequestHandler('tools/call', async (request) => {
 		const definition = byName.get(request.params.name);
 		if (!definition) return toolResult(toolError('unknown_tool', 'Unknown tool.'), true);
-		let args: Record<string, unknown>;
 		try {
-			const decoded = Schema.decodeUnknownSync(definition.inputSchema)(
-				request.params.arguments ?? {}
-			);
-			if (typeof decoded !== 'object' || decoded === null || Array.isArray(decoded)) {
-				throw new TypeError('Arguments must be an object.');
-			}
-			args = decoded as Record<string, unknown>;
-		} catch {
-			return toolResult(toolError('invalid_input', 'Tool arguments are invalid.'), true);
-		}
-		try {
+			const args = decodeToolInput(definition.inputSchema, request.params.arguments ?? {});
 			return server.projectCallToolResult(
 				toolResult(await definition.handler(context, args)),
 				undefined
 			);
 		} catch (cause) {
-			const safe = isToolError(cause)
-				? cause
-				: toolError(
-						cause && typeof cause === 'object' && 'code' in cause && typeof cause.code === 'string'
-							? cause.code
-							: 'tool_failed',
-						'The tool could not complete this request.'
-					);
-			return server.projectCallToolResult(toolResult(safe, true), undefined);
+			return server.projectCallToolResult(toolResult(asToolError(cause), true), undefined);
 		}
 	});
 };

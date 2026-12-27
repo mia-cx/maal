@@ -10,6 +10,7 @@ import {
 	mcpAuthorizationResponse,
 	type LiveMembershipProvider
 } from './authorization.js';
+import { isRecord } from './builders.js';
 import type { McpPrincipal } from './contracts.js';
 import {
 	createMcpHouseholdAdministrationPort,
@@ -71,6 +72,24 @@ export const createMaalMcpHandler = (input: {
 		}
 	);
 
+const writingTools = new Set(
+	tools.filter(({ annotations }) => annotations?.readOnlyHint !== true).map(({ name }) => name)
+);
+
+/** Whether a request calls a tool that changes something. One that can't be read changes nothing. */
+const callsWritingTool = async (request: Request): Promise<boolean> => {
+	const body: unknown = await request
+		.clone()
+		.json()
+		.catch(() => null);
+	return [body].flat().some((message) => {
+		if (!isRecord(message) || message.method !== 'tools/call' || !isRecord(message.params)) {
+			return false;
+		}
+		return typeof message.params.name === 'string' && writingTools.has(message.params.name);
+	});
+};
+
 export const handleMcpPost = async (input: {
 	request: Request;
 	environment: Env;
@@ -86,6 +105,7 @@ export const handleMcpPost = async (input: {
 		principal = await authorizeMcpRequest({
 			request: input.request,
 			environment: input.environment,
+			shares: () => callsWritingTool(input.request),
 			...(input.membershipProvider ? { membershipProvider: input.membershipProvider } : {})
 		});
 	} catch (cause) {

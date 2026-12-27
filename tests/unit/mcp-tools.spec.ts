@@ -18,7 +18,7 @@ import {
 	type RemoteMeal
 } from '$lib/server/domain/remote-port.js';
 import { candidateFromToolRecipe, patchMeal, patchRecipe } from '$lib/server/mcp/builders.js';
-import { MAAL_API_SCOPES, tools, type McpContext } from '$lib/server/mcp/index.js';
+import { MAAL_API_SCOPES, presetScopes, tools, type McpContext } from '$lib/server/mcp/index.js';
 import { toolResult } from '$lib/server/mcp/results.js';
 
 const householdId = 'org_family';
@@ -62,8 +62,13 @@ class SpyDomain implements RemoteDomainPort {
 	async ensureRecipeVersion(): Promise<void> {
 		this.calls.push('ensureRecipeVersion');
 	}
-	async writeUserRecipe(input: { aggregate: RecipeAggregate }): Promise<RecipeAggregate> {
+	readonly recipeWrites: { conflictGroups: readonly string[] }[] = [];
+	async writeUserRecipe(input: {
+		aggregate: RecipeAggregate;
+		conflictGroups: readonly string[];
+	}): Promise<RecipeAggregate> {
 		this.calls.push('writeUserRecipe');
+		this.recipeWrites.push(input);
 		this.recipe = input.aggregate;
 		return this.recipe;
 	}
@@ -395,6 +400,30 @@ describe('MCP tool adapters', () => {
 		expect(order).toEqual(['limit', 'fetch', 'recipe-write', 'meal-write']);
 	});
 
+	test.each([
+		['a link', { url: 'https://recipes.example/soup' }, 'Imported soup'],
+		['a recipe', { recipe: recipeInput }, 'New soup']
+	])(
+		'an agent that may not change recipes plans %s with its own copy, and saves no recipe',
+		async (_source, source, title) => {
+			const domain = new SpyDomain();
+			const context = contextFor(domain, {
+				principal: { ...principal, scopes: presetScopes('meal_planner') }
+			});
+			const args = { ...source, date: '2026-08-24' };
+			await tools.find(({ name }) => name === 'create_household_meal')!.handler(context, args);
+			await tools
+				.find(({ name }) => name === 'create_household_meals')!
+				.handler(context, { meals: [args] });
+
+			expect(domain.calls).toEqual(['writeHouseholdMeal', 'writeHouseholdMeal']);
+			for (const { aggregate } of domain.mealWrites) {
+				expect(aggregate).toMatchObject({ title, date: '2026-08-24', sourceRecipeId: null });
+				expect(aggregate).not.toHaveProperty('followsRecipe');
+			}
+		}
+	);
+
 	test('role and scope failures happen before a domain query', async () => {
 		const domain = new SpyDomain();
 		const context = contextFor(domain, {
@@ -562,6 +591,38 @@ describe('MCP tool parity with the prototype', () => {
 			cookTime: 40
 		})) as { checkIn: MealCheckIn };
 		expect(result.checkIn.cookTimeMinutes).toBe(40);
+	});
+
+	test('a recipe change writes only what it touches, and new ingredients renew the search words', async () => {
+		const domain = new SpyDomain();
+		const change = (patch: object) =>
+			runTool(domain, 'update_user_recipe', { recipeId: existingRecipe.id, patch });
+		await change({ title: 'Renamed soup' });
+		await change({ instructions: ['Roast.'] });
+		await change({ ingredients: ['1 leek'] });
+		expect(domain.recipeWrites.map(({ conflictGroups }) => conflictGroups)).toEqual([
+			['header'],
+			['instructions'],
+			// The search words are stored with the header.
+			['header', 'ingredients']
+		]);
+		expect(domain.recipe.searchTokens).toContain('leek');
+	});
+
+	test('a second check-in keeps the reason and time it does not mention, and null clears them', async () => {
+		const domain = new SpyDomain();
+		domain.meal = { ...existingMeal, plannedCookUserId: ownerUserId };
+		const checkIn = (args: object) =>
+			runTool(domain, 'create_meal_check_in', { mealId: existingMeal.id, ...args });
+		await checkIn({ verdict: 'neutral', reason: 'Too salty', cookTimeMinutes: 40 });
+		await checkIn({ verdict: 'avoid' });
+		expect(domain.checkIn).toMatchObject({
+			verdict: 'avoid',
+			reason: 'Too salty',
+			cookTimeMinutes: 40
+		});
+		await checkIn({ verdict: 'avoid', reason: null, cookTimeMinutes: null });
+		expect(domain.checkIn).toMatchObject({ reason: null, cookTimeMinutes: null });
 	});
 
 	test('create_household_meals reports each item with its real reason and title', async () => {
