@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 
 import { getBrowserDatabase } from '$lib/client/local/browser.js';
+import { catalogReady } from '$lib/client/local/database.js';
 import { startPlanner } from '$lib/client/start.js';
 
 const address = window.location.href;
@@ -8,7 +9,9 @@ const address = window.location.href;
 afterEach(async () => {
 	window.history.replaceState(null, '', address);
 	vi.unstubAllGlobals();
-	await (await getBrowserDatabase()).delete();
+	const database = await getBrowserDatabase();
+	await catalogReady(database);
+	await database.delete();
 });
 
 test('someone back from Stripe gets the plan of the household they paid for, before the page is done', async () => {
@@ -25,9 +28,10 @@ test('someone back from Stripe gets the plan of the household they paid for, bef
 	await database.uiState.put({ key: 'activeProfileId', value: profileId });
 	await openHousehold('org_paid');
 	const asked: string[] = [];
-	vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+	// Without an answer, nothing uses the database again after the test deletes it.
+	vi.stubGlobal('fetch', (input: RequestInfo | URL) => {
 		asked.push(String(input));
-		return new Response(null, { status: 503 });
+		return new Promise(() => {});
 	});
 	const url = new URL(address);
 	url.searchParams.set('billing', 'returned');
