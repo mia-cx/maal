@@ -119,12 +119,12 @@
 					.map(({ option }) => option)
 	);
 	/** Always holds the current option. */
-	const firstLimit = $derived.by(() => {
+	const firstLimit = () => {
 		const current = shown.findIndex((option) => option.value === value);
 		return PAGE + Math.max(0, freeText ? 0 : current);
-	});
+	};
 	/** How many of them are drawn. It starts over with each letter, and each time the list opens. */
-	let limit = $derived(firstLimit);
+	let limit = $derived(firstLimit());
 	const drawn = $derived(shown.slice(0, limit));
 	const isKnown = $derived(
 		searched.some(({ label, keywords }) => label === typed || keywords.includes(typed))
@@ -186,7 +186,7 @@
 		const opens = !open;
 		if (opens) highlighted = freeText ? '' : value;
 		search = text;
-		if (opens) limit = firstLimit;
+		if (opens) limit = firstLimit();
 		open = true;
 		wasOpened = true;
 	};
