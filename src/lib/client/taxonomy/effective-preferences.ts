@@ -6,7 +6,7 @@ import type { RecipeCatalog } from '$lib/recipes/source-normalization.js';
 import { localeRank, normalizedAlias } from '$lib/taxonomy/aliases.js';
 import type { EffectiveTaxonomyPreferences, FoodMeasures } from '$lib/taxonomy/preferences.js';
 
-import { getFoodAliases, readFoodAliases } from './food-names.js';
+import { getFoodAliases, readFoodAliases, readUnitAliases } from './alias-names.js';
 import { usableRows } from './usable-catalog.js';
 
 const active = <T extends { deletedAt: string | null }>(rows: readonly T[]): T[] =>
@@ -70,7 +70,7 @@ export const loadEffectiveTaxonomyPreferences = async (
 		database.memberships.where('householdId').equals(householdId).toArray(),
 		// Filtering in the database reads one row at a time, which is slow for this many.
 		database.units.toArray().then(activeHere),
-		database.unitAliases.toArray().then(activeHere),
+		readUnitAliases(database).then(activeHere),
 		database.foods.toArray().then(activeHere),
 		database.foodWeights.toArray().then((rows) => rows.filter(showsHere)),
 		database.userUnitDisplayPreferences.where({ workosUserId }).toArray().then(active),
@@ -233,7 +233,7 @@ export const loadUnitCatalog = async (
 	const [memberships, units, unitAliases, foods] = await Promise.all([
 		database.memberships.toArray(),
 		database.units.toArray(),
-		database.unitAliases.toArray(),
+		readUnitAliases(database),
 		// Even an empty read of the foods waits for the batch that is installing.
 		picked.length === 0 ? [] : database.foods.bulkGet(picked)
 	]);
@@ -258,7 +258,7 @@ export const loadRecipeCatalog = async (
 	const [memberships, units, unitAliases, foods, foodAliases] = await Promise.all([
 		database.memberships.toArray(),
 		database.units.toArray(),
-		database.unitAliases.toArray(),
+		readUnitAliases(database),
 		database.foods.toArray(),
 		readFoodAliases(database)
 	]);

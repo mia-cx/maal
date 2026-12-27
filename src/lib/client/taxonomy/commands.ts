@@ -19,7 +19,7 @@ import {
 	type UserFoodPreference
 } from '$lib/domain/taxonomy/schema.js';
 
-import { getFoodAliases } from './food-names.js';
+import { getFoodAliases, getUnitAliases } from './alias-names.js';
 
 type MutableKeys =
 	'schemaVersion' | 'revision' | 'createdAt' | 'updatedAt' | 'deletedAt' | 'conflictClocks';
@@ -150,7 +150,7 @@ const validateDraft = async (
 	if ('preferredUnitId' in row) {
 		await requireUnitPair(database, row.preferredUnitId, row.baseUnitId);
 		if (typeof row.preferredUnitAliasId === 'string') {
-			const alias = await database.unitAliases.get(row.preferredUnitAliasId);
+			const [alias] = await getUnitAliases(database, [row.preferredUnitAliasId]);
 			if (alias?.unitId !== row.preferredUnitId) {
 				invariant('The preferred alias does not name the preferred unit.');
 			}
@@ -195,6 +195,16 @@ const requireOwnHousehold = async (
 	}
 };
 
+const currentRow = async (
+	database: MaalDatabase,
+	kind: CatalogEntityKind,
+	id: string
+): Promise<CatalogRow | undefined> => {
+	if (kind === 'foodAlias') return (await getFoodAliases(database, [id]))[0];
+	if (kind === 'unitAlias') return (await getUnitAliases(database, [id]))[0];
+	return database.table(stores[kind]).get(id);
+};
+
 /**
  * The device's one rule for who changes a catalog row (spec §5.5): the person who submitted it, or
  * any member of the household that keeps it, and only while it is in review. Approval alone changes
@@ -206,10 +216,7 @@ const requireEditable = async (
 	id: string,
 	owner: CatalogOwner
 ): Promise<void> => {
-	const current: CatalogRow | undefined =
-		kind === 'foodAlias'
-			? (await getFoodAliases(database, [id]))[0]
-			: await database.table(stores[kind]).get(id);
+	const current = await currentRow(database, kind, id);
 	if (
 		current &&
 		(current.status !== 'in_review' || !sameCatalogOwner(catalogOwner(current), owner))

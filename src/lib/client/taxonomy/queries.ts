@@ -8,8 +8,8 @@ import {
 import { isShippedId, type FoodAlias, type UnitAlias } from '$lib/domain/taxonomy/schema.js';
 import { byScopeAndLocale, localeRank } from '$lib/taxonomy/aliases.js';
 
+import { readFoodAliases, readUnitAliases } from './alias-names.js';
 import { loadEffectiveTaxonomyPreferences } from './effective-preferences.js';
-import { readFoodAliases } from './food-names.js';
 import { usableRows } from './usable-catalog.js';
 
 export interface TaxonomyOption {
@@ -140,7 +140,7 @@ export const loadUnitOptions = async (
 	const usable = await usableInHousehold(database, params);
 	const [units, unitAliases] = await Promise.all([
 		database.units.toArray().then(usable),
-		database.unitAliases.toArray().then(usable)
+		readUnitAliases(database, ranks.keys()).then(usable)
 	]);
 	const offeredAliases = unitAliases.filter(isOffered(ranks));
 	const names = namesOf(unitAliases, ({ unitId }) => unitId, ranks);
@@ -204,7 +204,7 @@ export const loadFoodOptions = async (
 	const usable = await usableInHousehold(database, params);
 	const [foods, foodAliases] = await Promise.all([
 		database.foods.toArray().then(usable),
-		readFoodAliases(database, { locales: ranks.keys() }).then(usable)
+		readFoodAliases(database, ranks.keys()).then(usable)
 	]);
 	const names = namesOf(foodAliases, ({ foodId }) => foodId, ranks);
 	return {

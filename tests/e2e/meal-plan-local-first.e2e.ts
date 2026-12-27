@@ -732,7 +732,7 @@ test.describe('meal sheet', () => {
 		page
 	}) => {
 		await seed(page);
-		const unitAliases = await readStore(page, 'unitAliases');
+		const unitAliases = (await readStore(page, 'unitNames')).flatMap(({ rows }) => rows as Row[]);
 		for (const [locale, preferredUnitId, id] of [
 			['en-NL', 'celsius', '01990c69-7f00-7000-8000-0000000000c0'],
 			['nl-NL', 'fahrenheit', '01990c69-7f00-7000-8000-0000000000c1']

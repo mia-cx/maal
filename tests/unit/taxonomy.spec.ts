@@ -31,13 +31,21 @@ import {
 	type TaxonomyDraft,
 	type TaxonomyEditableRecordMap
 } from '$lib/client/taxonomy/index.js';
-import { getFoodAliases, readFoodAliases } from '$lib/client/taxonomy/food-names.js';
+import {
+	getFoodAliases,
+	getUnitAliases,
+	readFoodAliases,
+	readUnitAliases
+} from '$lib/client/taxonomy/alias-names.js';
 import {
 	convertQuantity,
 	fromBaseQuantity,
 	toBaseQuantity
 } from '$lib/domain/taxonomy/conversion.js';
-import { GLOBAL_FOOD_ALIAS_SEED } from '$lib/domain/taxonomy/global-seed.js';
+import {
+	GLOBAL_FOOD_ALIAS_SEED,
+	GLOBAL_UNIT_ALIAS_SEED
+} from '$lib/domain/taxonomy/global-seed.js';
 import { GLOBAL_TAXONOMY_SEED_VERSION } from '$lib/domain/taxonomy/seed/version.js';
 import {
 	FoodAliasSchema,
@@ -152,11 +160,8 @@ describe('global taxonomy seed', () => {
 			toBaseFactor: 0.555555555555556,
 			toBaseOffset: -17.7777777777778
 		});
-		await expect(
-			database.unitAliases
-				.filter((row) => row.alias === 'teentje' && row.locale === 'nl-NL')
-				.first()
-		).resolves.toMatchObject({
+		const names = await readUnitAliases(database);
+		expect(names.find((row) => row.alias === 'teentje' && row.locale === 'nl-NL')).toMatchObject({
 			unitId: 'cloves',
 			baseUnitId: 'cloves',
 			locale: 'nl-NL',
@@ -168,11 +173,10 @@ describe('global taxonomy seed', () => {
 			value: GLOBAL_TAXONOMY_SEED_VERSION
 		});
 
-		const count = await database.unitAliases.count();
 		database.close();
 		const reopened = await openMaalDatabase(database.name.slice('maal-v2:'.length));
 		databases.push(reopened);
-		await expect(reopened.unitAliases.count()).resolves.toBe(count);
+		await expect(readUnitAliases(reopened)).resolves.toEqual(names);
 	});
 
 	test('a device with the first seed gets the foods and keeps what someone added', async () => {
@@ -211,7 +215,9 @@ describe('global taxonomy seed', () => {
 		before.version(2).stores({
 			meta: '&key',
 			foodAliases: '&id,submittedByUserId',
-			householdFoodDisplayPreferences: '&id,&[householdId+foodId+locale],householdId'
+			unitAliases: '&id,submittedByUserId',
+			householdFoodDisplayPreferences: '&id,&[householdId+foodId+locale],householdId',
+			householdUnitDisplayPreferences: '&id,&[householdId+locale+preferredUnitId],householdId'
 		});
 		const own = {
 			...inProduction,
@@ -233,14 +239,26 @@ describe('global taxonomy seed', () => {
 			alias: 'knoflookje',
 			correctsId: 'food_alias_seed_nl_garlic_0'
 		};
-		const preference = {
+		const ownUnit = {
+			...inProduction,
+			...inReview(),
 			id: uuidv7(),
+			unitId: 'cloves',
+			baseUnitId: 'cloves',
+			alias: 'partje',
+			pluralAlias: null,
+			locale: 'nl',
+			sourceDomain: null,
+			defaultForLocale: false
+		};
+		const unitCorrection = {
+			...ownUnit,
+			id: uuidv7(),
+			alias: 'teentjes!',
+			correctsId: 'unit_alias_seed_nl_nl_cloves_1'
+		};
+		const stored = {
 			householdId: 'household_one',
-			foodId: 'garlic',
-			locale: 'nl-BE',
-			preferredFoodAliasId: 'food_alias_seed_nl_be_garlic_0',
-			preferredMeasureUnitId: 'cloves',
-			preferredMeasureBaseUnitId: 'cloves',
 			schemaVersion: 1,
 			revision: 1,
 			createdAt: timestamp,
@@ -248,35 +266,62 @@ describe('global taxonomy seed', () => {
 			deletedAt: null,
 			conflictClocks: {}
 		};
+		const preference = {
+			...stored,
+			id: uuidv7(),
+			foodId: 'garlic',
+			locale: 'nl-BE',
+			preferredFoodAliasId: 'food_alias_seed_nl_be_garlic_0',
+			preferredMeasureUnitId: 'cloves',
+			preferredMeasureBaseUnitId: 'cloves'
+		};
+		const unitPreference = {
+			...stored,
+			id: uuidv7(),
+			baseUnitId: 'cloves',
+			locale: 'nl-BE',
+			preferredUnitId: 'cloves',
+			preferredUnitAliasId: 'unit_alias_seed_nl_nl_cloves_1'
+		};
 		await before.table('meta').put({ key: 'taxonomySeedVersion', value: 2, updatedAt: timestamp });
 		await before.table('foodAliases').bulkPut([...GLOBAL_FOOD_ALIAS_SEED, own, kept, correction]);
+		await before.table('unitAliases').bulkPut([...GLOBAL_UNIT_ALIAS_SEED, ownUnit, unitCorrection]);
 		await before.table('householdFoodDisplayPreferences').put(preference);
+		await before.table('householdUnitDisplayPreferences').put(unitPreference);
 		before.close();
 
 		const updated = await openMaalDatabase(environment, { waitForCatalog: false });
 		databases.push(updated);
-		const chosenName = async () =>
-			(
-				await loadEffectiveTaxonomyPreferences(updated, {
-					workosUserId: 'user_alice',
-					householdId: 'household_one',
-					locale: 'nl-BE'
-				})
-			).foods.garlic?.name;
-		// The name shows at once, before the foods are installed again.
+		// The names show at once, before the units and foods are installed again.
 		await expect(getFoodAliases(updated, [preference.preferredFoodAliasId])).resolves.toMatchObject(
 			[{ alias: 'look' }]
 		);
+		await expect(
+			getUnitAliases(updated, [unitPreference.preferredUnitAliasId])
+		).resolves.toMatchObject([{ alias: 'teentje' }]);
 
 		await catalogReady(updated);
 
-		expect(await chosenName()).toBe('look');
+		const { foods, unitLabels } = await loadEffectiveTaxonomyPreferences(updated, {
+			workosUserId: 'user_alice',
+			householdId: 'household_one',
+			locale: 'nl-BE'
+		});
+		expect(foods.garlic?.name).toBe('look');
+		expect(unitLabels.cloves).toMatchObject({ one: 'teentje', other: 'teentjes', chosen: true });
 		await expect(updated.householdFoodDisplayPreferences.toArray()).resolves.toEqual([preference]);
+		await expect(updated.householdUnitDisplayPreferences.toArray()).resolves.toEqual([
+			unitPreference
+		]);
 		const byId = <T extends { id: string }>(rows: readonly T[]) =>
 			rows.toSorted((left, right) => (left.id < right.id ? -1 : 1));
 		expect(byId(await updated.foodAliases.toArray())).toEqual(byId([own, kept, correction]));
 		expect(byId(await readFoodAliases(updated))).toEqual(
 			byId([...GLOBAL_FOOD_ALIAS_SEED, own, kept, correction])
+		);
+		expect(byId(await updated.unitAliases.toArray())).toEqual(byId([ownUnit, unitCorrection]));
+		expect(byId(await readUnitAliases(updated))).toEqual(
+			byId([...GLOBAL_UNIT_ALIAS_SEED, ownUnit, unitCorrection])
 		);
 	});
 });
@@ -762,9 +807,9 @@ describe('prototype display compatibility', () => {
 			baseUnitId: 'milliliters',
 			locale: 'en-US',
 			preferredUnitId: 'cups',
-			preferredUnitAliasId: (await database.unitAliases
-				.filter((row) => row.unitId === 'cups' && row.locale === 'en-US')
-				.first())!.id
+			preferredUnitAliasId: (await readUnitAliases(database)).find(
+				(row) => row.unitId === 'cups' && row.locale === 'en-US'
+			)!.id
 		});
 
 		const shown = await loadDisplayOverrideRows(database, params.householdId, params.locale);

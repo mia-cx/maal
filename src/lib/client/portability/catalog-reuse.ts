@@ -10,7 +10,7 @@
  */
 import { catalogIdsInUse, catalogViewer } from '$lib/client/local/catalog-usage.js';
 import type { MaalDatabase } from '$lib/client/local/database.js';
-import { readFoodAliases } from '$lib/client/taxonomy/food-names.js';
+import { readFoodAliases, readUnitAliases } from '$lib/client/taxonomy/alias-names.js';
 import type { CatalogRow } from '$lib/domain/taxonomy/schema.js';
 
 /** In dependency order: each store only refers to the ones before it, or to itself. */
@@ -27,8 +27,11 @@ export type CatalogStore = (typeof CATALOG_STORES)[number];
 export const readCatalogRows = (
 	database: MaalDatabase,
 	store: CatalogStore
-): PromiseLike<readonly CatalogRow[]> =>
-	store === 'foodAliases' ? readFoodAliases(database) : database.table(store).toArray();
+): PromiseLike<readonly CatalogRow[]> => {
+	if (store === 'foodAliases') return readFoodAliases(database);
+	if (store === 'unitAliases') return readUnitAliases(database);
+	return database.table(store).toArray();
+};
 
 const BOOKKEEPING = new Set([
 	'schemaVersion',

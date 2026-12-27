@@ -18,7 +18,7 @@ import type { PictureRecord } from '$lib/client/local/records.js';
 import { picturesInUse } from '$lib/client/pictures/store.js';
 import { readRecipeVersions } from '$lib/client/recipes/versions.js';
 import { requestLocalSync, type SyncRequestedScope } from '$lib/client/sync/requests.js';
-import { readFoodAliases } from '$lib/client/taxonomy/food-names.js';
+import { readFoodAliases, readUnitAliases } from '$lib/client/taxonomy/alias-names.js';
 import { derivedId } from '$lib/domain/contracts/derived-id.js';
 import { PortableArchiveError } from '$lib/domain/contracts/errors.js';
 import {
@@ -97,6 +97,7 @@ export type PortableImportStore = Exclude<
 	| 'uiState'
 	| 'reinstatements'
 	| 'foodNames'
+	| 'unitNames'
 >;
 
 export interface PortableImportPlan {
@@ -411,8 +412,8 @@ const recordNames = async (
 	const ranks = localeRank(archive.households.households[0]?.locale ?? 'en-US');
 	const rankOf = ({ locale }: { locale: string }) => ranks.get(locale) ?? ranks.size;
 	const shipped = [
-		...(await readFoodAliases(database, { locales: ranks.keys() })),
-		...(await database.unitAliases.toArray())
+		...(await readFoodAliases(database, ranks.keys())),
+		...(await readUnitAliases(database, ranks.keys()))
 	]
 		.filter(({ status, deletedAt }) => status === 'in_production' && deletedAt === null)
 		.toSorted(
@@ -778,8 +779,9 @@ const validatePlannedReferences = async (
 		idsFor('foodAliases'),
 		idsFor('unitAliases')
 	]);
-	// The store holds only the names people added.
+	// The stores hold only the names people added.
 	for (const { id } of await readFoodAliases(database)) foodAliasIds.add(id);
+	for (const { id } of await readUnitAliases(database)) unitAliasIds.add(id);
 	// A damaged ID is neither random nor one that ships with the app. It never had a row, so it says
 	// nothing about the rest of the archive: the link goes, and a line keeps its own words.
 	const catalogIds = [foodIds, unitIds, foodAliasIds, unitAliasIds];

@@ -1887,7 +1887,7 @@ describe('portable archives', () => {
 		});
 	});
 
-	test('a shipped food name someone prefers and one they corrected survive a backup', async () => {
+	test('the shipped names someone prefers and the ones they corrected survive a backup', async () => {
 		const source = await openDatabase();
 		const { profileId, workosUserId } = await seedIdentity(source);
 		const correction = {
@@ -1904,20 +1904,43 @@ describe('portable archives', () => {
 			correctsId: 'food_alias_seed_en_garlic_0'
 		};
 		await source.foodAliases.put(correction);
-		await source.userFoodDisplayPreferences.put({
+		await source.unitAliases.put({
+			...inReview(workosUserId),
 			id: uuidv7(),
+			unitId: 'cloves',
+			baseUnitId: 'cloves',
+			alias: 'toe',
+			pluralAlias: 'toes',
+			locale: 'en-US',
+			sourceDomain: null,
+			defaultForLocale: false,
+			correctsId: 'unit_alias_seed_en_us_cloves_0'
+		});
+		const stored = {
 			workosUserId,
-			foodId: 'garlic',
-			locale: 'nl-BE',
-			preferredFoodAliasId: 'food_alias_seed_nl_be_garlic_0',
-			preferredMeasureUnitId: null,
-			preferredMeasureBaseUnitId: null,
-			schemaVersion: 1,
+			schemaVersion: 1 as const,
 			revision: 1,
 			createdAt: at(10),
 			updatedAt: at(10),
 			deletedAt: null,
 			conflictClocks: {}
+		};
+		await source.userFoodDisplayPreferences.put({
+			...stored,
+			id: uuidv7(),
+			foodId: 'garlic',
+			locale: 'nl-BE',
+			preferredFoodAliasId: 'food_alias_seed_nl_be_garlic_0',
+			preferredMeasureUnitId: null,
+			preferredMeasureBaseUnitId: null
+		});
+		await source.userUnitDisplayPreferences.put({
+			...stored,
+			id: uuidv7(),
+			baseUnitId: 'cloves',
+			locale: 'nl-NL',
+			preferredUnitId: 'cloves',
+			preferredUnitAliasId: 'unit_alias_seed_nl_nl_cloves_1'
 		});
 		const archive = await decodePortableArchive(await exportPortableArchive(source, profileId));
 
@@ -1933,6 +1956,12 @@ describe('portable archives', () => {
 		]);
 		await expect(target.userFoodDisplayPreferences.toArray()).resolves.toMatchObject([
 			{ foodId: 'garlic', preferredFoodAliasId: 'food_alias_seed_nl_be_garlic_0' }
+		]);
+		await expect(target.unitAliases.toArray()).resolves.toMatchObject([
+			{ alias: 'toe', correctsId: 'unit_alias_seed_en_us_cloves_0' }
+		]);
+		await expect(target.userUnitDisplayPreferences.toArray()).resolves.toMatchObject([
+			{ preferredUnitId: 'cloves', preferredUnitAliasId: 'unit_alias_seed_nl_nl_cloves_1' }
 		]);
 	});
 

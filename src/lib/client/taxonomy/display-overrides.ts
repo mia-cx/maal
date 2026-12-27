@@ -12,13 +12,13 @@ import {
 import type { FoodAlias, UnitAlias } from '$lib/domain/taxonomy/schema.js';
 import { localeFallbacks, localeRank, normalizedAlias } from '$lib/taxonomy/aliases.js';
 
+import { getFoodAliases, getUnitAliases, readFoodAliases, readUnitAliases } from './alias-names.js';
 import {
 	deleteTaxonomyRecord,
 	submitCatalogRow,
 	upsertTaxonomyRecord,
 	type TaxonomyCommandContext
 } from './commands.js';
-import { getFoodAliases, readFoodAliases } from './food-names.js';
 import {
 	PRESET_BASE_UNIT_IDS,
 	loadFoodOptions,
@@ -153,7 +153,8 @@ export const loadDisplayOverrideRows = async (
 			.toArray()
 	]);
 	const [unitAliases, foodAliases] = await Promise.all([
-		database.unitAliases.bulkGet(
+		getUnitAliases(
+			database,
 			unitPreferences.map(({ preferredUnitAliasId }) => preferredUnitAliasId ?? '')
 		),
 		getFoodAliases(
@@ -289,7 +290,8 @@ const saveUnitFamily = async (
 		.toArray();
 	// A saved name stays the same row, even when its submitter left the household.
 	const inUse = (
-		await database.unitAliases.bulkGet(
+		await getUnitAliases(
+			database,
 			active(saved).map(({ preferredUnitAliasId }) => preferredUnitAliasId ?? '')
 		)
 	).filter((row) => row !== undefined);
@@ -356,7 +358,9 @@ const saveFoodDisplayOverride = async (
 	const keepsName = inUse && normalizedAlias(inUse.alias) === normalizedAlias(aliasText);
 	if (keepsName && existing?.preferredMeasureUnitId === measureUnit.id) return;
 	const usable = await usableInHousehold(context.database, params);
-	const foodNames = usable(await readFoodAliases(context.database, { foodId: baseFood }));
+	const foodNames = usable(await readFoodAliases(context.database)).filter(
+		(row) => row.foodId === baseFood
+	);
 	const alias =
 		(keepsName ? inUse : undefined) ??
 		findAlias(foodNames, aliasText, params.locale) ??
@@ -461,7 +465,7 @@ export const saveHouseholdDisplayOverrides = async (
 	);
 	const enteredUnits = Map.groupBy([...presetRows, ...unitRows], (row) => row.baseUnit);
 	const usable = await usableInHousehold(context.database, params);
-	const names = usable(await context.database.unitAliases.toArray());
+	const names = usable(await readUnitAliases(context.database));
 	for (const [baseUnitId, rows] of enteredUnits) {
 		await saveUnitFamily(context, {
 			...params,

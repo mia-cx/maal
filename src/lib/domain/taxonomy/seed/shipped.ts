@@ -1,7 +1,7 @@
 /** What unit and food rows share. It names no food, so units can load without the food names. */
 import { CURRENT_SCHEMA_VERSION } from '$lib/domain/contracts/versions.js';
 
-import type { CatalogSource, FoodAlias } from '../schema.js';
+import type { CatalogSource, FoodAlias, UnitAlias } from '../schema.js';
 
 /** The catalog fields of a row that ships with the app. */
 export const shippedAt = <T extends `${string}Z`, S extends CatalogSource>(
@@ -50,67 +50,50 @@ export const seedAliasId = (
 	index: number
 ): string => `${seedAliasPrefix(kind, locale)}${namedId}_${index}`;
 
+const SHIPPED_ALIAS_ID = /^(?:unit|food)_alias_seed_([a-z]+)_/;
+
+/** The language in the ID of a shipped name. The ID of a name someone added has none. */
+export const shippedAliasLanguage = (id: string): string | undefined =>
+	SHIPPED_ALIAS_ID.exec(id)?.[1];
+
 /**
- * The food names that ship in one language, as the seed writes them. A device stores these instead of
- * thousands of rows, and turns them into rows when it reads them.
+ * The unit names that ship in one language, regions included. A device stores each language as one
+ * record, because storing a row for every name took most of a second on a slow phone.
  */
+export interface ShippedUnitNames {
+	readonly language: string;
+	readonly rows: readonly UnitAlias[];
+}
+
+/** Like `ShippedUnitNames`, but there are thousands of these, so they stay as the seed writes them. */
 export interface ShippedFoodNames {
 	readonly language: string;
 	/** The names of each food, for the language and for each region with its own: `nl` and `nl-BE`. */
 	readonly locales: Readonly<Record<string, Readonly<Record<string, string>>>>;
 }
 
-const foodAliasRow = (
-	locale: string,
-	foodId: string,
-	index: number,
-	name: ReturnType<typeof readNames>[number]
-): FoodAlias => ({
-	...starter,
-	id: seedAliasId('food', locale, foodId, index),
-	foodId,
-	...name,
-	locale,
-	sourceDomain: null,
-	defaultForLocale: index === 0,
-	defaultMeasureUnitId: null,
-	defaultMeasureBaseUnitId: null
-});
-
-/** The catalog rows of these names, or only those of one food. */
+/** The catalog rows of these names. With `ids`, only those of the foods that these IDs name. */
 export const shippedFoodAliases = (
 	locales: ShippedFoodNames['locales'],
-	onlyFoodId?: string
-): FoodAlias[] =>
-	Object.entries(locales).flatMap(([locale, foods]) =>
-		Object.entries(foods).flatMap(([foodId, names]) =>
-			onlyFoodId === undefined || onlyFoodId === foodId
-				? readNames(names).map((name, index) => foodAliasRow(locale, foodId, index, name))
-				: []
-		)
-	);
-
-/** Whether an ID has the shape of a shipped food name, which people's own names never have. */
-export const isShippedFoodAliasId = (id: string): boolean => id.startsWith(seedAliasPrefix('food'));
-
-/** The language in the ID of a shipped food name. */
-export const languageOfFoodAliasId = (id: string): string =>
-	id.slice(seedAliasPrefix('food').length).split('_')[0]!;
-
-/** The shipped name with this ID, without making a row of every other name. */
-export const findShippedFoodAlias = (
-	locales: ShippedFoodNames['locales'],
-	id: string
-): FoodAlias | undefined => {
-	for (const [locale, foods] of Object.entries(locales)) {
+	ids?: ReadonlySet<string>
+): FoodAlias[] => {
+	const wanted = ids && new Set([...ids].map((id) => id.slice(0, id.lastIndexOf('_'))));
+	return Object.entries(locales).flatMap(([locale, foods]) => {
 		const prefix = seedAliasPrefix('food', locale);
-		if (!id.startsWith(prefix)) continue;
-		const end = id.lastIndexOf('_');
-		const foodId = id.slice(prefix.length, end);
-		const index = Number(id.slice(end + 1));
-		// `en` also starts the IDs of `en-US`, where it finds no food called `us_garlic`.
-		const name = Object.hasOwn(foods, foodId) ? readNames(foods[foodId]!)[index] : undefined;
-		if (name) return foodAliasRow(locale, foodId, index, name);
-	}
-	return undefined;
+		return Object.entries(foods).flatMap(([foodId, names]) =>
+			wanted && !wanted.has(prefix + foodId)
+				? []
+				: readNames(names).map((name, index) => ({
+						...starter,
+						id: seedAliasId('food', locale, foodId, index),
+						foodId,
+						...name,
+						locale,
+						sourceDomain: null,
+						defaultForLocale: index === 0,
+						defaultMeasureUnitId: null,
+						defaultMeasureBaseUnitId: null
+					}))
+		);
+	});
 };
