@@ -94,11 +94,12 @@ const passFocusOn = (list: HTMLElement, leaving: readonly Element[]): (() => voi
 /** How long a removed item may stay in the list before it shows again, so none stays invisible. */
 const patience = 3000;
 
-/**
- * Fades items out of a list, removes them, and closes the gap they leave. They come back when
- * `remove` fails.
- */
-export const leave = async (
+const removals = new Set<Promise<void>>();
+
+/** Waits for items that are still fading out, so nothing is saved with them. */
+export const allGone = () => Promise.allSettled(removals);
+
+const fadeAndRemove = async (
 	list: HTMLElement,
 	leaving: readonly Element[],
 	remove: () => unknown
@@ -121,4 +122,18 @@ export const leave = async (
 		throw error;
 	}
 	setTimeout(comeBack, patience);
+};
+
+/**
+ * Fades items out of a list, removes them, and closes the gap they leave. They come back when
+ * `remove` fails.
+ */
+export const leave = async (...removal: Parameters<typeof fadeAndRemove>): Promise<void> => {
+	const removed = fadeAndRemove(...removal);
+	removals.add(removed);
+	try {
+		await removed;
+	} finally {
+		removals.delete(removed);
+	}
 };

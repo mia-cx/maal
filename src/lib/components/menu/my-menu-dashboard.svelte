@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tick, untrack, type ComponentProps } from 'svelte';
+	import { untrack, type ComponentProps } from 'svelte';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import SearchIcon from '@lucide/svelte/icons/search';
 
@@ -81,6 +81,8 @@
 	let archiveBarHeight = $state(0);
 	let undoBarHeight = $state(0);
 	let undoButton = $state<HTMLElement | null>(null);
+	/** The button that had the focus is gone, so Undo gets it as soon as it shows. */
+	let undoGetsFocus = $state(false);
 	let gridElement = $state<HTMLElement>();
 	/** The last recipes someone archived, for as long as they can take it back in one tap. */
 	let justArchivedIds = $state<string[]>([]);
@@ -111,6 +113,12 @@
 			searchedQuery = query;
 			displayedRecipeLimit = RECIPE_WINDOW_SIZE;
 		});
+	});
+
+	$effect(() => {
+		if (!undoGetsFocus || !undoButton) return;
+		undoGetsFocus = false;
+		if (document.activeElement === document.body) undoButton.focus();
 	});
 
 	// Re-created after every window growth, so it keeps loading while the sentinel stays in range.
@@ -214,9 +222,7 @@
 
 	const archiveSelectedRecipes = async () => {
 		await archiveRecipes(selectedRecipes);
-		// The button that had the focus is gone.
-		await tick();
-		undoButton?.focus();
+		undoGetsFocus = justArchivedIds.length > 0;
 	};
 
 	const undoArchive = async () => {

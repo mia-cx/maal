@@ -271,7 +271,8 @@ const renderMenu = async (titles: string[], ondelete?: () => Promise<void>) => {
 			(async (gone: RecipeMenuItem) => {
 				recipes = recipes.filter(({ id }) => id !== gone.id);
 				archivedRecipes = [...archivedRecipes, gone];
-				await update();
+				// The database tells the menu a moment after the write.
+				setTimeout(() => void update(), 50);
 			}),
 		onrestore: async (back: RecipeMenuItem) => {
 			archivedRecipes = archivedRecipes.filter(({ id }) => id !== back.id);
@@ -291,6 +292,7 @@ test('selected recipes are archived together, and one Undo brings them all back'
 
 	const undo = screen.getByRole('group', { name: '2 recipes archived' });
 	await expect.element(undo).toBeVisible();
+	await expect.element(undo.getByRole('button', { name: 'Undo' })).toHaveFocus();
 	expect(soup.elements()).toHaveLength(0);
 
 	await undo.getByRole('button', { name: 'Undo' }).click();
@@ -333,4 +335,34 @@ test('removing an ingredient puts the focus on the next one, not on the close bu
 	await page.getByRole('button', { name: 'Remove ingredient 1' }).click();
 	await expect.element(page.getByRole('button', { name: 'Ingredient 1: chicken' })).toBeVisible();
 	await expect.element(page.getByRole('button', { name: 'Remove ingredient 1' })).toHaveFocus();
+});
+
+test('a recipe saved right after removing an ingredient is saved without it', async () => {
+	const onsave = vi.fn<(recipe: RecipeMenuItem) => void>();
+	const recipe = {
+		...myMenuRecipes[0]!,
+		ingredients: ['rice', 'chicken'].map((item) => ({ amount: '1', item }))
+	};
+	const screen = await render(MyMenuDashboard, { recipes: [recipe], onsave });
+	await screen.getByRole('button', { name: `Open ${recipe.title}` }).click();
+	const remove = page.getByRole('button', { name: 'Remove ingredient 1' });
+	const save = page.getByRole('button', { name: 'Save recipe' });
+	await expect.element(remove).toBeVisible();
+	(remove.element() as HTMLElement).click();
+	(save.element() as HTMLElement).click();
+	await expect.poll(() => onsave.mock.calls.length).toBe(1);
+	expect(onsave.mock.calls[0]?.[0].ingredients).toMatchObject([{ item: 'chicken' }]);
+});
+
+test('the bookmark shortcut leaves an open recipe alone', async () => {
+	const screen = await renderMenu(['Tomato soup']);
+	await screen.getByRole('button', { name: 'Open Tomato soup' }).click();
+	const save = page.getByRole('button', { name: 'Save recipe' });
+	await expect.element(save).toBeVisible();
+	(save.element() as HTMLElement).focus();
+	await userEvent.keyboard('{Control>}d{/Control}');
+	await expect.element(save).toBeVisible();
+	// Without Control it does archive, so the key did reach the editor.
+	await userEvent.keyboard('d');
+	await expect.element(screen.getByRole('group', { name: 'Recipe archived' })).toBeVisible();
 });

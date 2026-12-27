@@ -3,6 +3,7 @@
 
 	import * as m from '$lib/paraglide/messages';
 	import { errorText } from '$lib/readable-error';
+	import { allGone } from '$lib/components/glide.js';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import * as Sheet from '$lib/components/ui/sheet';
 	import DeleteConfirmDialog from '$lib/components/delete-confirm-dialog.svelte';
@@ -425,6 +426,9 @@
 	const saveRecipe = async (event?: SubmitEvent) => {
 		event?.preventDefault();
 		if (!recipe || saveBusy) return;
+		saveBusy = true;
+		saveError = null;
+		await allGone();
 
 		const savedIngredients = ingredients
 			.map(({ id, amount, unit, item, unitId, foodId }) => ({
@@ -436,8 +440,6 @@
 				foodId
 			}))
 			.filter((ingredient) => ingredient.amount || ingredient.unit || ingredient.item);
-		saveBusy = true;
-		saveError = null;
 		try {
 			await onsaved?.(
 				{
@@ -476,7 +478,8 @@
 	};
 
 	/** Archiving can be undone, unsaved changes can't. So it only asks when there are any. */
-	const startArchive = () => {
+	const startArchive = async () => {
+		await allGone();
 		if (picture === 'unchanged' && written() === writtenAtStart) archiveRecipe();
 		else archiveConfirmOpen = true;
 	};
@@ -506,8 +509,8 @@
 						bindings: [
 							{
 								id: 'delete-open-recipe',
-								combo: { key: 'd' },
-								handler: startArchive,
+								combo: { key: 'd', meta: false, ctrl: false, alt: false },
+								handler: () => void startArchive(),
 								when: () => open && canArchive && !archiveConfirmOpen
 							}
 						]
@@ -598,7 +601,7 @@
 							{#snippet footer()}
 								<RecipeEditorFooterActions
 									{canArchive}
-									archiveRecipe={startArchive}
+									archiveRecipe={() => void startArchive()}
 									saveRecipe={() => void saveRecipe()}
 									{saveBusy}
 									{saveError}
