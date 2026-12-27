@@ -715,6 +715,10 @@ only while the recipe head and the recipe's versions are what it read. After a r
 it adds nothing once a later commit changed the content, which versions its own. Overlapping tool writes
 therefore always leave the newest version matching the recipe.
 
+Planning a meal from a link or a written recipe also saves that recipe in the person's collection, but only
+with `recipes:write`. Without it the meal is a meal copy with no source recipe, and the collection stays as it
+was. A tool refuses input it can't use, including a field it doesn't have, and names each field to correct.
+
 Every recipe and meal in a tool result says `hasPicture`. A tool never gets the address or the bytes of an
 upload, only `imageUrl: null`, and it can't set one. It can set and read links and drawings.
 

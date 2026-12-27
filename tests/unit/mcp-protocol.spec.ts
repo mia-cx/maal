@@ -151,8 +151,31 @@ const runClient = async (mode: 'modern' | 'legacy') => {
 			userRecipeId: 'recipe_conflicting_source'
 		}
 	});
+	const mistakes = await client.callTool({
+		name: 'update_household_meal',
+		arguments: {
+			mealId: 'meal',
+			patch: { date: 'tomorrow', servings: 3, status: 'done', servingsPlanned: 0 }
+		}
+	});
+	const wrongChoice = await client.callTool({
+		name: 'create_meal_check_in',
+		arguments: { mealId: 'meal', verdict: 'loved it' }
+	});
+	const mixedBatch = await client.callTool({
+		name: 'create_household_meals',
+		arguments: {
+			meals: [
+				{ customMeal: { title: 'Good' } },
+				{ customMeal: { title: 'Bad' }, date: privateArgument }
+			]
+		}
+	});
 	await client.close();
 	return {
+		mistakes,
+		wrongChoice,
+		mixedBatch,
 		domain,
 		servers,
 		requests,
@@ -178,9 +201,27 @@ describe('stateless SDK-v2 MCP protocol', () => {
 			expect(result.write.structuredContent).toMatchObject({
 				meal: { householdId, title: `${mode} soup`, date: '2026-08-23' }
 			});
-			expect(result.domain.meals).toHaveLength(1);
 			expect(result.safeError.isError).toBe(true);
 			expect(JSON.stringify(result.safeError)).not.toContain(privateArgument);
+			// A mistake is named, so the agent can correct it. A field Maal ignored would look done.
+			expect(result.mistakes.isError).toBe(true);
+			expect(
+				(result.mistakes.structuredContent as { message: string }).message.split('\n')
+			).toEqual([
+				expect.stringMatching(/^patch\.servings: is unexpected/),
+				'patch.date: Use a date such as 2026-12-31.',
+				'patch.servingsPlanned: Use a whole number of servings, 1 or more.',
+				'patch.status: Use planned, cooked, skipped.'
+			]);
+			expect(result.wrongChoice.structuredContent).toEqual({
+				code: 'invalid_input',
+				message: 'verdict: Expected "repeat" or "neutral" or "avoid"'
+			});
+			expect(result.mixedBatch.structuredContent).toMatchObject({
+				created: [{ title: 'Good' }],
+				errors: [{ index: 1, meal: 'Bad', message: 'date: Use a date such as 2026-12-31.' }]
+			});
+			expect(result.domain.meals.map(({ title }) => title)).toEqual([`${mode} soup`, 'Good']);
 			expect(result.eras).toContain(mode);
 			expect(result.sessionHeaders.every((value) => value === null)).toBe(true);
 			const posts = result.requests.filter(({ method }) => method === 'POST');

@@ -401,7 +401,7 @@ describe('connecting an agent with only the MCP address', () => {
 		expect(listed).not.toContain(SECOND_HOUSEHOLD);
 		const write = await client.callTool({
 			name: 'create_household_meal',
-			arguments: { title: 'Soup', date: '2026-08-24' }
+			arguments: { customMeal: { title: 'Soup' }, date: '2026-08-24' }
 		});
 		expect(write.isError).toBe(true);
 		expect(JSON.stringify(write)).toContain('insufficient_scope');
