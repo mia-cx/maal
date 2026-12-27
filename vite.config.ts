@@ -57,9 +57,56 @@ const inChromium = () => ({
  */
 const reportsErrors = Boolean(process.env.VITE_SENTRY_DSN);
 
+/**
+ * Puts the code of the first screens in a few files. Without it the planner starts with 120 files,
+ * half of them under 1 KB, and a small computer spends more time on each file than on what is in it.
+ *
+ * Each group holds the files it names and everything they import that no group before it has. So the
+ * order matters: from what every page needs to what only the plan needs. A page that takes one line
+ * from a group downloads all of it. `pnpm perf:budget` fails when that happens to the homepage.
+ */
+const fewerFiles = {
+	groups: [
+		{
+			name: 'every-page',
+			test: [
+				/src\/hooks\.client\.ts$/,
+				/src\/routes\/\+layout\.svelte$/,
+				// SvelteKit loads the error page along with every page.
+				/src\/lib\/components\/error-place\.svelte$/,
+				/src\/lib\/components\/marketing\/marketing-shell\.svelte$/,
+				/svelte\/src\/(?:motion|reactivity)\//,
+				/@sveltejs\/kit\/src\/exports\/index\.js$/,
+				/@lucide\/svelte\/dist\/(?:Icon\.svelte|utils\/)/,
+				/src\/lib\/next-task\.ts$/,
+				// The week, which the homepage shows too. Its styles only reach that page from here.
+				/dashboard\/(?:multi-day-column|meal-pool|meal-drag-overlay|meal-check-in-form)\.svelte$/,
+				/dashboard\/(?:meal-drag\.svelte|schedule-dnd|schedule-ordering)\.ts$/,
+				/src\/lib\/taxonomy\/empty-preferences\.ts$/
+			]
+		},
+		// The homepage shows amounts too, and it can't need the database.
+		{ name: 'amounts', test: [/src\/lib\/recipes\/ingredient-display\.ts$/] },
+		{ name: 'data', test: [/src\/lib\/client\/start\.ts$/, /taxonomy\/seed\/units\.ts$/] },
+		// Only for the first visit, which stores them on the device.
+		{ name: 'foods', test: [/taxonomy\/global-seed\.ts$/, /taxonomy\/seed\/foods/] },
+		{ name: 'app', test: [/src\/routes\/\(app\)\/\+layout\.svelte$/] },
+		{ name: 'plan', test: [/src\/routes\/\(app\)\/plan\/\+page\.svelte$/] }
+	].map(({ name, test }, index, { length }) => ({
+		name,
+		test: (id: string) => test.some((pattern) => pattern.test(id)),
+		priority: length - index
+	}))
+};
+
 export default defineConfig({
 	environments: {
-		client: { build: { sourcemap: reportsErrors && 'hidden' } },
+		client: {
+			build: {
+				sourcemap: reportsErrors && 'hidden',
+				rolldownOptions: { output: { codeSplitting: fewerFiles } }
+			}
+		},
 		ssr: { build: { sourcemap: reportsErrors } }
 	},
 	plugins: [
@@ -73,6 +120,8 @@ export default defineConfig({
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
 			adapter: adapter({ config: 'wrangler.sveltekit.jsonc' }),
+			// `hooks.client.ts` does it, once the first screen is there.
+			serviceWorker: { register: false },
 			typescript: {
 				config: (config) => {
 					config.include.push('../drizzle.config.ts');

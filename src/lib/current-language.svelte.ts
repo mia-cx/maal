@@ -10,7 +10,8 @@ let chosenHere: Locale | undefined;
 /** Shows a language for now. A choice someone made comes back the next time, this doesn't. */
 export const showLanguage = (language: Locale): void => {
 	current = language;
-	document.documentElement.lang = language;
+	// The browser styles the whole page again for this, also when nothing changes.
+	if (document.documentElement.lang !== language) document.documentElement.lang = language;
 };
 
 /** Sets the first language, before anything is painted. */

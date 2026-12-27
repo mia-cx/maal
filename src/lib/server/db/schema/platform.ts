@@ -90,6 +90,13 @@ export const billingTrialClaims = sqliteTable(
 	]
 );
 
+/** The last public prices Stripe gave, so that the homepage never waits for Stripe. Not for checkout. */
+export const publicPrices = sqliteTable('public_prices', {
+	stripeProductId: text('stripe_product_id').primaryKey(),
+	prices: text('prices', { mode: 'json' }).notNull(),
+	refreshedAt: text('refreshed_at').notNull()
+});
+
 export const stripeEvents = sqliteTable(
 	'stripe_events',
 	{

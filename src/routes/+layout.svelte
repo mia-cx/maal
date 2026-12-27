@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { ModeWatcher } from 'mode-watcher';
-	import type { Snippet } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
+	import { afterFirstScreen, firstScreenShown } from '$lib/first-screen';
 	import { getLocale } from '$lib/paraglide/runtime';
 	import { isPublicRoute } from '$lib/public-site';
 	import './layout.css';
@@ -10,6 +10,18 @@
 
 	let faviconHref = $state('/favicon.svg');
 	const showAppServices = $derived(page.route.id !== '/recovery' && !isPublicRoute(page.route.id));
+
+	/** Finishing a sign-in can't wait: it decides what the first screen shows. */
+	const loadAppServices = async () => {
+		if (!page.url.searchParams.has('authStatus')) await afterFirstScreen();
+		return import('$lib/components/app-services.svelte');
+	};
+
+	onMount(() => {
+		// The homepage and the planner's screens say this themselves, once they show what matters.
+		const saysItself = isPublicRoute(page.route.id) || page.route.id?.startsWith('/(app)/');
+		if (!saysItself) firstScreenShown();
+	});
 
 	$effect(() => {
 		const colorScheme = window.matchMedia('(prefers-color-scheme: dark)');
@@ -31,10 +43,9 @@
 	<meta name="apple-mobile-web-app-title" content="Maal" />
 	<meta name="apple-mobile-web-app-status-bar-style" content="default" />
 </svelte:head>
-<ModeWatcher />
 {#if showAppServices}
 	<!-- Loaded here, so that public pages don't download them. -->
-	{#await import('$lib/components/app-services.svelte') then { default: AppServices }}
+	{#await loadAppServices() then { default: AppServices }}
 		<AppServices />
 	{/await}
 {/if}

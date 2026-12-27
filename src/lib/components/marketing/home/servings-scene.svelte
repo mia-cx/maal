@@ -4,7 +4,7 @@
 	import * as m from '$lib/paraglide/messages';
 	import { getLocale } from '$lib/paraglide/runtime';
 	import { displayIngredients } from '$lib/recipes/ingredient-display';
-	import { emptyTaxonomyPreferences } from '$lib/taxonomy/preferences';
+	import { emptyTaxonomyPreferences } from '$lib/taxonomy/empty-preferences';
 	import { sampleDish } from './sample-week';
 
 	const tomatoPasta = sampleDish('pasta');

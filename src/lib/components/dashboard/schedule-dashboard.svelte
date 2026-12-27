@@ -1,22 +1,19 @@
 <script lang="ts">
 	import * as m from '$lib/paraglide/messages';
 	import { errorText } from '$lib/readable-error';
-	import { untrack, type ComponentProps } from 'svelte';
+	import { onMount, untrack, type ComponentProps } from 'svelte';
 	import { keyboardShortcut } from '$lib/actions/keyboard-shortcut';
 	import UnreadableRecordsNotice from '$lib/components/unreadable-records-notice.svelte';
 	import { createDraftRecipe } from '$lib/menu/recipe-draft.js';
 	import type { MeasurePreferences } from '$lib/taxonomy/preferences.js';
 	import { intoView } from '$lib/components/into-view.js';
 	import NoticeStrip from '$lib/components/notice-strip.svelte';
-	import AddMealDialog from './add-meal-dialog.svelte';
+	import { afterFirstScreen } from '$lib/first-screen.js';
 	import ContinuousSchedule from './continuous-schedule.svelte';
-	import { RecipeEditSheet, type RecipeMenuItem } from '$lib/components/menu/index.js';
-	import type { PictureChoice } from '$lib/menu/menu-types.js';
-	import MealCheckInDialog from './meal-check-in-dialog.svelte';
+	import type { PictureChoice, RecipeMenuItem } from '$lib/menu/menu-types.js';
 	import { MealDrag } from './meal-drag.svelte.js';
 	import MealDragOverlay from './meal-drag-overlay.svelte';
 	import MealPool from './meal-pool.svelte';
-	import MealPreviewDialog from './meal-preview-dialog.svelte';
 	import MonthSchedule from './month-schedule.svelte';
 	import MultiDaySchedule from './multi-day-schedule.svelte';
 	import ScheduleHeader from './schedule-header.svelte';
@@ -145,6 +142,32 @@
 			: monthHeading(mode === 'daily' && dailyScroll ? dateFromKey(dailyScroll.date) : anchorDate)
 	);
 	const notice = $derived(mealWriteError ?? loadError);
+
+	/** They carry the recipe editor and a date picker, so they load after the schedule is there. */
+	const importDialogs = async () => {
+		const [add, edit, preview, checkIn] = await Promise.all([
+			import('./add-meal-dialog.svelte'),
+			import('$lib/components/menu/recipe-edit-sheet.svelte'),
+			import('./meal-preview-dialog.svelte'),
+			import('./meal-check-in-dialog.svelte')
+		]);
+		return {
+			AddMeal: add.default,
+			RecipeEdit: edit.default,
+			Preview: preview.default,
+			CheckIn: checkIn.default
+		};
+	};
+	let dialogs = $state.raw<Awaited<ReturnType<typeof importDialogs>> | null>(null);
+	const loadDialogs = async () => {
+		dialogs ??= await importDialogs();
+	};
+	onMount(() => void afterFirstScreen().then(loadDialogs));
+	// Someone was faster. The dialog opens as soon as it is there.
+	$effect(() => {
+		if (previewOpen || checkInOpen || addMealOpen || recipeEditorOpen) void loadDialogs();
+	});
+
 	const scheduleModeByKey: Record<string, ScheduleMode> = {
 		d: 'daily',
 		w: 'multi-day',
@@ -517,34 +540,36 @@
 		onselect={previewMeal}
 	/>
 	<MealDragOverlay {drag} />
-	<AddMealDialog
-		bind:open={addMealOpen}
-		{recipes}
-		busy={addMealBusy}
-		error={addMealError}
-		onexisting={(recipe) => void planAndPreview(recipe)}
-		onnewrecipe={createRecipeFromTitle}
-		onurl={importRecipeFromUrl}
-	/>
-	<RecipeEditSheet
-		bind:open={recipeEditorOpen}
-		recipe={draftRecipe}
-		onsaved={saveDraftRecipe}
-		{onupload}
-	/>
-	<MealPreviewDialog
-		bind:open={previewOpen}
-		meal={selectedMeal}
-		{householdMembers}
-		{unitPreferences}
-		{weekStartsOn}
-		onmealchange={readOnly ? undefined : saveMealChange}
-		onmealdelete={readOnly ? undefined : removeMeal}
-	/>
-	<MealCheckInDialog
-		bind:open={checkInOpen}
-		meal={checkInMeal}
-		{currentUserId}
-		onsubmit={saveMealCheckIn}
-	/>
+	{#if dialogs}
+		<dialogs.AddMeal
+			bind:open={addMealOpen}
+			{recipes}
+			busy={addMealBusy}
+			error={addMealError}
+			onexisting={(recipe) => void planAndPreview(recipe)}
+			onnewrecipe={createRecipeFromTitle}
+			onurl={importRecipeFromUrl}
+		/>
+		<dialogs.RecipeEdit
+			bind:open={recipeEditorOpen}
+			recipe={draftRecipe}
+			onsaved={saveDraftRecipe}
+			{onupload}
+		/>
+		<dialogs.Preview
+			bind:open={previewOpen}
+			meal={selectedMeal}
+			{householdMembers}
+			{unitPreferences}
+			{weekStartsOn}
+			onmealchange={readOnly ? undefined : saveMealChange}
+			onmealdelete={readOnly ? undefined : removeMeal}
+		/>
+		<dialogs.CheckIn
+			bind:open={checkInOpen}
+			meal={checkInMeal}
+			{currentUserId}
+			onsubmit={saveMealCheckIn}
+		/>
+	{/if}
 </section>
