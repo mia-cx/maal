@@ -1,5 +1,6 @@
 import { handleScheduledMaintenance } from './lib/server/maintenance/scheduled.js';
 import { answerOAuthClient } from './lib/server/mcp/oauth/endpoints.js';
+import { forgetMissingAppFile } from './lib/server/missing-app-file.js';
 import { withErrorReports } from './lib/server/observability/report-error.js';
 import {
 	stagingProofLogEvent,
@@ -24,7 +25,10 @@ const answer = async (request: Request, env: Env, ctx: ExecutionContext): Promis
 };
 
 export default {
-	fetch: (request, env, ctx) => withErrorReports({ env, ctx }, () => answer(request, env, ctx)),
+	fetch: (request, env, ctx) =>
+		withErrorReports({ env, ctx }, async () =>
+			forgetMissingAppFile(request, await answer(request, env, ctx))
+		),
 	scheduled: (_controller, env, ctx) =>
 		withErrorReports({ env, ctx }, () => handleScheduledMaintenance(env))
 } satisfies ExportedHandler<Env>;
