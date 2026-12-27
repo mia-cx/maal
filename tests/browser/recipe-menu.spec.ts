@@ -257,3 +257,142 @@ test('keeps recovery controls and states that copied meals survive permanent del
 	await expect.poll(() => onpermanentdelete.mock.calls.length).toBe(1);
 	expect(onrestore).not.toHaveBeenCalled();
 });
+
+/**
+ * A menu whose recipes move to the archive and back. `write` is the database: it says when the menu
+ * hears about an archived recipe, which is usually a moment after the write.
+ */
+const renderMenu = async (
+	titles: string[],
+	write: (tellMenu: () => Promise<void>) => Promise<void> = async (tellMenu) => {
+		setTimeout(() => void tellMenu(), 50);
+	}
+) => {
+	let recipes = titles.map((title, index) => ({ ...myMenuRecipes[index]!, title }));
+	let archivedRecipes: RecipeMenuItem[] = [];
+	const update = (): Promise<void> => screen.rerender({ recipes, archivedRecipes });
+	const screen = await render(MyMenuDashboard, {
+		recipes,
+		archivedRecipes,
+		ondelete: (gone: RecipeMenuItem) => {
+			recipes = recipes.filter(({ id }) => id !== gone.id);
+			archivedRecipes = [...archivedRecipes, gone];
+			return write(update);
+		},
+		onrestore: async (back: RecipeMenuItem) => {
+			archivedRecipes = archivedRecipes.filter(({ id }) => id !== back.id);
+			recipes = [...recipes, back];
+			await update();
+		}
+	});
+	return screen;
+};
+
+test('selected recipes are archived together, and one Undo brings them all back', async () => {
+	const screen = await renderMenu(['Tomato soup', 'Old stew', 'Pasta']);
+	const soup = screen.getByRole('button', { name: 'Open Tomato soup' });
+	await screen.getByRole('checkbox', { name: 'Select Tomato soup' }).click();
+	await screen.getByRole('checkbox', { name: 'Select Old stew' }).click();
+	await screen.getByRole('button', { name: 'Archive', exact: true }).click();
+
+	const undo = screen.getByRole('group', { name: '2 recipes archived' });
+	await expect.element(undo).toBeVisible();
+	await expect.element(undo.getByRole('button', { name: 'Undo' })).toHaveFocus();
+	expect(soup.elements()).toHaveLength(0);
+
+	await undo.getByRole('button', { name: 'Undo' }).click();
+	await expect.element(soup).toBeVisible();
+	await expect.element(screen.getByRole('button', { name: 'Open Old stew' })).toBeVisible();
+	await expect.poll(() => undo.elements().length).toBe(0);
+});
+
+test('archiving an open recipe only asks when it would lose unsaved changes', async () => {
+	const screen = await renderMenu(['Tomato soup', 'Old stew']);
+	await screen.getByRole('button', { name: 'Open Tomato soup' }).click();
+	await page.getByRole('button', { name: 'Archive', exact: true }).click();
+	await expect.element(screen.getByRole('group', { name: 'Recipe archived' })).toBeVisible();
+
+	await screen.getByRole('button', { name: 'Open Old stew' }).click();
+	await page.getByLabelText('Title', { exact: true }).fill('Better stew');
+	await page.getByRole('button', { name: 'Archive', exact: true }).click();
+	await expect.element(page.getByRole('heading', { name: 'Archive this recipe?' })).toBeVisible();
+	await page.getByRole('button', { name: 'Keep recipe' }).click();
+	await expect.element(page.getByLabelText('Title', { exact: true })).toHaveValue('Better stew');
+});
+
+test('a recipe that could not be archived shows again, with the reason', async () => {
+	const screen = await renderMenu(['Tomato soup'], () => Promise.reject(new Error('full')));
+	await screen.getByRole('button', { name: 'Open Tomato soup' }).click();
+	await page.getByRole('button', { name: 'Archive', exact: true }).click();
+
+	await expect.element(screen.getByRole('alert')).toBeVisible();
+	const card = screen.getByRole('button', { name: 'Open Tomato soup' }).element();
+	expect(getComputedStyle(card.closest('.recipe')!).opacity).toBe('1');
+});
+
+test('removing an ingredient puts the focus on the next one, not on the close button', async () => {
+	const recipe = {
+		...myMenuRecipes[0]!,
+		ingredients: ['rice', 'chicken', 'lime'].map((item) => ({ amount: '1', item }))
+	};
+	const screen = await render(MyMenuDashboard, { recipes: [recipe] });
+	await screen.getByRole('button', { name: `Open ${recipe.title}` }).click();
+	await page.getByRole('button', { name: 'Remove ingredient 1' }).click();
+	await expect.element(page.getByRole('button', { name: 'Ingredient 1: chicken' })).toBeVisible();
+	await expect.element(page.getByRole('button', { name: 'Remove ingredient 1' })).toHaveFocus();
+});
+
+test('a recipe saved right after removing an ingredient is saved without it', async () => {
+	const onsave = vi.fn<(recipe: RecipeMenuItem) => void>();
+	const recipe = {
+		...myMenuRecipes[0]!,
+		ingredients: ['rice', 'chicken'].map((item) => ({ amount: '1', item }))
+	};
+	const screen = await render(MyMenuDashboard, { recipes: [recipe], onsave });
+	await screen.getByRole('button', { name: `Open ${recipe.title}` }).click();
+	const remove = page.getByRole('button', { name: 'Remove ingredient 1' });
+	const save = page.getByRole('button', { name: 'Save recipe' });
+	await expect.element(remove).toBeVisible();
+	(remove.element() as HTMLElement).click();
+	(save.element() as HTMLElement).click();
+	await expect.poll(() => onsave.mock.calls.length).toBe(1);
+	expect(onsave.mock.calls[0]?.[0].ingredients).toMatchObject([{ item: 'chicken' }]);
+});
+
+test('the bookmark shortcut leaves an open recipe alone', async () => {
+	const screen = await renderMenu(['Tomato soup']);
+	await screen.getByRole('button', { name: 'Open Tomato soup' }).click();
+	const save = page.getByRole('button', { name: 'Save recipe' });
+	await expect.element(save).toBeVisible();
+	(save.element() as HTMLElement).focus();
+	await userEvent.keyboard('{Control>}d{/Control}');
+	await expect.element(save).toBeVisible();
+	// Without Control it does archive, so the key did reach the editor.
+	await userEvent.keyboard('d');
+	await expect.element(screen.getByRole('group', { name: 'Recipe archived' })).toBeVisible();
+});
+
+test('archiving another recipe gives its Undo the full time again', async () => {
+	const screen = await renderMenu(['Tomato soup', 'Old stew'], (tellMenu) => tellMenu());
+	const undo = screen.getByRole('group', { name: 'Recipe archived' });
+	const archive = async (title: string) => {
+		await screen.getByRole('button', { name: `Open ${title}` }).click();
+		await page.getByRole('button', { name: 'Archive', exact: true }).click();
+		await expect
+			.poll(() => screen.getByRole('button', { name: `Open ${title}` }).elements().length)
+			.toBe(0);
+		await expect.element(undo).toBeVisible();
+	};
+	vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+	try {
+		await archive('Tomato soup');
+		vi.advanceTimersByTime(6000);
+		await archive('Old stew');
+		vi.advanceTimersByTime(6000);
+		await expect.element(undo).toBeVisible();
+		vi.advanceTimersByTime(3000);
+		await expect.poll(() => undo.elements().length).toBe(0);
+	} finally {
+		vi.useRealTimers();
+	}
+});

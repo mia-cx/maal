@@ -7,6 +7,7 @@
 	import { afterPaint } from '$lib/after-paint';
 	import { errorText, ReadableError } from '$lib/readable-error';
 	import EmptyPlace from '$lib/components/empty-place.svelte';
+	import { leave } from '$lib/components/glide.js';
 	import { intoView } from '$lib/components/into-view.js';
 	import NoticeStrip from '$lib/components/notice-strip.svelte';
 	import PageHeader from '$lib/components/page-header.svelte';
@@ -21,6 +22,7 @@
 	import MyMenuRecipeSheet from './recipe-edit-sheet.svelte';
 	import RecipeMenuCard from './recipe-menu-card.svelte';
 	import SelectionBar from './selection-bar.svelte';
+	import UndoArchiveBar from './undo-archive-bar.svelte';
 
 	let {
 		recipes = [],
@@ -77,6 +79,13 @@
 	let recipeScrollElement = $state<HTMLElement>();
 	let menuBarHeight = $state(0);
 	let archiveBarHeight = $state(0);
+	let undoBarHeight = $state(0);
+	let undoButton = $state<HTMLElement | null>(null);
+	/** The button that had the focus is gone, so Undo gets it as soon as it shows. */
+	let undoGetsFocus = $state(false);
+	let gridElement = $state<HTMLElement>();
+	/** The last recipes someone archived, for as long as they can take it back in one tap. */
+	let justArchivedIds = $state<string[]>([]);
 	let loadMoreElement = $state<HTMLElement>();
 	/** The menu and the archive share one selection bar's place, so only one of them has a selection. */
 	let archive = $state<ReturnType<typeof ArchivedRecipes>>();
@@ -95,6 +104,8 @@
 		displayedRecipes.filter((recipe) => selectedRecipeIds.includes(recipe.id))
 	);
 
+	const undoable = $derived(archivedRecipes.filter(({ id }) => justArchivedIds.includes(id)));
+
 	$effect(() => {
 		const query = recipeSearchQuery;
 		if (query === untrack(() => searchedQuery)) return;
@@ -102,6 +113,12 @@
 			searchedQuery = query;
 			displayedRecipeLimit = RECIPE_WINDOW_SIZE;
 		});
+	});
+
+	$effect(() => {
+		if (!undoGetsFocus || !undoButton) return;
+		undoGetsFocus = false;
+		if (document.activeElement === document.body) undoButton.focus();
 	});
 
 	// Re-created after every window growth, so it keeps loading while the sentinel stays in range.
@@ -159,17 +176,20 @@
 	const clearSelection = () => {
 		selecting = false;
 		archiveError = null;
+		justArchivedIds = [];
 		selectedRecipeIds = [];
 		lastSelectedRecipeId = null;
 	};
 
 	const startSelecting = () => {
 		archive?.clear();
+		justArchivedIds = [];
 		selecting = true;
 	};
 
 	const toggleRecipeSelection = (recipe: RecipeMenuItem, selected: boolean, range = false) => {
 		archive?.clear();
+		justArchivedIds = [];
 		selectedRecipeIds = toggleMenuSelection({
 			items: displayedRecipes,
 			selectedIds: selectedRecipeIds,
@@ -181,17 +201,37 @@
 		lastSelectedRecipeId = recipe.id;
 	};
 
-	const archiveSelectedRecipes = async () => {
-		if (!selectedRecipes.length) return;
+	const archiveRecipes = async (gone: readonly RecipeMenuItem[]) => {
+		const ids = gone.map(({ id }) => id);
+		const cards = [...(gridElement?.children ?? [])].filter((_, index) =>
+			ids.includes(displayedRecipes[index]?.id ?? '')
+		);
+		const write = () => Promise.all(gone.map((recipe) => ondelete?.(recipe)));
 		archiveBusy = true;
 		archiveError = null;
 		try {
-			await Promise.all(selectedRecipes.map((recipe) => ondelete?.(recipe)));
+			await (gridElement ? leave(gridElement, cards, write) : write());
 			clearSelection();
+			justArchivedIds = ids;
 		} catch (error) {
 			archiveError = errorText(error, m.notice_change_not_saved());
 		} finally {
 			archiveBusy = false;
+		}
+	};
+
+	const archiveSelectedRecipes = async () => {
+		await archiveRecipes(selectedRecipes);
+		undoGetsFocus = justArchivedIds.length > 0;
+	};
+
+	const undoArchive = async () => {
+		const back = undoable;
+		justArchivedIds = [];
+		try {
+			await Promise.all(back.map((recipe) => onrestore?.(recipe)));
+		} catch (error) {
+			archiveError = errorText(error, m.notice_change_not_saved());
 		}
 	};
 </script>
@@ -243,12 +283,21 @@
 				<NoticeStrip role="alert"><p>{pictureError}</p></NoticeStrip>
 			</div>
 		{/if}
+		{#if archiveError && !selectedRecipes.length}
+			<div class="shrink-0" {@attach intoView}>
+				<NoticeStrip role="alert"><p>{archiveError}</p></NoticeStrip>
+			</div>
+		{/if}
 		<UnreadableRecordsNotice {...unreadable} />
 
 		<div
 			bind:this={recipeScrollElement}
 			class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-4 pt-4 @max-[16rem]/dashboard-main:flex-none @max-[16rem]/dashboard-main:overflow-visible @min-[52rem]/dashboard-main:px-8"
-			style:padding-bottom="max(7rem, calc({Math.max(menuBarHeight, archiveBarHeight)}px + 2rem))"
+			style:padding-bottom="max(7rem, calc({Math.max(
+				menuBarHeight,
+				archiveBarHeight,
+				undoBarHeight
+			)}px + 2rem))"
 		>
 			{#if !recipes.length}
 				<EmptyPlace title={m.menu_empty()} class="min-h-[60svh] content-center">
@@ -260,6 +309,7 @@
 				</p>
 			{:else}
 				<div
+					bind:this={gridElement}
 					class="grid grid-cols-[repeat(auto-fill,minmax(min(9rem,100%),1fr))] gap-x-4 gap-y-9 sm:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] sm:gap-x-8 sm:gap-y-12"
 				>
 					{#each displayedRecipes as recipe (recipe.id)}
@@ -303,13 +353,20 @@
 			{m.menu_archive_2()}
 		</Button>
 	</SelectionBar>
+	<UndoArchiveBar
+		bind:height={undoBarHeight}
+		bind:undoButton
+		count={undoable.length}
+		onundo={() => void undoArchive()}
+		onclose={() => (justArchivedIds = [])}
+	/>
 </section>
 
 <MyMenuRecipeSheet
 	bind:open={sheetOpen}
 	recipe={selectedRecipe}
 	onsaved={saveRecipeFromSheet}
-	ondeleted={ondelete}
+	onarchive={ondelete && ((recipe) => void archiveRecipes([recipe]))}
 	{onimporturl}
 	{onupload}
 />
