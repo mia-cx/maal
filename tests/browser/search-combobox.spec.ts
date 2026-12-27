@@ -88,11 +88,20 @@ test('every option of a long list can be reached by scrolling and with the arrow
 		.toHaveAttribute('aria-selected', 'true');
 
 	await userEvent.keyboard('{Escape}');
+	await expect.element(list).not.toBeInTheDocument();
 	await field.click();
+	await expect.element(page.getByRole('option', { name: 'food 1', exact: true })).toBeVisible();
+	// Drawing them all again would make every next opening slow.
+	expect(page.getByRole('option').elements().length).toBeLessThan(100);
+	const last = page.getByRole('option', { name: 'food 300', exact: true });
 	await userEvent.keyboard('{ArrowUp}');
-	await expect
-		.element(page.getByRole('option', { name: 'food 300', exact: true }))
-		.toHaveAttribute('aria-selected', 'true');
+	await expect.element(last).toHaveAttribute('aria-selected', 'true');
+
+	// Enter never picks an option that is out of sight.
+	list.element().scrollTo({ top: 0 });
+	await page.getByRole('option', { name: 'food 2', exact: true }).hover();
+	await userEvent.keyboard('{End}');
+	await expect.element(last).toBeInViewport();
 	await userEvent.keyboard('{Enter}');
 	expect(picked).toBe('food 300');
 	await expect.element(field).toHaveFocus();

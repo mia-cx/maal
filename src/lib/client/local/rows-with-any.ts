@@ -9,13 +9,14 @@ export const rowsWithAny = async <Row extends object>(
 	field: keyof Row & string,
 	ids: Iterable<string>
 ): Promise<Row[]> => {
-	const wanted = new Set(ids);
+	// A damaged row can hold anything, and then it only doesn't match.
+	const wanted = new Set<unknown>(ids);
 	if (wanted.size === 0) return [];
 	if (wanted.size < MANY_IDS) {
 		return table
 			.where(field)
-			.anyOf([...wanted])
+			.anyOf([...wanted] as string[])
 			.toArray();
 	}
-	return (await table.toArray()).filter((row) => wanted.has(String(row[field])));
+	return (await table.toArray()).filter((row) => wanted.has(row[field]));
 };
