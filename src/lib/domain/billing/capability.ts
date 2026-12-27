@@ -37,6 +37,13 @@ export const billingCapabilityIsEnabledAt = (capability: BillingCapability, now:
 	capability.validUntil !== null &&
 	now < Date.parse(capability.validUntil);
 
+/**
+ * A stored plan without `stale`, which is this device's own bookkeeping. Compare it as JSON, before
+ * and after a request, to tell whether the plan changed meanwhile.
+ */
+export const comparablePlan = (capability: BillingCapability | undefined) =>
+	capability && { ...capability, stale: undefined };
+
 const asUtc = (milliseconds: number): `${string}Z` =>
 	new Date(milliseconds).toISOString() as `${string}Z`;
 

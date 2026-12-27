@@ -8,13 +8,14 @@ import {
 	type DecodedUserSyncAggregate,
 	type UserSyncEntityDescriptor
 } from '$lib/sync/user-entities.js';
-import type {
-	BootstrapResponse,
-	MutationReceipt,
-	PullResponse,
-	SnapshotManifestEntry,
-	SyncChange,
-	UserSyncEntityKind
+import {
+	MAX_MANIFEST_ENTRIES,
+	type BootstrapResponse,
+	type MutationReceipt,
+	type PullResponse,
+	type SnapshotManifestEntry,
+	type SyncChange,
+	type UserSyncEntityKind
 } from '$lib/sync/contracts.js';
 
 import { pruneAcknowledgedOutbox, recordServerChanges, scopeOutbox } from './outbox.js';
@@ -312,6 +313,21 @@ export const applyUserBootstrap = async (
 			});
 		}
 	);
+};
+
+/**
+ * Splits a manifest into lists the server takes: the one that goes with the first page, and the
+ * others. The server only says which records of a list are gone, so each list can go alone. Send the
+ * others first, because the last page moves the cursor and a reload that stops before it starts over.
+ */
+export const manifestParts = <Entry>(
+	manifest: readonly Entry[]
+): { readonly first: readonly Entry[]; readonly others: readonly (readonly Entry[])[] } => {
+	const others: (readonly Entry[])[] = [];
+	for (let at = MAX_MANIFEST_ENTRIES; at < manifest.length; at += MAX_MANIFEST_ENTRIES) {
+		others.push(manifest.slice(at, at + MAX_MANIFEST_ENTRIES));
+	}
+	return { first: manifest.slice(0, MAX_MANIFEST_ENTRIES), others };
 };
 
 /**

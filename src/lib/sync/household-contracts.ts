@@ -7,7 +7,7 @@ import {
 } from '$lib/domain/contracts/versions.js';
 import { CATALOG_ENTITY_KINDS } from '$lib/domain/taxonomy/schema.js';
 
-import { MutationReceiptSchema } from './contracts.js';
+import { MAX_MANIFEST_ENTRIES, MutationReceiptSchema } from './contracts.js';
 
 /** Catalog kinds carry only the rows this household keeps to itself (spec §5.5). */
 export const HOUSEHOLD_SYNC_ENTITY_KINDS = [
@@ -138,7 +138,9 @@ export const HouseholdBootstrapRequestSchema = Schema.Struct({
 	protocolVersion: ProtocolVersionSchema,
 	deviceId: DomainIdSchema,
 	audience: HouseholdSyncAudienceSchema,
-	manifest: Schema.Array(HouseholdSnapshotManifestEntrySchema).pipe(Schema.maxItems(5_000)),
+	manifest: Schema.Array(HouseholdSnapshotManifestEntrySchema).pipe(
+		Schema.maxItems(MAX_MANIFEST_ENTRIES)
+	),
 	afterEntityKey: Schema.NullOr(Schema.String),
 	limit: Schema.Int.pipe(Schema.between(1, 100))
 });

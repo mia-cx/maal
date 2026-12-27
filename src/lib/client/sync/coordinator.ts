@@ -13,6 +13,7 @@ import { markProfileReauthRequired } from '$lib/client/local/profiles.js';
 import type { OutboxRecord } from '$lib/client/local/records.js';
 import { readPlanGrants, setPlanGrant } from '$lib/client/plan-grants.js';
 import { linkRecipeFoods } from '$lib/client/recipes/food-links.js';
+import { comparablePlan } from '$lib/domain/billing/capability.js';
 import {
 	CURRENT_PROTOCOL_VERSION,
 	CURRENT_SCHEMA_VERSION
@@ -39,7 +40,8 @@ import {
 	applyUserBootstrap,
 	applyUserMutationReceipts,
 	applyUserPullPage,
-	buildUserSnapshotManifest
+	buildUserSnapshotManifest,
+	manifestParts
 } from './apply.js';
 import { resolveLocalUserSyncCapability, type LocalUserSyncCapability } from './capability.js';
 import {
@@ -545,17 +547,38 @@ export const createUserSyncCoordinator = (
 				if (!response.hasMore) return;
 			} catch (error) {
 				if (!(error instanceof SyncBootstrapRequired)) throw error;
-				const manifest = await buildUserSnapshotManifest(options.database, options.workosUserId);
+				const { first, others } = manifestParts(
+					await buildUserSnapshotManifest(options.database, options.workosUserId)
+				);
+				const request = {
+					protocolVersion: CURRENT_PROTOCOL_VERSION,
+					deviceId: id,
+					audience: { kind: 'user', id: options.workosUserId }
+				} as const;
 				let afterEntityKey: string | null = null;
-				// Each page is a fresh snapshot, so an edit committed between pages can sit below the
-				// last page's sequence. The cursor stays at the first page's so the next pull gets it.
+				// Each answer is a fresh snapshot, so an edit committed between two can sit below the
+				// last one's sequence. The cursor stays at the first one's so the next pull gets it.
 				let throughSequence = Number.POSITIVE_INFINITY;
+				for (const manifest of others) {
+					const response = await options.transport.bootstrap(options.authSlotId, {
+						...request,
+						manifest,
+						afterEntityKey: null,
+						limit: 1
+					});
+					throughSequence = Math.min(throughSequence, response.throughSequence);
+					// The pages below bring the records. This is only about the ones that are gone.
+					await applyUserBootstrap(
+						options.database,
+						applyScope,
+						{ ...response, aggregates: [], hasMore: true },
+						now()
+					);
+				}
 				do {
 					const response = await options.transport.bootstrap(options.authSlotId, {
-						protocolVersion: CURRENT_PROTOCOL_VERSION,
-						deviceId: id,
-						audience: { kind: 'user', id: options.workosUserId },
-						manifest,
+						...request,
+						manifest: afterEntityKey === null ? first : [],
 						afterEntityKey,
 						limit: PULL_PAGE_SIZE
 					});
@@ -688,11 +711,7 @@ export const createUserSyncCoordinator = (
 		return {
 			householdIds,
 			fingerprint: JSON.stringify([householdIds, capabilities, grants]),
-			decision: JSON.stringify([
-				householdIds,
-				capabilities.map((capability) => capability && { ...capability, stale: undefined }),
-				grants
-			])
+			decision: JSON.stringify([householdIds, capabilities.map(comparablePlan), grants])
 		};
 	};
 

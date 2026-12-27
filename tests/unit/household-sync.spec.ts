@@ -43,13 +43,19 @@ import {
 	SyncPermissionDenied,
 	SyncTransportError
 } from '$lib/sync/contracts.js';
-import type {
-	HouseholdBackfillRequest,
-	HouseholdPullRequest,
-	HouseholdSyncChange,
-	HouseholdSyncMutation
+import {
+	HouseholdBootstrapRequestSchema,
+	type HouseholdBackfillRequest,
+	type HouseholdPullRequest,
+	type HouseholdSyncChange,
+	type HouseholdSyncMutation
 } from '$lib/sync/household-contracts.js';
-import { pushHouseholdSync, type HouseholdSyncRepository } from '$lib/server/sync/index.js';
+import {
+	bootstrapHouseholdSync,
+	householdSyncEntityKey,
+	pushHouseholdSync,
+	type HouseholdSyncRepository
+} from '$lib/server/sync/index.js';
 
 const householdId = 'org_family';
 const householdScope = { authSlotId: 'slot_alice', householdId };
@@ -1501,6 +1507,113 @@ describe('foreground household coordinator', () => {
 			status: 'active'
 		});
 	});
+
+	test('a device with 12,000 records reloads: what is gone goes, and unsent edits stay', async () => {
+		const database = await openDatabase('large-reload');
+		await seedProfile(database, {
+			userId: 'user_alice',
+			profileId: 'profile_alice',
+			authSlotId: 'slot_alice',
+			paid: true
+		});
+		const originDeviceId = String((await database.meta.get('deviceId'))!.value);
+		const template = meal(uuidv7(), uuidv7(), originDeviceId);
+		const ids = Array.from({ length: 12_000 }, () => uuidv7()).toSorted();
+		const rowFor = (aggregateId: string, status: 'acknowledged' | 'pending') => ({
+			mutationId: uuidv7(),
+			authSlotId: 'slot_alice',
+			scopeKind: 'household' as const,
+			scopeId: householdId,
+			status,
+			occurredAt: timestamp,
+			aggregateId,
+			entityKind: 'meal',
+			conflictGroup: 'schedule',
+			operation: 'upsert' as const,
+			originDeviceId,
+			payload: {},
+			// Not due yet, so this sync only reloads.
+			nextAttemptAt: '2026-08-21T13:00:00.000Z' as const,
+			attempts: 0
+		});
+		await database.meals.bulkPut(ids.map((id) => ({ ...template, id })));
+		// One record in each part of the list is gone from the server, and so is one with an edit.
+		const gone = [ids[0]!, ids[6_000]!, ids[11_999]!];
+		const edited = ids[11_998]!;
+		await database.outbox.bulkPut([
+			// The server had them. Only these rows matter, and fake-indexeddb is slow with thousands.
+			...[...gone, edited].map((id) => rowFor(id, 'acknowledged')),
+			rowFor(edited, 'pending')
+		]);
+		const held = new Set(ids.filter((id) => ![...gone, edited].includes(id)));
+
+		let sequence = 10;
+		const repository = {
+			readScopeState: vi.fn(),
+			pull: vi.fn(),
+			commit: vi.fn(),
+			prune: vi.fn(),
+			bootstrap: async (_household, { manifest }) => ({
+				retainedFloor: 10,
+				// The household keeps changing while the device sends its list.
+				latestSequence: sequence++,
+				bootstrapGeneration: 2,
+				aggregates: [],
+				authoritativeIds: new Set(
+					manifest
+						.filter(({ entityId }) => held.has(entityId))
+						.map(({ entityKind, entityId }) => householdSyncEntityKey(entityKind, entityId))
+				),
+				nextEntityKey: null
+			})
+		} satisfies HouseholdSyncRepository;
+		const pulledAfter: number[] = [];
+		const transport = new MemoryHouseholdServer().transport('user_alice');
+		transport.pull = async (_slot, { after }) => {
+			pulledAfter.push(after);
+			if (after < 10) {
+				throw new SyncBootstrapRequired({
+					code: 'cursor_expired',
+					message: 'expired',
+					retainedFloor: 10,
+					bootstrapGeneration: 2
+				});
+			}
+			return {
+				protocolVersion: 1,
+				changes: [],
+				throughSequence: after,
+				retainedFloor: 10,
+				bootstrapGeneration: 2,
+				hasMore: false
+			};
+		};
+		transport.bootstrap = async (_slot, request) => {
+			// As the endpoint does: at most 1 MiB, and only what the contract allows.
+			expect(new TextEncoder().encode(JSON.stringify(request)).byteLength).toBeLessThan(1024 ** 2);
+			return bootstrapHouseholdSync(
+				repository,
+				householdId,
+				Schema.decodeUnknownSync(HouseholdBootstrapRequestSchema)(request)
+			);
+		};
+
+		await expect(
+			createHouseholdSyncCoordinator({
+				database,
+				authSlotId: 'slot_alice',
+				workosUserId: 'user_alice',
+				householdId,
+				transport,
+				environment: environment()
+			}).syncNow()
+		).resolves.toBe('complete');
+
+		const kept = new Set(await database.meals.toCollection().primaryKeys());
+		expect(ids.filter((id) => !kept.has(id))).toEqual(gone);
+		// A change that landed between two answers comes with the next pull.
+		expect(pulledAfter).toEqual([0, 10]);
+	}, 60_000);
 
 	test('drops the changes of someone who may only read, and keeps syncing for them', async () => {
 		const database = await openDatabase('read-only-member');

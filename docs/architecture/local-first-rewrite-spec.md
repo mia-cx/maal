@@ -187,7 +187,12 @@ units, whatever their role there. Without a plan or grant, nothing syncs.
   An answer from WorkOS can arrive after the membership changed. Every write to a membership raises its
   `revision`. The Worker reads the stored ones before it asks WorkOS, and leaves alone what changed since. An
   answer with a new membership ID means that the person left and joined again, so the stored membership ends
-  first, with its copies.
+  first, with its copies. Someone can also be removed outside Maal, in WorkOS itself. Before the Worker takes a
+  sync push or backfill, it ends every stored membership of that person that a complete WorkOS answer leaves
+  out, so nothing they send reaches that household. When WorkOS doesn't answer, the request fails and nothing
+  ends.
+  The device follows the same rule when it refreshes a profile in the background: a household, plan, grant, or
+  scheduled account deletion that changed on the device since it asked is newer than the answer, and stays.
 - **Membership revoked on this device:** retain a read-only detached snapshot. It can be exported or
   explicitly forked with new IDs; it never uploads under the former household identity. When a local
   profile's membership ends, the device copies that household's meals of the profile's recipes, locally
@@ -783,7 +788,9 @@ All endpoints use a versioned Effect envelope and the selected auth-slot URL.
 - `GET|POST /api/auth-slots/:slot/sync/pull`: audience, after cursor, limit; returns ordered changes,
   through-sequence, retained floor, bootstrap generation, and `hasMore`.
 - `POST /api/auth-slots/:slot/sync/bootstrap`: audience and local snapshot manifest; returns authoritative
-  complete aggregates plus reconciliation instructions and floor/generation.
+  complete aggregates plus reconciliation instructions and floor/generation. A manifest holds at most 5,000
+  entries. A device with more sends the rest in requests of their own before the first page, and uses only their
+  instructions. Its cursor starts at the lowest sequence of all the answers.
 - `POST /api/auth-slots/:slot/sync/backfill`: resumable complete aggregate snapshots and checkpoint; returns
   accepted winners/losers and committed changes.
 
