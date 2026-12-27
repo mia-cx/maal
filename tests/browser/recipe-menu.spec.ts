@@ -258,22 +258,27 @@ test('keeps recovery controls and states that copied meals survive permanent del
 	expect(onrestore).not.toHaveBeenCalled();
 });
 
-/** A menu whose recipes move to the archive and back, like the database does it. */
-const renderMenu = async (titles: string[], ondelete?: () => Promise<void>) => {
+/**
+ * A menu whose recipes move to the archive and back. `write` is the database: it says when the menu
+ * hears about an archived recipe, which is usually a moment after the write.
+ */
+const renderMenu = async (
+	titles: string[],
+	write: (tellMenu: () => Promise<void>) => Promise<void> = async (tellMenu) => {
+		setTimeout(() => void tellMenu(), 50);
+	}
+) => {
 	let recipes = titles.map((title, index) => ({ ...myMenuRecipes[index]!, title }));
 	let archivedRecipes: RecipeMenuItem[] = [];
-	const update = () => screen.rerender({ recipes, archivedRecipes });
+	const update = (): Promise<void> => screen.rerender({ recipes, archivedRecipes });
 	const screen = await render(MyMenuDashboard, {
 		recipes,
 		archivedRecipes,
-		ondelete:
-			ondelete ??
-			(async (gone: RecipeMenuItem) => {
-				recipes = recipes.filter(({ id }) => id !== gone.id);
-				archivedRecipes = [...archivedRecipes, gone];
-				// The database tells the menu a moment after the write.
-				setTimeout(() => void update(), 50);
-			}),
+		ondelete: (gone: RecipeMenuItem) => {
+			recipes = recipes.filter(({ id }) => id !== gone.id);
+			archivedRecipes = [...archivedRecipes, gone];
+			return write(update);
+		},
 		onrestore: async (back: RecipeMenuItem) => {
 			archivedRecipes = archivedRecipes.filter(({ id }) => id !== back.id);
 			recipes = [...recipes, back];
@@ -365,4 +370,29 @@ test('the bookmark shortcut leaves an open recipe alone', async () => {
 	// Without Control it does archive, so the key did reach the editor.
 	await userEvent.keyboard('d');
 	await expect.element(screen.getByRole('group', { name: 'Recipe archived' })).toBeVisible();
+});
+
+test('archiving another recipe gives its Undo the full time again', async () => {
+	const screen = await renderMenu(['Tomato soup', 'Old stew'], (tellMenu) => tellMenu());
+	const undo = screen.getByRole('group', { name: 'Recipe archived' });
+	const archive = async (title: string) => {
+		await screen.getByRole('button', { name: `Open ${title}` }).click();
+		await page.getByRole('button', { name: 'Archive', exact: true }).click();
+		await expect
+			.poll(() => screen.getByRole('button', { name: `Open ${title}` }).elements().length)
+			.toBe(0);
+		await expect.element(undo).toBeVisible();
+	};
+	vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+	try {
+		await archive('Tomato soup');
+		vi.advanceTimersByTime(6000);
+		await archive('Old stew');
+		vi.advanceTimersByTime(6000);
+		await expect.element(undo).toBeVisible();
+		vi.advanceTimersByTime(3000);
+		await expect.poll(() => undo.elements().length).toBe(0);
+	} finally {
+		vi.useRealTimers();
+	}
 });
