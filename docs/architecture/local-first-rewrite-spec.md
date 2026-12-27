@@ -676,6 +676,11 @@ one check decides for both at every request: revoked, expired, account deletion,
 and plan. Maal issues the tokens itself, and WorkOS only signs the person in.
 [How MCP clients sign in](../research/mcp-client-auth.md) says what each client needs and why.
 
+- **Sending a key:** in any header but `Cookie`, as the whole value, with or without `Bearer ` before it. A key or
+  token in `Authorization` wins. Two different keys in other headers are refused, and so is a key in the address
+  or the body. An access token works only as `Authorization: Bearer`. `wrangler.jsonc`
+  turns invocation logs off: they keep every header, and
+  [hide a value only when the header's name looks secret](https://developers.cloudflare.com/workers/observability/logs/workers-logs/#fetch-request-data).
 - **Addresses:** the `401` of `/mcp` names `/.well-known/oauth-protected-resource/mcp`, which leads to
   `/.well-known/oauth-authorization-server`, `/authorize`, `/token`, `/register`, and `/revoke`. The Worker
   answers all but `/authorize` before SvelteKit, which refuses form posts without an `Origin` header.

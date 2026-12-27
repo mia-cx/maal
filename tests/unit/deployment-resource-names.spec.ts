@@ -100,7 +100,8 @@ describe('Cloudflare deployment resource names', () => {
 		expect(config.triggers).toEqual({ crons: ['17 3 * * *'] });
 		expect(config.observability).toEqual({
 			enabled: true,
-			logs: { head_sampling_rate: 1 },
+			// Invocation logs would keep an MCP key that is sent in a header with an unusual name.
+			logs: { head_sampling_rate: 1, invocation_logs: false },
 			traces: { enabled: true, head_sampling_rate: 0.01 }
 		});
 		// Each environment counts on its own, so no two limits share a namespace.

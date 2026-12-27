@@ -234,12 +234,16 @@ const refresh = (refreshToken: string, overrides: Record<string, string> = {}) =
 	});
 
 /** Uses a credential on the MCP endpoint, like an agent that lists Maal's tools. */
-const useMcp = (credential: string, origin = ORIGIN) =>
+const useMcp = (
+	credential: string,
+	origin = ORIGIN,
+	sent: Record<string, string> = { authorization: `Bearer ${credential}` }
+) =>
 	maal(
 		new Request(`${origin}/mcp`, {
 			method: 'POST',
 			headers: {
-				authorization: `Bearer ${credential}`,
+				...sent,
 				'content-type': 'application/json',
 				accept: 'application/json, text/event-stream',
 				'mcp-protocol-version': '2025-06-18'
@@ -813,6 +817,15 @@ describe('codes and tokens', () => {
 		for (const credential of [foreign, tokens.refresh_token, `mat_${'a'.repeat(43)}`]) {
 			expect((await useMcp(credential)).status).toBe(401);
 		}
+	});
+
+	test('work only as `Authorization: Bearer`, unlike a pasted key', async () => {
+		const { access_token } = await connectForTokens();
+		for (const header of ['authorization', 'x-api-key']) {
+			const refused = await useMcp(access_token, ORIGIN, { [header]: access_token });
+			expect(refused.status).toBe(401);
+		}
+		expect((await useMcp(access_token)).status).toBe(200);
 	});
 
 	test('are stored as hashes and never logged', async () => {
