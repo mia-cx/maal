@@ -18,6 +18,7 @@ import type { PictureRecord } from '$lib/client/local/records.js';
 import { picturesInUse } from '$lib/client/pictures/store.js';
 import { readRecipeVersions } from '$lib/client/recipes/versions.js';
 import { requestLocalSync, type SyncRequestedScope } from '$lib/client/sync/requests.js';
+import { readFoodAliases, readUnitAliases } from '$lib/client/taxonomy/alias-names.js';
 import { derivedId } from '$lib/domain/contracts/derived-id.js';
 import { PortableArchiveError } from '$lib/domain/contracts/errors.js';
 import {
@@ -61,7 +62,13 @@ import {
 } from '$lib/sync/user-entities.js';
 import type { UserSyncEntityKind } from '$lib/sync/contracts.js';
 
-import { CATALOG_STORES, catalogReuse, contentOf, type CatalogStore } from './catalog-reuse.js';
+import {
+	CATALOG_STORES,
+	catalogReuse,
+	contentOf,
+	readCatalogRows,
+	type CatalogStore
+} from './catalog-reuse.js';
 
 export type ImportResolution = 'keep-local' | 'replace' | 'import-as-copy';
 
@@ -89,6 +96,8 @@ export type PortableImportStore = Exclude<
 	| 'backfillCheckpoints'
 	| 'uiState'
 	| 'reinstatements'
+	| 'foodNames'
+	| 'unitNames'
 >;
 
 export interface PortableImportPlan {
@@ -403,8 +412,8 @@ const recordNames = async (
 	const ranks = localeRank(archive.households.households[0]?.locale ?? 'en-US');
 	const rankOf = ({ locale }: { locale: string }) => ranks.get(locale) ?? ranks.size;
 	const shipped = [
-		...(await database.foodAliases.toArray()),
-		...(await database.unitAliases.toArray())
+		...(await readFoodAliases(database, ranks.keys())),
+		...(await readUnitAliases(database, ranks.keys()))
 	]
 		.filter(({ status, deletedAt }) => status === 'in_production' && deletedAt === null)
 		.toSorted(
@@ -576,7 +585,7 @@ const planCatalogRows = async (
 	);
 	const optionalCopies = new Set<string>();
 	for (const store of CATALOG_STORES) {
-		const local = (await database.table(store).toArray()) as Record<string, unknown>[];
+		const local = (await readCatalogRows(database, store)).map(asRecord);
 		const localById = new Map(local.map((row) => [text(row.id), row]));
 		const idByKey = new Map(
 			local.flatMap((row) => {
@@ -770,6 +779,9 @@ const validatePlannedReferences = async (
 		idsFor('foodAliases'),
 		idsFor('unitAliases')
 	]);
+	// The stores hold only the names people added.
+	for (const { id } of await readFoodAliases(database)) foodAliasIds.add(id);
+	for (const { id } of await readUnitAliases(database)) unitAliasIds.add(id);
 	// A damaged ID is neither random nor one that ships with the app. It never had a row, so it says
 	// nothing about the rest of the archive: the link goes, and a line keeps its own words.
 	const catalogIds = [foodIds, unitIds, foodAliasIds, unitAliasIds];

@@ -6,6 +6,7 @@ import type { RecipeCatalog } from '$lib/recipes/source-normalization.js';
 import { localeRank, normalizedAlias } from '$lib/taxonomy/aliases.js';
 import type { EffectiveTaxonomyPreferences, FoodMeasures } from '$lib/taxonomy/preferences.js';
 
+import { getFoodAliases, readFoodAliases, readUnitAliases } from './alias-names.js';
 import { usableRows } from './usable-catalog.js';
 
 const active = <T extends { deletedAt: string | null }>(rows: readonly T[]): T[] =>
@@ -69,7 +70,7 @@ export const loadEffectiveTaxonomyPreferences = async (
 		database.memberships.where('householdId').equals(householdId).toArray(),
 		// Filtering in the database reads one row at a time, which is slow for this many.
 		database.units.toArray().then(activeHere),
-		database.unitAliases.toArray().then(activeHere),
+		readUnitAliases(database).then(activeHere),
 		database.foods.toArray().then(activeHere),
 		database.foodWeights.toArray().then((rows) => rows.filter(showsHere)),
 		database.userUnitDisplayPreferences.where({ workosUserId }).toArray().then(active),
@@ -155,13 +156,10 @@ export const loadEffectiveTaxonomyPreferences = async (
 			}
 		)
 	);
-	// Even an empty read of the food names waits for the batch that is installing.
-	const foodAliases =
-		chosenFoods.size === 0
-			? []
-			: await database.foodAliases.bulkGet(
-					[...chosenFoods.values()].map(({ preferredFoodAliasId }) => preferredFoodAliasId ?? '')
-				);
+	const foodAliases = await getFoodAliases(
+		database,
+		[...chosenFoods.values()].map(({ preferredFoodAliasId }) => preferredFoodAliasId ?? '')
+	);
 	const foodNameById = new Map(
 		foodAliases.flatMap((row) =>
 			row && row.deletedAt === null && showsHere(row) ? [[row.id, row.alias]] : []
@@ -235,7 +233,7 @@ export const loadUnitCatalog = async (
 	const [memberships, units, unitAliases, foods] = await Promise.all([
 		database.memberships.toArray(),
 		database.units.toArray(),
-		database.unitAliases.toArray(),
+		readUnitAliases(database),
 		// Even an empty read of the foods waits for the batch that is installing.
 		picked.length === 0 ? [] : database.foods.bulkGet(picked)
 	]);
@@ -260,9 +258,9 @@ export const loadRecipeCatalog = async (
 	const [memberships, units, unitAliases, foods, foodAliases] = await Promise.all([
 		database.memberships.toArray(),
 		database.units.toArray(),
-		database.unitAliases.toArray(),
+		readUnitAliases(database),
 		database.foods.toArray(),
-		database.foodAliases.toArray()
+		readFoodAliases(database)
 	]);
 	const usable = usableRows(workosUserId, memberships);
 	return {

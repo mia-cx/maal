@@ -10,6 +10,7 @@
  */
 import { catalogIdsInUse, catalogViewer } from '$lib/client/local/catalog-usage.js';
 import type { MaalDatabase } from '$lib/client/local/database.js';
+import { readFoodAliases, readUnitAliases } from '$lib/client/taxonomy/alias-names.js';
 import type { CatalogRow } from '$lib/domain/taxonomy/schema.js';
 
 /** In dependency order: each store only refers to the ones before it, or to itself. */
@@ -21,6 +22,16 @@ export const CATALOG_STORES = [
 	'foodWeights'
 ] as const;
 export type CatalogStore = (typeof CATALOG_STORES)[number];
+
+/** Every row of one kind on this device, with the ones that ship. */
+export const readCatalogRows = (
+	database: MaalDatabase,
+	store: CatalogStore
+): PromiseLike<readonly CatalogRow[]> => {
+	if (store === 'foodAliases') return readFoodAliases(database);
+	if (store === 'unitAliases') return readUnitAliases(database);
+	return database.table(store).toArray();
+};
 
 const BOOKKEEPING = new Set([
 	'schemaVersion',
@@ -76,7 +87,7 @@ export const catalogReuse = async (
 	const ids = new Map<CatalogStore, ReadonlySet<string>>();
 	const catalog: CatalogRow[] = [];
 	for (const store of CATALOG_STORES) {
-		const rows = (await database.table(store).toArray()) as CatalogRow[];
+		const rows = await readCatalogRows(database, store);
 		ids.set(store, new Set(rows.map(({ id }) => id)));
 		catalog.push(...rows);
 	}

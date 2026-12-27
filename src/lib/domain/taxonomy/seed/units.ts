@@ -1,6 +1,6 @@
 /** The units that ship with the app, and their names. Keep food names out of what this imports. */
 import type { Unit, UnitAlias } from '../schema.js';
-import { readNames, seedAliasId, shippedAt, starter } from './shipped.js';
+import { readNames, seedAliasId, shippedAt, starter, type ShippedUnitNames } from './shipped.js';
 import { unitNames } from './unit-names.js';
 
 /** The units and names that shipped first, before the foods. */
@@ -255,3 +255,12 @@ const buildUnitAliases = (): readonly UnitAlias[] => [
 
 export const GLOBAL_UNIT_SEED = /* @__PURE__ */ buildUnits();
 export const GLOBAL_UNIT_ALIAS_SEED = /* @__PURE__ */ buildUnitAliases();
+
+/** The unit names as a device stores them. By ID, because the first match of a name counts. */
+export const buildUnitNames = (): readonly ShippedUnitNames[] =>
+	[
+		...Map.groupBy(
+			GLOBAL_UNIT_ALIAS_SEED.toSorted((left, right) => (left.id < right.id ? -1 : 1)),
+			({ locale }) => locale.split('-')[0]!
+		)
+	].map(([language, rows]) => ({ language, rows }));

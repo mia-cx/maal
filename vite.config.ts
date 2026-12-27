@@ -36,7 +36,7 @@ const fewerFoodNames = [
 const fewFoods = [
 	...fewerFoodNames,
 	{
-		find: /^\.\/seed\/rows\.js$/,
+		find: /^(?:\.|\$lib\/domain\/taxonomy)\/seed\/rows\.js$/,
 		replacement: fileURLToPath(new URL('tests/fixtures/few-foods.ts', import.meta.url))
 	}
 ];
