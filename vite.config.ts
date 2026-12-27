@@ -91,6 +91,8 @@ const fewerFiles = {
 		{ name: 'data', test: [/src\/lib\/client\/start\.ts$/, /taxonomy\/seed\/units\.ts$/] },
 		// Only for the first visit, which stores them on the device.
 		{ name: 'foods', test: [/taxonomy\/global-seed\.ts$/, /taxonomy\/seed\/foods/] },
+		// Before the app, which shares some of it, so that someone new doesn't wait for the whole app.
+		{ name: 'onboarding', test: [/src\/routes\/onboarding\/\+page\.svelte$/] },
 		{ name: 'app', test: [/src\/routes\/\(app\)\/\+layout\.svelte$/] },
 		{ name: 'plan', test: [/src\/routes\/\(app\)\/plan\/\+page\.svelte$/] }
 	].map(({ name, test }, index, { length }) => ({

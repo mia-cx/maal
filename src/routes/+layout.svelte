@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { onMount, type Snippet } from 'svelte';
+	import { onMount, untrack, type Snippet } from 'svelte';
 	import { afterFirstScreen, firstScreenShown } from '$lib/first-screen';
 	import { getLocale } from '$lib/paraglide/runtime';
 	import { isPublicRoute } from '$lib/public-site';
@@ -11,9 +11,13 @@
 	let faviconHref = $state('/favicon.svg');
 	const showAppServices = $derived(page.route.id !== '/recovery' && !isPublicRoute(page.route.id));
 
-	/** Finishing a sign-in can't wait: it decides what the first screen shows. */
+	/**
+	 * Finishing a sign-in can't wait: it decides what the first screen shows. The address is untracked,
+	 * or every navigation would start the services again and take their messages off the screen.
+	 */
 	const loadAppServices = async () => {
-		if (!page.url.searchParams.has('authStatus')) await afterFirstScreen();
+		const signsIn = untrack(() => page.url.searchParams.has('authStatus'));
+		if (!signsIn) await afterFirstScreen();
 		return import('$lib/components/app-services.svelte');
 	};
 

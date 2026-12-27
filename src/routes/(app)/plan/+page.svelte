@@ -41,7 +41,7 @@
 	import OpeningPlace from '$lib/components/opening-place.svelte';
 	import PageHeader from '$lib/components/page-header.svelte';
 	import StartPlace from '$lib/components/start-place.svelte';
-	import { firstScreenShown, startAfterFirstScreen } from '$lib/first-screen.js';
+	import { firstScreenShown } from '$lib/first-screen.js';
 	import * as m from '$lib/paraglide/messages.js';
 	import type {
 		HouseholdMember,
@@ -75,8 +75,6 @@
 	};
 	type RecipesToPlan = { recipes: RecipeMenuItem[]; unreadableIds: string[] };
 
-	const noRecipes: RecipesToPlan = { recipes: [], unreadableIds: [] };
-
 	const noMeals: MealCalendarRangeResult = {
 		meals: [],
 		checkIns: [],
@@ -94,7 +92,8 @@
 	let uiState = $state<{ scope: string; state: ScheduleUiState } | null>(null);
 	let rangeMeals = $state.raw(noMeals);
 	let poolMeals = $state.raw(noMeals);
-	let library = $state.raw(noRecipes);
+	/** Null until read, so nobody hears that a recipe they have doesn't exist. */
+	let library = $state.raw<RecipesToPlan | null>(null);
 	/** Null until read, so no meal first shows the recipe's time and then jumps to the household's. */
 	let ownCookTimes = $state.raw<ReadonlyMap<string, number> | null>(null);
 	let reinstatedMealIds = $state.raw<ReadonlySet<string>>(new Set());
@@ -139,16 +138,16 @@
 		}));
 	});
 	const recipesToPlan = $derived(
-		library.recipes.map((recipe) => {
+		library?.recipes.map((recipe) => {
 			const ownCookTimeMinutes = ownCookTimes?.get(recipe.id);
 			return ownCookTimeMinutes === undefined ? recipe : { ...recipe, ownCookTimeMinutes };
-		})
+		}) ?? null
 	);
 	// The three reads can meet the same damaged record, which counts once.
 	const unreadable = $derived.by(() => {
 		const [range, pool] = [rangeMeals.unreadable, poolMeals.unreadable];
 		return {
-			recipes: new Set([...library.unreadableIds, ...range.recipes, ...pool.recipes]).size,
+			recipes: new Set([...(library?.unreadableIds ?? []), ...range.recipes, ...pool.recipes]).size,
 			meals: new Set([...range.meals, ...pool.meals]).size,
 			checkIns: new Set([...range.checkIns, ...pool.checkIns]).size
 		};
@@ -411,49 +410,44 @@
 		};
 	});
 
-	/** The week with its meals is there, or the way to start a first one. */
-	const isShown = $derived(viewWasRead && (!view || (rangeMeals !== noMeals && !!ownCookTimes)));
+	// The plan opens in this order: the week, what a tap on a meal needs, what "Add meal" needs, and
+	// then the rest of the app. Side by side they would all be late on a small computer.
+	const weekRead = $derived(Boolean(view) && rangeMeals !== noMeals && ownCookTimes !== null);
+	const unitsRead = $derived($taxonomyPreferencesStore !== null);
+	const libraryRead = $derived(library !== null);
 	$effect(() => {
-		if (isShown) firstScreenShown();
-	});
-
-	// What only the dialogs need waits until the week is there.
-	$effect(() => {
-		const opened = database;
-		return opened ? startAfterFirstScreen(() => bindIngredientCatalog(opened)) : undefined;
+		if (viewWasRead && (!view || (weekRead && unitsRead && libraryRead))) firstScreenShown();
 	});
 
 	// Unit and temperature preferences for the meal sheet, live for this profile and household.
 	$effect(() => {
 		const opened = database;
-		const language = locale;
-		if (!opened || !scope || !language) return;
+		if (!opened || !scope || !locale) return;
 		const { userId, householdId } = untrack(() => view!);
-		return startAfterFirstScreen(() =>
-			bindTaxonomyPreferences(opened, { workosUserId: userId, householdId, locale: language })
-		);
+		return bindTaxonomyPreferences(opened, { workosUserId: userId, householdId, locale });
 	});
 
 	$effect(() => {
 		const opened = database;
 		const owner = userId;
-		if (!opened || !owner) return;
-		const stop = startAfterFirstScreen(() => {
-			const subscription = liveQuery(() => readRecipeLibrary(opened, owner)).subscribe({
-				next: ({ active, unreadableIds }) => {
-					library = { recipes: active.map(recipeAggregateToPickerItem), unreadableIds };
-				},
-				error: () => {
-					error = readError;
-				}
-			});
-			return () => subscription.unsubscribe();
+		if (!opened || !weekRead || !unitsRead || !owner) return;
+		const subscription = liveQuery(() => readRecipeLibrary(opened, owner)).subscribe({
+			next: ({ active, unreadableIds }) => {
+				library = { recipes: active.map(recipeAggregateToPickerItem), unreadableIds };
+			},
+			error: () => {
+				error = readError;
+				// The plan says that something could not be read, and a new recipe can still be added.
+				library ??= { recipes: [], unreadableIds: [] };
+			}
 		});
 		return () => {
-			stop();
-			library = noRecipes;
+			subscription.unsubscribe();
+			library = null;
 		};
 	});
+
+	$effect(() => (database && libraryRead ? bindIngredientCatalog(database) : undefined));
 
 	$effect(() => {
 		const opened = database;
@@ -515,6 +509,7 @@
 			{#key scope}
 				<ScheduleDashboard
 					meals={dashboardMeals}
+					mealsRead={weekRead}
 					recipes={recipesToPlan}
 					weekStartsOn={view.weekStartsOn}
 					householdTimeZone={view.householdTimeZone}

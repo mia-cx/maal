@@ -1,14 +1,13 @@
 <script lang="ts">
 	import * as m from '$lib/paraglide/messages';
 	import { errorText } from '$lib/readable-error';
-	import { onMount, untrack, type ComponentProps } from 'svelte';
+	import { untrack, type ComponentProps } from 'svelte';
 	import { keyboardShortcut } from '$lib/actions/keyboard-shortcut';
 	import UnreadableRecordsNotice from '$lib/components/unreadable-records-notice.svelte';
 	import { createDraftRecipe } from '$lib/menu/recipe-draft.js';
 	import type { MeasurePreferences } from '$lib/taxonomy/preferences.js';
 	import { intoView } from '$lib/components/into-view.js';
 	import NoticeStrip from '$lib/components/notice-strip.svelte';
-	import { afterFirstScreen } from '$lib/first-screen.js';
 	import ContinuousSchedule from './continuous-schedule.svelte';
 	import type { PictureChoice, RecipeMenuItem } from '$lib/menu/menu-types.js';
 	import { MealDrag } from './meal-drag.svelte.js';
@@ -51,6 +50,7 @@
 
 	let {
 		meals: incomingMeals = [],
+		mealsRead = true,
 		recipes = [],
 		weekStartsOn = 'monday',
 		householdTimeZone,
@@ -75,12 +75,16 @@
 		onuistatechange
 	}: {
 		meals?: Meal[];
-		recipes?: RecipeMenuItem[];
+		/** False while the route still reads the first `meals`. */
+		mealsRead?: boolean;
+		/** Null until they are read. */
+		recipes?: RecipeMenuItem[] | null;
 		weekStartsOn?: 'sunday' | 'monday';
 		householdTimeZone?: string;
 		currentUserId?: string;
 		householdMembers?: HouseholdMember[];
-		unitPreferences?: MeasurePreferences;
+		/** Null until they are read. A meal opens once its amounts can show in the right units. */
+		unitPreferences?: MeasurePreferences | null;
 		initialUiState: ScheduleUiSnapshot;
 		/** The person may look at the plan and open its meals, and change nothing. */
 		readOnly?: boolean;
@@ -143,29 +147,26 @@
 	);
 	const notice = $derived(mealWriteError ?? loadError);
 
-	/** They carry the recipe editor and a date picker, so they load after the schedule is there. */
+	/** What a tap on a meal opens. Its code loads while the route reads the meals. */
+	let Preview = $state.raw<(typeof import('./meal-preview-dialog.svelte'))['default'] | null>(null);
+	void import('./meal-preview-dialog.svelte').then((preview) => (Preview = preview.default));
+
+	/** They carry the recipe editor, so they load after the meals are there. */
 	const importDialogs = async () => {
-		const [add, edit, preview, checkIn] = await Promise.all([
+		const [add, edit, checkIn] = await Promise.all([
 			import('./add-meal-dialog.svelte'),
 			import('$lib/components/menu/recipe-edit-sheet.svelte'),
-			import('./meal-preview-dialog.svelte'),
 			import('./meal-check-in-dialog.svelte')
 		]);
-		return {
-			AddMeal: add.default,
-			RecipeEdit: edit.default,
-			Preview: preview.default,
-			CheckIn: checkIn.default
-		};
+		return { AddMeal: add.default, RecipeEdit: edit.default, CheckIn: checkIn.default };
 	};
 	let dialogs = $state.raw<Awaited<ReturnType<typeof importDialogs>> | null>(null);
 	const loadDialogs = async () => {
 		dialogs ??= await importDialogs();
 	};
-	onMount(() => void afterFirstScreen().then(loadDialogs));
-	// Someone was faster. The dialog opens as soon as it is there.
+	// Someone can be faster than the meals. The dialog then opens as soon as it is there.
 	$effect(() => {
-		if (previewOpen || checkInOpen || addMealOpen || recipeEditorOpen) void loadDialogs();
+		if ((mealsRead && Preview) || addMealOpen || checkInOpen) void loadDialogs();
 	});
 
 	const scheduleModeByKey: Record<string, ScheduleMode> = {
@@ -540,6 +541,17 @@
 		onselect={previewMeal}
 	/>
 	<MealDragOverlay {drag} />
+	{#if Preview}
+		<Preview
+			bind:open={() => previewOpen && unitPreferences !== null, (opened) => (previewOpen = opened)}
+			meal={selectedMeal}
+			{householdMembers}
+			unitPreferences={unitPreferences ?? undefined}
+			{weekStartsOn}
+			onmealchange={readOnly ? undefined : saveMealChange}
+			onmealdelete={readOnly ? undefined : removeMeal}
+		/>
+	{/if}
 	{#if dialogs}
 		<dialogs.AddMeal
 			bind:open={addMealOpen}
@@ -555,15 +567,6 @@
 			recipe={draftRecipe}
 			onsaved={saveDraftRecipe}
 			{onupload}
-		/>
-		<dialogs.Preview
-			bind:open={previewOpen}
-			meal={selectedMeal}
-			{householdMembers}
-			{unitPreferences}
-			{weekStartsOn}
-			onmealchange={readOnly ? undefined : saveMealChange}
-			onmealdelete={readOnly ? undefined : removeMeal}
 		/>
 		<dialogs.CheckIn
 			bind:open={checkInOpen}
