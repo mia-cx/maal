@@ -47,7 +47,7 @@
 		<Button
 			id={`${id}-copy`}
 			variant="secondary"
-			aria-labelledby={`${id}-copy ${id}-${labelHidden ? 'value' : 'label'}`}
+			aria-labelledby={labelHidden ? undefined : `${id}-copy ${id}-label`}
 			onclick={copy}
 		>
 			<span class="grid *:col-start-1 *:row-start-1">
