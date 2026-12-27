@@ -2,7 +2,7 @@ import { Either, Schema } from 'effect';
 
 import { assertPublicRecipeUrl, readLimitedText } from '$lib/server/recipe-import/fetch.js';
 
-import { hashMcpKey, randomMcpSecret } from '../keys.js';
+import { hashMcpKey, McpKeyRequestError, randomMcpSecret } from '../keys.js';
 import { oauthError } from './contracts.js';
 import { isAllowedRedirectUri } from './redirects.js';
 
@@ -12,6 +12,8 @@ const MAX_REDIRECT_URIS = 20;
 const MAX_CLIENT_NAME_LENGTH = 80;
 const REGISTERED_CLIENT_PREFIX = 'mcpc_';
 const CLIENT_SECRET_PREFIX = 'mcps_';
+/** How many clients one person can have at a time. */
+export const OWNED_CLIENT_LIMIT = 8;
 
 export interface OAuthClient {
 	readonly id: string;
@@ -21,7 +23,27 @@ export interface OAuthClient {
 	readonly publisher: string | null;
 }
 
-const RedirectUrisSchema = Schema.Array(Schema.String).pipe(
+/** A client someone created in the settings, as they see it there. */
+export interface OwnedOAuthClient {
+	readonly id: string;
+	readonly name: string;
+	readonly redirectUris: readonly string[];
+	readonly lastUsedAt: string | null;
+}
+
+export interface CreatedOwnedOAuthClient {
+	readonly secret: string;
+	readonly client: OwnedOAuthClient;
+}
+
+/**
+ * Whether Maal accepts an address a person typed. `localhost:8787/callback` is a valid address with
+ * the scheme `localhost:`, but it is always one that lost its `http://`.
+ */
+const isTypedRedirectUri = (value: string): boolean =>
+	/^[^:/]+:\//.test(value) && isAllowedRedirectUri(value);
+
+export const RedirectUrisSchema = Schema.Array(Schema.String).pipe(
 	Schema.minItems(1),
 	Schema.maxItems(MAX_REDIRECT_URIS)
 );
@@ -167,6 +189,81 @@ export class OAuthClientRepository {
 			grant_types: ['authorization_code', 'refresh_token'],
 			response_types: ['code']
 		};
+	}
+
+	/**
+	 * Creates a client for someone who sets up an agent by hand. It always has a secret, which only
+	 * this answer holds. It stays until its owner deletes it.
+	 */
+	async createOwned(input: {
+		ownerUserId: string;
+		name: string;
+		redirectUris: readonly string[];
+		now: string;
+	}): Promise<CreatedOwnedOAuthClient> {
+		const name = displayName(input.name);
+		if (!name) throw new McpKeyRequestError('invalid_request');
+		const redirectUris = [...new Set(input.redirectUris)];
+		if (!redirectUris.every(isTypedRedirectUri)) {
+			throw new McpKeyRequestError('redirect_uri_refused');
+		}
+		const id = randomMcpSecret(REGISTERED_CLIENT_PREFIX);
+		const secret = randomMcpSecret(CLIENT_SECRET_PREFIX);
+		const { meta } = await this.database
+			.prepare(
+				`INSERT INTO mcp_oauth_clients
+				 (id, owner_user_id, secret_hash, name, redirect_uris, created_at)
+				 SELECT ?1, ?2, ?3, ?4, ?5, ?6
+				 WHERE (SELECT COUNT(*) FROM mcp_oauth_clients WHERE owner_user_id = ?2) < ?7`
+			)
+			.bind(
+				id,
+				input.ownerUserId,
+				await hashMcpKey(secret),
+				name,
+				JSON.stringify(redirectUris),
+				input.now,
+				OWNED_CLIENT_LIMIT
+			)
+			.run();
+		if (meta.changes === 0) throw new McpKeyRequestError('client_limit');
+		return { secret, client: { id, name, redirectUris, lastUsedAt: null } };
+	}
+
+	/** The clients this person created, newest first. */
+	async listOwned(ownerUserId: string): Promise<readonly OwnedOAuthClient[]> {
+		const { results } = await this.database
+			.prepare(
+				`SELECT id, name, redirect_uris, last_used_at FROM mcp_oauth_clients
+				 WHERE owner_user_id = ? ORDER BY created_at DESC, id`
+			)
+			.bind(ownerUserId)
+			.all<{ id: string; name: string; redirect_uris: string; last_used_at: string | null }>();
+		return results.map((row) => ({
+			id: row.id,
+			name: row.name,
+			redirectUris: Schema.decodeUnknownSync(StoredRedirectUrisSchema)(row.redirect_uris),
+			lastUsedAt: row.last_used_at
+		}));
+	}
+
+	/**
+	 * Deletes a client and ends every connection made through it, also those of other people. False
+	 * when this person has no such client.
+	 */
+	async deleteOwned(ownerUserId: string, id: string, now: string): Promise<boolean> {
+		const [, deleted] = await this.database.batch([
+			this.database
+				.prepare(
+					`UPDATE mcp_keys SET revoked_at = ?1 WHERE oauth_client_id = ?2 AND revoked_at IS NULL
+					 AND EXISTS (SELECT 1 FROM mcp_oauth_clients WHERE id = ?2 AND owner_user_id = ?3)`
+				)
+				.bind(now, id, ownerUserId),
+			this.database
+				.prepare('DELETE FROM mcp_oauth_clients WHERE id = ? AND owner_user_id = ?')
+				.bind(id, ownerUserId)
+		]);
+		return (deleted?.meta.changes ?? 0) > 0;
 	}
 
 	/**

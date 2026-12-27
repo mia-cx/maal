@@ -30,6 +30,7 @@ vi.mock('$lib/server/sync/auth.js', () => ({ authenticateSyncSlot }));
 
 const { GET, POST, PUT, DELETE } =
 	await import('../../src/routes/api/auth-slots/[slot]/mcp-keys/+server.js');
+const oauthClients = await import('../../src/routes/api/auth-slots/[slot]/mcp-clients/+server.js');
 
 let miniflare: Miniflare;
 let database: D1Database;
@@ -89,6 +90,35 @@ describe('MCP key management routes', () => {
 		expect((await PUT(routeEvent('PUT', { keyId: created.record.id }))).status).toBe(403);
 		expect((await GET(routeEvent('GET'))).status).toBe(200);
 		expect((await DELETE(routeEvent('DELETE', { keyId: created.record.id }))).status).toBe(200);
+	});
+
+	test('creates OAuth clients only with full return addresses, up to 8, and with a plan', async () => {
+		const create = async (redirectUris: string[]) => {
+			const response = await oauthClients.POST(
+				routeEvent('POST', { name: 'My agent', redirectUris })
+			);
+			return [response.status, ((await response.json()) as { error?: string }).error];
+		};
+		for (const address of [
+			'agent.example/callback',
+			'localhost:8787/callback',
+			'http://agent.example/callback',
+			'javascript:/alert(1)'
+		]) {
+			expect(await create([address])).toEqual([400, 'redirect_uri_refused']);
+		}
+		expect(await create([])).toEqual([400, 'invalid_request']);
+		for (let count = 0; count < 8; count += 1) {
+			expect(await create(['http://localhost:8787/callback', 'cursor://agent/callback'])).toEqual([
+				201,
+				undefined
+			]);
+		}
+		expect(await create(['https://agent.example/callback'])).toEqual([429, 'client_limit']);
+
+		await database.prepare("UPDATE billing_subscriptions SET status = 'canceled'").run();
+		expect(await create(['https://agent.example/callback'])).toEqual([403, 'no_remote_service']);
+		expect((await oauthClients.GET(routeEvent('GET'))).status).toBe(200);
 	});
 
 	test('names what is wrong with a request, for the settings to explain', async () => {

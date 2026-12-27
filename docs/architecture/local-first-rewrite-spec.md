@@ -685,8 +685,14 @@ and plan. Maal issues the tokens itself, and WorkOS only signs the person in.
   `/.well-known/oauth-authorization-server`, `/authorize`, `/token`, `/register`, and `/revoke`. The Worker
   answers all but `/authorize` before SvelteKit, which refuses form posts without an `Origin` header.
 - **Clients:** a client ID is the web address of the client's own description, or a row in `mcp_oauth_clients`
-  from `/register`. The description is read only from a public `https` host, without redirects, within 5
-  seconds and 10 KB. Redirect addresses must match exactly, except the port on the person's own computer.
+  from `/register` or from the settings. The description is read only from a public `https` host, without
+  redirects, within 5 seconds and 10 KB. Redirect addresses must match exactly, except the port on the
+  person's own computer.
+- **Own clients:** someone who may create keys can create up to 8 clients in the settings, each with a name and
+  1 to 20 redirect addresses. Such a client has an `owner_user_id` and always a secret, shown once. Only its
+  owner sees it or deletes it; to anyone else its ID doesn't exist. Other people can sign in through it, because
+  one app can serve a whole team. Deleting it, or purging the owner's account, ends every connection made
+  through it.
 - **Consent:** the person always signs in again, because a local profile may be locked with a PIN. The page
   names the client, its website when that vouches for the name, and where the person goes next. There are two
   levels, and the page names everything each includes: read-only gives every `:read` scope, and full access
@@ -704,7 +710,8 @@ and plan. Maal issues the tokens itself, and WorkOS only signs the person in.
 - **Limits:** 20 requests a minute per network to `/authorize` and `/register`, and 300 to `/token` and
   `/revoke`, because one chat app renews for many people from a few addresses.
 - **Cleanup:** the nightly job deletes ended connections, spent tokens after 7 days, registrations that never
-  connected after 7 days, and other registrations 90 days after their last use.
+  connected after 7 days, and other registrations 90 days after their last use. It never deletes a client with
+  an owner.
 
 User-recipe MCP tools require their recipe scope plus membership in at least one household with active/grace
 Maal service. Household tools additionally require the specific target household to pass the grant,

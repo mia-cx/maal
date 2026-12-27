@@ -42,6 +42,8 @@ vi.mock('$lib/server/auth-slots/index.js', async (importOriginal) => ({
 		authorizationUrl: ({ state }: { state: string }) =>
 			`https://workos.example/sign-in?state=${encodeURIComponent(state)}`,
 		exchangeCode: workos.exchangeCode,
+		// The session of a profile in these tests is the ID of who it belongs to.
+		authenticate: async (session: string) => ({ authenticated: true, user: { id: session } }),
 		revoke: workos.revoke,
 		listActiveMemberships: async () => workos.memberships
 	})
@@ -57,6 +59,7 @@ const { requestAccountDeletion } = await import('$lib/server/account-deletion/in
 const authorizePage = await import('../../src/routes/authorize/+page.server.js');
 const consentPage = await import('../../src/routes/authorize/[request]/+page.server.js');
 const signInCallback = await import('../../src/routes/api/auth/callback/+server.js');
+const ownClients = await import('../../src/routes/api/auth-slots/[slot]/mcp-clients/+server.js');
 
 let miniflare: Miniflare;
 let database: D1Database;
@@ -251,6 +254,28 @@ const useMcp = (
 			body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} })
 		})
 	);
+
+/** Manages OAuth clients the way the settings do, signed in as `userId`. */
+const manageClients = async (
+	method: 'GET' | 'POST' | 'DELETE',
+	body?: unknown,
+	userId = MCP_TEST_USER
+): Promise<Response> =>
+	ownClients[method]({
+		request: new Request(`${ORIGIN}/api/auth-slots/slot/mcp-clients`, {
+			method,
+			...(body === undefined ? {} : { body: JSON.stringify(body) })
+		}),
+		platform: { env: environment() },
+		params: { slot: 'a'.repeat(32) },
+		cookies: { get: () => userId }
+	} as never);
+
+const createOwnClient = async () =>
+	(await (await manageClients('POST', { name: 'My agent', redirectUris: [CALLBACK] })).json()) as {
+		secret: string;
+		client: { id: string };
+	};
 
 const advance = (milliseconds: number) => vi.setSystemTime(Date.now() + milliseconds);
 
@@ -450,6 +475,68 @@ describe('connecting an agent with only the MCP address', () => {
 		const tokens = (await response.json()) as Tokens;
 		expect(response.headers.get('cache-control')).toBe('no-store');
 		expect(tokens).toMatchObject({ expires_in: 3600, scope: MAAL_API_SCOPES.join(' ') });
+		expect((await useMcp(tokens.access_token)).status).toBe(200);
+	});
+
+	test.each(['header', 'form'])(
+		'a client someone created signs in with its secret in the %s, until they delete it',
+		async (place) => {
+			const { client, secret } = await createOwnClient();
+			expect(await databaseText()).not.toContain(secret);
+			const trade = async (clientSecret: string) => {
+				const back = await connect(authorizeUrl({ client_id: client.id }));
+				const form = {
+					grant_type: 'authorization_code',
+					code: back.searchParams.get('code')!,
+					redirect_uri: CALLBACK,
+					code_verifier: VERIFIER
+				};
+				return place === 'header'
+					? post('/token', form, {
+							authorization: `Basic ${btoa(`${client.id}:${clientSecret}`)}`
+						})
+					: post('/token', { ...form, client_id: client.id, client_secret: clientSecret });
+			};
+			expect((await trade('mcps_wrong')).status).toBe(401);
+			const tokens = (await (await trade(secret)).json()) as Tokens;
+			expect((await useMcp(tokens.access_token)).status).toBe(200);
+			await expect((await manageClients('GET')).json()).resolves.toEqual({
+				clients: [
+					{ id: client.id, name: 'My agent', redirectUris: [CALLBACK], lastUsedAt: MCP_TEST_NOW }
+				]
+			});
+
+			expect((await manageClients('DELETE', { clientId: client.id })).status).toBe(200);
+			expect((await useMcp(tokens.access_token)).status).toBe(401);
+			expect(
+				(await refresh(tokens.refresh_token, { client_id: client.id, client_secret: secret }))
+					.status
+			).toBe(401);
+			await expect(
+				openBrowser().open(authorizeUrl({ client_id: client.id }))
+			).resolves.toMatchObject({ kind: 'refused', status: 400 });
+		}
+	);
+
+	test('another person’s client looks like one that does not exist, and keeps working', async () => {
+		const { client, secret } = await createOwnClient();
+		const back = await connect(authorizeUrl({ client_id: client.id }));
+		const tokens = (await (
+			await tradeCode(back.searchParams.get('code')!, {
+				client_id: client.id,
+				client_secret: secret
+			})
+		).json()) as Tokens;
+
+		await expect((await manageClients('GET', undefined, 'user_bob')).json()).resolves.toEqual({
+			clients: []
+		});
+		const [theirs, unknown] = await Promise.all(
+			[client.id, 'mcpc_unknown'].map((clientId) =>
+				manageClients('DELETE', { clientId }, 'user_bob')
+			)
+		);
+		expect([theirs!.status, await theirs!.text()]).toEqual([404, await unknown!.text()]);
 		expect((await useMcp(tokens.access_token)).status).toBe(200);
 	});
 
@@ -909,6 +996,21 @@ describe('ending access', () => {
 		expect((await refresh(tokens.refresh_token)).status).toBe(400);
 		await purgeEndedMcpSignIns(database, new Date().toISOString());
 		expect(JSON.parse(await databaseText())).toEqual([[], [], []]);
+	});
+
+	test('the nightly cleanup keeps a client someone created, used or not', async () => {
+		const [used, unused] = [await createOwnClient(), await createOwnClient()];
+		const back = await connect(authorizeUrl({ client_id: used.client.id }));
+		await tradeCode(back.searchParams.get('code')!, {
+			client_id: used.client.id,
+			client_secret: used.secret
+		});
+		advance(365 * 24 * 60 * 60_000);
+		await purgeEndedMcpSignIns(database, new Date().toISOString());
+		const { clients } = (await (await manageClients('GET')).json()) as {
+			clients: { id: string }[];
+		};
+		expect(clients.map(({ id }) => id).sort()).toEqual([used.client.id, unused.client.id].sort());
 	});
 
 	test('the nightly cleanup drops a registration that never connected after a week', async () => {

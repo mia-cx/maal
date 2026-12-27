@@ -81,10 +81,14 @@ access rules already live. The price of the chosen way is more security code of 
 
 Nothing changes in the WorkOS dashboard. The sign-in uses the callback address that is already registered.
 
+## An OAuth client made by hand
+
+Every client above registers itself, and most also accept a client ID and secret that a person fills in. Claude
+calls it "Your own OAuth client". People create one in the settings, below the connected agents. The form
+offers the return addresses of Claude and ChatGPT from the table above, and takes any other.
+
 ## What Maal leaves out
 
-- **A form to register a client by hand.** Every client above registers itself. A tool that insists on a fixed
-  client ID can use one from a single `POST /register`.
 - **`private_key_jwt`, DPoP, and enterprise-managed sign-in.** No client above needs them.
 - **OpenID discovery** (`/.well-known/openid-configuration`). Clients try it only when the OAuth metadata is
   missing.

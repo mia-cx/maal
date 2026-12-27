@@ -1,5 +1,4 @@
-import { isHttpError } from '@sveltejs/kit';
-import { Either, Schema } from 'effect';
+import { Schema } from 'effect';
 import type { RequestHandler } from './$types';
 
 import {
@@ -12,7 +11,11 @@ import {
 	type MaalApiScope,
 	type McpKeyPreset
 } from '$lib/server/mcp/index.js';
-import { reportError } from '$lib/server/observability/report-error.js';
+import {
+	noStore,
+	readSettingsRequest,
+	settingsErrorResponse
+} from '$lib/server/mcp/settings-requests.js';
 import { authenticateSyncSlot } from '$lib/server/sync/auth.js';
 
 const CreateKeySchema = Schema.Struct({
@@ -25,17 +28,6 @@ const CreateKeySchema = Schema.Struct({
 });
 
 const KeyIdSchema = Schema.Struct({ keyId: Schema.String.pipe(Schema.minLength(1)) });
-
-const noStore = { 'cache-control': 'no-store' };
-
-const readJson = async <A, I>(request: Request, schema: Schema.Schema<A, I>): Promise<A> => {
-	if (Number(request.headers.get('content-length') ?? 0) > 32_768) {
-		throw new McpKeyRequestError('request_too_large');
-	}
-	const decoded = Schema.decodeUnknownEither(schema)(await request.json().catch(() => null));
-	if (Either.isLeft(decoded)) throw new McpKeyRequestError('invalid_request');
-	return decoded.right;
-};
 
 const assertSelectedHouseholds = async (input: {
 	database: D1Database;
@@ -63,32 +55,6 @@ const assertSelectedHouseholds = async (input: {
 	if (rows.length !== householdIds.length) throw new McpKeyRequestError('household_forbidden');
 };
 
-const keyErrorResponse = (cause: unknown): Response => {
-	// SvelteKit answers its own errors, such as the 404 for a malformed slot ID.
-	if (isHttpError(cause)) throw cause;
-	// Only our own errors have a tag. The code of another one, such as WorkOS's, says nothing here.
-	const refusal = cause && typeof cause === 'object' && '_tag' in cause ? cause : null;
-	const tag = refusal?._tag ?? null;
-	const code = refusal && 'code' in refusal ? refusal.code : tag;
-	const status =
-		tag === 'SyncUnauthenticated'
-			? 401
-			: code === 'household_forbidden' || code === 'no_remote_service'
-				? 403
-				: tag === 'McpKeyLimitError'
-					? 429
-					: code === 'not_found'
-						? 404
-						: tag === 'McpKeyRequestError'
-							? 400
-							: 503;
-	if (status >= 500) reportError(cause);
-	return Response.json(
-		{ error: status === 503 ? 'mcp_key_storage_unavailable' : code },
-		{ status, headers: noStore }
-	);
-};
-
 export const GET: RequestHandler = async (event) => {
 	try {
 		const environment = event.platform?.env;
@@ -99,7 +65,7 @@ export const GET: RequestHandler = async (event) => {
 			{ headers: noStore }
 		);
 	} catch (cause) {
-		return keyErrorResponse(cause);
+		return settingsErrorResponse(cause);
 	}
 };
 
@@ -109,7 +75,7 @@ export const POST: RequestHandler = async (event) => {
 		if (!environment?.DB) throw new Error('database_unavailable');
 		const [actor, body] = await Promise.all([
 			authenticateSyncSlot(event),
-			readJson(event.request, CreateKeySchema)
+			readSettingsRequest(event.request, CreateKeySchema)
 		]);
 		const now = new Date().toISOString();
 		await assertMcpKeyManagementCapability({
@@ -145,7 +111,7 @@ export const POST: RequestHandler = async (event) => {
 		});
 		return Response.json(created, { status: 201, headers: noStore });
 	} catch (cause) {
-		return keyErrorResponse(cause);
+		return settingsErrorResponse(cause);
 	}
 };
 
@@ -155,7 +121,7 @@ export const PUT: RequestHandler = async (event) => {
 		if (!environment?.DB) throw new Error('database_unavailable');
 		const [actor, body] = await Promise.all([
 			authenticateSyncSlot(event),
-			readJson(event.request, KeyIdSchema)
+			readSettingsRequest(event.request, KeyIdSchema)
 		]);
 		const now = new Date().toISOString();
 		await assertMcpKeyManagementCapability({
@@ -172,7 +138,7 @@ export const PUT: RequestHandler = async (event) => {
 		if (!created) throw new McpKeyRequestError('not_found');
 		return Response.json(created, { headers: noStore });
 	} catch (cause) {
-		return keyErrorResponse(cause);
+		return settingsErrorResponse(cause);
 	}
 };
 
@@ -182,13 +148,13 @@ export const DELETE: RequestHandler = async (event) => {
 		if (!environment?.DB) throw new Error('database_unavailable');
 		const [actor, body] = await Promise.all([
 			authenticateSyncSlot(event),
-			readJson(event.request, KeyIdSchema)
+			readSettingsRequest(event.request, KeyIdSchema)
 		]);
 		if (!(await new McpKeyRepository(environment.DB).revoke(actor.workosUserId, body.keyId))) {
 			throw new McpKeyRequestError('not_found');
 		}
 		return Response.json({ revoked: true }, { headers: noStore });
 	} catch (cause) {
-		return keyErrorResponse(cause);
+		return settingsErrorResponse(cause);
 	}
 };
