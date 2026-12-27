@@ -13,7 +13,7 @@ export const pauseInParts = (): (() => Promise<void>) => {
 	let partEnds = performance.now() + PART_MS;
 	return async () => {
 		if (performance.now() < partEnds || Dexie.currentTransaction) return;
-		await pause();
+		await nextTask();
 		partEnds = performance.now() + PART_MS;
 	};
 };
