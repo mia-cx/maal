@@ -244,8 +244,8 @@ motion she keeps both paws on the table and watches the dish.
 		</clipPath>
 		<clipPath id={clip}><rect x="-140" y="-96" width="520" height={table + 96} /></clipPath>
 		{#each legs as leg (leg.pawId)}
-			<!-- Always ink a raised leg over the face, beyond the flank and below the table.
-			     On the chest the solid line grows from the wrist as the paw folds in. -->
+			<!-- Always ink a leg over the face, beyond the flank and below the table. On the chest it
+			     grows out of her body, and the line comes in from the wrist as the paw folds in. -->
 			<clipPath id="{clip}-seam-{leg.pawId}" transform={leg.side < 0 ? mirror : undefined}>
 				<path d="M-200 -180V300H500V-180Z {body}" transform="translate({-leg.side * 2} 0) {lean}" />
 				<path d="M184 75{jaw}V0H184Z" transform="translate(0 2) {head}" />
@@ -255,7 +255,7 @@ motion she keeps both paws on the table and watches the dish.
 			<clipPath id="{clip}-under-{leg.pawId}" transform={leg.side < 0 ? mirror : undefined}>
 				<path
 					d="M-200 -180V300H500V-180ZM184 75{jaw}V0H184Z"
-					transform="{head} translate(-1.8 2) scale(1.015 1)"
+					transform="{head} translate(-3.1 1.8) scale(1.025 1)"
 				/>
 			</clipPath>
 		{/each}
@@ -367,9 +367,7 @@ motion she keeps both paws on the table and watches the dish.
 							stroke-dasharray="{leg.trace} {1 - leg.trace}"
 							stroke-dashoffset={leg.trace / 2}
 						/>
-						{#if !leg.bent}
-							<path d={leg.outline} clip-path="url(#{clip}-seam-{leg.pawId})" />
-						{/if}
+						<path d={leg.outline} clip-path="url(#{clip}-seam-{leg.pawId})" />
 						{#if leg.stripes}
 							<path
 								transform={leg.stripes}
