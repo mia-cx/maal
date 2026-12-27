@@ -2,14 +2,7 @@
 
 Each one is removed when it is answered.
 
-## 1. May I turn on two GitHub rules?
-
-- `main` only accepts a pull request when all tests passed. GitHub now allows a merge with failing tests.
-- Only `main` can deploy to staging.
-
-Answer "yes" for both, or name one.
-
-## 2. Pantry, groceries, stores and prices
+## 1. Pantry, groceries, stores and prices
 
 The plan is in the [planning map](https://github.com/mia-cx/maal/issues/206). Say yes or no to each:
 
