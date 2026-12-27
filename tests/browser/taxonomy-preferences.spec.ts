@@ -6,12 +6,12 @@ import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 
 import { openMaalDatabase, type MaalDatabase } from '$lib/client/local/database.js';
+import { readUnitAliases } from '$lib/client/taxonomy/alias-names.js';
 import {
 	createHouseholdTaxonomyEditorLiveQuery,
 	emptyHouseholdTaxonomyEditorView
 } from '$lib/client/taxonomy/index.js';
 import HouseholdTaxonomyPreferences from '$lib/components/household/household-taxonomy-preferences.svelte';
-import { GLOBAL_FOOD_ALIAS_SEED } from '$lib/domain/taxonomy/global-seed.js';
 import '../../src/routes/layout.css';
 import { joinHousehold, signIn } from '../fixtures/local-member.js';
 
@@ -52,7 +52,7 @@ const flourChoice = () => ({
 	conflictClocks: {}
 });
 
-/** Without `unitsArrive`, only the first batch of unit names is there until `letUnitsArrive` runs. */
+/** Without `unitsArrive`, the units are there without their names until `letUnitsArrive` runs. */
 const openSettings = async ({ foodsArrive = true, unitsArrive = true } = {}) => {
 	const database = await openMaalDatabase(`taxonomy-browser-${crypto.randomUUID()}`, {
 		waitForCatalog: foodsArrive
@@ -65,11 +65,9 @@ const openSettings = async ({ foodsArrive = true, unitsArrive = true } = {}) => 
 	}
 	const { promise, resolve: letUnitsArrive } = Promise.withResolvers<void>();
 	if (!unitsArrive) {
-		const install = database.unitAliases.bulkPut.bind(database.unitAliases);
-		vi.spyOn(database.unitAliases, 'bulkPut')
-			.mockImplementation(((rows: never) =>
-				Dexie.Promise.resolve(promise).then(() => install(rows))) as never)
-			.mockImplementationOnce(((rows: never) => install(rows)) as never);
+		const install = database.units.bulkPut.bind(database.units);
+		vi.spyOn(database.units, 'bulkPut').mockImplementation(((rows: never) =>
+			install(rows).then(() => Dexie.Promise.resolve(promise))) as never);
 	}
 	// After the holds above, or the catalog installs in the meantime.
 	await signIn(database);
@@ -161,14 +159,14 @@ test('shows no unit until all units are installed, so none stays empty', async (
 	});
 	const unitButtons = screen.getByRole('group', { name: 'Units' }).getByRole('button');
 	const weight = screen.getByTestId('weight-unit').getByRole('button');
-	// Ounces are in the first batch and Fahrenheit is not, so a form that did not wait has one of them.
+	// A form that did not wait has units to measure in, and no name for a weight or temperature.
 	let halfInstalled = emptyHouseholdTaxonomyEditorView();
 	const stop = createHouseholdTaxonomyEditorLiveQuery(database, props).subscribe(
 		(view) => (halfInstalled = view)
 	);
-	await expect.poll(() => halfInstalled.unitOptions.weightPresetOptions[0]?.value).toBe('oz');
+	await expect.poll(() => halfInstalled.unitOptions.measureUnitOptions).not.toEqual([]);
 	stop();
-	expect(halfInstalled.unitOptions.temperaturePresetOptions).toEqual([]);
+	expect(halfInstalled.unitOptions.weightPresetOptions).toEqual([]);
 	await tick();
 	await expect.element(weight).not.toHaveTextContent('oz');
 	// An edit made now would replace overrides that are not on screen yet.
@@ -194,9 +192,10 @@ test('a food name that arrives leaves the unit someone just picked', async () =>
 	await weight.click();
 	await page.getByText('lb', { exact: true }).click();
 
-	await database.foodAliases.put(
-		GLOBAL_FOOD_ALIAS_SEED.find(({ id }) => id === flourChoice().preferredFoodAliasId)!
-	);
+	await database.foodNames.put({
+		language: 'en',
+		locales: { 'en-US': { flour: 'all-purpose flour' } }
+	});
 
 	await expect.element(screen.getByText('all-purpose flour')).toBeVisible();
 	await expect.element(weight).toHaveTextContent('lb');
@@ -256,11 +255,9 @@ test('saves the approved household unit controls directly to Dexie', async () =>
 	await page.getByText('lb', { exact: true }).click();
 	await expect.element(screen.getByRole('button', { name: 'Save units and names' })).toBeEnabled();
 
-	const poundsAlias = await database.unitAliases
-		.filter(
-			(alias) => alias.unitId === 'pounds' && alias.alias === 'lb' && alias.locale === 'en-US'
-		)
-		.first();
+	const poundsAlias = (await readUnitAliases(database)).find(
+		(alias) => alias.unitId === 'pounds' && alias.alias === 'lb' && alias.locale === 'en-US'
+	);
 	expect(poundsAlias).toBeDefined();
 	await database.unitAliases.put({
 		...poundsAlias!,

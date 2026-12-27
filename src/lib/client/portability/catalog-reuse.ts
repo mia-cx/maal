@@ -10,6 +10,7 @@
  */
 import { catalogIdsInUse, catalogViewer } from '$lib/client/local/catalog-usage.js';
 import type { MaalDatabase } from '$lib/client/local/database.js';
+import { readFoodAliases, readUnitAliases } from '$lib/client/taxonomy/alias-names.js';
 import type { CatalogRow } from '$lib/domain/taxonomy/schema.js';
 
 /** In dependency order: each store only refers to the ones before it, or to itself. */
@@ -26,9 +27,9 @@ export type CatalogStore = (typeof CATALOG_STORES)[number];
 export const readLocalCatalog = async (database: MaalDatabase) => {
 	const [units, unitAliases, foods, foodAliases, foodWeights] = await Promise.all([
 		database.units.toArray(),
-		database.unitAliases.toArray(),
+		readUnitAliases(database),
 		database.foods.toArray(),
-		database.foodAliases.toArray(),
+		readFoodAliases(database),
 		database.foodWeights.toArray()
 	]);
 	return { units, unitAliases, foods, foodAliases, foodWeights };

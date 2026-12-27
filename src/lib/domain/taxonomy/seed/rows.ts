@@ -11,7 +11,7 @@ import { no } from './foods.no.js';
 import { pt, regionalPt } from './foods.pt.js';
 import { sv } from './foods.sv.js';
 import { foodSeed } from './foods.js';
-import { readNames, seedAliasId, starter } from './shipped.js';
+import { shippedFoodAliases, starter, type ShippedFoodNames } from './shipped.js';
 import { baseUnitIdOf } from './units.js';
 
 const namesByLocale = () => ({
@@ -33,6 +33,12 @@ const namesByLocale = () => ({
 	...regionalPt
 });
 
+/** The food names as a device stores them. */
+export const buildFoodNames = (): readonly ShippedFoodNames[] =>
+	[...Map.groupBy(Object.entries(namesByLocale()), ([locale]) => locale.split('-')[0]!)].map(
+		([language, locales]) => ({ language, locales: Object.fromEntries(locales) })
+	);
+
 export const buildFoods = (): readonly Food[] =>
 	Object.entries(foodSeed).map(([id, [unitId]]) => ({
 		...starter,
@@ -42,22 +48,7 @@ export const buildFoods = (): readonly Food[] =>
 		mergedIntoId: null
 	}));
 
-export const buildFoodAliases = (): readonly FoodAlias[] =>
-	Object.entries(namesByLocale()).flatMap(([locale, foods]) =>
-		Object.entries(foods).flatMap(([foodId, names]) =>
-			readNames(names).map((name, index) => ({
-				...starter,
-				id: seedAliasId('food', locale, foodId, index),
-				foodId,
-				...name,
-				locale,
-				sourceDomain: null,
-				defaultForLocale: index === 0,
-				defaultMeasureUnitId: null,
-				defaultMeasureBaseUnitId: null
-			}))
-		)
-	);
+export const buildFoodAliases = (): readonly FoodAlias[] => shippedFoodAliases(namesByLocale());
 
 export const buildFoodWeights = (): readonly FoodWeight[] =>
 	Object.entries(foodSeed).flatMap(([foodId, [, weights = {}]]) =>

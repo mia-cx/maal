@@ -98,6 +98,8 @@ export type PortableImportStore = Exclude<
 	| 'backfillCheckpoints'
 	| 'uiState'
 	| 'reinstatements'
+	| 'foodNames'
+	| 'unitNames'
 >;
 
 export interface PortableImportPlan {
