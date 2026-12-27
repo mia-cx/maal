@@ -49,6 +49,7 @@ function raisedLeg(chest: number, { x, y }: Point) {
  */
 function bentLeg(chest: number, paw: Point) {
 	const shoulder = { x: chest - 9, y: 86 };
+	const fold = fraction((chest + 8 - paw.x) / 30);
 	const reach = Math.hypot(paw.x - shoulder.x, paw.y - shoulder.y);
 	const bend = (7 + 9 * fraction((105 - reach) / 50)) / reach;
 	const elbow = {
@@ -81,9 +82,10 @@ function bentLeg(chest: number, paw: Point) {
 	});
 	// Straight bones with one rounded corner, so the bend reads as an elbow.
 	const bones = (sign: number) => {
-		// Narrow on the inside, so the end of the leg never shows below her jaw.
-		const top = beside(shoulder, upper, sign > 0 ? 17 : -9);
-		const corner = beside(elbow, middle, sign * mitre);
+		// Reaching out, the inside flares into her flank like an armpit. Folded in, it is narrow, so
+		// the end of the leg never shows below her jaw.
+		const top = beside(shoulder, upper, sign > 0 ? 17 : 21 * fold - 30);
+		const corner = beside(elbow, middle, sign > 0 ? mitre : 6 * fold - 6 - mitre);
 		const end = beside(paw, fore, sign * 13);
 		return [top, between(corner, top, round), corner, between(corner, end, round), end].map(write);
 	};
@@ -92,7 +94,8 @@ function bentLeg(chest: number, paw: Point) {
 	const turn = `rotate(${(fore * 180) / Math.PI})`;
 	return {
 		bent: true,
-		trace: 1,
+		// Over her chest only the forearm gets a line, and it stays open towards the shoulder.
+		trace: 0.6 * fold,
 		stripes: reach > 45 && `translate(${write(between(elbow, paw, 0.4))}) ${turn} translate(0 -7)`,
 		outline: `M${write(paw)}L${insideEnd}L${insideFore}Q${insideElbow} ${insideUpper}L${insideTop}
 			L${outsideTop}L${outsideUpper}Q${outsideElbow} ${outsideFore}L${outsideEnd}Z`
