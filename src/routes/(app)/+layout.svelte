@@ -24,6 +24,7 @@
 	import { textScale, usualTextSize } from '$lib/components/text-scale.js';
 	import { Button } from '$lib/components/ui/button/index.js';
 	import * as Sidebar from '$lib/components/ui/sidebar/index.js';
+	import { firstScreenShown } from '$lib/first-screen.js';
 	import * as m from '$lib/paraglide/messages.js';
 
 	const minSidebarWidth = 208;
@@ -90,6 +91,13 @@
 			}
 		});
 		return () => subscription.unsubscribe();
+	});
+
+	// The plan says this itself, once its meals are there.
+	$effect(() => {
+		if (lockedProfile || (lockedProfile === null && page.route.id !== '/(app)/plan')) {
+			firstScreenShown();
+		}
 	});
 
 	const persistShellState = async () => {

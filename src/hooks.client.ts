@@ -1,6 +1,7 @@
 import type { ClientInit, HandleClientError } from '@sveltejs/kit';
 
 import { chosenLanguage, rememberLanguage, startLanguage } from '$lib/current-language.svelte.js';
+import { afterFirstScreen } from '$lib/first-screen.js';
 import { followsPerson, languageFor, takeLanguage } from '$lib/language.js';
 import { baseLocale, deLocalizeUrl, toLocale } from '$lib/paraglide/runtime';
 import { withoutWww } from '$lib/www-redirect.js';
@@ -26,12 +27,23 @@ export const handleError: HandleClientError = ({ error, status }) => {
 	if (status !== 404) report(error);
 };
 
+/** Makes the app work offline. It downloads the whole app, so it waits until this page is there. */
+const registerServiceWorker = async (): Promise<void> => {
+	if (!('serviceWorker' in navigator)) return;
+	await afterFirstScreen();
+	await navigator.serviceWorker.register('/service-worker.js', {
+		type: import.meta.env.DEV ? 'module' : 'classic'
+	});
+};
+
 export const init: ClientInit = async () => {
 	const canonical = withoutWww(window.location.href);
 	if (canonical) {
 		window.location.replace(canonical);
 		return;
 	}
+	// A browser can refuse, such as in a private window. Then everything else still works.
+	void registerServiceWorker().catch((error) => console.warn('No offline use here.', error));
 
 	const { language, url } = takeLanguage(new URL(window.location.href));
 	if (language) {

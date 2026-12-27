@@ -1,5 +1,6 @@
 import { redirect } from '@sveltejs/kit';
 
+import { loadSections } from '$lib/components/marketing/home/sections.js';
 import type { BillingPrice } from '$lib/domain/billing/contracts.js';
 import type { PageLoad } from './$types';
 
@@ -26,5 +27,6 @@ export const load: PageLoad = async ({ fetch, url }) => {
 	if (url.searchParams.has('authSlot') && url.searchParams.has('authStatus')) {
 		redirect(307, `/plan${url.search}`);
 	}
-	return { prices: await loadPrices(fetch) };
+	const [prices] = await Promise.all([loadPrices(fetch), loadSections()]);
+	return { prices };
 };

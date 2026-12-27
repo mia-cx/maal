@@ -32,6 +32,16 @@ const renderPlan = (props: Partial<ComponentProps<typeof ScheduleDashboard>> = {
 	});
 };
 
+test('the tray only says that it is empty once the meals were read', async () => {
+	const { rerender } = await renderPlan({ meals: [], mealsRead: false });
+	const hint = page.getByText('not on a set day, wait here');
+	await expect.element(page.getByRole('heading', { name: 'No day yet' })).toBeVisible();
+	await expect.element(hint).not.toBeInTheDocument();
+
+	await rerender({ mealsRead: true });
+	await expect.element(hint).toBeVisible();
+});
+
 test('the date picker starts its weeks on the day the household chose', async () => {
 	const { rerender } = await renderPlan({ weekStartsOn: 'monday' });
 	await page.getByRole('button', { name: 'Open Tomato pasta' }).click();

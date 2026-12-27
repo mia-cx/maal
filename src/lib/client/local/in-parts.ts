@@ -1,13 +1,9 @@
 import Dexie from 'dexie';
 
+import { nextTask } from '$lib/next-task.js';
+
 /** How long work may keep the page from answering a tap or a key, in milliseconds. */
 const PART_MS = 12;
-
-const pause = (): Promise<void> =>
-	// `setTimeout` waits a second each time in a hidden tab, so it is only for browsers without the other.
-	typeof scheduler !== 'undefined' && 'yield' in scheduler
-		? scheduler.yield()
-		: new Promise((resolve) => setTimeout(resolve));
 
 /**
  * Makes a function to await between the steps of long work. It pauses every few milliseconds, so the
@@ -37,7 +33,7 @@ export const mapInParts = async <A, B>(
 	let partEnds = performance.now() + PART_MS;
 	for (const item of items) {
 		if (performance.now() >= partEnds && !Dexie.currentTransaction) {
-			await pause();
+			await nextTask();
 			partEnds = performance.now() + PART_MS;
 		}
 		changed.push(change(item));

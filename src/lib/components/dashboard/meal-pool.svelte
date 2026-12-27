@@ -14,6 +14,7 @@
 	/** The salmon tray at the table's edge. Meals wait here until they get a day. */
 	let {
 		meals,
+		mealsRead = true,
 		draggingMealId,
 		draggedMeal,
 		dropTarget,
@@ -22,6 +23,8 @@
 		onselect
 	}: {
 		meals: Meal[];
+		/** Until then the tray doesn't say that it is empty. */
+		mealsRead?: boolean;
 		draggingMealId?: string;
 		draggedMeal?: Meal | null;
 		dropTarget?: MealDropTarget | null;
@@ -82,7 +85,7 @@
 			{/each}
 			{#if previewIndex >= previewMeals.length}
 				<MealDropSkeleton meal={draggedMeal} layout="ticket" class={ticketClass} />
-			{:else if meals.length === 0}
+			{:else if mealsRead && meals.length === 0}
 				<p class="max-w-[24rem] self-center text-sm leading-snug font-semibold text-pretty">
 					{m.plan_no_day_yet_empty()}
 				</p>

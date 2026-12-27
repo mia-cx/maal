@@ -72,13 +72,4 @@ export type EffectiveTaxonomyPreferences = typeof EffectiveTaxonomyPreferencesSc
 /** The part of the preferences that amounts and temperatures are shown with. */
 export type MeasurePreferences = Omit<EffectiveTaxonomyPreferences, 'foodPreferences'>;
 
-export const emptyTaxonomyPreferences = (locale = 'en-US'): EffectiveTaxonomyPreferences => ({
-	locale,
-	units: {},
-	unitNames: [],
-	unitLabels: {},
-	unitChoices: {},
-	regionalUnits: {},
-	foods: {},
-	foodPreferences: {}
-});
+export { emptyTaxonomyPreferences } from './empty-preferences.js';

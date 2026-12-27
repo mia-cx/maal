@@ -155,6 +155,8 @@ test('links from legal pages to the live pricing section', async ({ page }) => {
 
 test('going back from a policy keeps the homepage language', async ({ page }) => {
 	await page.goto('/nl/');
+	// Before the page runs, the link opens the policy as a new page, which doesn't know the language.
+	await expect(page.locator('.home')).toHaveAttribute('style', /--arrow/);
 	await page.getByRole('link', { name: 'Privacybeleid' }).click();
 	await expect(page).toHaveURL(/\/legal\/privacy$/);
 	await page.getByRole('link', { name: 'Back home' }).click();
@@ -188,6 +190,9 @@ test('serves localized landing pages and reciprocal search metadata without Java
 	const page = await context.newPage();
 	await page.goto('/');
 	await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+	// The server draws the sections one by one. A shared ID gives a list another list's name.
+	const ids = await page.locator('[id]').evaluateAll((nodes) => nodes.map(({ id }) => id));
+	expect(ids.filter((id, index) => ids.indexOf(id) !== index)).toEqual([]);
 	await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://maal.is/');
 	await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
 		'content',

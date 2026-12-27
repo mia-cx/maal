@@ -44,6 +44,7 @@ const expectedTableNames = [
 	'meal_nutrition_facts',
 	'meals',
 	'pictures',
+	'public_prices',
 	'recipe_appliance_requirements',
 	'recipe_classifications',
 	'recipe_ingredients',

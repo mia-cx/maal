@@ -2,49 +2,26 @@ import { writable } from 'svelte/store';
 
 import type { MaalDatabase } from '$lib/client/local/database.js';
 import { createTaxonomyPreferencesLiveQuery } from '$lib/client/taxonomy/live.js';
-import { loadEffectiveTaxonomyPreferences } from '$lib/client/taxonomy/effective-preferences.js';
-import {
-	emptyTaxonomyPreferences,
-	type EffectiveTaxonomyPreferences
-} from '$lib/taxonomy/preferences.js';
+import { emptyTaxonomyPreferences } from '$lib/taxonomy/empty-preferences.js';
+import type { EffectiveTaxonomyPreferences } from '$lib/taxonomy/preferences.js';
 
-export const taxonomyPreferencesStore = writable<EffectiveTaxonomyPreferences>(
-	emptyTaxonomyPreferences()
-);
-
-export const hydrateTaxonomyPreferences = (
-	preferences: EffectiveTaxonomyPreferences | null | undefined
-): void => {
-	taxonomyPreferencesStore.set(preferences ?? emptyTaxonomyPreferences());
-};
-
-let activeBinding:
-	| {
-			database: MaalDatabase;
-			params: { workosUserId: string; householdId: string; locale: string };
-	  }
-	| undefined;
+/** Null until they are read, so that no amount first shows in the recipe's unit and then jumps. */
+export const taxonomyPreferencesStore = writable<EffectiveTaxonomyPreferences | null>(null);
 
 export const bindTaxonomyPreferences = (
 	database: MaalDatabase,
 	params: { workosUserId: string; householdId: string; locale: string }
 ): (() => void) => {
-	activeBinding = { database, params };
-	const unsubscribe = createTaxonomyPreferencesLiveQuery(database, params).subscribe(
-		taxonomyPreferencesStore.set
+	taxonomyPreferencesStore.set(null);
+	const query = createTaxonomyPreferencesLiveQuery(database, params, () =>
+		// Unless they were read before, amounts now show in the recipe's own units.
+		taxonomyPreferencesStore.update((known) => known ?? emptyTaxonomyPreferences(params.locale))
 	);
-	return () => {
-		unsubscribe();
-		if (activeBinding?.database === database) activeBinding = undefined;
-	};
-};
-
-export const refreshTaxonomyPreferences = async (): Promise<EffectiveTaxonomyPreferences> => {
-	if (!activeBinding) return emptyTaxonomyPreferences();
-	const preferences = await loadEffectiveTaxonomyPreferences(
-		activeBinding.database,
-		activeBinding.params
-	);
-	hydrateTaxonomyPreferences(preferences);
-	return preferences;
+	// The query answers once at once, with a value that stands for "not read yet".
+	let wasRead = false;
+	const unsubscribe = query.subscribe((preferences) => {
+		if (wasRead) taxonomyPreferencesStore.set(preferences);
+		wasRead = true;
+	});
+	return unsubscribe;
 };

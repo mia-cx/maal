@@ -1,3 +1,8 @@
+import { afterFirstScreen } from '$lib/first-screen.js';
+
+// Part of the first download, although it starts later: without a connection by then, sync would
+// stay off until a reload.
+import { startBackgroundWork } from './background.js';
 import { refreshBillingOnLoad } from './billing.js';
 import {
 	clearBrowserDatabasePromises,
@@ -6,16 +11,11 @@ import {
 	markBrowserRecoveryRequired
 } from './local/browser.js';
 import { readRecoveryState } from './local/recovery.js';
-import { startPictureSync } from './pictures/sync.js';
 import { followProfileLanguage } from './profile-language.js';
-import { linkRecipeFoods } from './recipes/food-links.js';
-import { startForegroundRecipeRetention } from './recipes/retention.js';
-import { attachWaitingPhotos } from './recipes/save-with-picture.js';
-import { startDeviceSync } from './sync/device-coordinator.js';
 
 /**
- * Opens this device's data and starts its background work, or sends a damaged device to recovery.
- * A `personal` page also shows the active profile's language.
+ * Opens this device's data, or sends a damaged device to recovery. The background work starts once
+ * the first screen is there. A `personal` page also shows the active profile's language.
  */
 export const startPlanner = async ({ personal }: { personal: boolean }): Promise<void> => {
 	if (isBrowserRecoveryRequired()) {
@@ -31,12 +31,15 @@ export const startPlanner = async ({ personal }: { personal: boolean }): Promise
 			throw new TypeError('Local recovery is required.');
 		}
 		if (personal) await followProfileLanguage(database);
-		startForegroundRecipeRetention(database);
-		void linkRecipeFoods(database);
-		void attachWaitingPhotos(database);
-		void refreshBillingOnLoad(database, new URL(window.location.href));
-		startDeviceSync(database);
-		startPictureSync(database);
+		// Read now, because the app may change the address before the rest starts.
+		const url = new URL(window.location.href);
+		// Someone who comes back from Stripe paid for the household that is open now, and may switch.
+		const paid = url.searchParams.has('billing');
+		if (paid) void refreshBillingOnLoad(database, url);
+		void afterFirstScreen().then(() => {
+			if (!paid) void refreshBillingOnLoad(database, url);
+			startBackgroundWork(database);
+		});
 	} catch {
 		clearBrowserDatabasePromises();
 		markBrowserRecoveryRequired();
