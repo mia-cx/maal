@@ -680,10 +680,10 @@ const profileAttribution = ({
 
 /**
  * Decodes the recipes, versions, meals, and check-ins of `source`, without the damaged ones, so those
- * cannot stop an export. A recipe-following meal that would go out as a copy goes too when a damaged version or
- * check-in may decide its version: the copy would keep the wrong recipe for good. `leftOut` counts
- * the records `exporterId` could have exported, including the check-ins of the meals left out. A
- * record too damaged to say whose it is counts as theirs.
+ * cannot stop an export. A recipe-following meal that would go out as a copy goes too when a damaged
+ * version or check-in may decide its version: the copy would keep the wrong recipe for good. `leftOut`
+ * counts the records `exporterId` could have exported, including the check-ins of the meals left out.
+ * A record too damaged to say whose it is counts as theirs.
  */
 const withoutDamagedContent = async (
 	source: StoredSource,
