@@ -4,6 +4,9 @@ import { getBrowserDatabase } from '$lib/client/local/browser.js';
 import { catalogReady } from '$lib/client/local/database.js';
 import { startPlanner } from '$lib/client/start.js';
 
+// The first screen never comes, so whatever waits for it never starts, also not after the test.
+vi.mock('$lib/first-screen.js', () => ({ afterFirstScreen: () => new Promise(() => {}) }));
+
 const address = window.location.href;
 
 afterEach(async () => {
@@ -37,9 +40,8 @@ test('someone back from Stripe gets the plan of the household they paid for, bef
 	url.searchParams.set('billing', 'returned');
 	window.history.replaceState(null, '', url);
 
-	// Nothing here says that the first screen is there, so whatever waits for it is seconds away.
 	await startPlanner({ personal: false });
-	await expect.poll(() => asked, { timeout: 4_000 }).not.toEqual([]);
+	await expect.poll(() => asked).not.toEqual([]);
 	await openHousehold('org_other');
 
 	expect(asked).toEqual([expect.stringContaining('householdId=org_paid')]);
