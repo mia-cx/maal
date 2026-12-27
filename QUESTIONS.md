@@ -2,7 +2,16 @@
 
 Each one is removed when it is answered.
 
-## 1. Pantry, groceries, stores and prices
+## 1. May I run the full signed-in test on staging?
+
+It makes its own test accounts, households and test subscriptions on staging, in the WorkOS staging project and in Stripe
+test mode. It checks billing, sync and MCP with them and removes only what it made. No real money, and your own staging
+account stays as it is. It last ran on 19 November. I run it once the
+[updated version](https://github.com/mia-cx/maal/issues/324) is ready.
+
+Answer "yes" or "no".
+
+## 2. Pantry, groceries, stores and prices
 
 The plan is in the [planning map](https://github.com/mia-cx/maal/issues/206). Say yes or no to each:
 
