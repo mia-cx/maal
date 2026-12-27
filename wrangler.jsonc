@@ -13,7 +13,7 @@
 	"triggers": { "crons": ["17 3 * * *"] },
 	"observability": {
 		"enabled": true,
-		"logs": { "head_sampling_rate": 1 },
+		"logs": { "head_sampling_rate": 1, "invocation_logs": false },
 		"traces": { "enabled": true, "head_sampling_rate": 0.01 }
 	},
 	"d1_databases": [

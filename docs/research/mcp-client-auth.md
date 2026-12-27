@@ -48,6 +48,8 @@ Details that decide whether a client works:
 
 - **Claude** uses a metadata document only when the server also lists `none` as a way to authenticate. It
   requires `resource` to equal the address the person typed, and waits 10 seconds for an answer.
+- **Claude** lets the person choose the header for a key: `Authorization` with or without `Bearer`, `x-api-key`,
+  `api-key`, `x-api-token`, `x-auth-token`, or a name they type. So Maal knows a key by its form, in any header.
 - **Claude Code and Codex** pick a random port, so the port of an address on the person's own computer can't be
   part of the comparison.
 - **ChatGPT and Codex** use their stable return address only when the server sends `iss` and says so in its
