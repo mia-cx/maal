@@ -88,9 +88,11 @@ const fewerFiles = {
 		},
 		// The homepage shows amounts too, and it can't need the database.
 		{ name: 'amounts', test: [/src\/lib\/recipes\/ingredient-display\.ts$/] },
-		{ name: 'data', test: [/src\/lib\/client\/start\.ts$/, /taxonomy\/seed\/units\.ts$/] },
+		// `shipped.ts` reads the food names from the device. It is here, or it would bring all of them.
+		{ name: 'data', test: [/src\/lib\/client\/start\.ts$/, /taxonomy\/seed\/shipped\.ts$/] },
+		{ name: 'units', test: [/taxonomy\/seed\/units\.ts$/] },
 		// Only for the first visit, which stores them on the device.
-		{ name: 'foods', test: [/taxonomy\/global-seed\.ts$/, /taxonomy\/seed\/foods/] },
+		{ name: 'foods', test: [/taxonomy\/(?:global-seed|seed\/rows|seed\/foods[^/]*)\.ts$/] },
 		// Before the app, which shares some of it, so that someone new doesn't wait for the whole app.
 		{ name: 'onboarding', test: [/src\/routes\/onboarding\/\+page\.svelte$/] },
 		{ name: 'app', test: [/src\/routes\/\(app\)\/\+layout\.svelte$/] },
