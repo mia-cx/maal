@@ -1,5 +1,4 @@
 import { liveQuery } from 'dexie';
-import { Either, Schema } from 'effect';
 
 import type { MaalDatabase } from '$lib/client/local/database.js';
 import { listHouseholdsForProfile } from '$lib/client/local/households.js';
@@ -10,12 +9,7 @@ import {
 } from '$lib/client/local/profiles.js';
 import { readHouseholdMeals, type UnreadableMealRecords } from '$lib/client/meals/queries.js';
 import { ownCookTimes } from '$lib/domain/meals/own-cook-time.js';
-import {
-	MealVerdictSchema,
-	type MealAggregate,
-	type MealCheckIn,
-	type MealVerdict
-} from '$lib/domain/meals/schema.js';
+import type { MealAggregate, MealCheckIn, MealVerdict } from '$lib/domain/meals/schema.js';
 import { emptyRecipeStats, type RecipeMenuStats } from '$lib/menu/recipe-defaults.js';
 
 const reviewCounter = {
@@ -121,16 +115,7 @@ export const liveRecipeStatistics = (database: MaalDatabase) =>
 	liveQuery(async () => readRecipeStatistics(database));
 
 /** What a card shows and what its place in the menu follows from. No review notes, which are personal. */
-const RememberedNumbersSchema = Schema.Record({
-	key: Schema.String,
-	value: Schema.Struct({
-		timesCooked: Schema.Number,
-		plannedCount: Schema.Number,
-		lastCookedAt: Schema.optional(Schema.String),
-		ownCookTimeMinutes: Schema.optional(Schema.Number),
-		latestVerdict: Schema.optional(MealVerdictSchema)
-	})
-});
+type RememberedNumbers = Readonly<Record<string, Omit<RecipeMenuStats, 'reviewSummary'>>>;
 
 /**
  * The numbers of the last visit, for the first draw of the menu: counting years of meals takes a slow
@@ -139,18 +124,32 @@ const RememberedNumbersSchema = Schema.Record({
 export const recallRecipeStatistics = async (
 	database: MaalDatabase
 ): Promise<RecipeStatistics | null> => {
-	const scope = await readScope(database);
-	if (!scope) return null;
-	const key = recipeNumbersKey(scope.profileId, scope.householdId);
-	const numbers = Schema.decodeUnknownEither(RememberedNumbersSchema)(
-		(await database.uiState.get(key))?.value
+	// These tables are small. Reading them together is one wait, and it has to end before the recipes.
+	const [entries, profiles, memberships] = await Promise.all([
+		database.uiState.toArray(),
+		database.profiles.toArray(),
+		database.memberships.toArray()
+	]);
+	const state = new Map(entries.map(({ key, value }) => [key, value]));
+	const profile = profiles.find(({ profileId }) => profileId === state.get('activeProfileId'));
+	if (!profile) return null;
+	const { profileId, workosUserId } = profile;
+	const membership = memberships.find(
+		({ householdId, workosUserId: member, status }) =>
+			member === workosUserId &&
+			status !== 'revoked' &&
+			householdId === state.get(activeHouseholdKey(profileId))
 	);
-	if (Either.isLeft(numbers)) return null;
+	if (!membership) return null;
+	const { householdId } = membership;
+	const numbers = state.get(recipeNumbersKey(profileId, householdId)) as
+		RememberedNumbers | undefined;
+	if (!numbers) return null;
 	return {
 		...noRecipeStatistics,
-		scope,
+		scope: { profileId, householdId },
 		byRecipeId: new Map(
-			Object.entries(numbers.right).map(([id, remembered]) => [
+			Object.entries(numbers).map(([id, remembered]) => [
 				id,
 				{ ...emptyRecipeStats(), ...remembered }
 			])
@@ -166,7 +165,7 @@ export const rememberRecipeStatistics = async (
 	if (!scope) return;
 	const { profileId, householdId } = scope;
 	const { profiles, households, uiState } = database;
-	const value = Object.fromEntries(
+	const value: RememberedNumbers = Object.fromEntries(
 		[...byRecipeId].map(([id, { reviewSummary, ...numbers }]) => {
 			void reviewSummary;
 			return [id, numbers];
