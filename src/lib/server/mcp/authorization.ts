@@ -4,6 +4,11 @@ import type { LiveWorkOSMembership } from '$lib/server/auth-slots/adapter.js';
 import { authSlotAdapterFor } from '$lib/server/auth-slots/index.js';
 import { expandWorkOSPermissions } from '$lib/domain/household/permissions.js';
 import { householdEnablesRemoteService } from '$lib/server/billing/entitlement.js';
+import {
+	endAbsentMemberships,
+	readStoredMemberships,
+	type StoredMembership
+} from '$lib/server/household-administration/memberships.js';
 import { reportError } from '$lib/server/observability/report-error.js';
 
 import {
@@ -153,11 +158,18 @@ const membershipProviderFor = (environment: Env): LiveMembershipProvider => ({
 	listActiveMemberships: (userId) => authSlotAdapterFor(environment).listActiveMemberships(userId)
 });
 
+/**
+ * Decides who an agent works for and which households it reaches. When `shares` says that what the
+ * request writes can also reach the person's other households, a membership that WorkOS no longer
+ * lists ends first, as in a sync push (spec §4.3). When WorkOS doesn't answer, nothing ends.
+ */
 export const authorizeMcpRequest = async (input: {
 	request: Request;
 	environment: Env;
 	now?: string;
 	membershipProvider?: LiveMembershipProvider;
+	/** Asked only once the key is good. */
+	shares?: () => Promise<boolean>;
 }): Promise<McpPrincipal> => {
 	const credential = bearerCredential(input.request);
 	const now = input.now ?? new Date().toISOString();
@@ -186,6 +198,16 @@ export const authorizeMcpRequest = async (input: {
 	}
 	if (deletion) throw new McpAuthorizationError({ code: ACCOUNT_DELETION_PENDING });
 
+	const database = input.environment.DB;
+	const workosUserId = key.ownerUserId;
+	let stored: readonly StoredMembership[];
+	try {
+		stored = (await input.shares?.())
+			? await readStoredMemberships(database, { workosUserId })
+			: [];
+	} catch {
+		throw new McpAuthorizationUnavailable({ code: 'd1_unavailable' });
+	}
 	let liveMemberships: readonly LiveWorkOSMembership[];
 	try {
 		liveMemberships = await (
@@ -197,9 +219,15 @@ export const authorizeMcpRequest = async (input: {
 
 	let households: readonly McpEffectiveHousehold[];
 	try {
+		await endAbsentMemberships(
+			database,
+			stored,
+			liveMemberships.map(({ householdId }) => ({ householdId, workosUserId })),
+			now
+		);
 		households = await mcpHouseholds({
-			database: input.environment.DB,
-			ownerUserId: key.ownerUserId,
+			database,
+			ownerUserId: workosUserId,
 			liveMemberships,
 			now
 		});

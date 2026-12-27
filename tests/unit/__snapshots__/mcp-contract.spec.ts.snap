@@ -1467,10 +1467,24 @@ exports[`public MCP contract > snapshots every advertised Effect-derived JSON Sc
       "additionalProperties": false,
       "properties": {
         "cookTime": {
-          "type": "number",
+          "anyOf": [
+            {
+              "type": "number",
+            },
+            {
+              "type": "null",
+            },
+          ],
         },
         "cookTimeMinutes": {
-          "type": "number",
+          "anyOf": [
+            {
+              "type": "number",
+            },
+            {
+              "type": "null",
+            },
+          ],
         },
         "cooked": {
           "type": "boolean",
@@ -1482,7 +1496,14 @@ exports[`public MCP contract > snapshots every advertised Effect-derived JSON Sc
           "type": "string",
         },
         "reason": {
-          "type": "string",
+          "anyOf": [
+            {
+              "type": "string",
+            },
+            {
+              "type": "null",
+            },
+          ],
         },
         "verdict": {
           "enum": [

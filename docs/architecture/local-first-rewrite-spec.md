@@ -188,7 +188,7 @@ units, whatever their role there. Without a plan or grant, nothing syncs.
   `revision`. The Worker reads the stored ones before it asks WorkOS, and leaves alone what changed since. An
   answer with a new membership ID means that the person left and joined again, so the stored membership ends
   first, with its copies. Someone can also be removed outside Maal, in WorkOS itself. Before the Worker takes a
-  sync push or backfill, it ends every stored membership of that person that a complete WorkOS answer leaves
+  sync push or backfill, or runs an MCP tool that writes, it ends every stored membership of that person that a complete WorkOS answer leaves
   out, so nothing they send reaches that household. When WorkOS doesn't answer, the request fails and nothing
   ends.
   The device follows the same rule when it refreshes a profile in the background: a household, plan, grant, or

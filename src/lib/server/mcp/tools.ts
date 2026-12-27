@@ -510,15 +510,15 @@ export const tools: readonly ToolDefinition[] = [
 	{
 		name: 'create_meal_check_in',
 		description:
-			'Create or update the key owner’s personal check-in for a meal. Use after a meal is cooked or skipped to record repeat/neutral/avoid feedback, optional reason, cooked status, and cookTime when the key owner was the planned cook.',
+			'Create or update the key owner’s personal check-in for a meal. Use after a meal is cooked or skipped to record repeat/neutral/avoid feedback, optional reason, cooked status, and cookTimeMinutes when the key owner was the planned cook. An update keeps the reason and time you omit; set one to null to clear it.',
 		inputSchema: Schema.Struct({
 			...optionalHouseholdInput,
 			mealId: Schema.String,
 			verdict: Schema.Literal('repeat', 'neutral', 'avoid'),
 			cooked: Schema.optional(Schema.Boolean),
-			cookTime: Schema.optional(Schema.Number),
-			cookTimeMinutes: Schema.optional(Schema.Number),
-			reason: Schema.optional(Schema.String)
+			cookTime: Schema.optional(Schema.NullOr(Schema.Number)),
+			cookTimeMinutes: Schema.optional(Schema.NullOr(Schema.Number)),
+			reason: Schema.optional(Schema.NullOr(Schema.String))
 		}),
 		annotations: { readOnlyHint: false },
 		handler: async (context, args) => {
@@ -533,10 +533,11 @@ export const tools: readonly ToolDefinition[] = [
 			const cooked = args.cooked !== false;
 			// Only the planned cook can report how long cooking took, as in the check-in dialog.
 			const reportsCookTime = cooked && meal.plannedCookUserId === context.principal.ownerUserId;
-			const rawCookTime = args.cookTimeMinutes ?? args.cookTime;
-			// What a second check-in leaves out keeps what the person said before.
+			const given = args.cookTimeMinutes === undefined ? args.cookTime : args.cookTimeMinutes;
+			// What a second check-in leaves out keeps what the person said before. Null clears it.
+			const rawCookTime = given === undefined ? existing?.cookTimeMinutes : given;
 			const cookTime = reportsCookTime
-				? (optionalNumber(rawCookTime, 'cookTimeMinutes') ?? existing?.cookTimeMinutes ?? null)
+				? (optionalNumber(rawCookTime, 'cookTimeMinutes') ?? null)
 				: null;
 			const reason = args.reason === undefined ? (existing?.reason ?? null) : text(args.reason);
 			const checkIn = await context.domain.writeMealCheckIn({

@@ -593,16 +593,23 @@ describe('MCP tool parity with the prototype', () => {
 		expect(result.checkIn.cookTimeMinutes).toBe(40);
 	});
 
-	test('a recipe rename leaves the ingredients and steps to whoever changed them last', async () => {
+	test('a recipe change writes only what it touches, and new ingredients renew the search words', async () => {
 		const domain = new SpyDomain();
-		await runTool(domain, 'update_user_recipe', {
-			recipeId: existingRecipe.id,
-			patch: { title: 'Renamed soup' }
-		});
-		expect(domain.recipeWrites.map(({ conflictGroups }) => conflictGroups)).toEqual([['header']]);
+		const change = (patch: object) =>
+			runTool(domain, 'update_user_recipe', { recipeId: existingRecipe.id, patch });
+		await change({ title: 'Renamed soup' });
+		await change({ instructions: ['Roast.'] });
+		await change({ ingredients: ['1 leek'] });
+		expect(domain.recipeWrites.map(({ conflictGroups }) => conflictGroups)).toEqual([
+			['header'],
+			['instructions'],
+			// The search words are stored with the header.
+			['header', 'ingredients']
+		]);
+		expect(domain.recipe.searchTokens).toContain('leek');
 	});
 
-	test('a second check-in keeps the reason and time it does not mention', async () => {
+	test('a second check-in keeps the reason and time it does not mention, and null clears them', async () => {
 		const domain = new SpyDomain();
 		domain.meal = { ...existingMeal, plannedCookUserId: ownerUserId };
 		const checkIn = (args: object) =>
@@ -614,6 +621,8 @@ describe('MCP tool parity with the prototype', () => {
 			reason: 'Too salty',
 			cookTimeMinutes: 40
 		});
+		await checkIn({ verdict: 'avoid', reason: null, cookTimeMinutes: null });
+		expect(domain.checkIn).toMatchObject({ reason: null, cookTimeMinutes: null });
 	});
 
 	test('create_household_meals reports each item with its real reason and title', async () => {

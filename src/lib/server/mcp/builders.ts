@@ -161,14 +161,17 @@ const candidateFromAggregate = (recipe: RecipeAggregate): RecipeImportedCandidat
 	nutritionFacts: recipe.nutritionFacts
 });
 
-/** Lists the conflict groups a recipe patch touches, so a newer edit of the others is kept. */
-export const recipePatchConflictGroups = (patch: Record<string, unknown>): string[] => [
-	...new Set(
-		Object.keys(patch)
-			.filter((field) => patch[field] !== undefined)
-			.map((field) => (field === 'ingredients' || field === 'instructions' ? field : 'header'))
-	)
-];
+/**
+ * Lists the conflict groups a recipe patch touches, so it writes nothing else. The words a search
+ * finds the recipe by come from the ingredients too, and they are stored with the header.
+ */
+export const recipePatchConflictGroups = (patch: Record<string, unknown>): string[] => {
+	const fields = Object.keys(patch).filter((field) => patch[field] !== undefined);
+	return [
+		...(fields.some((field) => field !== 'instructions') ? ['header'] : []),
+		...['ingredients', 'instructions'].filter((group) => fields.includes(group))
+	];
+};
 
 export const patchRecipe = (
 	recipe: RecipeAggregate,
