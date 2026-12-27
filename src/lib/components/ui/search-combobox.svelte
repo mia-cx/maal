@@ -76,7 +76,10 @@
 		class?: string;
 	} = $props();
 
+	const listId = $props.id();
+	let field = $state<HTMLElement | null>(null);
 	let open = $state(false);
+	let wasOpened = $state(false);
 	let search = $state('');
 	let input = $state<HTMLInputElement | null>(null);
 	/** The first letters were typed on the field itself, so the text is not a value to replace. */
@@ -126,6 +129,7 @@
 	const start = (text: string) => {
 		search = text;
 		open = true;
+		wasOpened = true;
 	};
 	const pick = (option: SearchComboboxOption) => {
 		// Keeps what the text says about the food: ", sifted".
@@ -141,101 +145,103 @@
 		if (freeText && !step && search.trim() !== value) set(search.trim());
 		onclose?.();
 	};
+	const toggle = (next: boolean) => {
+		startedTyping = false;
+		if (next) start(freeText ? value : '');
+		else dismiss();
+	};
 </script>
 
 {#if name}
 	<input type="hidden" {name} {value} />
 {/if}
 
-<Popover.Root
-	bind:open={
-		() => open,
-		(next) => {
-			startedTyping = false;
-			if (next) start(freeText ? value : '');
-			else dismiss();
-		}
-	}
+<Button
+	bind:ref={field}
+	type="button"
+	variant="secondary"
+	{disabled}
+	aria-label={label && (value ? `${label}: ${displayValue}` : label)}
+	aria-haspopup="dialog"
+	aria-expanded={open}
+	aria-controls={open ? listId : undefined}
+	class={cn(
+		'w-full min-w-0 justify-between px-[min(1rem,4.5vw)] text-left text-base leading-tight font-normal',
+		className
+	)}
+	onclick={() => toggle(!open)}
+	onkeydown={(event: KeyboardEvent) => {
+		if (event.key.length !== 1 || event.ctrlKey || event.metaKey || event.altKey) return;
+		// A space opens the closed field, like any button.
+		if (!open && (!freeText || event.key === ' ')) return;
+		event.preventDefault();
+		// A fast typist gets here before the focus moves to the search field.
+		start(open && startedTyping ? search + event.key : event.key);
+		startedTyping = true;
+	}}
 >
-	<Popover.Trigger>
-		{#snippet child({ props })}
-			<Button
-				{...props}
-				type="button"
-				variant="secondary"
-				{disabled}
-				aria-label={label && (value ? `${label}: ${displayValue}` : label)}
-				class={cn(
-					'w-full min-w-0 justify-between px-[min(1rem,4.5vw)] text-left text-base leading-tight font-normal',
-					className
-				)}
-				onkeydown={(event: KeyboardEvent) => {
-					if (event.key.length !== 1 || event.ctrlKey || event.metaKey || event.altKey) return;
-					// A space opens the closed field, like any button.
-					if (!open && (!freeText || event.key === ' ')) return;
-					event.preventDefault();
-					// A fast typist gets here before the focus moves to the search field.
-					start(open && startedTyping ? search + event.key : event.key);
-					startedTyping = true;
-				}}
-			>
-				<span class={cn('min-w-0', !value && 'text-muted-foreground')}>{displayValue}</span>
-				<!-- A field for text looks like the ones beside it. -->
-				{#if !freeText}<ChevronDownIcon class="text-muted-foreground" />{/if}
-			</Button>
-		{/snippet}
-	</Popover.Trigger>
-	<Popover.Content
-		align="start"
-		class="w-[var(--bits-popover-anchor-width)] min-w-[min(18rem,calc(100vw-1rem))] gap-0 p-0"
-		onOpenAutoFocus={(event) => {
-			event.preventDefault();
-			input?.focus();
-			if (!startedTyping) input?.select();
-			// The list gets its height a moment after it opens. Then the current option can come into view.
-			requestAnimationFrame(() =>
-				input
-					?.closest('[data-slot="command"]')
-					?.querySelector('[aria-selected="true"]')
-					?.scrollIntoView({ block: 'nearest' })
-			);
-		}}
-	>
-		{#if step}
-			{@render step(() => (open = false))}
-		{:else}
-			<Command.Root value={freeText ? undefined : value} shouldFilter={false} loop>
-				<Command.Input
-					bind:ref={input}
-					bind:value={search}
-					placeholder={searchPlaceholder}
-					aria-label={searchPlaceholder}
-					onkeydown={(event: KeyboardEvent) => {
-						if (event.key !== 'Enter' || !freeText || shown.length > 0 || canAdd) return;
-						event.preventDefault();
-						dismiss();
-					}}
-				/>
-				{#if shown.length === 0 && !canAdd}
-					<p class="px-4 py-5 text-center text-sm text-muted-foreground" role="status">
-						{emptyText}
-					</p>
-				{:else}
-					<Command.List>
-						{#each shown as option (option.value)}
-							<Command.Item value={option.value} onSelect={() => pick(option)}>
-								<span class="min-w-0 wrap-anywhere">{labelOf(option)}</span>
-							</Command.Item>
-						{/each}
-						{#if canAdd}
-							<Command.Item value={`add ${typedName}`} onSelect={() => void add()}>
-								<span class="min-w-0 wrap-anywhere">{addLabel?.(typedName) ?? typedName}</span>
-							</Command.Item>
-						{/if}
-					</Command.List>
-				{/if}
-			</Command.Root>
-			{#if canAdd}{@render addOptions?.()}{/if}
-		{/if}
-	</Popover.Content>
-</Popover.Root>
+	<span class={cn('min-w-0', !value && 'text-muted-foreground')}>{displayValue}</span>
+	<!-- A field for text looks like the ones beside it. -->
+	{#if !freeText}<ChevronDownIcon class="text-muted-foreground" />{/if}
+</Button>
+
+<!-- A recipe has dozens of these fields, and setting up a popover for each made the editor slow to open. -->
+{#if wasOpened}
+	<Popover.Root bind:open={() => open, toggle}>
+		<Popover.Content
+			id={listId}
+			customAnchor={field}
+			align="start"
+			class="w-[var(--bits-popover-anchor-width)] min-w-[min(18rem,calc(100vw-1rem))] gap-0 p-0"
+			onOpenAutoFocus={(event) => {
+				event.preventDefault();
+				input?.focus();
+				if (!startedTyping) input?.select();
+				// The list gets its height a moment after it opens. Then the current option can come into view.
+				requestAnimationFrame(() =>
+					input
+						?.closest('[data-slot="command"]')
+						?.querySelector('[aria-selected="true"]')
+						?.scrollIntoView({ block: 'nearest' })
+				);
+			}}
+		>
+			{#if step}
+				{@render step(() => (open = false))}
+			{:else}
+				<Command.Root value={freeText ? undefined : value} shouldFilter={false} loop>
+					<Command.Input
+						bind:ref={input}
+						bind:value={search}
+						placeholder={searchPlaceholder}
+						aria-label={searchPlaceholder}
+						onkeydown={(event: KeyboardEvent) => {
+							if (event.key !== 'Enter' || !freeText || shown.length > 0 || canAdd) return;
+							event.preventDefault();
+							dismiss();
+						}}
+					/>
+					{#if shown.length === 0 && !canAdd}
+						<p class="px-4 py-5 text-center text-sm text-muted-foreground" role="status">
+							{emptyText}
+						</p>
+					{:else}
+						<Command.List>
+							{#each shown as option (option.value)}
+								<Command.Item value={option.value} onSelect={() => pick(option)}>
+									<span class="min-w-0 wrap-anywhere">{labelOf(option)}</span>
+								</Command.Item>
+							{/each}
+							{#if canAdd}
+								<Command.Item value={`add ${typedName}`} onSelect={() => void add()}>
+									<span class="min-w-0 wrap-anywhere">{addLabel?.(typedName) ?? typedName}</span>
+								</Command.Item>
+							{/if}
+						</Command.List>
+					{/if}
+				</Command.Root>
+				{#if canAdd}{@render addOptions?.()}{/if}
+			{/if}
+		</Popover.Content>
+	</Popover.Root>
+{/if}

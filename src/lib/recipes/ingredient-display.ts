@@ -10,8 +10,8 @@ import {
 } from '$lib/taxonomy/measures.js';
 import type { MeasurePreferences } from '$lib/taxonomy/preferences.js';
 import {
-	createMeasureReader,
 	ingredientUnitNames,
+	measureReaderFor,
 	recipeLanguage,
 	type MeasureReader
 } from '$lib/taxonomy/reading.js';
@@ -219,6 +219,6 @@ export const displayIngredients = (
 ): string[] => {
 	const names = unitNamesOf(preferences);
 	const text = lines.map(({ originalText }) => originalText);
-	const reader = createMeasureReader(names, recipeLanguage(language, text, names));
+	const reader = measureReaderFor(names, recipeLanguage(language, text, names));
 	return lines.map((line) => displayIngredient(line, { preferences, reader, scale }));
 };

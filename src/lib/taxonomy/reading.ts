@@ -173,6 +173,20 @@ export const createMeasureReader = (
 	return { language, unitFor, amountFor, measureAt };
 };
 
+const readersByLanguage = new WeakMap<readonly NameRow[], Map<string | null, MeasureReader>>();
+
+/** `createMeasureReader`, kept for the next recipe in this language: it indexes every unit name. */
+export const measureReaderFor = (
+	unitNames: readonly NameRow[],
+	language: string | null
+): MeasureReader => {
+	const readers = readersByLanguage.get(unitNames) ?? new Map<string | null, MeasureReader>();
+	readersByLanguage.set(unitNames, readers);
+	const reader = readers.get(language) ?? createMeasureReader(unitNames, language);
+	readers.set(language, reader);
+	return reader;
+};
+
 /** Unit names an ingredient can use. Without this, the "c" of "2 c flour" could be Celsius. */
 export const ingredientUnitNames = (
 	names: readonly NameRow[],
