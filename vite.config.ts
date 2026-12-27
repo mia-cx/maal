@@ -79,8 +79,9 @@ const fewerFiles = {
 				/@sveltejs\/kit\/src\/exports\/index\.js$/,
 				/@lucide\/svelte\/dist\/(?:Icon\.svelte|utils\/)/,
 				/src\/lib\/next-task\.ts$/,
-				// The week, which the homepage shows too. Its styles only reach that page from here.
-				/dashboard\/(?:multi-day-column|meal-pool|meal-drag-overlay|meal-check-in-form)\.svelte$/,
+				// The week and the month, which the homepage shows too. Styles in a later group never reach it.
+				/dashboard\/(?:multi-day-column|month-day-cell|meal-pool|meal-drag-overlay)\.svelte$/,
+				/dashboard\/meal-check-in-form\.svelte$/,
 				/dashboard\/(?:meal-drag\.svelte|schedule-dnd|schedule-ordering)\.ts$/,
 				/src\/lib\/taxonomy\/empty-preferences\.ts$/
 			]

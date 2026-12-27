@@ -5,9 +5,10 @@ const still = { still: true };
 export const demoBoard = section(() => import('./demo-board.svelte'));
 export const checkInScene = section(() => import('./check-in-scene.svelte'));
 export const servingsScene = section(() => import('./servings-scene.svelte'));
+/** Nothing to press here either, but its plates centre their letters once the font is there. */
+export const zoomOut = section(() => import('./zoom-out.svelte'));
 export const crookedWeek = section(() => import('./crooked-week.svelte'), still);
 export const timerScene = section(() => import('./timer-scene.svelte'), still);
-export const zoomOut = section(() => import('./zoom-out.svelte'), still);
 export const agentScene = section(() => import('./agent-scene.svelte'), still);
 export const closingScene = section(() => import('./closing-scene.svelte'), still);
 

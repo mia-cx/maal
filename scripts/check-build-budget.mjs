@@ -84,11 +84,40 @@ const assertNoPageWideHasSelectors = async () => {
 	console.log(`No page-wide :has() selectors in ${styles.length} stylesheets.`);
 };
 
+/** The groups in `vite.config.ts` that hold the planner's code. */
+const plannerGroups = new Set(['data', 'app', 'plan']);
+
+/**
+ * A section of the homepage that shares code with the planner must share it from the group for every
+ * page. SvelteKit doesn't link the styles of the other groups there, so it would look different.
+ */
+const assertHomepageStandsAlone = (manifest) => {
+	const chunks = Object.values(manifest);
+	const plannerFiles = new Map(
+		chunks.filter(({ name }) => plannerGroups.has(name)).map(({ name, file }) => [file, name])
+	);
+	const sections = chunks.filter(({ src }) =>
+		src?.startsWith('src/lib/components/marketing/home/')
+	);
+	for (const { name, src } of sections) {
+		for (const file of collectStaticJavaScriptFiles(manifest, [name])) {
+			const group = plannerFiles.get(file);
+			if (group) {
+				throw new Error(
+					`${src} needs code from the "${group}" group. Move what they share to "every-page" in vite.config.ts.`
+				);
+			}
+		}
+	}
+	console.log(`No planner code in ${sections.length} sections of the homepage.`);
+};
+
 const run = async () => {
 	await assertNoTestProfiles();
 	await assertNoPageWideHasSelectors();
 	const budgets = JSON.parse(await readFile('performance-budgets.json', 'utf8'));
 	const clientManifest = JSON.parse(await readFile(clientManifestPath, 'utf8'));
+	assertHomepageStandsAlone(clientManifest);
 	const { manifest: serverManifest } = await import(pathToFileURL(serverManifestPath).href);
 	const initialPath = budgets.initialSpaPath ?? '/';
 	const pageNodeIds = findPageNodeIds(serverManifest._.routes, initialPath);
