@@ -116,7 +116,15 @@ test('a resting paw still covers the pointer in the header fade', async () => {
 	const capture = () => page.screenshot({ element: paw, save: false });
 	// A mark fully inside the paw must make no difference to the rendered pixels.
 	cursor.style.background = 'linear-gradient(black,black) center / 4px 4px no-repeat';
-	const marked = await capture();
+	// The header is still fading in, and the cat can blink, so wait until two pictures are the same.
+	let marked = await capture();
+	await expect
+		.poll(async () => {
+			const before = marked;
+			marked = await capture();
+			return marked === before;
+		})
+		.toBe(true);
 	cursor.style.background = 'none';
 	expect(await capture()).toBe(marked);
 });
