@@ -1477,19 +1477,21 @@ const isUnchanged = (
 		portableRecordsEqual(now, seen));
 
 /**
- * Whether a local row that `before` was made from is another one in `after`. A row that is new here
- * needs no word: it shows as a match without a choice.
+ * Whether a local row that `before` was made from changed or went away by the time of `after`. A row
+ * that is new here needs no word: it shows as a match without a choice.
  */
 export const changedBetween = async (
+	database: MaalDatabase,
 	before: PortableImportPlan,
 	after: PortableImportPlan
 ): Promise<boolean> => {
 	const pause = pauseInParts();
-	for (const [store, rows] of after.seen) {
+	for (const [store, rows] of before.seen) {
 		for (const [id, row] of rows) {
 			await pause();
-			const old = before.seen.get(store)?.get(id);
-			if (old !== undefined && !isUnchanged(row, old)) return true;
+			// Another choice can lead to a plan that never looked at this row.
+			const now = after.seen.get(store)?.get(id) ?? (await database.table(store).get(id));
+			if (!isUnchanged(now, row)) return true;
 		}
 	}
 	return false;

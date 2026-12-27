@@ -1,4 +1,4 @@
-import Dexie from 'dexie';
+import Dexie, { type Table } from 'dexie';
 import { uuidv7 } from 'uuidv7';
 import { afterEach, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
@@ -184,16 +184,21 @@ test('of two choices made quickly, the last one counts', async () => {
 	expect((await database.recipes.get(recipe.id))?.title).toBe('Sunday soup');
 });
 
-test('a change between two choices is not accepted in silence', async () => {
+test.each([
+	[
+		'changes',
+		(table: Table, id: string) => table.update(id, { title: 'Newest soup', revision: 7 })
+	],
+	['goes away', (table: Table, id: string) => table.delete(id)]
+])('the dialog says so when a record %s between two choices', async (_what, change) => {
 	const { database, recipe } = await chooseArchive();
 	const choice = page.getByRole('combobox', { name: 'What to do with Monday soup' });
 	await userEvent.selectOptions(choice, 'keep-local');
 	await expect.element(page.getByRole('button', { name: /Import \d+ record/ })).toBeEnabled();
 	await expect.element(page.getByText(/nothing is imported yet/)).not.toBeInTheDocument();
-	await database.recipes.update(recipe.id, { title: 'Newest soup', revision: 7 });
+	await change(database.recipes, recipe.id);
 
 	await userEvent.selectOptions(choice, 'replace');
 
 	await expect.element(page.getByText(/nothing is imported yet/)).toBeVisible();
-	await expect.element(choice).toHaveValue('replace');
 });

@@ -119,7 +119,7 @@
 		try {
 			const next = await planPortableImport(database, chosenArchive, profileId, choices);
 			// A choice for one record also plans the others again, with whatever is here by now.
-			const changed = plan !== null && (await changedBetween(plan, next));
+			const changed = plan !== null && (await changedBetween(database, plan, next));
 			if (request !== lastRequest) return;
 			plan = next;
 			planned = choices;
