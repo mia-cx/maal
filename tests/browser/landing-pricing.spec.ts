@@ -1,6 +1,8 @@
 import { expect, test } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 
+import { getBrowserDatabase } from '$lib/client/local/browser.js';
+
 import LandingPage from '../../src/routes/(public)/+page.svelte';
 
 test('shows a signed-out visitor the same prices as search engines, with a way to subscribe', async () => {
@@ -41,4 +43,24 @@ test('shows a signed-out visitor the same prices as search engines, with a way t
 		{ price: 4.5, priceCurrency: 'EUR' },
 		{ price: 45, priceCurrency: 'EUR' }
 	]);
+	// Only the app makes a database.
+	expect(await indexedDB.databases()).toEqual([]);
+});
+
+test('someone who is signed in on this device subscribes without signing in again', async () => {
+	const database = await getBrowserDatabase();
+	try {
+		await database.profiles.put({
+			profileId: 'profile_alice',
+			workosUserId: 'user_alice',
+			authState: 'authenticated'
+		} as never);
+		await database.uiState.put({ key: 'activeProfileId', value: 'profile_alice' });
+		const screen = await render(LandingPage, { data: { prices: [] } });
+		await expect
+			.element(screen.getByRole('link', { name: 'Start subscription' }))
+			.toHaveAttribute('href', '/subscribe');
+	} finally {
+		await database.delete();
+	}
 });

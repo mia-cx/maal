@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { animateCursors } from '$lib/components/marketing/home/cursors';
 	import { resolve } from '$app/paths';
+	import { isSignedInOnThisDevice } from '$lib/client/local/signed-in';
 	import Hero from '$lib/components/marketing/home/hero.svelte';
 	import { sectionsStarted } from '$lib/components/marketing/home/section';
 	import {
@@ -29,16 +30,14 @@
 	let signedIn = $state(false);
 	let carrying = $state(false);
 
-	const readSignedIn = async () => {
-		await sectionsStarted();
-		firstScreenShown();
-		// A new visitor doesn't need the code that reads the database.
-		if ((await indexedDB.databases?.())?.length === 0) return;
-		const { isSignedInOnThisDevice } = await import('$lib/client/local/browser.js');
-		signedIn = await isSignedInOnThisDevice();
-	};
-	// Without local data the subscribe link goes through sign-in, which is right for a new visitor.
-	onMount(() => void readSignedIn().catch(() => {}));
+	onMount(() => {
+		// Without local data the subscribe link goes through sign-in, which is right for a new visitor.
+		isSignedInOnThisDevice().then(
+			(answer) => (signedIn = answer),
+			() => {}
+		);
+		void sectionsStarted().then(firstScreenShown);
+	});
 
 	const locale = getLocale();
 	const alternates = alternatesFor('/');
