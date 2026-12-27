@@ -2,6 +2,10 @@ import { expect, test } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 
 import { getBrowserDatabase } from '$lib/client/local/browser.js';
+import {
+	browserDatabaseEnvironment,
+	getMaalDatabaseName
+} from '$lib/client/local/database-name.js';
 
 import LandingPage from '../../src/routes/(public)/+page.svelte';
 
@@ -44,7 +48,8 @@ test('shows a signed-out visitor the same prices as search engines, with a way t
 		{ price: 45, priceCurrency: 'EUR' }
 	]);
 	// Only the app makes a database.
-	expect(await indexedDB.databases()).toEqual([]);
+	const names = (await indexedDB.databases()).map(({ name }) => name);
+	expect(names).not.toContain(getMaalDatabaseName(browserDatabaseEnvironment()));
 });
 
 test('someone who is signed in on this device subscribes without signing in again', async () => {

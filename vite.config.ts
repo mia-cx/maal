@@ -216,6 +216,7 @@ export default defineConfig({
 					name: 'browser',
 					include: ['tests/browser/**/*.{test,spec}.{js,ts}'],
 					exclude: [fullCatalogTest],
+					setupFiles: ['tests/fixtures/own-database.ts'],
 					alias: fewFoods,
 					// After the unit tests, which otherwise take the cores that Chromium needs.
 					sequence: { groupOrder: 2 },
