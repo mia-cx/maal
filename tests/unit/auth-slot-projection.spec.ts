@@ -23,6 +23,7 @@ import { detachHouseholdSnapshot, listHouseholdsForProfile } from '$lib/client/l
 import {
 	finalizeProfileSignOut,
 	lockProfile,
+	markProfileReauthRequired,
 	requestProfilePinReset,
 	setProfilePin,
 	switchActiveProfile
@@ -246,7 +247,9 @@ describe('background refresh of the open profile', () => {
 	/** Alice's profile is open and her refresh is waiting for the server when `meanwhile` runs. */
 	const refreshDuring = async (
 		meanwhile: (database: MaalDatabase, alice: Profile, bob: Profile) => Promise<unknown>,
-		answer = () => authenticatedResponse(ALICE_SLOT, 'user_alice', 'Alicia', {})
+		answer: () => Response | Promise<Response> = () =>
+			authenticatedResponse(ALICE_SLOT, 'user_alice', 'Alicia', {}),
+		before?: (database: MaalDatabase) => Promise<unknown>
 	) => {
 		const database = await openDatabase();
 		const alice = profile('user_alice', 'Alice');
@@ -255,6 +258,7 @@ describe('background refresh of the open profile', () => {
 		await addSlot(database, alice, ALICE_SLOT);
 		await addSlot(database, bob, BOB_SLOT);
 		await switchActiveProfile(database, alice.profileId);
+		await before?.(database);
 		await refreshActiveProfileSlot(database, {
 			fetcher: async () => {
 				await meanwhile(database, alice, bob);
@@ -384,6 +388,113 @@ describe('background refresh of the open profile', () => {
 			expect((await database.profiles.get(alice.profileId))?.authState).toBe(authState);
 		}
 	);
+
+	test('keeps the household, trial and grant that arrived while the server answered', async () => {
+		const trial: BillingCapability = {
+			...unpaid('org_new'),
+			state: 'enabled',
+			stripeStatus: 'trialing',
+			validUntil: '2026-09-21T09:00:00.000Z'
+		};
+		const { database } = await refreshDuring(
+			async (database) => {
+				// Its creation started before the refresh, so the server verified it earlier.
+				await database.memberships.bulkPut([
+					membershipOf('org_new', { lastVerifiedAt: '2026-08-22T08:59:59.000Z' }),
+					membershipOf('org_listed')
+				]);
+				await database.billingCapabilities.bulkPut([
+					trial,
+					{ ...trial, householdId: 'org_listed' }
+				]);
+				await database.authSlots.update(ALICE_SLOT, {
+					planGrants: { org_new: 'personal', org_listed: 'personal' }
+				});
+			},
+			async () =>
+				Response.json({
+					...((await authenticatedResponse(
+						ALICE_SLOT,
+						'user_alice',
+						'Alice',
+						{}
+					).json()) as object),
+					// The server already lists this one, but from before its trial and grant.
+					households: [
+						{
+							household: householdOf('org_listed'),
+							membership: membershipOf('org_listed'),
+							capability: unpaid('org_listed')
+						}
+					]
+				})
+		);
+
+		expect((await database.memberships.toArray()).map(({ status }) => status)).toEqual([
+			'active',
+			'active'
+		]);
+		expect((await database.billingCapabilities.toArray()).map(({ state }) => state)).toEqual([
+			'enabled',
+			'enabled'
+		]);
+		expect((await database.authSlots.get(ALICE_SLOT))?.planGrants).toEqual({
+			org_new: 'personal',
+			org_listed: 'personal'
+		});
+	});
+
+	test('takes the plan and grant the server lists after a refused sync switched them off here', async () => {
+		const paid: BillingCapability = {
+			...unpaid('org_listed'),
+			state: 'enabled',
+			stripeStatus: 'active',
+			validUntil: '2026-09-21T09:00:00.000Z'
+		};
+		const { database } = await refreshDuring(
+			async (database) => {
+				await database.billingCapabilities.update('org_listed', { state: 'disabled' });
+				await database.authSlots.update(ALICE_SLOT, { planGrants: {} });
+			},
+			async () =>
+				Response.json({
+					...((await authenticatedResponse(
+						ALICE_SLOT,
+						'user_alice',
+						'Alice',
+						{}
+					).json()) as object),
+					households: [
+						{
+							household: householdOf('org_listed'),
+							membership: membershipOf('org_listed'),
+							capability: paid,
+							planGrant: 'personal'
+						}
+					]
+				}),
+			async (database) => {
+				await database.billingCapabilities.put(paid);
+				await database.authSlots.update(ALICE_SLOT, { planGrants: { org_listed: 'personal' } });
+			}
+		);
+
+		expect((await database.billingCapabilities.get('org_listed'))?.state).toBe('enabled');
+		expect((await database.authSlots.get(ALICE_SLOT))?.planGrants).toEqual({
+			org_listed: 'personal'
+		});
+	});
+
+	test('keeps the restore deadline of an account scheduled for deletion while the server answered', async () => {
+		const accountRecoverableUntil = '2026-09-21T09:00:00.000Z';
+		const { database } = await refreshDuring((database) =>
+			markProfileReauthRequired(database, ALICE_SLOT, { accountRecoverableUntil })
+		);
+		expect(await database.authSlots.get(ALICE_SLOT)).toMatchObject({
+			sessionState: 'reauthRequired',
+			accountRecoverableUntil
+		});
+	});
 
 	test('an accepted refresh does not replace what a newer sign-in in another tab stored', async () => {
 		const { database, alice } = await refreshDuring((database) =>

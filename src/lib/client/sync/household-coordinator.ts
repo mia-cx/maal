@@ -12,7 +12,8 @@ import { decodedOrNull } from '$lib/client/local/decode-rows.js';
 import { endAbsentMemberships, endLocalMembership } from '$lib/client/local/households.js';
 import { markProfileReauthRequired } from '$lib/client/local/profiles.js';
 import type { OutboxRecord } from '$lib/client/local/records.js';
-import { setPlanGrant } from '$lib/client/plan-grants.js';
+import { readPlanGrants, setPlanGrant } from '$lib/client/plan-grants.js';
+import { comparablePlan } from '$lib/domain/billing/capability.js';
 import {
 	CURRENT_PROTOCOL_VERSION,
 	CURRENT_SCHEMA_VERSION
@@ -41,6 +42,7 @@ import {
 	HOUSEHOLD_SYNC_ENTITY_DESCRIPTORS
 } from '$lib/sync/household-entities.js';
 
+import { manifestParts } from './apply.js';
 import {
 	applyHouseholdBootstrap,
 	applyHouseholdMutationReceipts,
@@ -564,6 +566,7 @@ export const createHouseholdSyncCoordinator = (
 	let active: Promise<HouseholdSyncRunState> | null = null;
 	let started = false;
 	let terminalBlocked = false;
+	let rerunWhenSettled = false;
 	let retryAttempt = 0;
 	let timer: ReturnType<typeof setTimeout> | null = null;
 	let timerDueAt = 0;
@@ -589,32 +592,52 @@ export const createHouseholdSyncCoordinator = (
 
 	/**
 	 * Replaces what this device holds of the household with the server's current version. A device
-	 * that is `upToDate` only wants that version back, so it lists nothing: a big household's list is
-	 * more than the server takes (#221). Its cursor stays, and the next pull finishes the picture.
+	 * that is `upToDate` only wants that version back, so it lists nothing. Its cursor stays, and the
+	 * next pull finishes the picture.
 	 */
 	const bootstrapAll = async (
 		id: string,
 		renewLease: () => Promise<void>,
 		{ upToDate = false } = {}
 	): Promise<void> => {
-		const manifest = upToDate
-			? []
-			: await buildHouseholdSnapshotManifest(options.database, options.householdId);
+		const { first, others } = manifestParts(
+			upToDate ? [] : await buildHouseholdSnapshotManifest(options.database, options.householdId)
+		);
+		const request = {
+			protocolVersion: CURRENT_PROTOCOL_VERSION,
+			deviceId: id,
+			audience: { kind: 'household', id: options.householdId }
+		} as const;
 		const scope = await options.database.syncScopes.get(['household', options.householdId]);
 		const known = await options.database.memberships
 			.where('householdId')
 			.equals(options.householdId)
 			.toArray();
 		let afterEntityKey: string | null = null;
-		// Each page is a fresh snapshot, so an edit committed between pages can sit below the
-		// last page's sequence. The cursor stays at the first page's so the next pull gets it.
+		// Each answer is a fresh snapshot, so an edit committed between two can sit below the last
+		// one's sequence. The cursor stays at the first one's so the next pull gets it.
 		let throughSequence = (upToDate ? scope?.cursor : null) ?? Number.POSITIVE_INFINITY;
+		for (const manifest of others) {
+			const response = await options.transport.bootstrap(options.authSlotId, {
+				...request,
+				manifest,
+				afterEntityKey: null,
+				limit: 1
+			});
+			throughSequence = Math.min(throughSequence, response.throughSequence);
+			// The pages below bring the records. This is only about the ones that are gone.
+			await applyHouseholdBootstrap(
+				options.database,
+				applyScope,
+				{ ...response, aggregates: [], hasMore: true },
+				now()
+			);
+			await renewLease();
+		}
 		do {
 			const response = await options.transport.bootstrap(options.authSlotId, {
-				protocolVersion: CURRENT_PROTOCOL_VERSION,
-				deviceId: id,
-				audience: { kind: 'household', id: options.householdId },
-				manifest,
+				...request,
+				manifest: afterEntityKey === null ? first : [],
 				afterEntityKey,
 				limit: PULL_PAGE_SIZE
 			});
@@ -863,10 +886,19 @@ export const createHouseholdSyncCoordinator = (
 		return true;
 	};
 
+	/** The household's plan and this person's grant there, to tell whether they changed meanwhile. */
+	const planHere = async (): Promise<string> =>
+		JSON.stringify([
+			comparablePlan(await options.database.billingCapabilities.get(options.householdId)),
+			(await readPlanGrants(options.database, options.workosUserId))[options.householdId]
+		]);
+
 	const perform = async (): Promise<HouseholdSyncRunState> => {
 		if (terminalBlocked) return currentState;
 		if (!environment.isOnline()) return (currentState = 'offline');
 		if (!environment.isVisible()) return (currentState = 'hidden');
+		// Read before the capability, so a plan that changes in between counts as changed.
+		const requestPlan = await planHere();
 		const capability = await resolveCapability(
 			options.database,
 			options.workosUserId,
@@ -929,12 +961,17 @@ export const createHouseholdSyncCoordinator = (
 		} catch (error) {
 			if (error instanceof SyncCapabilityDenied) {
 				// Refused with neither a household plan nor this person's grant. Another profile's grant
-				// in the same household is its own and stays.
+				// in the same household is its own and stays. A plan or grant that arrived during the
+				// request is newer than this refusal, so it stays too, and sync tries again.
 				await options.database.transaction(
 					'rw',
 					options.database.billingCapabilities,
 					options.database.authSlots,
 					async () => {
+						if ((await planHere()) !== requestPlan) {
+							rerunWhenSettled = true;
+							return;
+						}
 						await options.database.billingCapabilities.update(options.householdId, {
 							state: 'disabled',
 							stale: false,
@@ -989,6 +1026,9 @@ export const createHouseholdSyncCoordinator = (
 	const run = (): Promise<HouseholdSyncRunState> => {
 		active ??= perform().finally(() => {
 			active = null;
+			if (!rerunWhenSettled) return;
+			rerunWhenSettled = false;
+			schedule();
 		});
 		return active;
 	};
@@ -1017,6 +1057,8 @@ export const createHouseholdSyncCoordinator = (
 		resumeAfterCapabilityRefresh() {
 			terminalBlocked = false;
 			retryAttempt = 0;
+			// A run that already read the old plan would absorb this wake-up, so run once more after it.
+			if (active) rerunWhenSettled = true;
 			schedule();
 		},
 		state: () => currentState

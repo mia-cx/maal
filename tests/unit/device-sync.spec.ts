@@ -346,3 +346,31 @@ test('an aborted fresh-capability write cannot resume denied user sync', async (
 	expect(user.pull).toHaveBeenCalledTimes(1);
 	expect(await database.billingCapabilities.get(householdId)).toMatchObject({ stale: true });
 });
+
+test('a grant that lands while the server refuses a household keeps, and the household syncs', async () => {
+	const household = householdTransport();
+	let deny!: () => void;
+	const denied = new Promise<void>((resolve) => (deny = resolve));
+	vi.mocked(household.pull).mockImplementationOnce(async () => {
+		await denied;
+		throw new SyncCapabilityDenied({ code: 'maal_plan_required', message: 'No plan.' });
+	});
+	manager = startDeviceSync(database, userTransport(), household);
+	await vi.waitFor(() => expect(household.pull).toHaveBeenCalledTimes(1));
+
+	await refreshBillingProjection(database, 'profile_alice', householdId, async () =>
+		Response.json({
+			...projection(),
+			capability: { ...projection().capability, state: 'disabled', validUntil: null },
+			planGrant: 'personal'
+		})
+	);
+	// Let the grant's wake-up fire while the refused run still waits for its answer.
+	await new Promise((resolve) => setTimeout(resolve, 100));
+	deny();
+
+	await vi.waitFor(() => expect(household.pull).toHaveBeenCalledTimes(2));
+	expect((await database.authSlots.get(authSlotId))?.planGrants).toEqual({
+		[householdId]: 'personal'
+	});
+});

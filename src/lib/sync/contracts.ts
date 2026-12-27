@@ -162,11 +162,14 @@ export const SnapshotManifestEntrySchema = Schema.Struct({
 });
 export type SnapshotManifestEntry = typeof SnapshotManifestEntrySchema.Type;
 
+/** The most records one bootstrap request can list. A device that holds more lists them in parts. */
+export const MAX_MANIFEST_ENTRIES = 5_000;
+
 export const BootstrapRequestSchema = Schema.Struct({
 	protocolVersion: ProtocolVersionSchema,
 	deviceId: DomainIdSchema,
 	audience: UserSyncAudienceSchema,
-	manifest: Schema.Array(SnapshotManifestEntrySchema).pipe(Schema.maxItems(5_000)),
+	manifest: Schema.Array(SnapshotManifestEntrySchema).pipe(Schema.maxItems(MAX_MANIFEST_ENTRIES)),
 	afterEntityKey: Schema.NullOr(Schema.String),
 	limit: Schema.Int.pipe(Schema.between(1, 100))
 });

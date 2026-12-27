@@ -116,6 +116,25 @@ export const endMembership = async (
 	}
 };
 
+/**
+ * Ends every active membership in `asked` that WorkOS left out of `answered`. Only pass a complete,
+ * successful answer about the same household or person as `asked`. One that changed since it was
+ * read stays, because the answer can't know about it.
+ */
+export const endAbsentMemberships = async (
+	database: D1Database,
+	asked: readonly StoredMembership[],
+	answered: readonly Pick<AnsweredMembership, 'householdId' | 'workosUserId'>[],
+	now: string
+): Promise<void> => {
+	for (const { membershipId, householdId, workosUserId, active, revision } of asked) {
+		const listed = answered.some(
+			(one) => one.householdId === householdId && one.workosUserId === workosUserId
+		);
+		if (active && !listed) await endMembership(database, membershipId, now, revision);
+	}
+};
+
 /** Statements that share what someone has in review with the households where they aren't active yet. */
 const joinStatements = async (
 	database: D1Database,

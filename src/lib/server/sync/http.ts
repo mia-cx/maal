@@ -185,7 +185,9 @@ export const handleUserSyncRequest = async (
 	operation: SyncOperation
 ): Promise<Response> => {
 	try {
-		const slot = await authenticateSyncSlot(event);
+		const slot = await authenticateSyncSlot(event, {
+			shares: operation === 'push' || operation === 'backfill'
+		});
 		const database = event.platform?.env.DB;
 		if (!database) {
 			throw new ServerSyncUnavailable({ code: 'd1_unavailable', message: 'D1 is unavailable.' });
