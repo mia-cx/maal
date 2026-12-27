@@ -6,6 +6,7 @@
 	import { downloadPortableArchive, exportedMessage } from '$lib/client/portability/download.js';
 	import {
 		bulkResolutions,
+		changedBetween,
 		commitPortableImport,
 		planPortableImport,
 		type ImportResolution,
@@ -117,9 +118,12 @@
 		failed = false;
 		try {
 			const next = await planPortableImport(database, chosenArchive, profileId, choices);
+			// A choice for one record also plans the others again, with whatever is here by now.
+			const changed = plan !== null && (await changedBetween(plan, next));
 			if (request !== lastRequest) return;
 			plan = next;
 			planned = choices;
+			if (changed) message = m.data_changed_meanwhile();
 		} catch (error) {
 			if (request !== lastRequest) return;
 			resolutions = planned;

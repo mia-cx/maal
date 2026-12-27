@@ -183,3 +183,17 @@ test('of two choices made quickly, the last one counts', async () => {
 	await expect.element(page.getByText(/Imported \d+ record.* from soup\.zip/)).toBeVisible();
 	expect((await database.recipes.get(recipe.id))?.title).toBe('Sunday soup');
 });
+
+test('a change between two choices is not accepted in silence', async () => {
+	const { database, recipe } = await chooseArchive();
+	const choice = page.getByRole('combobox', { name: 'What to do with Monday soup' });
+	await userEvent.selectOptions(choice, 'keep-local');
+	await expect.element(page.getByRole('button', { name: /Import \d+ record/ })).toBeEnabled();
+	await expect.element(page.getByText(/nothing is imported yet/)).not.toBeInTheDocument();
+	await database.recipes.update(recipe.id, { title: 'Newest soup', revision: 7 });
+
+	await userEvent.selectOptions(choice, 'replace');
+
+	await expect.element(page.getByText(/nothing is imported yet/)).toBeVisible();
+	await expect.element(choice).toHaveValue('replace');
+});

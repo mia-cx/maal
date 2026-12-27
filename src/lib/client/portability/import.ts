@@ -1477,6 +1477,25 @@ const isUnchanged = (
 		portableRecordsEqual(now, seen));
 
 /**
+ * Whether a local row that `before` was made from is another one in `after`. A row that is new here
+ * needs no word: it shows as a match without a choice.
+ */
+export const changedBetween = async (
+	before: PortableImportPlan,
+	after: PortableImportPlan
+): Promise<boolean> => {
+	const pause = pauseInParts();
+	for (const [store, rows] of after.seen) {
+		for (const [id, row] of rows) {
+			await pause();
+			const old = before.seen.get(store)?.get(id);
+			if (old !== undefined && !isUnchanged(row, old)) return true;
+		}
+	}
+	return false;
+};
+
+/**
  * Someone can read the preview for minutes, and sync, another tab or a housemate goes on meanwhile.
  * Call it in the transaction that writes. It throws when a row the plan was made from changed, or when
  * something is in the place of a new one.
