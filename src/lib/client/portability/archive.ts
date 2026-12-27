@@ -54,10 +54,16 @@ import {
 	StoredMealSchema,
 	isLiveMeal,
 	isRecipeFollowingMeal,
-	type LiveMeal
+	type LiveMeal,
+	type MealCheckIn,
+	type StoredMeal
 } from '$lib/domain/meals/schema.js';
-import { StoredRecipeSchema, isRecipeAggregate } from '$lib/domain/recipes/schema.js';
-import { RecipeVersionSchema } from '$lib/domain/recipes/versions.js';
+import {
+	StoredRecipeSchema,
+	isRecipeAggregate,
+	type StoredRecipe
+} from '$lib/domain/recipes/schema.js';
+import { RecipeVersionSchema, type RecipeVersion } from '$lib/domain/recipes/versions.js';
 import { isShippedId, type CatalogRow } from '$lib/domain/taxonomy/schema.js';
 
 configure({ useWebWorkers: false });
@@ -119,13 +125,6 @@ const decode = <A, I>(schema: Schema.Schema<A, I>, value: unknown, operation: st
 		);
 	}
 };
-
-/** `decode` for each of many records. The page keeps answering meanwhile. */
-const decodeAll = <A, I>(
-	schema: Schema.Schema<A, I>,
-	records: readonly unknown[],
-	operation: string
-): Promise<A[]> => mapInParts(records, (record) => decode(schema, record, operation));
 
 /** Records that one step of `decodeFile` takes. */
 const FILE_PART_ROWS = 10;
@@ -237,8 +236,22 @@ type PortableSourceStore = (typeof PORTABLE_SOURCE_STORES)[number];
 type StoreRow<K extends PortableSourceStore> =
 	MaalDatabase[K] extends Table<infer Row, string> ? Row : never;
 
-/** Every row of each source store, as the live database or a recovery read returns them. */
-export type PortableSource = { readonly [K in PortableSourceStore]: readonly StoreRow<K>[] };
+/** Every row of each source store, as the live database returns them. */
+type StoredSource = { readonly [K in PortableSourceStore]: readonly StoreRow<K>[] };
+
+/**
+ * What an archive is built from. Years of recipes and meals take seconds to decode, so that happens
+ * once, before they get here.
+ */
+export type PortableSource = Omit<
+	StoredSource,
+	'recipes' | 'recipeVersions' | 'meals' | 'mealCheckIns'
+> & {
+	readonly recipes: readonly StoredRecipe[];
+	readonly recipeVersions: readonly RecipeVersion[];
+	readonly meals: readonly StoredMeal[];
+	readonly mealCheckIns: readonly MealCheckIn[];
+};
 
 export type PortableUserAttribution = typeof PortableUserAttributionSchema.Type;
 
@@ -253,14 +266,8 @@ const exporterMemberships = (source: Pick<PortableSource, 'memberships'>, export
  * own, live or deleted. A purged recipe is only a tombstone, so the archive holds neither it nor
  * its versions.
  */
-const exportedRecipes = async (source: Pick<PortableSource, 'recipes'>, exporterId: string) =>
-	(
-		await decodeAll(
-			StoredRecipeSchema,
-			source.recipes.filter(({ ownerUserId }) => ownerUserId === exporterId),
-			'decode recipe for export'
-		)
-	).filter(isRecipeAggregate);
+const exportedRecipes = (source: Pick<PortableSource, 'recipes'>, exporterId: string) =>
+	source.recipes.filter(({ ownerUserId }) => ownerUserId === exporterId).filter(isRecipeAggregate);
 
 /**
  * The live meals `exporterId` can see in `source`, as an archive holds them (spec §9). A
@@ -278,21 +285,13 @@ export const exportedMeals = async (
 	const activeIn = new Set(
 		memberships.filter(({ status }) => status === 'active').map(({ householdId }) => householdId)
 	);
-	const exportedRecipeIds = new Set(
-		(await exportedRecipes(source, exporterId)).map(({ id }) => id)
-	);
-	const versionsByRecipe = Map.groupBy(
-		await decodeAll(RecipeVersionSchema, source.recipeVersions, 'decode recipe version for export'),
-		({ recipeId }) => recipeId
-	);
-	const checkInsByMeal = Map.groupBy(
-		await decodeAll(MealCheckInSchema, source.mealCheckIns, 'decode check-in for export'),
-		({ mealId }) => mealId
-	);
+	const exportedRecipeIds = new Set(exportedRecipes(source, exporterId).map(({ id }) => id));
+	const versionsByRecipe = Map.groupBy(source.recipeVersions, ({ recipeId }) => recipeId);
+	const checkInsByMeal = Map.groupBy(source.mealCheckIns, ({ mealId }) => mealId);
 	const timeZones = new Map(
 		source.households.map(({ householdId, timezone }) => [householdId, timezone])
 	);
-	const visible = (await decodeAll(StoredMealSchema, source.meals, 'decode meal for export'))
+	const visible = source.meals
 		.filter(isLiveMeal)
 		.filter(({ householdId, deletedAt }) => householdIds.has(householdId) && deletedAt === null);
 	const exported = await mapInParts(visible, (meal): LiveMeal | null => {
@@ -418,17 +417,10 @@ export const buildPortableArchive = async (
 		)
 		.map(withoutConflictClocks);
 	const appliances = portableHouseholdRows(source.householdAppliances, householdIds);
-	const recipes = await exportedRecipes(source, exporterId);
+	const recipes = exportedRecipes(source, exporterId);
 	const exportedRecipeIds = new Set(recipes.map(({ id }) => id));
-	const versions = await decodeAll(
-		RecipeVersionSchema,
-		source.recipeVersions,
-		'decode recipe version for export'
-	);
-	const allCheckIns = await decodeAll(
-		MealCheckInSchema,
-		source.mealCheckIns,
-		'decode check-in for export'
+	const exportedVersions = source.recipeVersions.filter(({ recipeId }) =>
+		exportedRecipeIds.has(recipeId)
 	);
 	const meals = await exportedMeals(source, exporterId);
 	const mealIds = new Set(meals.map(({ id }) => id));
@@ -437,10 +429,8 @@ export const buildPortableArchive = async (
 	// or the import would refuse it. That never moves the meal to another version: the pin that
 	// decides has its version here, or the meal would not resolve and stay out.
 	const followingMealIds = new Set(meals.filter(isRecipeFollowingMeal).map(({ id }) => id));
-	const exportedVersionIds = new Set(
-		versions.filter(({ recipeId }) => exportedRecipeIds.has(recipeId)).map(({ id }) => id)
-	);
-	const checkIns = allCheckIns
+	const exportedVersionIds = new Set(exportedVersions.map(({ id }) => id));
+	const checkIns = source.mealCheckIns
 		.filter(
 			(row) =>
 				(row.mealId !== null && mealIds.has(row.mealId)) ||
@@ -454,7 +444,6 @@ export const buildPortableArchive = async (
 				? row
 				: { ...row, recipeVersionId: null }
 		);
-	const exportedVersions = versions.filter(({ recipeId }) => exportedRecipeIds.has(recipeId));
 	const storedPreferences = {
 		userFoodPreferences: portableUserRows(source.userFoodPreferences, exporterId),
 		userFoodDisplayPreferences: portableUserRows(source.userFoodDisplayPreferences, exporterId),
@@ -690,14 +679,14 @@ const profileAttribution = ({
 });
 
 /**
- * Splits damaged recipes, versions, meals, and check-ins off `source`, so they cannot stop an
- * export. A recipe-following meal that would go out as a copy goes too when a damaged version or
+ * Decodes the recipes, versions, meals, and check-ins of `source`, without the damaged ones, so those
+ * cannot stop an export. A recipe-following meal that would go out as a copy goes too when a damaged version or
  * check-in may decide its version: the copy would keep the wrong recipe for good. `leftOut` counts
  * the records `exporterId` could have exported, including the check-ins of the meals left out. A
  * record too damaged to say whose it is counts as theirs.
  */
 const withoutDamagedContent = async (
-	source: PortableSource,
+	source: StoredSource,
 	exporterId: string
 ): Promise<{ source: PortableSource; leftOut: number }> => {
 	const recipes = await decodeRowsInParts(StoredRecipeSchema, source.recipes);
@@ -759,17 +748,13 @@ const withoutDamagedContent = async (
 		mealCheckIns.decoded.filter(({ mealId }) => mealId !== null && leftOutMealIds.has(mealId))
 			.length;
 
-	const without = <Row>(rows: readonly Row[], omitted: readonly Row[]): readonly Row[] => {
-		const skipped = new Set(omitted);
-		return rows.filter((row) => !skipped.has(row));
-	};
 	return {
 		source: {
 			...source,
-			recipes: without(source.recipes, recipes.damaged),
-			recipeVersions: without(source.recipeVersions, recipeVersions.damaged),
-			meals: without(source.meals, omittedMeals),
-			mealCheckIns: without(source.mealCheckIns, mealCheckIns.damaged)
+			recipes: recipes.decoded,
+			recipeVersions: recipeVersions.decoded,
+			meals: meals.decoded.filter(({ id }) => !uncertainCopyIds.has(id)),
+			mealCheckIns: mealCheckIns.decoded
 		},
 		leftOut
 	};
@@ -794,9 +779,9 @@ export const collectPortableArchive = async (
 			'The export profile is missing.'
 		);
 	}
-	// Each entry holds its own table's rows, which is exactly the PortableSource shape.
+	// Each entry holds its own table's rows, which is exactly the StoredSource shape.
 	const { source, leftOut } = await withoutDamagedContent(
-		Object.fromEntries(rows) as PortableSource,
+		Object.fromEntries(rows) as StoredSource,
 		profile.workosUserId
 	);
 	if (leftOut > 0) options.onLeftOut?.(leftOut);

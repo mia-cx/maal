@@ -22,6 +22,19 @@ export const CATALOG_STORES = [
 ] as const;
 export type CatalogStore = (typeof CATALOG_STORES)[number];
 
+/** Every catalog row on this device. Read it once for a whole import: it holds thousands of names. */
+export const readLocalCatalog = async (database: MaalDatabase) => {
+	const [units, unitAliases, foods, foodAliases, foodWeights] = await Promise.all([
+		database.units.toArray(),
+		database.unitAliases.toArray(),
+		database.foods.toArray(),
+		database.foodAliases.toArray(),
+		database.foodWeights.toArray()
+	]);
+	return { units, unitAliases, foods, foodAliases, foodWeights };
+};
+export type LocalCatalog = Awaited<ReturnType<typeof readLocalCatalog>>;
+
 const BOOKKEEPING = new Set([
 	'schemaVersion',
 	'revision',
@@ -49,6 +62,7 @@ export interface CatalogReuse {
 
 export const catalogReuse = async (
 	database: MaalDatabase,
+	catalog: LocalCatalog,
 	importerId: string
 ): Promise<CatalogReuse> => {
 	const memberships = await database.memberships.toArray();
@@ -73,19 +87,18 @@ export const catalogReuse = async (
 			row.submittedByUserId === importerId ||
 			householdIds.every(hasMember(row.submittedByUserId)));
 
-	const ids = new Map<CatalogStore, ReadonlySet<string>>();
-	const catalog: CatalogRow[] = [];
-	for (const store of CATALOG_STORES) {
-		const rows = (await database.table(store).toArray()) as CatalogRow[];
-		ids.set(store, new Set(rows.map(({ id }) => id)));
-		catalog.push(...rows);
-	}
-	const barred = catalog.filter((row) => row.status === 'in_review' && !isSafe(row));
+	const ids = new Map(
+		CATALOG_STORES.map((store) => [store, new Set(catalog[store].map(({ id }) => id))])
+	);
+	const inReview = CATALOG_STORES.flatMap((store) =>
+		catalog[store].filter(({ status }) => status === 'in_review')
+	);
+	const barred = inReview.filter((row) => !isSafe(row));
 	return {
 		canPick,
 		mayReuse: (store, id) => {
 			if (!ids.get(store)!.has(id)) return false;
-			const broughtAlong = catalogIdsInUse([{ foodId: id }], catalog);
+			const broughtAlong = catalogIdsInUse([{ foodId: id }], inReview);
 			return !barred.some((row) => broughtAlong.has(row.id));
 		}
 	};
