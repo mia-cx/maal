@@ -5,8 +5,8 @@
 		keywords?: readonly string[];
 	};
 
-	/** Enough to scroll through. Typing narrows the rest down. */
-	const MAX_SHOWN = 100;
+	/** Three times what fits in the list. More follow when someone gets near the end of these. */
+	const PAGE = 24;
 
 	const searchable = (text: string): string => normalizedAlias(text.replace(/[_/-]+/g, ' '));
 
@@ -20,7 +20,7 @@
 </script>
 
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { flushSync, untrack, type ComponentProps, type Snippet } from 'svelte';
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 
 	import { Button } from '$lib/components/ui/button';
@@ -92,6 +92,8 @@
 	const typedName = $derived(nameOf(search));
 	const typed = $derived(searchable(typedName));
 	const labelOf = (option: SearchComboboxOption) => option.label ?? option.value;
+	/** What the list knows an option by. "Nobody" can have an empty value, and no key means no highlight. */
+	const keyOf = (option: SearchComboboxOption) => option.value || labelOf(option);
 	/** Kept between letters: there are thousands of names, and a slow phone needs a while for them. */
 	const searched = $derived(
 		options.map((option) => ({
@@ -102,7 +104,7 @@
 	);
 	const shown = $derived(
 		typed === ''
-			? options.slice(0, MAX_SHOWN)
+			? options
 			: searched
 					.map(({ option, label, keywords }) => ({
 						option,
@@ -114,9 +116,14 @@
 					}))
 					.filter(({ score }) => score >= 1)
 					.toSorted((left, right) => right.score - left.score)
-					.slice(0, MAX_SHOWN)
 					.map(({ option }) => option)
 	);
+	/** How many of them are drawn. It starts over with each letter, and always holds the current option. */
+	let limit = $derived.by(() => {
+		const current = shown.findIndex((option) => option.value === value);
+		return PAGE + Math.max(0, freeText ? 0 : current);
+	});
+	const drawn = $derived(shown.slice(0, limit));
 	const isKnown = $derived(
 		searched.some(({ label, keywords }) => label === typed || keywords.includes(typed))
 	);
@@ -126,7 +133,47 @@
 		value = next;
 		onchange?.(next, option);
 	};
+
+	/** The key of the option that Enter picks. */
+	let highlighted = $state('');
+	let command = $state<ComponentProps<typeof Command.Root>['api']>(null);
+	let listed: typeof shown | undefined;
+	$effect(() => {
+		const [list, options] = [command, shown];
+		// Only a new list moves the highlight, not the highlight itself.
+		untrack(() => {
+			// An opened list starts on the current option. Every other list starts on its first one.
+			const keepsHighlight = listed === undefined && highlighted !== '';
+			listed = list ? options : undefined;
+			if (!keepsHighlight) list?.updateSelectedToIndex(0);
+		});
+	});
+
+	/** Bits-ui moves the highlight among the drawn options, so the one it goes to has to be there. */
+	const drawForKey = (event: KeyboardEvent) => {
+		const pressed = (arrow: string, letters: string) =>
+			event.key === arrow || (event.ctrlKey && letters.includes(event.key));
+		const goesUp = pressed('ArrowUp', 'pk');
+		const goesToEnd = event.key === 'End' || (event.metaKey && event.key === 'ArrowDown');
+		if (!goesUp && !goesToEnd && !pressed('ArrowDown', 'nj')) return;
+		const at = drawn.findIndex((option) => keyOf(option) === highlighted);
+		// Up from the first option goes around to the last one.
+		const needed = goesToEnd || (goesUp && at <= 0) ? shown.length : at + PAGE;
+		if (needed > limit) flushSync(() => (limit = needed));
+	};
+	const drawMoreNear = (end: HTMLElement) => {
+		const observer = new IntersectionObserver(
+			([entry]) => {
+				if (entry?.isIntersecting) limit += PAGE;
+			},
+			{ root: end.closest('[data-slot="command-list"]'), rootMargin: '300px' }
+		);
+		observer.observe(end);
+		return () => observer.disconnect();
+	};
+
 	const start = (text: string) => {
+		if (!open) highlighted = freeText ? '' : value;
 		search = text;
 		open = true;
 		wasOpened = true;
@@ -151,6 +198,28 @@
 		else dismiss();
 	};
 </script>
+
+<!--
+	One option. `Command.Item` draws the same, but it is slow in a long list, and puts the highlight back
+	on the first option whenever one is added. These data attributes let `Command.Root` handle the keys.
+-->
+{#snippet row(key: string, index: number, text: string, onpick: () => void)}
+	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_interactive_supports_focus -->
+	<div
+		id={`${listId}-${index}`}
+		role="option"
+		aria-selected={key === highlighted}
+		data-slot="command-item"
+		data-command-item
+		data-value={key}
+		data-selected={key === highlighted ? '' : undefined}
+		class="relative flex min-h-11 cursor-default items-center rounded-control py-2 pr-11 pl-4 text-[0.9375rem] outline-hidden select-none data-selected:bg-field pointer-fine:min-h-10"
+		onpointermove={() => (highlighted = key)}
+		onclick={onpick}
+	>
+		<span class="min-w-0 wrap-anywhere">{text}</span>
+	</div>
+{/snippet}
 
 {#if name}
 	<input type="hidden" {name} {value} />
@@ -209,13 +278,14 @@
 			{#if step}
 				{@render step(() => (open = false))}
 			{:else}
-				<Command.Root value={freeText ? undefined : value} shouldFilter={false} loop>
+				<Command.Root bind:api={command} bind:value={highlighted} shouldFilter={false} loop>
 					<Command.Input
 						bind:ref={input}
 						bind:value={search}
 						placeholder={searchPlaceholder}
 						aria-label={searchPlaceholder}
 						onkeydown={(event: KeyboardEvent) => {
+							drawForKey(event);
 							if (event.key !== 'Enter' || !freeText || shown.length > 0 || canAdd) return;
 							event.preventDefault();
 							dismiss();
@@ -227,15 +297,18 @@
 						</p>
 					{:else}
 						<Command.List>
-							{#each shown as option (option.value)}
-								<Command.Item value={option.value} onSelect={() => pick(option)}>
-									<span class="min-w-0 wrap-anywhere">{labelOf(option)}</span>
-								</Command.Item>
+							{#each drawn as option, index (option.value)}
+								{@render row(keyOf(option), index, labelOf(option), () => pick(option))}
 							{/each}
-							{#if canAdd}
-								<Command.Item value={`add ${typedName}`} onSelect={() => void add()}>
-									<span class="min-w-0 wrap-anywhere">{addLabel?.(typedName) ?? typedName}</span>
-								</Command.Item>
+							{#if drawn.length < shown.length}
+								{#key limit}<div {@attach drawMoreNear}></div>{/key}
+							{:else if canAdd}
+								{@render row(
+									`add ${typedName}`,
+									drawn.length,
+									addLabel?.(typedName) ?? typedName,
+									() => void add()
+								)}
 							{/if}
 						</Command.List>
 					{/if}

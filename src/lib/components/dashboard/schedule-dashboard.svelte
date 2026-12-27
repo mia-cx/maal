@@ -1,5 +1,6 @@
 <script lang="ts">
 	import * as m from '$lib/paraglide/messages';
+	import { afterPaint } from '$lib/after-paint';
 	import { errorText } from '$lib/readable-error';
 	import { untrack, type ComponentProps } from 'svelte';
 	import { keyboardShortcut } from '$lib/actions/keyboard-shortcut';
@@ -118,6 +119,8 @@
 	let scheduleMeals = $derived<Meal[]>([...incomingMeals]);
 	let selectedMealId = $state<string | null>(null);
 	let mode = $state<ScheduleMode>(startingUiState.scheduleMode);
+	/** Follows `mode` once the header shows it, because a view takes a slow computer a while to draw. */
+	let drawnMode = $state<ScheduleMode>(startingUiState.scheduleMode);
 	let anchorDate = $state(dateFromKey(startingUiState.scheduleAnchorDate));
 	let dailyScroll = $state<DailyScrollState | null>(startingUiState.dailyScroll);
 	let multiDayStep = $state(7);
@@ -248,7 +251,13 @@
 		anchorDate = startOfDay(date);
 		clearDailyScroll();
 		mode = 'daily';
+		// At once, or the month would first scroll to the day.
+		drawnMode = 'daily';
 	};
+	$effect(() => {
+		const chosen = mode;
+		if (chosen !== drawnMode) return afterPaint(() => (drawnMode = chosen));
+	});
 	const updateDailyScroll = (scrollState: DailyScrollState) => {
 		dailyScroll = scrollState;
 	};
@@ -460,7 +469,7 @@
 	<UnreadableRecordsNotice {...unreadable} />
 
 	<div class="min-h-0 min-w-0 flex-1 overflow-hidden">
-		{#if mode === 'daily'}
+		{#if drawnMode === 'daily'}
 			<ContinuousSchedule
 				{plannedMeals}
 				startDate={anchorDate}
@@ -475,7 +484,7 @@
 				onscrollstatechange={updateDailyScroll}
 				onloadedrangechange={updateRenderedMealRange}
 			/>
-		{:else if mode === 'multi-day'}
+		{:else if drawnMode === 'multi-day'}
 			<MultiDaySchedule
 				{plannedMeals}
 				{anchorDate}

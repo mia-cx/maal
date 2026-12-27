@@ -4,6 +4,7 @@
 	import SearchIcon from '@lucide/svelte/icons/search';
 
 	import * as m from '$lib/paraglide/messages';
+	import { afterPaint } from '$lib/after-paint';
 	import { errorText, ReadableError } from '$lib/readable-error';
 	import EmptyPlace from '$lib/components/empty-place.svelte';
 	import { intoView } from '$lib/components/into-view.js';
@@ -95,18 +96,10 @@
 	$effect(() => {
 		const query = recipeSearchQuery;
 		if (query === untrack(() => searchedQuery)) return;
-		// A frame draws the letter, and the timer inside it runs after that. The next letter cancels both.
-		let timer: ReturnType<typeof setTimeout> | undefined;
-		const frame = requestAnimationFrame(() => {
-			timer = setTimeout(() => {
-				searchedQuery = query;
-				displayedRecipeLimit = RECIPE_WINDOW_SIZE;
-			});
+		return afterPaint(() => {
+			searchedQuery = query;
+			displayedRecipeLimit = RECIPE_WINDOW_SIZE;
 		});
-		return () => {
-			cancelAnimationFrame(frame);
-			clearTimeout(timer);
-		};
 	});
 
 	// Re-created after every window growth, so it keeps loading while the sentinel stays in range.

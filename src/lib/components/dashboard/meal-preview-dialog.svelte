@@ -385,169 +385,171 @@
 <Dialog.Root bind:open>
 	<Dialog.Portal>
 		<Dialog.Overlay />
-		<DialogPrimitive.Content
-			class="fixed inset-0 z-50 w-full overflow-hidden bg-transparent p-0 outline-none"
-		>
-			<div
-				use:keyboardShortcut={{
-					target: 'window',
-					bindings: [
-						{
-							id: 'delete-open-meal',
-							combo: { key: 'd' },
-							handler: openDeleteConfirm,
-							when: () => open && Boolean(meal && onmealdelete && !deleteConfirmOpen)
-						}
-					]
-				}}
-				class="contents"
+		<Dialog.AfterOverlay {open}>
+			<DialogPrimitive.Content
+				class="fixed inset-0 z-50 w-full overflow-hidden bg-transparent p-0 outline-none"
 			>
-				{#if meal}
-					<Sheet.Frame
-						leadIn={previewLeadIn}
-						closeLabel={m.plan_close_meal()}
-						onclose={() => (open = false)}
-						footer={onmealchange ? editFooter : undefined}
-					>
-						<!-- With large text on a phone, the words need the width beside the close button. -->
-						<div class="sticky top-0 z-20 hidden h-19 bg-popover @max-[16rem]/sheet:block"></div>
-						<div
-							bind:this={heroElement}
-							class="grid items-center gap-x-8 gap-y-6 px-4 pt-8 pb-8 @max-[16rem]/sheet:pt-0 sm:grid-cols-[13rem_minmax(0,1fr)] sm:px-6 sm:pt-7"
+				<div
+					use:keyboardShortcut={{
+						target: 'window',
+						bindings: [
+							{
+								id: 'delete-open-meal',
+								combo: { key: 'd' },
+								handler: openDeleteConfirm,
+								when: () => open && Boolean(meal && onmealdelete && !deleteConfirmOpen)
+							}
+						]
+					}}
+					class="contents"
+				>
+					{#if meal}
+						<Sheet.Frame
+							leadIn={previewLeadIn}
+							closeLabel={m.plan_close_meal()}
+							onclose={() => (open = false)}
+							footer={onmealchange ? editFooter : undefined}
 						>
-							<MealPlate
-								title={meal.title}
-								image={meal.image}
-								cookMinutes={adjustedCookTimeMinutes}
-								class="w-52 max-w-full justify-self-center"
-							/>
+							<!-- With large text on a phone, the words need the width beside the close button. -->
+							<div class="sticky top-0 z-20 hidden h-19 bg-popover @max-[16rem]/sheet:block"></div>
+							<div
+								bind:this={heroElement}
+								class="grid items-center gap-x-8 gap-y-6 px-4 pt-8 pb-8 @max-[16rem]/sheet:pt-0 sm:grid-cols-[13rem_minmax(0,1fr)] sm:px-6 sm:pt-7"
+							>
+								<MealPlate
+									title={meal.title}
+									image={meal.image}
+									cookMinutes={adjustedCookTimeMinutes}
+									class="w-52 max-w-full justify-self-center"
+								/>
 
-							<div class="grid min-w-0 content-center gap-4">
-								<div class="grid justify-items-start gap-2 sm:pr-10">
-									<Dialog.Title
-										class="pr-0 text-[min(1.875rem,12vw)] break-words sm:text-[1.75rem]"
-									>
-										{meal.title}
-									</Dialog.Title>
-									{#if meal.familiarity}
-										<Badge variant="secondary">{familiarityLabels[meal.familiarity]()}</Badge>
-									{/if}
-									<p class="text-base text-muted-foreground tabular-nums">
-										{m.plan_cook_time_2()}
-										<span class="font-semibold text-foreground"
-											>{formatMinutes(cookTimeMinutes)}</span
-										>{#if adjustedCookTimeMinutes !== cookTimeMinutes}<span class="mx-1.5">·</span
-											>{m.plan_in_your_household()}
-											<span class="font-semibold text-foreground"
-												>{formatMinutes(adjustedCookTimeMinutes)}</span
-											>{/if}
-									</p>
-								</div>
-								{#if meal.description}
-									<Dialog.Description class="text-base text-foreground">
-										{meal.description}
-									</Dialog.Description>
-								{/if}
-								{#if customMeal && onmealchange}
-									<div class="flex flex-wrap items-end gap-3">
-										<label class="grid min-w-0 flex-[1_1_9rem] gap-1.5 text-sm font-semibold">
-											{m.plan_meal_name()}
-											<Input type="text" bind:value={titleDraft} />
-										</label>
-										<label class="grid w-[8.5rem] max-w-full gap-1.5 text-sm font-semibold">
-											{m.menu_cook_minutes()}
-											<Input
-												type="text"
-												inputmode="numeric"
-												bind:value={cookTimeDraft}
-												oninput={() => (cookTimeEdited = true)}
-												class="tabular-nums"
-											/>
-										</label>
-									</div>
-								{/if}
-
-								{#snippet scheduled()}
-									<CalendarDaysIcon class="size-5 shrink-0" />
-									<span class="min-w-0">
-										{scheduleSummary}
-										{#if plannedCookDraft}
-											<span class="block font-normal wrap-anywhere text-muted-foreground"
-												>{cookSummary}</span
-											>
-										{/if}
-									</span>
-								{/snippet}
-								<!-- A panel at the bottom of a phone, and a popover where there is room for one. -->
-								{#if onmealchange && narrow.current}
-									<Dialog.Root bind:open={scheduleEditorOpen}>
-										<Dialog.Trigger class={scheduleButtonClass}>
-											{@render scheduled()}
-										</Dialog.Trigger>
-										<Dialog.Portal>
-											<Dialog.Overlay />
-											<DialogPrimitive.Content
-												class="fixed inset-x-0 bottom-0 z-50 grid max-h-[92svh] gap-4 overflow-y-auto rounded-t-surface bg-popover px-5 pt-5 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] text-popover-foreground shadow-float outline-none"
-											>
-												<div class="flex items-center justify-between gap-3">
-													<Dialog.Title class="pr-0 text-xl tracking-tight">
-														{m.plan_schedule_meal()}
-													</Dialog.Title>
-													<Button.Root
-														variant="secondary"
-														onclick={() => (scheduleEditorOpen = false)}
-													>
-														{m.plan_done()}
-													</Button.Root>
-												</div>
-												{@render scheduleEditorControls()}
-											</DialogPrimitive.Content>
-										</Dialog.Portal>
-									</Dialog.Root>
-								{:else if onmealchange}
-									<Popover.Root bind:open={scheduleEditorOpen}>
-										<Popover.Trigger class={scheduleButtonClass}>
-											{@render scheduled()}
-										</Popover.Trigger>
-										<Popover.Content
-											align="center"
-											side="bottom"
-											sideOffset={8}
-											class="flex max-h-(--bits-popover-content-available-height) w-fit max-w-[calc(100vw-2rem)] flex-row items-start gap-6 overflow-y-auto p-5"
+								<div class="grid min-w-0 content-center gap-4">
+									<div class="grid justify-items-start gap-2 sm:pr-10">
+										<Dialog.Title
+											class="pr-0 text-[min(1.875rem,12vw)] break-words sm:text-[1.75rem]"
 										>
-											{@render scheduleEditorControls()}
-										</Popover.Content>
-									</Popover.Root>
-								{:else}
-									<p class="flex items-center gap-3 leading-snug font-medium tabular-nums">
-										{@render scheduled()}
-									</p>
+											{meal.title}
+										</Dialog.Title>
+										{#if meal.familiarity}
+											<Badge variant="secondary">{familiarityLabels[meal.familiarity]()}</Badge>
+										{/if}
+										<p class="text-base text-muted-foreground tabular-nums">
+											{m.plan_cook_time_2()}
+											<span class="font-semibold text-foreground"
+												>{formatMinutes(cookTimeMinutes)}</span
+											>{#if adjustedCookTimeMinutes !== cookTimeMinutes}<span class="mx-1.5">·</span
+												>{m.plan_in_your_household()}
+												<span class="font-semibold text-foreground"
+													>{formatMinutes(adjustedCookTimeMinutes)}</span
+												>{/if}
+										</p>
+									</div>
+									{#if meal.description}
+										<Dialog.Description class="text-base text-foreground">
+											{meal.description}
+										</Dialog.Description>
+									{/if}
+									{#if customMeal && onmealchange}
+										<div class="flex flex-wrap items-end gap-3">
+											<label class="grid min-w-0 flex-[1_1_9rem] gap-1.5 text-sm font-semibold">
+												{m.plan_meal_name()}
+												<Input type="text" bind:value={titleDraft} />
+											</label>
+											<label class="grid w-[8.5rem] max-w-full gap-1.5 text-sm font-semibold">
+												{m.menu_cook_minutes()}
+												<Input
+													type="text"
+													inputmode="numeric"
+													bind:value={cookTimeDraft}
+													oninput={() => (cookTimeEdited = true)}
+													class="tabular-nums"
+												/>
+											</label>
+										</div>
+									{/if}
+
+									{#snippet scheduled()}
+										<CalendarDaysIcon class="size-5 shrink-0" />
+										<span class="min-w-0">
+											{scheduleSummary}
+											{#if plannedCookDraft}
+												<span class="block font-normal wrap-anywhere text-muted-foreground"
+													>{cookSummary}</span
+												>
+											{/if}
+										</span>
+									{/snippet}
+									<!-- A panel at the bottom of a phone, and a popover where there is room for one. -->
+									{#if onmealchange && narrow.current}
+										<Dialog.Root bind:open={scheduleEditorOpen}>
+											<Dialog.Trigger class={scheduleButtonClass}>
+												{@render scheduled()}
+											</Dialog.Trigger>
+											<Dialog.Portal>
+												<Dialog.Overlay />
+												<DialogPrimitive.Content
+													class="fixed inset-x-0 bottom-0 z-50 grid max-h-[92svh] gap-4 overflow-y-auto rounded-t-surface bg-popover px-5 pt-5 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] text-popover-foreground shadow-float outline-none"
+												>
+													<div class="flex items-center justify-between gap-3">
+														<Dialog.Title class="pr-0 text-xl tracking-tight">
+															{m.plan_schedule_meal()}
+														</Dialog.Title>
+														<Button.Root
+															variant="secondary"
+															onclick={() => (scheduleEditorOpen = false)}
+														>
+															{m.plan_done()}
+														</Button.Root>
+													</div>
+													{@render scheduleEditorControls()}
+												</DialogPrimitive.Content>
+											</Dialog.Portal>
+										</Dialog.Root>
+									{:else if onmealchange}
+										<Popover.Root bind:open={scheduleEditorOpen}>
+											<Popover.Trigger class={scheduleButtonClass}>
+												{@render scheduled()}
+											</Popover.Trigger>
+											<Popover.Content
+												align="center"
+												side="bottom"
+												sideOffset={8}
+												class="flex max-h-(--bits-popover-content-available-height) w-fit max-w-[calc(100vw-2rem)] flex-row items-start gap-6 overflow-y-auto p-5"
+											>
+												{@render scheduleEditorControls()}
+											</Popover.Content>
+										</Popover.Root>
+									{:else}
+										<p class="flex items-center gap-3 leading-snug font-medium tabular-nums">
+											{@render scheduled()}
+										</p>
+									{/if}
+								</div>
+							</div>
+
+							<div class="grid gap-9 px-4 pb-8 sm:px-6">
+								<MealIngredients {ingredients} bind:servings />
+								{#if instructions.length > 0}
+									<section class="min-w-0">
+										<h3 class="text-lg">{m.menu_instructions()}</h3>
+										<ol class="mt-3 grid gap-4 text-base leading-relaxed">
+											{#each instructions as instruction, index (`${index}:${instruction}`)}
+												<li class="grid grid-cols-[2rem_minmax(0,1fr)]">
+													<span class="font-display text-lg leading-[1.625rem] font-bold">
+														{index + 1}
+													</span>
+													<span>{instruction}</span>
+												</li>
+											{/each}
+										</ol>
+									</section>
 								{/if}
 							</div>
-						</div>
-
-						<div class="grid gap-9 px-4 pb-8 sm:px-6">
-							<MealIngredients {ingredients} bind:servings />
-							{#if instructions.length > 0}
-								<section class="min-w-0">
-									<h3 class="text-lg">{m.menu_instructions()}</h3>
-									<ol class="mt-3 grid gap-4 text-base leading-relaxed">
-										{#each instructions as instruction, index (`${index}:${instruction}`)}
-											<li class="grid grid-cols-[2rem_minmax(0,1fr)]">
-												<span class="font-display text-lg leading-[1.625rem] font-bold">
-													{index + 1}
-												</span>
-												<span>{instruction}</span>
-											</li>
-										{/each}
-									</ol>
-								</section>
-							{/if}
-						</div>
-					</Sheet.Frame>
-				{/if}
-			</div>
-		</DialogPrimitive.Content>
+						</Sheet.Frame>
+					{/if}
+				</div>
+			</DialogPrimitive.Content>
+		</Dialog.AfterOverlay>
 	</Dialog.Portal>
 </Dialog.Root>
 

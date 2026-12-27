@@ -57,3 +57,60 @@ test('keeps every letter typed before the search field has the focus', async () 
 	const { selectionStart, selectionEnd } = search.element() as HTMLInputElement;
 	expect([selectionStart, selectionEnd]).toEqual([8, 8]);
 });
+
+test('every option of a long list can be reached by scrolling and with the arrow keys', async () => {
+	let picked = '';
+	const screen = await render(SearchCombobox, {
+		value: '',
+		label: 'Ingredient 1',
+		freeText: true,
+		searchPlaceholder: 'Search foods',
+		options: Array.from({ length: 300 }, (_, index) => ({ value: `food ${index + 1}` })),
+		onchange: (value) => (picked = value)
+	});
+	const field = screen.getByRole('button', { name: 'Ingredient 1' });
+	await field.click();
+	const list = page.getByRole('listbox');
+	await expect.element(page.getByRole('option', { name: 'food 1', exact: true })).toBeVisible();
+	const height = (list.element() as HTMLElement).offsetHeight;
+
+	await userEvent.keyboard('{ArrowDown}{ArrowDown}');
+	await expect
+		.poll(() => {
+			list.element().scrollTo({ top: list.element().scrollHeight });
+			return page.getByRole('option', { name: 'food 300', exact: true }).elements().length;
+		})
+		.toBe(1);
+	expect((list.element() as HTMLElement).offsetHeight).toBe(height);
+	// More options never move the highlight.
+	await expect
+		.element(page.getByRole('option', { name: 'food 3', exact: true }))
+		.toHaveAttribute('aria-selected', 'true');
+
+	await userEvent.keyboard('{Escape}');
+	await field.click();
+	await userEvent.keyboard('{ArrowUp}');
+	await expect
+		.element(page.getByRole('option', { name: 'food 300', exact: true }))
+		.toHaveAttribute('aria-selected', 'true');
+	await userEvent.keyboard('{Enter}');
+	expect(picked).toBe('food 300');
+});
+
+test('a list opens on the current option, however far down it is', async () => {
+	const screen = await render(SearchCombobox, {
+		value: '80',
+		label: 'Unit',
+		searchPlaceholder: 'Search units',
+		options: Array.from({ length: 120 }, (_, index) => ({
+			value: String(index),
+			label: `unit ${index}`
+		}))
+	});
+
+	await screen.getByRole('button', { name: 'Unit: unit 80' }).click();
+
+	const current = page.getByRole('option', { name: 'unit 80', exact: true });
+	await expect.element(current).toHaveAttribute('aria-selected', 'true');
+	await expect.element(current).toBeInViewport();
+});
