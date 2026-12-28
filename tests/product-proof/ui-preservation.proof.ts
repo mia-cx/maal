@@ -135,13 +135,9 @@ for (const viewport of viewports) {
 		await expect(page.getByText(/With a Maal plan/)).toBeVisible();
 		await capture(page, `${viewport.name}-settings-mcp`);
 
-		await openSettings(page, 'billing');
-		await expect(page.getByRole('region', { name: 'Billing' })).toBeVisible();
-		await capture(page, `${viewport.name}-settings-billing`);
-
-		await page.goto('/subscribe');
-		await expect(page.getByRole('heading', { name: 'Maal plan' })).toBeVisible();
-		await capture(page, `${viewport.name}-subscribe`);
+		await page.goto('/household#plan');
+		await expect(page.getByRole('button', { name: 'Start trial' }).first()).toBeEnabled();
+		await capture(page, `${viewport.name}-household-plan`);
 
 		await page.goto('/recovery');
 		await expect(

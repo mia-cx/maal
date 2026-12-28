@@ -900,27 +900,26 @@ describe('trials and promotion codes', () => {
 		now: iso(t0)
 	};
 
-	test.each([
-		'week',
-		'month',
-		'year'
-	] as const)('a price per %s starts a trial of 30 days', async (interval) => {
-		const { stripe, calls } = fakeStripe(new Map(), { interval });
-		await expect(
-			startMaalTrial({
-				stripe,
-				repository: new BillingRepository(database),
-				...billingActor,
-				priceId: 'price_monthly'
-			})
-		).resolves.toMatchObject({ status: 'trialing' });
-		const request = calls.find(({ method }) => method === 'subscriptions.create')?.args[0];
-		expect(request).toMatchObject({
-			items: [{ price: 'price_monthly' }],
-			trial_period_days: 30,
-			trial_settings: { end_behavior: { missing_payment_method: 'cancel' } }
-		});
-	});
+	test.each(['week', 'month', 'year'] as const)(
+		'a price per %s starts a trial of 30 days',
+		async (interval) => {
+			const { stripe, calls } = fakeStripe(new Map(), { interval });
+			await expect(
+				startMaalTrial({
+					stripe,
+					repository: new BillingRepository(database),
+					...billingActor,
+					priceId: 'price_monthly'
+				})
+			).resolves.toMatchObject({ status: 'trialing' });
+			const request = calls.find(({ method }) => method === 'subscriptions.create')?.args[0];
+			expect(request).toMatchObject({
+				items: [{ price: 'price_monthly' }],
+				trial_period_days: 30,
+				trial_settings: { end_behavior: { missing_payment_method: 'cancel' } }
+			});
+		}
+	);
 
 	test('new Checkout sessions accept promotion codes configured on Stripe', async () => {
 		await useUpTrial();

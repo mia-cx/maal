@@ -578,11 +578,7 @@
 							{createMcpAccessKey}
 						/>
 					{:else}
-						<PlanOffer
-							text={m.settings_mcp_needs_a_plan()}
-							plan={activePlan()}
-							variant="default"
-						/>
+						<PlanOffer text={m.settings_mcp_needs_a_plan()} plan={activePlan()} variant="default" />
 					{/if}
 				{/if}
 			</div>

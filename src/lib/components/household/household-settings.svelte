@@ -148,11 +148,17 @@
 	const canManage = $derived(
 		household?.localOnly || hasCachedPermission(membership ?? undefined, 'households:write')
 	);
+	/** A session the server could not check just now is `stale`, and may still be fine. */
+	const mayBeSignedIn = $derived(
+		(profile?.authState === 'authenticated' || profile?.authState === 'stale') &&
+			authSlot !== null &&
+			authSlot.sessionState !== 'revoked'
+	);
 	const planSignInHref = $derived(
-		authSlot?.sessionState === 'authenticated'
+		mayBeSignedIn
 			? null
 			: signInHref(
-					authSlot?.sessionState === 'reauthRequired' ? authSlot.authSlotId : null,
+					authSlot?.sessionState === 'revoked' ? null : authSlot?.authSlotId,
 					'/household#plan'
 				)
 	);

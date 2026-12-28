@@ -51,19 +51,19 @@
 </script>
 
 <div class="@container">
-	<ul class="grid gap-6 @min-[38rem]:grid-cols-3 @min-[38rem]:gap-4">
+	<ul class="grid gap-6 @min-[36rem]:grid-cols-3 @min-[36rem]:gap-4">
 		{#each rows as row (row.interval + row.intervalCount)}
 			{@const { price } = row}
 			<li
-				class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 @min-[38rem]:flex-col @min-[38rem]:justify-start @min-[38rem]:gap-5"
+				class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 @min-[36rem]:flex-col @min-[36rem]:justify-start @min-[36rem]:gap-5"
 			>
 				<div
 					id={`${id}-${row.interval}`}
-					class="grid min-w-0 flex-[1_1_7rem] gap-1.5 @min-[38rem]:flex-none @min-[38rem]:justify-items-center"
+					class="grid min-w-0 flex-[1_1_7rem] gap-1.5 @min-[36rem]:flex-none @min-[36rem]:justify-items-center"
 				>
 					<!-- On a line of its own, so its width changes nothing around it. -->
 					<p
-						class="font-display text-3xl leading-none font-bold tracking-tight whitespace-nowrap tabular-nums @min-[38rem]:text-5xl"
+						class="font-display text-3xl leading-none font-bold tracking-tight whitespace-nowrap tabular-nums @min-[36rem]:text-5xl"
 					>
 						{#if price}
 							{money(price)}
@@ -71,7 +71,7 @@
 							<span class="inline-block w-[2ch] rounded-full bg-field">&nbsp;</span>
 						{/if}
 					</p>
-					<p class="flex flex-wrap items-center gap-x-2 gap-y-1.5 @min-[38rem]:flex-col">
+					<p class="flex flex-wrap items-center gap-x-2 gap-y-1.5 @min-[36rem]:flex-col">
 						<span class="text-base text-muted-foreground">{period(row)}</span>
 						{#if row.interval === 'year'}
 							<Badge variant="secondary">{m.billing_best_value()}</Badge>
@@ -79,7 +79,7 @@
 					</p>
 				</div>
 				<Button
-					class="@min-[38rem]:mt-auto"
+					class="@min-[36rem]:mt-auto"
 					variant={price && row.interval === mainInterval ? 'default' : 'secondary'}
 					aria-describedby={`${id}-${row.interval}`}
 					disabled={disabled || !price}

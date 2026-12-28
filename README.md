@@ -74,7 +74,7 @@ Non-secret deployed values can go in the matching environment's `vars` in `wrang
 | `BILLING_MAINTENANCE_SECRET` | Bearer secret for `POST /api/billing/purge`. |
 
 WorkOS and Stripe configuration readers also accept process environment variables.
-Stripe prices set trial lengths. Stripe coupons and promotion codes apply discounts at Checkout.
+Every trial lasts 30 days, whatever a Stripe price says. Stripe coupons and promotion codes apply discounts at Checkout.
 The purge endpoint reads its maintenance secret from the Worker environment.
 WorkOS handles the callback at `/api/auth/callback`; register its full URL in your WorkOS application.
 

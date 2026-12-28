@@ -316,6 +316,8 @@ const billingProjection = {
 };
 
 export const stubProductApis = async (page: Page): Promise<void> => {
+	// Without a session the Worker refuses this read, and the plan then asks to sign in.
+	await page.route('**/api/auth-slots/*/households/*', (route) => route.fulfill({ status: 503 }));
 	await page.route('**/api/auth-slots/*/billing/status?*', async (route) => {
 		await route.fulfill({ json: billingProjection });
 	});

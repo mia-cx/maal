@@ -172,7 +172,8 @@
 			);
 			// Also after a failure: the trial may run already, or someone else's just started.
 			const projection = await load();
-			if (!started && projection?.capability.state !== 'enabled') problem = m.billing_trial_failed();
+			if (!started && projection?.capability.state !== 'enabled')
+				problem = m.billing_trial_failed();
 		});
 
 	const transfer = () =>
@@ -229,7 +230,11 @@
 				{m.billing_only_on_device({ householdName })}
 			</p>
 			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- the route path is resolved before its query string is appended -->
-			<Button variant="secondary" class="justify-self-start" href={`${resolve('/onboarding')}?new=1`}>
+			<Button
+				variant="secondary"
+				class="justify-self-start"
+				href={`${resolve('/onboarding')}?new=1`}
+			>
 				{m.app_new_household()}
 			</Button>
 		{:else}
