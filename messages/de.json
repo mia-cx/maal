@@ -304,6 +304,8 @@
 	"settings_mcp_keys_need_active_subscription": "Für MCP-Schlüssel brauchst du einen Haushalt mit aktivem Abo.",
 	"billing_active": "Aktiv",
 	"billing_trial_until": "Probezeitraum bis {date}",
+	"billing_trial_terms": "{days}\u00a0Tage kostenlos, ohne Karte.",
+	"billing_after_trial": "Danach endet das Abo, außer du hast unter „{button}“ eine Zahlungsart hinzugefügt.",
 	"billing_grace_through": "Nachfrist · bis {date}",
 	"billing_only_on_device": "{householdName} gibt es nur auf diesem Gerät, deshalb geht hier kein Abo. Mit einem neuen Haushalt geht es, aber die Mahlzeiten hier bleiben auf diesem Gerät.",
 	"billing_see_plans": "Abos ansehen",

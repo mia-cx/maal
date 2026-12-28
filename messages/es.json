@@ -304,6 +304,8 @@
 	"settings_mcp_keys_need_active_subscription": "Para usar claves MCP necesitas un hogar con una suscripción activa.",
 	"billing_active": "Activa",
 	"billing_trial_until": "Prueba hasta el {date}",
+	"billing_trial_terms": "{days}\u00a0días gratis, sin tarjeta.",
+	"billing_after_trial": "Después la suscripción termina, a menos que hayas añadido un método de pago en «{button}».",
 	"billing_grace_through": "Tiempo extra · hasta el {date}",
 	"billing_only_on_device": "{householdName} solo está en este dispositivo, así que no puede tener una suscripción. Un hogar nuevo sí, pero las comidas de aquí se quedan en este dispositivo.",
 	"billing_see_plans": "Ver suscripciones",

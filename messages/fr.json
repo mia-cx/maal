@@ -304,6 +304,8 @@
 	"settings_mcp_keys_need_active_subscription": "Pour utiliser des clés MCP, il faut un foyer avec un abonnement actif.",
 	"billing_active": "Actif",
 	"billing_trial_until": "Essai jusqu’au {date}",
+	"billing_trial_terms": "{days}\u00a0jours gratuits, sans carte bancaire.",
+	"billing_after_trial": "Ensuite, l’abonnement s’arrête, sauf si vous avez ajouté un moyen de paiement sous «\u00a0{button}\u00a0».",
 	"billing_grace_through": "Délai supplémentaire · jusqu’au {date}",
 	"billing_only_on_device": "{householdName} n’existe que sur cet appareil et ne peut pas avoir d’abonnement. Un nouveau foyer le peut, mais les repas d’ici restent sur cet appareil.",
 	"billing_see_plans": "Voir les abonnements",

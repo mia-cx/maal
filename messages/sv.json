@@ -304,6 +304,8 @@
 	"settings_mcp_keys_need_active_subscription": "MCP-nycklar kräver ett hushåll med aktivt abonnemang.",
 	"billing_active": "Aktivt",
 	"billing_trial_until": "Provperiod till och med {date}",
+	"billing_trial_terms": "{days}\u00a0dagar gratis, utan kort.",
+	"billing_after_trial": "Därefter tar abonnemanget slut, om du inte har lagt till ett betalsätt under ”{button}”.",
 	"billing_grace_through": "Extra tid · till och med {date}",
 	"billing_only_on_device": "{householdName} finns bara på den här enheten och kan därför inte ha ett abonnemang. Det kan ett nytt hushåll, men måltiderna här stannar på den här enheten.",
 	"billing_see_plans": "Se abonnemang",

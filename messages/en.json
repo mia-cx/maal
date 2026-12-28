@@ -304,6 +304,8 @@
 	"settings_mcp_keys_need_active_subscription": "MCP keys need a household with an active subscription.",
 	"billing_active": "Active",
 	"billing_trial_until": "Trial until {date}",
+	"billing_trial_terms": "{days}\u00a0days free, no card needed.",
+	"billing_after_trial": "After that the plan stops, unless you added a payment method under “{button}”.",
 	"billing_grace_through": "Grace period · through {date}",
 	"billing_only_on_device": "{householdName} is only on this device, so it can’t have a plan. A new household can, but the meals here stay on this device.",
 	"billing_see_plans": "See plans",

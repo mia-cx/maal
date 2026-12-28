@@ -19,7 +19,7 @@
 	import SettingsGroup from '$lib/components/settings-group.svelte';
 	import { Button } from '$lib/components/ui/button/index.js';
 	import * as Select from '$lib/components/ui/select/index.js';
-	import { billingCapabilityIsEnabledAt } from '$lib/domain/billing/capability.js';
+	import { billingCapabilityIsEnabledAt, MAAL_TRIAL_DAYS } from '$lib/domain/billing/capability.js';
 	import * as m from '$lib/paraglide/messages.js';
 	import { getLocale } from '$lib/paraglide/runtime.js';
 
@@ -44,13 +44,14 @@
 		householdName: string;
 		workosUserId: string;
 		plan: HouseholdPlan;
-		/** Where to sign in, for someone whose session ended. */
+		/** Where to sign in first, for someone whose session ended. It comes back to the next step. */
 		signInHref: string | null;
 		transferCandidates: readonly { workosUserId: string; name: string }[];
 	} = $props();
 
 	let online = $state(navigator.onLine);
-	let fetching = false;
+	let opening = false;
+	let lastRead = 0;
 	let answer = $state<'none' | 'arrived' | 'failed'>('none');
 	let busy = $state(false);
 	let problem = $state<string | null>(null);
@@ -88,6 +89,14 @@
 			!(capability && billingCapabilityIsEnabledAt(capability, Date.now()))
 	);
 	const pricing = $derived(plan.canStart ? plan.prices : []);
+	/** Nobody stores whether there is a payment method yet, so the words are true either way. */
+	const trialMayGoOn = $derived(
+		ownsBilling &&
+			capability?.state === 'enabled' &&
+			capability.stripeStatus === 'trialing' &&
+			!capability.cancelAtPeriodEnd
+	);
+	const trialTerms = m.billing_trial_terms({ days: MAAL_TRIAL_DAYS });
 	/** Everything `problem` can say. The section keeps room for the longest. */
 	const possibleProblems = [
 		m.billing_trial_failed,
@@ -98,24 +107,21 @@
 		m.billing_start_when_online
 	];
 
+	/** Always asks again, because what a button just did is not in an answer that is still on its way. */
 	const load = async () => {
-		if (fetching) return null;
-		fetching = true;
-		try {
-			const projection = await refreshBillingProjection(database, profileId, householdId);
-			answer = projection.prices.length > 0 ? 'arrived' : 'failed';
-			return projection;
-		} catch {
-			answer = 'failed';
-			return null;
-		} finally {
-			fetching = false;
-		}
+		const read = (lastRead += 1);
+		const projection = await refreshBillingProjection(database, profileId, householdId).catch(
+			() => null
+		);
+		if (read === lastRead) answer = projection?.prices.length ? 'arrived' : 'failed';
+		return projection;
 	};
 	// A value of its own, because the answer brings a new `plan`, which must not ask again.
 	const canAsk = $derived(online && !signInHref && !plan.localOnly);
 	$effect(() => {
-		if (canAsk) untrack(() => void load());
+		if (!canAsk || opening) return;
+		opening = true;
+		untrack(() => void load().finally(() => (opening = false)));
 	});
 
 	/**
@@ -233,7 +239,7 @@
 			<Button
 				variant="secondary"
 				class="justify-self-start"
-				href={`${resolve('/onboarding')}?new=1`}
+				href={signInHref ?? `${resolve('/onboarding')}?new=1`}
 			>
 				{m.app_new_household()}
 			</Button>
@@ -253,6 +259,10 @@
 					<p class="mt-1 max-w-prose text-pretty">{m.billing_what_you_get()}</p>
 				{:else if !plan.hasPlan && !plan.canManage}
 					<p class="mt-1 max-w-prose text-pretty wrap-anywhere">{whoCanStart(plan)}</p>
+				{:else if trialMayGoOn}
+					<p class="mt-1 max-w-prose text-pretty">
+						{m.billing_after_trial({ button: m.billing_manage_subscriptions() })}
+					</p>
 				{/if}
 			</div>
 
@@ -304,14 +314,20 @@
 			{/if}
 
 			{#if plan.canManage}
+				<!-- Room for the terms of the trial, or for what went wrong. -->
 				<div class="grid text-sm *:[grid-area:1/1]">
 					{#each possibleProblems as text (text)}
 						<p class="invisible" aria-hidden="true">{text()}</p>
 					{/each}
+					{#if plan.canStart}
+						<p class="invisible text-base" aria-hidden="true">{trialTerms}</p>
+					{/if}
 					{#if problem}
 						<p class="text-destructive" role="alert" {@attach intoView}>{problem}</p>
 					{:else if !online && pricing.length > 0}
 						<p class="text-muted-foreground" role="status">{m.billing_start_when_online()}</p>
+					{:else if pricing.length > 0 && plan.trialAvailable && !signInHref}
+						<p class="text-base">{trialTerms}</p>
 					{/if}
 				</div>
 			{/if}

@@ -287,6 +287,39 @@ test('forgets a new MCP key when Back closes the settings', async ({ page }) => 
 	await expect(page.getByText(/Copy it now/)).toHaveCount(0);
 });
 
+test('a new household from one that is only on this device starts with signing in, when signed out', async ({
+	page
+}) => {
+	await seed(page);
+	await page.goto('/manifest.webmanifest');
+	await page.evaluate(async () => {
+		const database = await new Promise<IDBDatabase>((resolve, reject) => {
+			const request = indexedDB.open('maal-v2:production');
+			request.onerror = () => reject(request.error);
+			request.onsuccess = () => resolve(request.result);
+		});
+		const transaction = database.transaction(['households', 'authSlots', 'profiles'], 'readwrite');
+		const change = (store: string, changes: object) => {
+			const records = transaction.objectStore(store);
+			const read = records.getAll();
+			read.onsuccess = () =>
+				read.result.forEach((record) => records.put({ ...record, ...changes }));
+		};
+		change('households', { localOnly: true });
+		change('authSlots', { sessionState: 'revoked' });
+		change('profiles', { authState: 'signedOut' });
+		await new Promise((resolve) => (transaction.oncomplete = resolve));
+		database.close();
+	});
+
+	await page.goto('/household');
+	const signIn = /\/authorize\?purpose=add-profile&returnTo=%2Fonboarding%3Fnew%3D1$/;
+	await expect(page.getByRole('link', { name: 'New household' })).toHaveAttribute('href', signIn);
+	// Back from signing in, before the new session is stored, it waits there instead of leaving.
+	await page.goto('/onboarding?new=1');
+	await expect(page.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', signIn);
+});
+
 test('every way to the plan leads to the household, until there is one', async ({ page }) => {
 	await page.route('**/api/auth-slots/*/billing/status?*', (route) =>
 		route.fulfill({ status: 503 })

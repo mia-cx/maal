@@ -159,7 +159,8 @@
 			? null
 			: signInHref(
 					authSlot?.sessionState === 'revoked' ? null : authSlot?.authSlotId,
-					'/household#plan'
+					// This household can't have a plan, so the way to one is a new household.
+					plan?.localOnly ? '/onboarding?new=1' : '/household#plan'
 				)
 	);
 	const isDetached = $derived(membership?.status === 'detached');

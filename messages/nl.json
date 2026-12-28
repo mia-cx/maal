@@ -304,6 +304,8 @@
 	"settings_mcp_keys_need_active_subscription": "Voor MCP-sleutels heb je een huishouden met een actief abonnement nodig.",
 	"billing_active": "Actief",
 	"billing_trial_until": "Proefperiode tot en met {date}",
+	"billing_trial_terms": "{days}\u00a0dagen gratis, zonder betaalgegevens.",
+	"billing_after_trial": "Daarna stopt het abonnement, tenzij je een betaalmethode hebt toegevoegd onder ‘{button}’.",
 	"billing_grace_through": "Extra tijd · tot en met {date}",
 	"billing_only_on_device": "{householdName} staat alleen op dit apparaat en kan dus geen abonnement hebben. Een nieuw huishouden kan dat wel, maar de maaltijden hier blijven op dit apparaat.",
 	"billing_see_plans": "Bekijk abonnementen",

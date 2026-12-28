@@ -304,6 +304,8 @@
 	"settings_mcp_keys_need_active_subscription": "MCP-nøkler krever en husstand med et aktivt abonnement.",
 	"billing_active": "Aktivt",
 	"billing_trial_until": "Prøveperiode til og med {date}",
+	"billing_trial_terms": "{days}\u00a0dager gratis, uten kort.",
+	"billing_after_trial": "Etter det stopper abonnementet, med mindre du har lagt til en betalingsmåte under «{button}».",
 	"billing_grace_through": "Ekstra tid · til og med {date}",
 	"billing_only_on_device": "{householdName} finnes bare på denne enheten og kan derfor ikke ha et abonnement. Det kan en ny husstand, men måltidene her blir på denne enheten.",
 	"billing_see_plans": "Se abonnementer",

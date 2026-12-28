@@ -232,6 +232,7 @@ test.each([360, 1280])(
 		await screen.getByRole('button', { name: 'Try again' }).click();
 		const start = screen.getByRole('button', { name: 'Start trial' });
 		await expect.poll(() => start.elements().length).toBe(3);
+		await expect.element(screen.getByText('30 days free, no card needed.').last()).toBeVisible();
 		expectSamePlace();
 
 		await start.first().click();
@@ -242,10 +243,38 @@ test.each([360, 1280])(
 		answers.status = status(trialing, false);
 		await start.first().click();
 		await expect.element(screen.getByText('Trial until January 27, 2099')).toBeVisible();
+		await expect
+			.element(screen.getByText(/stops, unless you added a payment method/))
+			.toBeVisible();
 		await expect.element(screen.getByRole('button', { name: 'Invite people' })).toBeVisible();
 		expectSamePlace();
 	}
 );
+
+test('a trial started from stored prices stays, when the answer from before it comes last', async () => {
+	const { promise: opening, resolve: answerLate } = Promise.withResolvers<Response>();
+	const answers: Record<string, Answer> = {
+		status: () => opening,
+		trial: () => Response.json({ started: true })
+	};
+	const asked = stubBilling(answers);
+	const screen = await openForBob(manager, noPlan, (database) =>
+		database.remoteProjectionMeta.put(storedPrices(true))
+	);
+	const start = screen.getByRole('button', { name: 'Start trial' }).first();
+	await expect.element(start).toBeEnabled();
+	await expect.poll(() => asked).toEqual(['status']);
+
+	answers.status = status({ ...paidPlan, stripeStatus: 'trialing' }, false);
+	await start.click();
+	const trial = screen.getByText(/^Trial until/);
+	await expect.element(trial).toBeVisible();
+	answerLate(status(noPlan, true)());
+	await new Promise((resolve) => setTimeout(resolve, 200));
+
+	await expect.element(trial).toBeVisible();
+	expect((await databases.at(-1)!.billingCapabilities.get(householdId))?.state).toBe('enabled');
+});
 
 test('offers the trial when the Worker refuses paid checkout because one is possible', async () => {
 	const answers: Record<string, Answer> = { checkout: refused('trial_available') };

@@ -26,6 +26,7 @@ import {
 	signedOutAuthSlotId
 } from '$lib/client/local/profiles.js';
 import type { AuthSlotRecord, UiStateRecord } from '$lib/client/local/records.js';
+import { claimPlanTurn, takePlanTurn } from '$lib/client/plan-turns.js';
 import { comparablePlan } from '$lib/domain/billing/capability.js';
 import type { BillingCapability } from '$lib/domain/billing/contracts.js';
 import {
@@ -131,10 +132,12 @@ interface HeldWhenAsked {
 	readonly activeMembershipIds: ReadonlySet<string>;
 	readonly endedMembershipIds: ReadonlySet<string>;
 	readonly capabilities: ReadonlyMap<string, BillingCapability>;
+	readonly planTurn: number;
 }
 
-const readHeld = (database: MaalDatabase, authSlotId: AuthSlotId): Promise<HeldWhenAsked> =>
-	database.transaction(
+const readHeld = (database: MaalDatabase, authSlotId: AuthSlotId): Promise<HeldWhenAsked> => {
+	const planTurn = takePlanTurn();
+	return database.transaction(
 		'r',
 		database.authSlots,
 		database.memberships,
@@ -150,10 +153,12 @@ const readHeld = (database: MaalDatabase, authSlotId: AuthSlotId): Promise<HeldW
 				slot,
 				activeMembershipIds: new Set(active),
 				endedMembershipIds: ended,
-				capabilities: new Map(capabilities.map((row) => [row.householdId, row]))
+				capabilities: new Map(capabilities.map((row) => [row.householdId, row])),
+				planTurn
 			};
 		}
 	);
+};
 
 /**
  * Whether a refresh came too late: since it was asked, the slot signed out, was verified, for
@@ -353,8 +358,9 @@ const upsertAuthenticatedSlot = async (
 					.map(({ capability }) => capability)
 					.filter(
 						({ householdId }) =>
-							stored.get(householdId)?.state === 'disabled' ||
-							plan(stored, householdId) === plan(held.capabilities, householdId)
+							(stored.get(householdId)?.state === 'disabled' ||
+								plan(stored, householdId) === plan(held.capabilities, householdId)) &&
+							claimPlanTurn(database, householdId, held.planTurn)
 					)
 			);
 		}

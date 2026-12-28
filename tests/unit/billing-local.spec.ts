@@ -320,6 +320,52 @@ describe('local billing projection', () => {
 		}
 	);
 
+	it.each([
+		{
+			newer: 'a Checkout return',
+			before: 'disabled',
+			after: 'enabled',
+			change: (database: MaalDatabase) =>
+				refreshBillingOnLoad(
+					database,
+					new URL('https://maal.test/household?billing=checkout-success'),
+					async () => Response.json(projection())
+				)
+		},
+		{
+			newer: 'the deletion of the household',
+			before: 'enabled',
+			after: 'disabled',
+			change: (database: MaalDatabase, profileId: string) =>
+				requestHouseholdDeletion(database, profileId, 'org_kitchen', async () =>
+					Response.json({ state: 'recoverable' })
+				)
+		}
+	] as const)(
+		'a status answer from before $newer does not undo it',
+		async ({ before, after, change }) => {
+			database = await openMaalDatabase(`billing-late-answer-${crypto.randomUUID()}`);
+			const profileId = await seedSignedInAlice(database, ['org_kitchen']);
+			await database.uiState.bulkPut([
+				{ key: 'activeProfileId', value: profileId },
+				{ key: `activeHouseholdId:${profileId}`, value: 'org_kitchen' }
+			]);
+			const old =
+				before === 'enabled'
+					? projection()
+					: { ...projection(), capability: neverPaid('org_kitchen'), trialAvailable: true };
+			await database.billingCapabilities.put(old.capability);
+			const { promise: answer, resolve: answerLate } = Promise.withResolvers<Response>();
+			const late = refreshBillingProjection(database, profileId, 'org_kitchen', () => answer);
+
+			await change(database, profileId);
+			answerLate(Response.json(old));
+
+			expect((await late).capability.state).toBe(after);
+			expect((await database.billingCapabilities.get('org_kitchen'))?.state).toBe(after);
+		}
+	);
+
 	it('stores the plan of a household joined by invite, so its sync starts', async () => {
 		database = await openMaalDatabase(`billing-join-${crypto.randomUUID()}`);
 		const profileId = await seedSignedInAlice(database, []);

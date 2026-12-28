@@ -4,8 +4,7 @@ import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = ({ url }) => {
 	const requested = url.searchParams.get('returnTo');
-	const returnTo =
-		requested === '/household#plan' || requested === '/onboarding' ? requested : '/plan';
+	const returnTo = requested === '/household#plan' ? requested : '/plan';
 	redirect(
 		303,
 		`/api/auth-slots/${createAuthSlotId()}/authorize?returnTo=${encodeURIComponent(returnTo)}`

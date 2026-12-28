@@ -3,9 +3,11 @@ import { Schema } from 'effect';
 import type { MaalDatabase } from '$lib/client/local/database.js';
 import { activeHouseholdKey } from '$lib/client/local/profiles.js';
 import { setPlanGrant } from '$lib/client/plan-grants.js';
+import { claimPlanTurn, takePlanTurn } from '$lib/client/plan-turns.js';
 import { billingCapabilityWasPreviouslyPaid } from '$lib/domain/billing/capability.js';
 import {
 	BillingProjectionEnvelopeSchema,
+	type BillingCapability,
 	type BillingProjectionEnvelope
 } from '$lib/domain/billing/contracts.js';
 
@@ -45,51 +47,65 @@ const post = async <T>(
 	return (await response.json()) as T;
 };
 
-/** Stores the household's plan, and the grant of the person whose slot asked for it. */
+/**
+ * Stores the household's plan, and the grant of the person whose slot asked for it. Returns the plan
+ * this device has then: an answer that a later `turn` overtook changes nothing, except that its prices
+ * are kept when there are none yet.
+ */
 export const applyBillingProjection = async (
 	database: MaalDatabase,
 	envelope: BillingProjectionEnvelope,
-	authSlotId: string
-): Promise<void> => {
+	authSlotId: string,
+	turn = takePlanTurn()
+): Promise<BillingCapability> => {
 	const decoded = Schema.decodeUnknownSync(BillingProjectionEnvelopeSchema)(envelope);
-	await database.transaction(
+	const { householdId } = decoded.capability;
+	const key = `billing:${householdId}`;
+	return database.transaction(
 		'rw',
 		[database.billingCapabilities, database.remoteProjectionMeta, database.authSlots],
 		async () => {
-			await database.billingCapabilities.put(decoded.capability);
-			await setPlanGrant(
-				database.authSlots.where('authSlotId').equals(authSlotId),
-				decoded.capability.householdId,
-				decoded.planGrant
-			);
-			await database.remoteProjectionMeta.put({
-				key: `billing:${decoded.capability.householdId}`,
-				refreshedAt: decoded.refreshedAt,
-				decodeVersion: decoded.schemaVersion,
-				value: {
-					prices: decoded.prices,
-					trialAvailable: decoded.trialAvailable,
-					trialUnavailableReason: decoded.trialUnavailableReason
-				}
-			});
+			const overtaken = !claimPlanTurn(database, householdId, turn);
+			if (!overtaken) {
+				await database.billingCapabilities.put(decoded.capability);
+				await setPlanGrant(
+					database.authSlots.where('authSlotId').equals(authSlotId),
+					householdId,
+					decoded.planGrant
+				);
+			}
+			if (!overtaken || !(await database.remoteProjectionMeta.get(key))) {
+				await database.remoteProjectionMeta.put({
+					key,
+					refreshedAt: decoded.refreshedAt,
+					decodeVersion: decoded.schemaVersion,
+					value: {
+						prices: decoded.prices,
+						trialAvailable: decoded.trialAvailable,
+						trialUnavailableReason: decoded.trialUnavailableReason
+					}
+				});
+			}
+			return (await database.billingCapabilities.get(householdId)) ?? decoded.capability;
 		}
 	);
 };
 
+/** Asks the Worker for the household's plan. The `capability` it returns is the one stored now. */
 export const refreshBillingProjection = async (
 	database: MaalDatabase,
 	profileId: string,
 	householdId: string,
 	fetcher: Fetch = globalThis.fetch
 ): Promise<BillingProjectionEnvelope> => {
+	const turn = takePlanTurn();
 	const slotId = await slotForProfile(database, profileId);
 	const response = await fetcher(
 		`${route(slotId, 'status')}?householdId=${encodeURIComponent(householdId)}`
 	);
 	if (!response.ok) throw new LocalBillingRequestFailed(await errorTag(response));
 	const decoded = Schema.decodeUnknownSync(BillingProjectionEnvelopeSchema)(await response.json());
-	await applyBillingProjection(database, decoded, slotId);
-	return decoded;
+	return { ...decoded, capability: await applyBillingProjection(database, decoded, slotId, turn) };
 };
 
 /**
@@ -285,6 +301,7 @@ export const requestHouseholdDeletion = async (
 		'rw',
 		[database.households, database.billingCapabilities, database.authSlots],
 		async () => {
+			claimPlanTurn(database, householdId, takePlanTurn());
 			await database.households.update(householdId, {
 				deletionState: state === 'recoverable' ? 'recoverable' : 'deletionPending'
 			});

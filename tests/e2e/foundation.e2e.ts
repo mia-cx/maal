@@ -179,7 +179,7 @@ test('keeps previews unavailable and opens signed-out onboarding', async ({ page
 	await expect(page).toHaveTitle('Set up your household · Maal');
 	await expect(page.getByRole('link', { name: 'Sign in' })).toHaveAttribute(
 		'href',
-		'/auth/login?returnTo=/onboarding'
+		/^\/api\/auth-slots\/[0-9a-f]{32}\/authorize\?purpose=add-profile&returnTo=%2Fonboarding$/
 	);
 });
 

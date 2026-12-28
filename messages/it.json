@@ -304,6 +304,8 @@
 	"settings_mcp_keys_need_active_subscription": "Per le chiavi MCP serve una casa con un abbonamento attivo.",
 	"billing_active": "Attivo",
 	"billing_trial_until": "Prova fino al {date}",
+	"billing_trial_terms": "{days}\u00a0giorni gratis, senza carta.",
+	"billing_after_trial": "Dopo, l’abbonamento termina, a meno che tu non abbia aggiunto un metodo di pagamento in «{button}».",
 	"billing_grace_through": "Tempo extra · fino al {date}",
 	"billing_only_on_device": "{householdName} è solo su questo dispositivo, quindi non può avere un abbonamento. Una nuova casa sì, ma i pasti di qui restano su questo dispositivo.",
 	"billing_see_plans": "Vedi gli abbonamenti",
