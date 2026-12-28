@@ -85,7 +85,7 @@
 							? '/plan'
 							: trialStarted
 								? '/plan?trial=started'
-								: '/subscribe'
+								: '/household#plan'
 					)
 				)}
 		/>

@@ -30,6 +30,14 @@
 	// the profile already has a household.
 	const inviteCode = $derived(page.url.searchParams.get('join') ?? '');
 	const onboarding = $derived(page.url.searchParams.has('create') || inviteCode !== '');
+	// Someone who came for a plan has nowhere to start it yet. Onboarding makes the household and
+	// starts its trial in one step.
+	const startsWithTrial = $derived(
+		canOnboard && !activeHouseholdId && !onboarding && page.url.hash === '#plan'
+	);
+	$effect(() => {
+		if (startsWithTrial) void goto(resolve('/onboarding'), { replaceState: true });
+	});
 
 	onMount(() => {
 		let unsubscribe: (() => void) | null = null;
@@ -98,6 +106,8 @@
 					{database}
 				/>
 			</div>
+		{:else if startsWithTrial}
+			<!-- On the way to onboarding. -->
 		{:else if activeProfileId && (onboarding || !activeHouseholdId)}
 			<PageHeader title={m.app_household()} />
 			<div class="min-h-0 flex-1 overflow-y-auto">

@@ -5,8 +5,7 @@ export const settingsRouteCategories = [
 	'account',
 	'security',
 	'mcp',
-	'notifications',
-	'billing'
+	'notifications'
 ] as const satisfies readonly SettingsCategoryId[];
 
 export const isSettingsCategory = (value: string): value is SettingsCategoryId =>

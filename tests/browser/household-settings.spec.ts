@@ -179,7 +179,6 @@ test('saves the prototype locale and timezone choices and preserves household se
 	expect(appliances.element().compareDocumentPosition(names.element())).toBe(
 		Node.DOCUMENT_POSITION_FOLLOWING
 	);
-	await expect.element(screen.getByRole('heading', { name: 'Billing' })).not.toBeInTheDocument();
 });
 
 test('refreshes members and invites from the server on open and when focus returns', async ({
@@ -286,6 +285,7 @@ test('refreshes after reconnecting while settings stays open', async () => {
 
 test('copies a shareable invite URL', async () => {
 	const { database, profileId } = await seed();
+	await database.authSlots.update(slotId, { planGrants: { [householdId]: 'household' } });
 	vi.spyOn(window, 'fetch').mockImplementation(async (input) => {
 		const path = new URL(String(input), window.location.origin).pathname;
 		if (path !== `${refreshPath}/invites`) throw new TypeError(`unexpected request ${path}`);

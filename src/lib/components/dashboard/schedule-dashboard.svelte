@@ -359,7 +359,7 @@
 	};
 	const importRecipeFromUrl = async (url: string) => {
 		if (!onimporturl) {
-			addMealError = 'URL import requires the Maal plan.';
+			addMealError = m.menu_url_import_requires_plan();
 			return;
 		}
 		addMealBusy = true;

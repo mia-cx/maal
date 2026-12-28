@@ -9,14 +9,21 @@
 	 */
 	let {
 		title,
+		id,
 		class: className,
 		children
-	}: { title: string; class?: string; children: Snippet } = $props();
+	}: {
+		title: string;
+		/** For links that lead to this group. */
+		id?: string;
+		class?: string;
+		children: Snippet;
+	} = $props();
 
 	const headingId = $props.id();
 </script>
 
-<section class={cn('@container/group', className)} aria-labelledby={headingId}>
+<section {id} class={cn('@container/group scroll-mt-6', className)} aria-labelledby={headingId}>
 	<div
 		class="grid grid-cols-1 gap-x-10 gap-y-4 @min-[44rem]/group:items-baseline @min-[44rem]/group:grid-cols-[12rem_minmax(0,1fr)]"
 	>

@@ -3,6 +3,8 @@
 	import * as m from '$lib/paraglide/messages';
 	import LinkIcon from '@lucide/svelte/icons/link';
 	import PlusIcon from '@lucide/svelte/icons/plus';
+	import { useActivePlan } from '$lib/components/billing/plan-context.js';
+	import PlanOffer from '$lib/components/billing/plan-offer.svelte';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { Input } from '$lib/components/ui/input';
 	import type { RecipeMenuItem } from '$lib/components/menu';
@@ -45,6 +47,8 @@
 
 	const normalizedQuery = $derived(query.trim());
 	const isUrl = $derived(/^https?:\/\//i.test(normalizedQuery));
+	const activePlan = useActivePlan();
+	const linkNeedsPlan = $derived(isUrl && activePlan()?.coversMember === false);
 	const normalizedSearch = $derived(normalizedQuery.toLowerCase());
 	const showExistingRecipeOptions = $derived(showExistingRecipes ?? true);
 
@@ -55,6 +59,7 @@
 	);
 
 	const options = $derived.by((): PickerOption[] => {
+		if (linkNeedsPlan) return [];
 		if (isUrl) return [{ id: 'url-import', type: 'url', url: normalizedQuery }];
 		// A new recipe goes below the ones that match. Alone, it would move down, and Enter would add
 		// a recipe that someone may have already.
@@ -226,7 +231,15 @@
 						{/if}
 					</button>
 				{:else}
-					{#if recipes}
+					{#if linkNeedsPlan}
+						<div class="px-3 py-2">
+							<PlanOffer
+								text={m.menu_url_import_requires_plan()}
+								plan={activePlan()}
+								variant="default"
+							/>
+						</div>
+					{:else if recipes}
 						<p class="px-3 py-2 text-muted-foreground">{m.app_no_saved_recipes_match()}</p>
 					{/if}
 				{/each}

@@ -1,6 +1,5 @@
 import * as m from '$lib/paraglide/messages';
 import BellIcon from '@lucide/svelte/icons/bell';
-import CreditCardIcon from '@lucide/svelte/icons/credit-card';
 import KeyRoundIcon from '@lucide/svelte/icons/key-round';
 import LockKeyholeIcon from '@lucide/svelte/icons/lock-keyhole';
 import UserRoundIcon from '@lucide/svelte/icons/user-round';
@@ -18,13 +17,15 @@ export const settingsCategories: SettingsCategory[] = [
 	{ id: 'account', label: m.settings_account, icon: UserRoundIcon },
 	{ id: 'security', label: m.settings_security, icon: LockKeyholeIcon },
 	{ id: 'mcp', label: m.settings_mcp_keys, icon: KeyRoundIcon },
-	{ id: 'notifications', label: m.settings_notifications, icon: BellIcon, disabled: true },
-	{ id: 'billing', label: m.settings_billing, icon: CreditCardIcon }
+	{ id: 'notifications', label: m.settings_notifications, icon: BellIcon, disabled: true }
 ];
 
-/** An address for a category that doesn't exist, or has nothing in it yet, opens the account. */
+/**
+ * An address for a category that doesn't exist, or has nothing in it yet, opens the account. The app
+ * sends the one for billing to the household, so that opens nothing here.
+ */
 export const settingsCategoryFromParam = (value: string | null): SettingsCategoryId | null => {
-	if (!value) return null;
+	if (!value || value === 'billing') return null;
 	return settingsCategories.some((category) => category.id === value && !category.disabled)
 		? (value as SettingsCategoryId)
 		: 'account';
