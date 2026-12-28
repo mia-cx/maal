@@ -28,3 +28,15 @@ The plan is in the [planning map](https://github.com/mia-cx/maal/issues/206). Sa
 - **Prices:** start with "On offer this week" for food you already plan to buy, plus the prices you pay yourself.
 - **Label:** "Advertentie · betaald door [brand]" instead of "sponsored default", with one switch to turn paid defaults
   off.
+
+## 3. May people switch between weekly, monthly and yearly during their trial?
+
+Creating a household starts the monthly trial by itself. The app has no way to change that to yearly. Stripe's own page
+only allows it when you turn plan switching on there, and by default that ends the trial.
+
+I would build a switch in Maal's Plan section that keeps the remaining free days. Say yes or no.
+
+## 4. May I look at the 8 package vulnerabilities before the release?
+
+GitHub reports 8 known vulnerabilities in packages Maal uses, 2 of them high. Nobody has checked yet whether they affect
+Maal. I would check each one, update what is needed, and put it on staging. Say yes or no.
