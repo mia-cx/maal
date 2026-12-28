@@ -52,6 +52,9 @@ complete. A household subscription adds sync, collaboration, and MCP access.
 - **Error reports hold no personal data, and no error messages.** A message can repeat an allergy or an email
   address, so Sentry only gets the type of error and the place in our code.
 - **What someone can't eat outlives the household that named the food.** The preference carries the name itself.
+- **A plan belongs to the household**, so people start, see, and manage it in the household settings, not in
+  their personal ones. The app offers it where someone needs it.
+- **Every plan starts with the same 30-day trial**, once per person and once per household.
 - **People can delete their own account in v1.**
 - **After the first release, migrations only go forward.**
 - **Sending a list to a store and comparing prices are free for everyone.** One index serves everybody, and
