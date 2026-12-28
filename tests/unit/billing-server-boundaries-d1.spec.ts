@@ -136,7 +136,7 @@ const fakeStripe = (
 	subscriptions = new Map<string, Stripe.Subscription>(),
 	options: {
 		paymentMethods?: { id: string; created: number }[];
-		trialPeriodDays?: number | null;
+		interval?: 'week' | 'month' | 'year';
 		failOn?:
 			| 'subscriptions.update'
 			| 'customers.update'
@@ -144,14 +144,15 @@ const fakeStripe = (
 			| 'paymentMethods.detach';
 	} = {}
 ) => {
+	const { interval = 'month' } = options;
+	// As on staging, Stripe names a trial on the monthly price only.
 	const selectedPrice = {
 		...price,
+		lookup_key: MAAL_PRICE_LOOKUP_KEYS[interval],
 		recurring: {
 			...price.recurring,
-			trial_period_days:
-				options.trialPeriodDays === undefined
-					? price.recurring.trial_period_days
-					: options.trialPeriodDays
+			interval,
+			trial_period_days: interval === 'month' ? 45 : null
 		}
 	};
 	const paymentMethods = new Map(
@@ -881,7 +882,16 @@ describe('Stripe grace projection', () => {
 	});
 });
 
-describe('Stripe-managed trial and promotion settings', () => {
+/** From here on this household starts a paid subscription, never a trial. */
+const useUpTrial = () =>
+	new BillingRepository(database).reserveTrial({
+		id: 'claim_used',
+		workosUserId: 'user_alice',
+		householdId,
+		reservedAt: iso(t0)
+	});
+
+describe('trials and promotion codes', () => {
 	const billingActor = {
 		productId: 'prod_maal',
 		householdId,
@@ -890,8 +900,12 @@ describe('Stripe-managed trial and promotion settings', () => {
 		now: iso(t0)
 	};
 
-	test('requests the trial duration read from the selected Stripe price', async () => {
-		const { stripe, calls } = fakeStripe();
+	test.each([
+		'week',
+		'month',
+		'year'
+	] as const)('a price per %s starts a trial of 30 days', async (interval) => {
+		const { stripe, calls } = fakeStripe(new Map(), { interval });
 		await expect(
 			startMaalTrial({
 				stripe,
@@ -903,27 +917,14 @@ describe('Stripe-managed trial and promotion settings', () => {
 		const request = calls.find(({ method }) => method === 'subscriptions.create')?.args[0];
 		expect(request).toMatchObject({
 			items: [{ price: 'price_monthly' }],
-			trial_period_days: 45,
+			trial_period_days: 30,
 			trial_settings: { end_behavior: { missing_payment_method: 'cancel' } }
 		});
-		expect(request).not.toHaveProperty('trial_from_plan');
-		expect(request).not.toHaveProperty('trial_end');
-	});
-
-	test('a monthly price without a configured trial does not start a subscription or consume a claim', async () => {
-		const { stripe, calls } = fakeStripe(new Map(), { trialPeriodDays: null });
-		const repository = new BillingRepository(database);
-		await expect(startMaalTrial({ stripe, repository, ...billingActor })).rejects.toMatchObject({
-			_tag: 'TrialConfigurationError'
-		});
-		expect(calls).toHaveLength(0);
-		await expect(
-			repository.trialClaimAvailability(billingActor.workosUserId, householdId)
-		).resolves.toBe('available');
 	});
 
 	test('new Checkout sessions accept promotion codes configured on Stripe', async () => {
-		const { stripe, calls } = fakeStripe(new Map(), { trialPeriodDays: null });
+		await useUpTrial();
+		const { stripe, calls } = fakeStripe();
 		await expect(
 			createMaalCheckout({
 				stripe,
@@ -960,9 +961,10 @@ describe('Stripe-managed trial and promotion settings', () => {
 			reason: null
 		}
 	] as const)(
-		'Checkout of a price with a trial, when the household $household: $reason',
+		'Checkout, when the household $household: $reason',
 		async ({ projected, inStripe, reason }) => {
-			const { stripe, subscriptions, calls } = fakeStripe();
+			// Stripe names no trial on the yearly price, and Maal offers one there all the same.
+			const { stripe, subscriptions, calls } = fakeStripe(new Map(), { interval: 'year' });
 			if (inStripe) subscriptions.set('sub_a', sub('sub_a', inStripe));
 			if (projected) {
 				await insertSubscription({
@@ -996,7 +998,8 @@ describe('one live subscription per household', () => {
 			currentPeriodEnd: iso(t0),
 			subscriptionId: 'sub_gone'
 		});
-		const { stripe, calls } = fakeStripe(new Map(), { trialPeriodDays: null });
+		await useUpTrial();
+		const { stripe, calls } = fakeStripe();
 		Object.assign(stripe.customers, {
 			retrieve: async (id: string) => ({ id, deleted: true }),
 			create: async () => ({ id: 'cus_new' })

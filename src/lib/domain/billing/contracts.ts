@@ -46,8 +46,7 @@ export const BillingPriceSchema = Schema.Struct({
 	amountMinor: Schema.NonNegativeInt,
 	currency: Schema.String,
 	interval: BillingPriceIntervalSchema,
-	intervalCount: Schema.Number.pipe(Schema.int(), Schema.positive()),
-	trialConfigured: Schema.optional(Schema.Boolean)
+	intervalCount: Schema.Number.pipe(Schema.int(), Schema.positive())
 });
 export type BillingPrice = typeof BillingPriceSchema.Type;
 

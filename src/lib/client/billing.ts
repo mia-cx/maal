@@ -204,7 +204,7 @@ export const refreshBillingOnLoad = async (
 };
 
 /**
- * Opens paid Checkout. When the Worker finds the household can start a trial of this price instead,
+ * Opens paid Checkout. When the Worker finds the household can start a trial instead,
  * the cached plans were out of date: they are read again, so the picker offers the trial, and `url`
  * is null.
  */
