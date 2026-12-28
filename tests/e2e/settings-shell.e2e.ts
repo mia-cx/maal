@@ -287,7 +287,72 @@ test('forgets a new MCP key when Back closes the settings', async ({ page }) => 
 	await expect(page.getByText(/Copy it now/)).toHaveCount(0);
 });
 
-test('keeps the approved settings and subscribe composition at desktop and phone widths', async ({
+test('a new household from one that is only on this device starts with signing in, when signed out', async ({
+	page
+}) => {
+	await seed(page);
+	await page.goto('/manifest.webmanifest');
+	await page.evaluate(async () => {
+		const database = await new Promise<IDBDatabase>((resolve, reject) => {
+			const request = indexedDB.open('maal-v2:production');
+			request.onerror = () => reject(request.error);
+			request.onsuccess = () => resolve(request.result);
+		});
+		const transaction = database.transaction(['households', 'authSlots', 'profiles'], 'readwrite');
+		const change = (store: string, changes: object) => {
+			const records = transaction.objectStore(store);
+			const read = records.getAll();
+			read.onsuccess = () =>
+				read.result.forEach((record) => records.put({ ...record, ...changes }));
+		};
+		change('households', { localOnly: true });
+		change('authSlots', { sessionState: 'revoked' });
+		change('profiles', { authState: 'signedOut' });
+		await new Promise((resolve) => (transaction.oncomplete = resolve));
+		database.close();
+	});
+
+	await page.goto('/household');
+	const signIn = /\/authorize\?purpose=add-profile&returnTo=%2Fonboarding%3Fnew%3D1$/;
+	await expect(page.getByRole('link', { name: 'New household' })).toHaveAttribute('href', signIn);
+	// Back from signing in, before the new session is stored, it waits there instead of leaving.
+	await page.goto('/onboarding?new=1');
+	await expect(page.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', signIn);
+});
+
+test('every way to the plan leads to the household, until there is one', async ({ page }) => {
+	await page.route('**/api/auth-slots/*/billing/status?*', (route) =>
+		route.fulfill({ status: 503 })
+	);
+	await seed(page);
+	const plan = page.getByRole('region', { name: 'Plan', exact: true });
+	for (const address of ['/subscribe', '/settings/billing', '/plan?settings=billing']) {
+		await page.goto(address);
+		await expect(page).toHaveURL(/\/household#plan$/);
+		await expect(plan).toBeInViewport();
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+	}
+
+	await page.goto('/plan');
+	const sidebarLink = page.getByTestId('app-sidebar').getByRole('link', { name: 'See plans' });
+	await sidebarLink.click();
+	await expect(plan).toBeInViewport();
+
+	await page.goto('/plan');
+	await page.getByRole('button', { name: 'Add meal' }).first().click();
+	await page.getByRole('combobox').fill('https://example.test/soup');
+	const offer = page.getByRole('dialog').getByRole('link', { name: 'See plans' });
+	await expect(offer).toBeVisible();
+	await offer.click();
+	await expect(page).toHaveURL(/\/household#plan$/);
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+
+	await seed(page, true);
+	await expect(page.getByRole('link', { name: 'Household' })).toBeVisible();
+	await expect(sidebarLink).toHaveCount(0);
+});
+
+test('keeps the approved settings and household plan composition at desktop and phone widths', async ({
 	page
 }) => {
 	await page.route('**/api/auth-slots/*/billing/status?*', async (route) => {
@@ -340,6 +405,8 @@ test('keeps the approved settings and subscribe composition at desktop and phone
 			}
 		});
 	});
+	// Without a session the Worker refuses this read, and the plan then asks to sign in.
+	await page.route('**/api/auth-slots/*/households/*', (route) => route.fulfill({ status: 503 }));
 	// The meal plan behind the settings shows the current week.
 	await page.clock.setFixedTime(new Date('2026-08-24T12:00:00.000Z'));
 	await page.setViewportSize({ width: 1280, height: 820 });
@@ -351,12 +418,10 @@ test('keeps the approved settings and subscribe composition at desktop and phone
 		maxDiffPixelRatio: 0.01
 	});
 
-	await page.goto('/subscribe');
-	await expect(
-		page.getByRole('heading', { name: 'Choose a plan for Canal kitchen' })
-	).toBeVisible();
+	await page.goto('/household');
+	await expect(page.getByRole('button', { name: 'Start trial' })).toHaveCount(3);
 	await expect(page.getByTestId('shared-app-shell')).toHaveCount(1);
-	await expect(page).toHaveScreenshot('subscribe-desktop.png', {
+	await expect(page).toHaveScreenshot('household-plan-desktop.png', {
 		animations: 'disabled',
 		maxDiffPixelRatio: 0.01
 	});

@@ -17,6 +17,7 @@ import {
 	retainedAuthSlots,
 	takeAuthCallbackMarker
 } from '$lib/client/auth-slot-projection.js';
+import { refreshBillingProjection } from '$lib/client/billing.js';
 import { readActiveFeatureFlags } from '$lib/client/feature-previews.js';
 import { openMaalDatabase, type MaalDatabase } from '$lib/client/local/database.js';
 import { detachHouseholdSnapshot, listHouseholdsForProfile } from '$lib/client/local/households.js';
@@ -482,6 +483,66 @@ describe('background refresh of the open profile', () => {
 		expect((await database.billingCapabilities.get('org_listed'))?.state).toBe('enabled');
 		expect((await database.authSlots.get(ALICE_SLOT))?.planGrants).toEqual({
 			org_listed: 'personal'
+		});
+	});
+
+	test('a plan the server lists stays when an older billing answer arrives after it', async () => {
+		const { promise: answer, resolve: answerLate } = Promise.withResolvers<Response>();
+		let late: Promise<unknown> = Promise.resolve();
+		const { database } = await refreshDuring(
+			async () => {},
+			async () =>
+				Response.json({
+					...((await authenticatedResponse(
+						ALICE_SLOT,
+						'user_alice',
+						'Alice',
+						{}
+					).json()) as object),
+					households: [
+						{
+							household: householdOf('org_listed'),
+							membership: membershipOf('org_listed'),
+							capability: {
+								...unpaid('org_listed'),
+								state: 'enabled',
+								stripeStatus: 'active',
+								validUntil: '2026-09-21T09:00:00.000Z'
+							}
+						}
+					]
+				}),
+			async (database) => {
+				const { profileId } = (await database.authSlots.get(ALICE_SLOT))!;
+				late = refreshBillingProjection(database, profileId, 'org_listed', () => answer);
+			}
+		);
+		const prices = [
+			{
+				id: 'price_month',
+				lookupKey: 'maal_monthly_v1',
+				amountMinor: 300,
+				currency: 'eur',
+				interval: 'month',
+				intervalCount: 1
+			}
+		];
+		answerLate(
+			Response.json({
+				schemaVersion: 1,
+				capability: unpaid('org_listed'),
+				prices,
+				trialAvailable: true,
+				trialUnavailableReason: null,
+				refreshedAt: '2026-08-21T09:00:00.000Z'
+			})
+		);
+		await late;
+
+		expect((await database.billingCapabilities.get('org_listed'))?.state).toBe('enabled');
+		// The server's list has no prices, so the first ones to arrive are still worth keeping.
+		expect((await database.remoteProjectionMeta.get('billing:org_listed'))?.value).toMatchObject({
+			prices
 		});
 	});
 

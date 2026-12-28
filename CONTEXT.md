@@ -25,7 +25,7 @@ The single paid household subscription that enables all remote Maal services for
 _Avoid_: Tier, add-on, sync plan
 
 **Trial claim**:
-A one-time pairing between a person and a household that activates a Maal plan trial. Each person may appear in at most one claim, and each household may appear in at most one claim.
+A one-time pairing between a person and a household that activates a Maal plan trial, which lasts 30 days at every price. Each person may appear in at most one claim, and each household may appear in at most one claim.
 _Avoid_: Household trial allowance, free plan
 
 **Local snapshot**:

@@ -172,10 +172,12 @@ const seedProfilesAndHousehold = async (page: Page) => {
 	await page.reload();
 };
 
-// Opening household settings refreshes the member and invite projection: an explicit household
-// administration request, which spec §2 permits for free users. Everything else stays local.
+// Opening household settings reads the members, the invites and the plan: explicit household
+// administration and billing requests, which spec §2 permits for free users. Everything else stays local.
 const isHouseholdRefresh = (url: string): boolean =>
-	/^\/api\/auth-slots\/[a-z0-9]{32}\/households\/org_canal_kitchen$/.test(new URL(url).pathname);
+	/^\/api\/auth-slots\/[a-z0-9]{32}\/(?:households\/org_canal_kitchen|billing\/status)$/.test(
+		new URL(url).pathname
+	);
 
 test('switches real local profiles with a PIN and changes household data without remote content requests', async ({
 	page

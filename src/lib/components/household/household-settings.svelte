@@ -10,6 +10,7 @@
 		leaveRemoteHousehold,
 		refreshRemoteHousehold
 	} from '$lib/client/household-administration.js';
+	import { readHouseholdPlan, type HouseholdPlan } from '$lib/client/household-plan.js';
 	import type { MaalDatabase } from '$lib/client/local/database.js';
 	import {
 		deleteLocalHousehold,
@@ -17,7 +18,7 @@
 		updateHouseholdAppliances,
 		updateHouseholdSettings
 	} from '$lib/client/local/households.js';
-	import type { HouseholdInviteRecord } from '$lib/client/local/records.js';
+	import type { AuthSlotRecord, HouseholdInviteRecord } from '$lib/client/local/records.js';
 	import {
 		applianceValues,
 		type Appliance,
@@ -34,10 +35,12 @@
 	import HouseholdMembers, {
 		type MemberView
 	} from '$lib/components/household/household-members.svelte';
+	import HouseholdPlanSection from '$lib/components/household/household-plan-section.svelte';
 	import HouseholdTaxonomyPreferences from '$lib/components/household/household-taxonomy-preferences.svelte';
 	import PageHeader from '$lib/components/page-header.svelte';
 	import SettingsFacts from '$lib/components/settings-facts.svelte';
 	import SettingsGroup from '$lib/components/settings-group.svelte';
+	import { signInHref } from '$lib/components/sign-in-href.js';
 	import { Button } from '$lib/components/ui/button/index.js';
 	import * as Dialog from '$lib/components/ui/dialog/index.js';
 	import { Input } from '$lib/components/ui/input/index.js';
@@ -121,7 +124,8 @@
 	let members = $state<MemberView[]>([]);
 	let invites = $state<HouseholdInviteRecord[]>([]);
 	let profile = $state<Profile | null>(null);
-	let authSlotId = $state<string | null>(null);
+	let plan = $state.raw<HouseholdPlan | null>(null);
+	let authSlot = $state<AuthSlotRecord | null>(null);
 	let originDeviceId = $state<string | null>(null);
 	let appliances = $state<ApplianceView[]>([]);
 	let savedAppliances = $state('');
@@ -143,6 +147,21 @@
 
 	const canManage = $derived(
 		household?.localOnly || hasCachedPermission(membership ?? undefined, 'households:write')
+	);
+	/** A session the server could not check just now is `stale`, and may still be fine. */
+	const mayBeSignedIn = $derived(
+		(profile?.authState === 'authenticated' || profile?.authState === 'stale') &&
+			authSlot !== null &&
+			authSlot.sessionState !== 'revoked'
+	);
+	const planSignInHref = $derived(
+		mayBeSignedIn
+			? null
+			: signInHref(
+					authSlot?.sessionState === 'revoked' ? null : authSlot?.authSlotId,
+					// This household can't have a plan, so the way to one is a new household.
+					plan?.localOnly ? '/onboarding?new=1' : '/household#plan'
+				)
 	);
 	const isDetached = $derived(membership?.status === 'detached');
 	const readOnly = $derived(isDetached || !canManage);
@@ -262,6 +281,9 @@
 			const nextMembership = nextProfile
 				? nextMembers.find(({ workosUserId }) => workosUserId === nextProfile.workosUserId)
 				: undefined;
+			const nextPlan = nextProfile
+				? await readHouseholdPlan(database, householdId, nextProfile.workosUserId)
+				: null;
 			const profilesByUser = new Map(
 				profiles.map((candidate) => [candidate.workosUserId, candidate])
 			);
@@ -271,7 +293,8 @@
 			return {
 				household: nextHousehold ?? null,
 				profile: nextProfile ?? null,
-				authSlotId: nextAuthSlot?.authSlotId ?? null,
+				plan: nextPlan,
+				authSlot: nextAuthSlot ?? null,
 				originDeviceId: typeof device?.value === 'string' ? device.value : null,
 				membership: nextMembership ?? null,
 				members: nextMembers
@@ -302,7 +325,8 @@
 			loaded = true;
 			household = value.household;
 			profile = value.profile;
-			authSlotId = value.authSlotId;
+			plan = value.plan;
+			authSlot = value.authSlot;
 			originDeviceId = value.originDeviceId;
 			membership = value.membership;
 			members = value.members;
@@ -527,10 +551,27 @@
 				</SettingsGroup>
 			{/if}
 
+			{#if plan && !isDetached}
+				<HouseholdPlanSection
+					{database}
+					{profileId}
+					{householdId}
+					householdName={household.name}
+					workosUserId={profile.workosUserId}
+					{plan}
+					signInHref={planSignInHref}
+					transferCandidates={members.filter(
+						({ roleSlug, workosUserId }) =>
+							roleSlug === 'admin' && workosUserId !== profile?.workosUserId
+					)}
+				/>
+			{/if}
+
 			<HouseholdMembers
 				{database}
 				{household}
 				{profile}
+				{plan}
 				{members}
 				{invites}
 				canManage={!readOnly}
@@ -675,7 +716,7 @@
 			{#if originDeviceId}
 				<HouseholdTaxonomyPreferences
 					{database}
-					authSlotId={authSlotId ?? `signed-out:${profileId}`}
+					authSlotId={authSlot?.authSlotId ?? `signed-out:${profileId}`}
 					{originDeviceId}
 					workosUserId={profile.workosUserId}
 					{householdId}

@@ -12,6 +12,7 @@
 	import HouseholdOnboarding from '$lib/components/household/household-onboarding.svelte';
 	import EmptyPlace from '$lib/components/empty-place.svelte';
 	import OpeningPlace from '$lib/components/opening-place.svelte';
+	import { signInHref } from '$lib/components/sign-in-href.js';
 	import { Button } from '$lib/components/ui/button';
 	import * as m from '$lib/paraglide/messages.js';
 
@@ -22,7 +23,7 @@
 		hasHouseholds: boolean;
 	}>();
 	let error = $state(false);
-	let needsSignIn = $state(false);
+	let signInAt = $state<string | null>(null);
 	let busy = $state(false);
 
 	onMount(() => {
@@ -30,7 +31,15 @@
 		const subscription = liveQuery(async () => {
 			const database = await getBrowserDatabase();
 			const profile = await readActiveProfile(database);
-			if (!profile) return { destination: 'sign-in' } as const;
+			const signIn = (slotId?: string) =>
+				({
+					destination: 'sign-in',
+					href: signInHref(
+						slotId,
+						creatingAdditionalHousehold ? '/onboarding?new=1' : '/onboarding'
+					)
+				}) as const;
+			if (!profile) return signIn();
 			if (await readLockedActiveProfile(database)) return { destination: 'plan' } as const;
 			const households = await listHouseholdsForProfile(database, profile.profileId);
 			if (households.length && !creatingAdditionalHousehold)
@@ -40,7 +49,8 @@
 				(profile.authState !== 'authenticated' && profile.authState !== 'stale') ||
 				slot?.sessionState !== 'authenticated'
 			)
-				return { destination: 'plan' } as const;
+				// Also just after signing in, until the new session is stored here.
+				return signIn(slot?.sessionState === 'revoked' ? undefined : slot?.authSlotId);
 			return {
 				destination: 'onboarding',
 				database,
@@ -53,11 +63,12 @@
 		}).subscribe({
 			next: (state) => {
 				if (state.destination === 'onboarding') onboarding = state;
-				else if (state.destination === 'plan' || state.destination === 'has-household') {
-					if (state.destination === 'plan' || !busy) {
-						void goto(resolve('/plan'), { replaceState: true });
-					}
-				} else needsSignIn = true;
+				else if (state.destination === 'sign-in') {
+					onboarding = undefined;
+					signInAt = state.href;
+				} else if (state.destination === 'plan' || !busy) {
+					void goto(resolve('/plan'), { replaceState: true });
+				}
 			},
 			error: () => {
 				error = true;
@@ -85,15 +96,16 @@
 							? '/plan'
 							: trialStarted
 								? '/plan?trial=started'
-								: '/subscribe'
+								: '/household#plan'
 					)
 				)}
 		/>
 	{/key}
-{:else if needsSignIn}
+{:else if signInAt}
 	<main class="grid min-h-above-notice place-items-center bg-background text-foreground">
 		<EmptyPlace title={m.household_sign_in_to_set_up()} level={1}>
-			<Button href={resolve('/auth/login?returnTo=/onboarding')}>{m.app_sign_in()}</Button>
+			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- the address is on the Worker -->
+			<Button href={signInAt}>{m.app_sign_in()}</Button>
 		</EmptyPlace>
 	</main>
 {:else}

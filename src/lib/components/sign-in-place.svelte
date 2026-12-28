@@ -4,6 +4,7 @@
 	import { createAuthSlotId } from '$lib/auth-slots/contracts.js';
 	import type { MaalDatabase } from '$lib/client/local/database.js';
 	import EmptyPlace from '$lib/components/empty-place.svelte';
+	import { signInHref } from '$lib/components/sign-in-href.js';
 	import TestProfile from '$lib/components/test-profile.svelte';
 	import { Button } from '$lib/components/ui/button/index.js';
 	import * as m from '$lib/paraglide/messages.js';
@@ -26,7 +27,7 @@
 
 	const newSlotId = createAuthSlotId();
 	const href = $derived(
-		`/api/auth-slots/${slotId ?? newSlotId}/authorize?purpose=${slotId ? 'reauthenticate' : 'add-profile'}&returnTo=${encodeURIComponent(page.url.pathname + page.url.search)}`
+		signInHref(slotId, page.url.pathname + page.url.search + page.url.hash, newSlotId)
 	);
 </script>
 

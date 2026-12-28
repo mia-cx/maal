@@ -1,6 +1,6 @@
 import type Stripe from 'stripe';
 
-import { projectBillingCapability } from '$lib/domain/billing/capability.js';
+import { MAAL_TRIAL_DAYS, projectBillingCapability } from '$lib/domain/billing/capability.js';
 import type { BillingCapability } from '$lib/domain/billing/contracts.js';
 
 import { TrialUnavailableError } from './errors.js';
@@ -73,8 +73,7 @@ export const startMaalTrial = async (input: {
 					lookup_keys: [MAAL_PRICE_LOOKUP_KEYS.month]
 				})
 			).data.find((candidate) => decodeMaalPrice(candidate, productId)?.interval === 'month');
-	const stripeTrialDays = price?.recurring?.trial_period_days;
-	if (!price || !stripeTrialDays) throw new TrialConfigurationError();
+	if (!price) throw new TrialConfigurationError();
 	const claimId = crypto.randomUUID();
 	try {
 		await input.repository.reserveTrial({
@@ -111,7 +110,7 @@ export const startMaalTrial = async (input: {
 				customer: customer.id,
 				items: [{ price: price.id }],
 				metadata: { householdId: input.householdId, workosUserId: input.workosUserId },
-				trial_period_days: stripeTrialDays,
+				trial_period_days: MAAL_TRIAL_DAYS,
 				trial_settings: { end_behavior: { missing_payment_method: 'cancel' } }
 			},
 			{ idempotencyKey: `maal-trial-subscription:${claimId}` }
@@ -183,7 +182,7 @@ export const startMaalTrial = async (input: {
 export class TrialConfigurationError extends Error {
 	readonly _tag = 'TrialConfigurationError';
 	constructor() {
-		super('The Maal price must have a trial configured in Stripe.');
+		super('Stripe has no current monthly Maal price to start a trial with.');
 	}
 }
 

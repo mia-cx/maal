@@ -17,7 +17,7 @@ export const createMaalCheckout = async (input: {
 	idempotencyKey: string;
 	now: string;
 }): Promise<{ url: string }> => {
-	const price = await requireMaalPrice(input.stripe, input.productId, input.priceId);
+	await requireMaalPrice(input.stripe, input.productId, input.priceId);
 	const [existing, deletion] = await Promise.all([
 		input.repository.subscription(input.householdId),
 		input.repository.deletionRequest(input.householdId)
@@ -48,12 +48,11 @@ export const createMaalCheckout = async (input: {
 	if ((await openStripeSubscriptions(input.stripe, customerId)).length > 0) {
 		throw new BillingConflictError('already_subscribed');
 	}
-	// The device may show a price from before Stripe offered a trial on it. This runs after the
-	// Stripe check, so a paid checkout whose webhook has not landed is never sent to a second plan.
+	// The device may not know yet that a trial is possible. This runs after the Stripe check, so a
+	// paid checkout whose webhook has not landed is never sent to a second plan.
 	if (
-		price.recurring?.trial_period_days &&
 		(await trialAvailability(input.repository, input.workosUserId, input.householdId)) ===
-			'available'
+		'available'
 	) {
 		throw new BillingConflictError('trial_available');
 	}
