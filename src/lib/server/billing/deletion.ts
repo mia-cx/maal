@@ -20,19 +20,16 @@ const safeCode = (cause: unknown): string =>
 		? cause._tag.slice(0, 80)
 		: 'household_deletion_failed';
 
-/**
- * Ends the plan D1 knows, and any that Stripe still bills the same customer for: a checkout can have
- * completed while its webhook is on its way. Returns everything that is paid back.
- */
+/** Ends the plan D1 knows and the `open` ones. Returns everything that is paid back. */
 const endHouseholdPlans = async (input: {
 	stripe: Stripe;
 	repository: BillingRepository;
 	billing: BillingSubscriptionRow;
+	open: readonly Stripe.Subscription[];
 	workosUserId: string;
 	now: string;
 }): Promise<WithdrawalReceipt['refund']> => {
-	const { billing, ...rest } = input;
-	const open = await openStripeSubscriptions(input.stripe, billing.stripeCustomerId);
+	const { billing, open, ...rest } = input;
 	let amountMinor = 0;
 	let currency: string | null = null;
 	for (const subscriptionId of new Set([
@@ -74,13 +71,22 @@ export const deleteHousehold = async (input: {
 	if (billing?.subscriberUserId && billing.subscriberUserId !== requesterUserId) {
 		throw new BillingConflictError('billing_owner_required');
 	}
+	// A checkout can have completed while its webhook is on its way, so Stripe knows every plan of
+	// this customer. One that someone else pays for is theirs to end.
+	const open = billing ? await openStripeSubscriptions(stripe, billing.stripeCustomerId) : [];
+	if (
+		open.some(({ metadata }) => metadata.workosUserId && metadata.workosUserId !== requesterUserId)
+	) {
+		throw new BillingConflictError('billing_owner_required');
+	}
 	const request = {
 		householdId,
 		requesterUserId,
 		stripeCancellationId: billing?.stripeSubscriptionId ?? null,
 		refundedAmountMinor: null,
 		currency: null,
-		requestedAt: existing?.requestedAt ?? now,
+		// Trying again goes on with the same request. After a recovery it is a new one.
+		requestedAt: existing && existing.state !== 'recovered' ? existing.requestedAt : now,
 		recoverableUntil: null,
 		purgedAt: null,
 		safeErrorCode: null,
@@ -94,6 +100,7 @@ export const deleteHousehold = async (input: {
 				stripe,
 				repository,
 				billing,
+				open,
 				workosUserId: requesterUserId,
 				now
 			}));

@@ -20,6 +20,7 @@ import {
 import {
 	BillingRepository,
 	createMaalCheckout,
+	deleteDepartedCustomers,
 	loadBillingProjection,
 	MAAL_PRICE_LOOKUP_KEYS,
 	processStripeWebhook,
@@ -1054,7 +1055,13 @@ describe('one live subscription per household', () => {
 		await database.prepare('UPDATE billing_subscriptions SET subscriber_user_id = NULL').run();
 		await useUpTrial();
 		const { stripe, subscriptions, calls } = fakeStripe();
-		Object.assign(stripe.customers, { create: async () => ({ id: 'cus_new' }) });
+		// As in Stripe, the same key brings the same customer.
+		Object.assign(stripe.customers, {
+			create: async (_: unknown, { idempotencyKey }: Stripe.RequestOptions) => ({
+				id: `cus:${idempotencyKey}`
+			}),
+			del: async () => ({})
+		});
 		const checkout = () =>
 			createMaalCheckout({
 				stripe,
@@ -1075,9 +1082,24 @@ describe('one live subscription per household', () => {
 		subscriptions.set('sub_a', sub('sub_a', 'canceled'));
 		await database.prepare("UPDATE billing_subscriptions SET status = 'canceled'").run();
 		await checkout();
-		expect(calls.find(({ method }) => method === 'checkout.create')?.args[0]).toMatchObject({
-			customer: 'cus_new'
+		const { customer } = calls.find(({ method }) => method === 'checkout.create')!
+			.args[0] as unknown as { customer: string };
+		expect(customer).not.toBe('cus_family');
+
+		// They paid. Before the webhook is here, the nightly clean-up deletes the old customer.
+		subscriptions.set('sub_new', { ...sub('sub_new', 'active'), customer });
+		const repository = new BillingRepository(database);
+		await repository.planCustomerDeletion({
+			customerId: 'cus_family',
+			householdId,
+			dueAt: iso(t0),
+			now: iso(t0)
 		});
+		await deleteDepartedCustomers({ stripe, repository, now: iso(t0) });
+		Object.assign(stripe.customers, {
+			retrieve: async (id: string) => ({ id, deleted: id === 'cus_family' })
+		});
+		await expect(checkout()).rejects.toMatchObject({ reason: 'already_subscribed' });
 	});
 
 	test('checkout refuses while Stripe still retries the previous subscription', async () => {

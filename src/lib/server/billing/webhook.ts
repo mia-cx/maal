@@ -4,7 +4,7 @@ import { subscriptionIsOpen } from '$lib/domain/billing/capability.js';
 import type { StripeSubscriptionStatus } from '$lib/domain/billing/contracts.js';
 import { reportError } from '$lib/server/observability/report-error.js';
 
-import type { BillingRepository } from './repository.js';
+import type { BillingRepository, HouseholdDeletionRow } from './repository.js';
 import {
 	effectiveStripeStatus,
 	PROJECTED_SUBSCRIPTION,
@@ -49,6 +49,22 @@ const statusReportedByEvent = (event: Stripe.Event): StripeSubscriptionStatus | 
 	}
 	// Invoice outcomes do not establish the subscription's status at the event time.
 	return null;
+};
+
+/**
+ * Whether a checkout completed while its household was deleted. Nobody could use that plan, so it ends
+ * and the money goes back, also when its webhook comes after a recovery. A plan from after the
+ * recovery stays, and the one that the deletion knew was ended by the deletion.
+ */
+const belongsToDeletion = (
+	{ id, created }: Stripe.Subscription,
+	deletion: HouseholdDeletionRow
+): boolean => {
+	if (id === deletion.stripeCancellationId) return false;
+	if (deletion.state !== 'recovered') return true;
+	// Stripe counts in whole seconds. A recovery is the last change to its row.
+	const requested = Math.floor(Date.parse(deletion.requestedAt) / 1_000);
+	return created >= requested && created <= Date.parse(deletion.updatedAt) / 1_000;
 };
 
 const supportedEventTypes = new Set([
@@ -119,12 +135,7 @@ export const processStripeWebhook = async (input: {
 			eventStatus: statusReportedByEvent(input.event)
 		};
 		const deletion = await input.repository.deletionRequest(householdId);
-		// A checkout can complete after its household was deleted. Nobody can use that plan, so it
-		// ends and the money goes back. The plan that the deletion knew was ended by the deletion.
-		const strayPlan =
-			deletion !== null &&
-			deletion.state !== 'recovered' &&
-			deletion.stripeCancellationId !== subscription.id;
+		const strayPlan = deletion !== null && belongsToDeletion(subscription, deletion);
 		if (strayPlan && subscriptionIsOpen(subscription.status)) {
 			await endPlanForDeletion({
 				stripe: input.stripe,

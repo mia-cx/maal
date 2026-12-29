@@ -766,28 +766,31 @@ export class BillingRepository {
 		);
 	}
 
-	/** Takes the payer off the plan at once, and keeps their Stripe customer until `dueAt`. */
+	/** Remembers to delete a Stripe customer once its last period ends, at `dueAt`. */
 	async planCustomerDeletion(input: {
 		customerId: string;
 		householdId: string;
 		dueAt: string;
 		now: string;
 	}): Promise<void> {
-		await this.database.batch([
-			this.auditStatement({
-				idempotencyKey: `${CUSTOMER_DELETION_PREFIX}${input.customerId}`,
-				householdId: input.householdId,
-				actorUserId: null,
-				eventType: 'billing_customer_deletion_planned',
-				occurredAt: input.now,
-				safeDetails: { dueAt: input.dueAt }
-			}),
-			this.database
-				.prepare(
-					`UPDATE billing_subscriptions SET subscriber_user_id = NULL WHERE stripe_customer_id = ?`
-				)
-				.bind(input.customerId)
-		]);
+		await this.audit({
+			idempotencyKey: `${CUSTOMER_DELETION_PREFIX}${input.customerId}`,
+			householdId: input.householdId,
+			actorUserId: null,
+			eventType: 'billing_customer_deletion_planned',
+			occurredAt: input.now,
+			safeDetails: { dueAt: input.dueAt }
+		});
+	}
+
+	/** Takes the payer off the plan of a Stripe customer. */
+	async clearPayer(customerId: string): Promise<void> {
+		await this.database
+			.prepare(
+				'UPDATE billing_subscriptions SET subscriber_user_id = NULL WHERE stripe_customer_id = ?'
+			)
+			.bind(customerId)
+			.run();
 	}
 
 	/** The Stripe customers whose last period is over. */
@@ -802,10 +805,16 @@ export class BillingRepository {
 		return rows.map(({ idempotencyKey }) => idempotencyKey.slice(CUSTOMER_DELETION_PREFIX.length));
 	}
 
+	/**
+	 * Its ended plan stays in D1: the next checkout names its new customer after the old one, so a
+	 * second checkout finds what the first one paid for, before the webhook is here.
+	 */
 	async finishCustomerDeletion(customerId: string, now: string): Promise<void> {
 		await this.database.batch([
 			this.database
-				.prepare('DELETE FROM billing_subscriptions WHERE stripe_customer_id = ?')
+				.prepare(
+					`UPDATE billing_subscriptions SET status = 'canceled' WHERE stripe_customer_id = ?`
+				)
 				.bind(customerId),
 			this.auditStatement({
 				idempotencyKey: `customer-deleted:${customerId}`,

@@ -18,8 +18,8 @@ export const runsOut = (subscription: Stripe.Subscription): boolean => {
 /**
  * Takes someone whose account is deleted off a cancelled plan that others still use. Deleting their
  * Stripe customer would end it at once, so the customer stays without anything about them, and
- * `deleteDepartedCustomers` deletes it when the plan is over. Safe to repeat: clearing the customer
- * comes last, because an interrupted purge finds it by the person's ID.
+ * `deleteDepartedCustomers` deletes it when the plan is over. Safe to repeat: the link in D1 goes
+ * last, because an interrupted purge finds the customer through it.
  */
 export const leavePlanRunning = async (input: {
 	stripe: Stripe;
@@ -51,6 +51,7 @@ export const leavePlanRunning = async (input: {
 		shipping: '',
 		metadata: { householdId: '', workosUserId: '' }
 	});
+	await repository.clearPayer(customerId);
 };
 
 /** Deletes the customers that `leavePlanRunning` kept, once Stripe ended their plan. */

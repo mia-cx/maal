@@ -8,6 +8,7 @@ import {
 	MAAL_PRICE_LOOKUP_KEYS,
 	openWithdrawal,
 	processStripeWebhook,
+	recoverDeletedHousehold,
 	setPlanCancellation,
 	settlePendingWithdrawals,
 	switchPlan,
@@ -76,6 +77,7 @@ const openHousehold = async (interval: Interval, status: 'trialing' | 'active') 
 	const subscription = {
 		id,
 		object: 'subscription',
+		created: start,
 		status: status as Stripe.Subscription.Status,
 		customer,
 		metadata: { householdId, workosUserId: 'user_alice' },
@@ -233,6 +235,7 @@ const openHousehold = async (interval: Interval, status: 'trialing' | 'active') 
 		const next = {
 			...structuredClone(subscription),
 			id: `${id}_${subscriptions.size + 1}`,
+			created: nowSeconds(),
 			status: 'active' as const,
 			metadata: { householdId, workosUserId },
 			cancel_at_period_end: false,
@@ -596,6 +599,56 @@ describe('deleting the household', () => {
 		expect(await plan.row()).toMatchObject({
 			stripeSubscriptionId: plan.subscription.id,
 			status: 'canceled'
+		});
+	});
+
+	test('refuses while someone else has a new plan that Maal hasn’t heard of', async () => {
+		const plan = await openHousehold('week', 'active');
+		await plan.pay();
+		setTime(start + 7 * DAY);
+		await plan.runOut();
+		setTime(start + 8 * DAY);
+		const theirs = plan.subscribe('month', 'user_bob');
+		await plan.pay(theirs, { late: true });
+
+		await expect(plan.remove()).rejects.toMatchObject({ reason: 'billing_owner_required' });
+
+		expect(theirs.status).toBe('active');
+		expect(plan.refunded).toEqual([]);
+		expect(await repository.deletionRequest(plan.householdId)).toBeNull();
+	});
+
+	test('after a recovery, only a plan from before it is ended, however late its webhook is', async () => {
+		const plan = await openHousehold('week', 'active');
+		await plan.pay();
+		const recover = () =>
+			recoverDeletedHousehold({
+				repository,
+				householdId: plan.householdId,
+				actorUserId: 'user_alice',
+				now: new Date().toISOString()
+			});
+		setTime(start + 30 * DAY);
+		await plan.remove();
+		setTime(start + 31 * DAY);
+		const between = plan.subscribe('month', 'user_alice');
+		setTime(start + 32 * DAY);
+		await recover();
+
+		setTime(start + 33 * DAY);
+		await plan.pay(between);
+		expect(between.status).toBe('canceled');
+		expect(plan.refunded).toEqual(['pi_in_2']);
+
+		const after = plan.subscribe('month', 'user_alice');
+		await plan.pay(after);
+		expect(await plan.row()).toMatchObject({ stripeSubscriptionId: after.id, status: 'active' });
+
+		// A second deletion has its own time in between, which starts when it was asked for.
+		setTime(start + 40 * DAY);
+		await plan.remove();
+		expect(await repository.deletionRequest(plan.householdId)).toMatchObject({
+			requestedAt: iso(start + 40 * DAY)
 		});
 	});
 });

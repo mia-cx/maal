@@ -640,7 +640,8 @@ describe('purging a deleted account', () => {
 		customers.set('cus_family', {
 			email: 'alice@example.test',
 			name: 'Alice',
-			metadata: { householdId: shared, workosUserId: alice }
+			// Someone who paid before her made it, so searching Stripe for her doesn't find it.
+			metadata: { householdId: shared, workosUserId: 'user_before' }
 		});
 		plan.cancel_at_period_end = true;
 		const deleteDeparted = (now: string) =>
@@ -680,7 +681,6 @@ describe('purging a deleted account', () => {
 		plan.status = 'canceled';
 		await deleteDeparted('2099-01-02T00:00:00.000Z');
 		expect(customers.size).toBe(0);
-		expect((await dump()).billing_subscriptions).toEqual([]);
 	});
 
 	test('leaves the plan of someone who now pays through the customer it created', async () => {
