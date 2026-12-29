@@ -207,17 +207,22 @@
 											disabled={readOnly}
 											aria-label={`${name}: ${badges[item.status]()}`}
 											class={[
-												'grid max-w-32 px-2 *:[grid-area:1/1]',
+												'group grid max-w-32 justify-items-center px-1 *:[grid-area:1/1]',
 												item.status === 'have'
-													? ['text-muted-foreground', readOnly && 'invisible']
-													: 'bg-foreground text-background hover:bg-foreground/85 disabled:text-background disabled:opacity-100'
+													? readOnly && 'invisible'
+													: 'hover:bg-transparent disabled:opacity-100'
 											]}
 											onclick={() =>
 												onchange(item, { status: item.status === 'have' ? 'low' : 'have' })}
 										>
 											{#each pantryStatusValues as status (status)}
-												<span class={[status !== item.status && 'invisible']}
-													>{badges[status]()}</span
+												<span
+													class={[
+														status === 'have'
+															? 'text-balance text-muted-foreground'
+															: 'rounded-control bg-foreground px-3 py-1.5 text-background group-hover:bg-foreground/85',
+														status !== item.status && 'invisible'
+													]}>{badges[status]()}</span
 												>
 											{/each}
 										</Button>
