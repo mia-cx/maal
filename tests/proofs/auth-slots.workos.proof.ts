@@ -103,7 +103,12 @@ test('Hosted AuthKit retains, refreshes, and revokes Alice and Bob independently
 		const bobAfterAliceRefresh = await status(context.request, baseURL!, BOB_SLOT);
 		expect(bobAfterAliceRefresh.workosUserId).toBe(bobStatus.workosUserId);
 
-		const signOut = await context.request.post(`${baseURL}/api/auth-slots/${ALICE_SLOT}/sign-out`);
+		// A browser names the page that asks. Without it, SvelteKit takes the request for another site's.
+		const fromOurPage = { headers: { origin: baseURL! } };
+		const signOut = await context.request.post(
+			`${baseURL}/api/auth-slots/${ALICE_SLOT}/sign-out`,
+			fromOurPage
+		);
 		expect(signOut.status()).toBe(204);
 		expect((await status(context.request, baseURL!, ALICE_SLOT)).status).toBe('reauthRequired');
 		expect((await status(context.request, baseURL!, BOB_SLOT)).workosUserId).toBe(
@@ -122,7 +127,10 @@ test('Hosted AuthKit retains, refreshes, and revokes Alice and Bob independently
 			aliceStatus.workosUserId
 		);
 
-		const remove = await context.request.delete(`${baseURL}/api/auth-slots/${ALICE_SLOT}/`);
+		const remove = await context.request.delete(
+			`${baseURL}/api/auth-slots/${ALICE_SLOT}/`,
+			fromOurPage
+		);
 		expect(remove.status()).toBe(204);
 		expect((await status(context.request, baseURL!, BOB_SLOT)).workosUserId).toBe(
 			bobStatus.workosUserId
