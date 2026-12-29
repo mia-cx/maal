@@ -1,30 +1,41 @@
 <script lang="ts">
+	import { moneyText, periodText } from '$lib/components/billing/price-text.js';
 	import { Badge } from '$lib/components/ui/badge/index.js';
-	import { Button } from '$lib/components/ui/button/index.js';
+	import { Button, type ButtonVariant } from '$lib/components/ui/button/index.js';
 	import type { BillingPrice, BillingPriceInterval } from '$lib/domain/billing/contracts.js';
 	import * as m from '$lib/paraglide/messages.js';
-	import { getLocale } from '$lib/paraglide/runtime.js';
 
 	/**
-	 * One plan, paid per week, month or year. Beside each other with enough room, otherwise as rows.
-	 * Without prices it is just as tall, so nothing moves when they arrive.
+	 * One plan, paid per week, month or year, to start or to switch to. Beside each other with enough
+	 * room, otherwise as rows. It is just as tall without prices and with every label, so nothing moves.
 	 */
 	let {
 		pricing,
 		trialAvailable,
+		running = null,
 		disabled = false,
-		onselect,
-		ontrial
+		onchoose
 	}: {
 		/** Empty while they are on their way. */
 		pricing: readonly BillingPrice[];
 		trialAvailable: boolean;
+		/** The plan that runs now, and the one that was chosen to come after it. */
+		running?: {
+			readonly priceId: string | null;
+			readonly nextPriceId?: string | undefined;
+			/** It was cancelled, so there is nothing to switch. */
+			readonly ends: boolean;
+		} | null;
 		disabled?: boolean;
-		onselect: (priceId: string) => void;
-		ontrial: (priceId: string) => void;
+		onchoose: (priceId: string) => void;
 	} = $props();
 
 	type Row = Pick<BillingPrice, 'interval' | 'intervalCount'> & { price?: BillingPrice };
+	interface Choice {
+		readonly label: () => string;
+		readonly variant?: ButtonVariant;
+		readonly off?: boolean;
+	}
 
 	const id = $props.id();
 	const intervals: readonly BillingPriceInterval[] = ['week', 'month', 'year'];
@@ -33,28 +44,40 @@
 			? pricing.map((price) => ({ ...price, price }))
 			: intervals.map((interval) => ({ interval, intervalCount: 1 }))
 	);
-	const money = ({ amountMinor, currency }: BillingPrice): string =>
-		new Intl.NumberFormat(getLocale(), {
-			style: 'currency',
-			currency,
-			maximumFractionDigits: amountMinor % 100 === 0 ? 0 : 2
-		}).format(amountMinor / 100);
-	const period = ({ interval, intervalCount }: Row): string => {
-		if (intervalCount !== 1)
-			return m.landing_per_period({ period: `${intervalCount} ${interval}s` });
-		if (interval === 'week') return m.landing_per_week();
-		return interval === 'month' ? m.landing_per_month() : m.landing_per_year();
-	};
 
 	/** The one salmon button: a trial starts by the month, and the year is the best value. */
 	const mainInterval = $derived<BillingPriceInterval>(trialAvailable ? 'month' : 'year');
+	const labels = [
+		m.billing_start_trial,
+		m.landing_subscribe,
+		m.billing_switch,
+		m.billing_plan_now,
+		m.billing_plan_next,
+		m.billing_keep_plan
+	];
+	const choiceFor = (price: BillingPrice): Choice => {
+		if (!running) {
+			return {
+				label: trialAvailable ? m.billing_start_trial : m.landing_subscribe,
+				variant: price.interval === mainInterval ? 'default' : 'secondary'
+			};
+		}
+		if (price.id === running.nextPriceId) return { label: m.billing_plan_next, off: true };
+		if (price.id !== running.priceId) return { label: m.billing_switch, off: running.ends };
+		return running.nextPriceId
+			? { label: m.billing_keep_plan }
+			: { label: m.billing_plan_now, off: true };
+	};
 </script>
 
 <div class="@container">
 	<ul class="grid gap-6 @min-[36rem]:grid-cols-3 @min-[36rem]:gap-4">
 		{#each rows as row (row.interval + row.intervalCount)}
 			{@const { price } = row}
+			{@const choice = price && choiceFor(price)}
+			{@const isNow = Boolean(price && running?.priceId === price.id)}
 			<li
+				aria-current={isNow || undefined}
 				class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 @min-[36rem]:flex-col @min-[36rem]:justify-start @min-[36rem]:gap-5"
 			>
 				<div
@@ -66,29 +89,33 @@
 						class="font-display text-3xl leading-none font-bold tracking-tight whitespace-nowrap tabular-nums @min-[36rem]:text-5xl"
 					>
 						{#if price}
-							{money(price)}
+							{moneyText(price)}
 						{:else}
 							<span class="inline-block w-[2ch] rounded-full bg-field">&nbsp;</span>
 						{/if}
 					</p>
 					<p class="flex flex-wrap items-center gap-x-2 gap-y-1.5 @min-[36rem]:flex-col">
-						<span class="text-base text-muted-foreground">{period(row)}</span>
+						<span class="text-base text-muted-foreground">{periodText(row)}</span>
 						{#if row.interval === 'year'}
 							<Badge variant="secondary">{m.billing_best_value()}</Badge>
 						{/if}
 					</p>
 				</div>
 				<Button
-					class="@min-[36rem]:mt-auto"
-					variant={price && row.interval === mainInterval ? 'default' : 'secondary'}
+					class={[
+						'@min-[36rem]:mt-auto',
+						isNow && choice?.off && 'disabled:bg-foreground disabled:text-background'
+					]}
+					variant={choice?.variant ?? 'secondary'}
 					aria-describedby={`${id}-${row.interval}`}
-					disabled={disabled || !price}
-					onclick={() => price && (trialAvailable ? ontrial : onselect)(price.id)}
+					disabled={disabled || !choice || choice.off}
+					onclick={() => price && onchoose(price.id)}
 				>
-					<!-- As wide as the longest of the two, whichever it turns out to be. -->
+					<!-- As wide as the longest of them, whichever it turns out to be. -->
 					<span class="grid *:[grid-area:1/1]">
-						<span class={{ invisible: !price || !trialAvailable }}>{m.billing_start_trial()}</span>
-						<span class={{ invisible: !price || trialAvailable }}>{m.landing_subscribe()}</span>
+						{#each labels as label (label)}
+							<span class={{ invisible: choice?.label !== label }}>{label()}</span>
+						{/each}
 					</span>
 				</Button>
 			</li>

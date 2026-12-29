@@ -32,6 +32,10 @@ export const BillingCapabilitySchema = Schema.Struct({
 	graceUntil: Schema.NullOr(UtcInstantSchema),
 	validUntil: Schema.NullOr(UtcInstantSchema),
 	cancelAtPeriodEnd: Schema.Boolean,
+	/** The price that starts when the paid period ends; left out when no switch is planned. */
+	scheduledPriceId: Schema.optional(Schema.String),
+	/** Until when the payer can withdraw. Left out before the first payment. See `withdrawal.ts`. */
+	withdrawalUntil: Schema.optional(UtcInstantSchema),
 	stale: Schema.Boolean,
 	source: Schema.Literal('stripe-d1')
 });
@@ -78,6 +82,23 @@ export const BillingTrialRequestSchema = Schema.Struct({
 	...BillingHouseholdRequestSchema.fields,
 	priceId: Schema.optional(Schema.String.pipe(Schema.minLength(1)))
 });
+export const BillingSwitchRequestSchema = Schema.Struct({
+	...BillingHouseholdRequestSchema.fields,
+	priceId: Schema.String.pipe(Schema.minLength(1))
+});
+export const BillingCancellationRequestSchema = Schema.Struct({
+	...BillingHouseholdRequestSchema.fields,
+	/** `false` takes the cancellation back. */
+	cancel: Schema.Boolean
+});
+/** What someone who withdrew gets back, or `null` when they paid nothing. */
+export const WithdrawalReceiptSchema = Schema.Struct({
+	submittedAt: UtcInstantSchema,
+	refund: Schema.NullOr(
+		Schema.Struct({ amountMinor: Schema.NonNegativeInt, currency: Schema.String })
+	)
+});
+export type WithdrawalReceipt = typeof WithdrawalReceiptSchema.Type;
 export const BillingTransferRequestSchema = Schema.Struct({
 	...BillingHouseholdRequestSchema.fields,
 	newSubscriberUserId: Schema.String.pipe(Schema.minLength(1))

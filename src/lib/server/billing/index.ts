@@ -1,9 +1,11 @@
 export * from './auth.js';
 export * from './checkout.js';
 export * from './deletion.js';
+export * from './departed-customers.js';
 export * from './entitlement.js';
 export * from './errors.js';
 export * from './http.js';
+export * from './plan-changes.js';
 export * from './pricing.js';
 export * from './repository.js';
 export * from './stripe.js';
@@ -13,3 +15,4 @@ export * from './transfer.js';
 export * from './trials.js';
 export * from './trial-maintenance.js';
 export * from './webhook.js';
+export * from './withdrawal.js';

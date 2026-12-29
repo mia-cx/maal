@@ -1,6 +1,10 @@
 import type Stripe from 'stripe';
 
-import { graceWindowForStatus, projectBillingCapability } from '$lib/domain/billing/capability.js';
+import {
+	graceWindowForStatus,
+	projectBillingCapability,
+	subscriptionIsOpen
+} from '$lib/domain/billing/capability.js';
 import type {
 	BillingProjectionEnvelope,
 	StripeSubscriptionStatus
@@ -21,8 +25,14 @@ import { deletionAllowsProjectedSubscription } from './subscription-identity.js'
 const utcFromSeconds = (seconds: number): `${string}Z` =>
 	new Date(seconds * 1_000).toISOString() as `${string}Z`;
 
-const stringId = (value: string | { id: string } | null): string | null =>
+/** The ID of a Stripe object, whether or not Stripe sent the whole object along. */
+export const stripeId = (value: string | { id: string } | null): string | null =>
 	value === null ? null : typeof value === 'string' ? value : value.id;
+
+/** What `projectionFromStripeSubscription` needs Stripe to send along. */
+export const PROJECTED_SUBSCRIPTION = {
+	expand: ['items.data.price', 'schedule']
+} satisfies Stripe.SubscriptionRetrieveParams;
 
 export const effectiveStripeStatus = (
 	subscription: Stripe.Subscription
@@ -36,6 +46,22 @@ export const subscriptionPeriodEnd = (subscription: Stripe.Subscription): string
 		.map((item) => item.current_period_end)
 		.sort((a, b) => b - a)[0];
 	return end === undefined ? null : utcFromSeconds(end);
+};
+
+/** Maal cancels with the flag, and the Stripe portal with a date on or before the period's end. */
+export const cancelsAtPeriodEnd = (subscription: Stripe.Subscription): boolean =>
+	subscription.cancel_at_period_end ||
+	(typeof subscription.cancel_at === 'number' &&
+		subscription.items.data.some(
+			({ current_period_end }) => subscription.cancel_at! <= current_period_end
+		));
+
+/** The price of the phase after the current one, in a schedule that Stripe sent along. */
+const scheduledPriceId = ({ schedule }: Stripe.Subscription): string | null => {
+	if (!schedule || typeof schedule === 'string' || !schedule.current_phase) return null;
+	const { end_date } = schedule.current_phase;
+	const next = schedule.phases.find(({ start_date }) => start_date >= end_date);
+	return stripeId(next?.items[0]?.price ?? null);
 };
 
 /**
@@ -53,7 +79,7 @@ export const projectionFromStripeSubscription = (input: {
 	/** Subscription events report the status at event time; invoice events do not. */
 	reportsStatus: boolean;
 }): SubscriptionProjectionWrite => {
-	const customerId = stringId(input.subscription.customer);
+	const customerId = stripeId(input.subscription.customer);
 	const priceId = subscriptionPriceId(input.subscription);
 	const currentPeriodEnd = subscriptionPeriodEnd(input.subscription);
 	if (!customerId || !priceId || !currentPeriodEnd) throw new BillingProjectionError();
@@ -90,7 +116,8 @@ export const projectionFromStripeSubscription = (input: {
 			null,
 		status,
 		currentPeriodEnd,
-		cancelAtPeriodEnd: input.subscription.cancel_at_period_end,
+		cancelAtPeriodEnd: cancelsAtPeriodEnd(input.subscription),
+		scheduledPriceId: scheduledPriceId(input.subscription),
 		...grace,
 		lastSuccessfulPaymentAt: input.paidPeriodSucceeded
 			? input.eventCreatedAt
@@ -123,6 +150,8 @@ export const loadBillingProjection = async (input: {
 			stripePriceId: subscription?.stripePriceId ?? null,
 			currentPeriodEnd: subscription?.currentPeriodEnd ?? null,
 			cancelAtPeriodEnd: subscription?.cancelAtPeriodEnd ?? false,
+			scheduledPriceId: subscription?.scheduledPriceId,
+			withdrawalUntil: subscription?.withdrawalUntil,
 			interruptionStartedAt: subscription?.interruptionStartedAt ?? null,
 			graceUntil: subscription?.graceUntil ?? null
 		},
@@ -148,15 +177,6 @@ export const loadBillingProjection = async (input: {
 		refreshedAt: input.now as `${string}Z`
 	};
 };
-
-/** Stripe never bills or revives a subscription in these statuses. */
-const TERMINAL_SUBSCRIPTION_STATUSES: ReadonlySet<StripeSubscriptionStatus> = new Set([
-	'canceled',
-	'incomplete_expired'
-]);
-
-export const subscriptionIsOpen = (status: StripeSubscriptionStatus): boolean =>
-	!TERMINAL_SUBSCRIPTION_STATUSES.has(status);
 
 /**
  * Whether the projected subscription can still bill or be paid back to life. A household has at

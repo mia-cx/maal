@@ -1,46 +1,40 @@
 import Stripe from 'stripe';
 
+import { subscriptionIsOpen } from '$lib/domain/billing/capability.js';
 import type { StripeSubscriptionStatus } from '$lib/domain/billing/contracts.js';
+import { reportError } from '$lib/server/observability/report-error.js';
 
-import { reconcileHouseholdDeletionRefund } from './deletion.js';
-import type { BillingRepository } from './repository.js';
+import type { BillingRepository, HouseholdDeletionRow } from './repository.js';
 import {
 	effectiveStripeStatus,
+	PROJECTED_SUBSCRIPTION,
 	projectionFromStripeSubscription,
-	subscriptionIsOpen
+	stripeId
 } from './subscriptions.js';
+import {
+	endPlanForDeletion,
+	readWithdrawalDeadline,
+	RefundFailedError,
+	settleWithdrawal
+} from './withdrawal.js';
 
 const utcFromSeconds = (seconds: number): `${string}Z` =>
 	new Date(seconds * 1_000).toISOString() as `${string}Z`;
-
-const expandedId = (value: string | { id: string } | null): string | null =>
-	value === null ? null : typeof value === 'string' ? value : value.id;
 
 const subscriptionForEvent = async (
 	stripe: Stripe,
 	event: Stripe.Event
 ): Promise<Stripe.Subscription | null> => {
 	const object = event.data.object;
-	if (object.object === 'subscription') {
-		return stripe.subscriptions.retrieve(object.id, { expand: ['items.data.price'] });
-	}
-	if (object.object === 'checkout.session') {
-		const id = expandedId(object.subscription);
-		return id ? stripe.subscriptions.retrieve(id, { expand: ['items.data.price'] }) : null;
-	}
-	if (object.object === 'invoice') {
-		const id = expandedId(object.parent?.subscription_details?.subscription ?? null);
-		return id ? stripe.subscriptions.retrieve(id, { expand: ['items.data.price'] }) : null;
-	}
-	return null;
-};
-
-const refundForEvent = async (
-	stripe: Stripe,
-	event: Stripe.Event
-): Promise<Stripe.Refund | null> => {
-	const object = event.data.object;
-	return object.object === 'refund' ? stripe.refunds.retrieve(object.id) : null;
+	const id =
+		object.object === 'subscription'
+			? object.id
+			: object.object === 'checkout.session'
+				? stripeId(object.subscription)
+				: object.object === 'invoice'
+					? stripeId(object.parent?.subscription_details?.subscription ?? null)
+					: null;
+	return id ? stripe.subscriptions.retrieve(id, PROJECTED_SUBSCRIPTION) : null;
 };
 
 /**
@@ -57,6 +51,22 @@ const statusReportedByEvent = (event: Stripe.Event): StripeSubscriptionStatus | 
 	return null;
 };
 
+/**
+ * Whether a checkout completed while its household was deleted. Nobody could use that plan, so it ends
+ * and the money goes back, also when its webhook comes after a recovery. A plan from after the
+ * recovery stays, and the one that the deletion knew was ended by the deletion.
+ */
+const belongsToDeletion = (
+	{ id, created }: Stripe.Subscription,
+	deletion: HouseholdDeletionRow
+): boolean => {
+	if (id === deletion.stripeCancellationId) return false;
+	if (deletion.state !== 'recovered') return true;
+	// Stripe counts in whole seconds. A recovery is the last change to its row.
+	const requested = Math.floor(Date.parse(deletion.requestedAt) / 1_000);
+	return created >= requested && created <= Date.parse(deletion.updatedAt) / 1_000;
+};
+
 const supportedEventTypes = new Set([
 	'checkout.session.completed',
 	'customer.subscription.created',
@@ -65,8 +75,6 @@ const supportedEventTypes = new Set([
 	'invoice.paid',
 	'invoice.payment_succeeded',
 	'invoice.payment_failed',
-	'refund.created',
-	'refund.updated',
 	'refund.failed'
 ]);
 
@@ -87,13 +95,9 @@ export const processStripeWebhook = async (input: {
 			await input.repository.finishStripeEventWithoutProjection(input.event.id, input.receivedAt);
 			return 'ignored';
 		}
-		const refund = await refundForEvent(input.stripe, input.event);
-		if (refund) {
-			await reconcileHouseholdDeletionRefund({
-				repository: input.repository,
-				refund,
-				now: input.receivedAt
-			});
+		if (input.event.type === 'refund.failed') {
+			// Trying again would fail the same way, so a person has to pay it out.
+			reportError(new RefundFailedError());
 			await input.repository.finishStripeEventWithoutProjection(input.event.id, input.receivedAt);
 			return 'processed';
 		}
@@ -101,6 +105,21 @@ export const processStripeWebhook = async (input: {
 		if (!subscription) {
 			await input.repository.finishStripeEventWithoutProjection(input.event.id, input.receivedAt);
 			return 'ignored';
+		}
+		const paidPeriodSucceeded =
+			input.event.type === 'invoice.paid' || input.event.type === 'invoice.payment_succeeded';
+		// A payment that was still on its way when someone withdrew goes back too, whatever became
+		// of the household.
+		const withdrawal = paidPeriodSucceeded
+			? await input.repository.withdrawal(subscription.id)
+			: null;
+		if (withdrawal) {
+			await settleWithdrawal({
+				stripe: input.stripe,
+				repository: input.repository,
+				withdrawal,
+				now: input.receivedAt
+			});
 		}
 		const existing = await input.repository.subscriptionByStripeId(subscription.id);
 		const householdId = subscription.metadata.householdId || existing?.householdId;
@@ -115,10 +134,25 @@ export const processStripeWebhook = async (input: {
 			stripeCreatedAt: utcFromSeconds(input.event.created),
 			eventStatus: statusReportedByEvent(input.event)
 		};
+		const deletion = await input.repository.deletionRequest(householdId);
+		const strayPlan = deletion !== null && belongsToDeletion(subscription, deletion);
+		if (strayPlan && subscriptionIsOpen(subscription.status)) {
+			await endPlanForDeletion({
+				stripe: input.stripe,
+				repository: input.repository,
+				subscriptionId: subscription.id,
+				householdId,
+				workosUserId: subscription.metadata.workosUserId || null,
+				now: input.receivedAt
+			});
+		}
 		// A purged household has no rows to project onto; its late webhooks finish quietly so
 		// Stripe stops retrying them.
-		const deletion = await input.repository.deletionRequest(householdId);
-		if (deletion?.state === 'purged' || !(await input.repository.householdExists(householdId))) {
+		if (
+			strayPlan ||
+			deletion?.state === 'purged' ||
+			!(await input.repository.householdExists(householdId))
+		) {
 			await input.repository.finishStripeEventWithoutProjection(
 				input.event.id,
 				input.receivedAt,
@@ -149,8 +183,10 @@ export const processStripeWebhook = async (input: {
 			replacesEndedSubscriptionId = row.stripeSubscriptionId;
 		}
 		const eventCreatedAt = utcFromSeconds(input.event.created);
-		const paidPeriodSucceeded =
-			input.event.type === 'invoice.paid' || input.event.type === 'invoice.payment_succeeded';
+		const withdrawalUntil =
+			paidPeriodSucceeded && !withdrawal
+				? await readWithdrawalDeadline(input.stripe, subscription.id)
+				: null;
 		await input.repository.commitStripeProjection(
 			input.event.id,
 			projectionFromStripeSubscription({
@@ -166,7 +202,8 @@ export const processStripeWebhook = async (input: {
 			input.receivedAt,
 			paidPeriodSucceeded ? eventCreatedAt : null,
 			replacesEndedSubscriptionId,
-			statusReportedByEvent(input.event)
+			statusReportedByEvent(input.event),
+			withdrawalUntil
 		);
 		return 'processed';
 	} catch (cause) {

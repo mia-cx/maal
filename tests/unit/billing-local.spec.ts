@@ -522,7 +522,7 @@ describe('local billing projection', () => {
 		});
 	});
 
-	it('keeps a pending Stripe refund out of the local recovery window', async () => {
+	it('stops the plan of a deleted household here, and says what is paid back', async () => {
 		database = await openMaalDatabase(`billing-deletion-${crypto.randomUUID()}`);
 		const profileId = uuidv7();
 		await database.profiles.put({
@@ -570,14 +570,14 @@ describe('local billing projection', () => {
 		});
 		await database.billingCapabilities.put(projection().capability);
 		const fetcher: typeof globalThis.fetch = vi.fn(async () =>
-			Response.json({ state: 'refunding' })
+			Response.json({ state: 'recoverable', refundedAmountMinor: 300, currency: 'eur' })
 		);
 
 		await expect(
 			requestHouseholdDeletion(database, profileId, 'org_kitchen', fetcher)
-		).resolves.toBe('pending');
+		).resolves.toEqual({ amountMinor: 300, currency: 'eur' });
 		await expect(database.households.get('org_kitchen')).resolves.toMatchObject({
-			deletionState: 'deletionPending'
+			deletionState: 'recoverable'
 		});
 		await expect(database.billingCapabilities.get('org_kitchen')).resolves.toMatchObject({
 			state: 'disabled',

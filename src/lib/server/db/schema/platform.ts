@@ -50,6 +50,10 @@ export const billingSubscriptions = sqliteTable(
 		cancelAtPeriodEnd: integer('cancel_at_period_end', { mode: 'boolean' })
 			.notNull()
 			.default(false),
+		/** The price that starts at `currentPeriodEnd`, when someone planned a switch. */
+		scheduledPriceId: text('scheduled_price_id'),
+		/** Until when the payer can withdraw; `null` before the first payment. Stripe decides. */
+		withdrawalUntil: text('withdrawal_until'),
 		interruptionStartedAt: text('interruption_started_at'),
 		graceUntil: text('grace_until'),
 		lastSuccessfulPaymentAt: text('last_successful_payment_at'),

@@ -2,7 +2,6 @@ import Stripe from 'stripe';
 import { describe, expect, it } from 'vitest';
 
 import { createMaalCheckout } from '$lib/server/billing/checkout.js';
-import { proratedRefundMinor } from '$lib/server/billing/deletion.js';
 import { decodeMaalPrice, MAAL_PRICE_LOOKUP_KEYS } from '$lib/server/billing/pricing.js';
 import {
 	effectiveStripeStatus,
@@ -92,6 +91,8 @@ describe('Stripe subscription projection', () => {
 				status: 'active' as const,
 				currentPeriodEnd: '2026-09-21T12:00:00.000Z',
 				cancelAtPeriodEnd: false,
+				scheduledPriceId: null,
+				withdrawalUntil: null,
 				interruptionStartedAt: null,
 				graceUntil: null,
 				lastSuccessfulPaymentAt: null,
@@ -201,6 +202,8 @@ describe('Stripe subscription projection', () => {
 			status: 'past_due' as const,
 			currentPeriodEnd: '2026-09-21T12:00:00.000Z',
 			cancelAtPeriodEnd: false,
+			scheduledPriceId: null,
+			withdrawalUntil: null,
 			interruptionStartedAt: '2026-08-01T12:00:00.000Z',
 			graceUntil: '2026-08-31T12:00:00.000Z',
 			lastSuccessfulPaymentAt: null,
@@ -233,28 +236,5 @@ describe('Stripe subscription projection', () => {
 				reportsStatus: false
 			}).interruptionStartedAt
 		).toBeNull();
-	});
-});
-
-describe('cash-refund proration', () => {
-	it('refunds only unused paid time and never more than the remaining charge', () => {
-		expect(
-			proratedRefundMinor({
-				amountPaidMinor: 1_000,
-				refundableMinor: 1_000,
-				periodStartSeconds: 0,
-				periodEndSeconds: 100,
-				nowSeconds: 25
-			})
-		).toBe(750);
-		expect(
-			proratedRefundMinor({
-				amountPaidMinor: 1_000,
-				refundableMinor: 200,
-				periodStartSeconds: 0,
-				periodEndSeconds: 100,
-				nowSeconds: 25
-			})
-		).toBe(200);
 	});
 });
