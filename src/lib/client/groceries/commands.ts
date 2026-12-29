@@ -147,6 +147,18 @@ export const saveGroceries = async (
 	return before;
 };
 
+/** Whether these records are still as the tap at `savedAt` left them, so it can be taken back as is. */
+export const areUnchangedSince = async (
+	database: MaalDatabase,
+	changes: readonly GroceryChange[],
+	savedAt: UtcInstant
+): Promise<boolean> => {
+	const records = await Promise.all(
+		changes.map(({ kind, id }) => database.table<MutableAggregate>(STORES[kind]).get(id))
+	);
+	return records.every((record) => record?.updatedAt === savedAt);
+};
+
 type PantryPatch = Partial<Omit<FieldsOf<'pantryItem'>, 'foodId'>>;
 
 const pantryItemId = (householdId: string, foodId: string): string =>

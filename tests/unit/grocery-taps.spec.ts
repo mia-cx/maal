@@ -21,6 +21,7 @@ import {
 	type PlannedMeal
 } from '$lib/domain/groceries/list.js';
 import { householdPermissionValues } from '$lib/domain/household/contracts.js';
+import { GroceryActions } from '$lib/groceries/actions.svelte.js';
 import { emptyTaxonomyPreferences } from '$lib/taxonomy/empty-preferences.js';
 
 import { range, today } from '../fixtures/grocery-list.js';
@@ -280,6 +281,29 @@ test('unticking a pantry purchase works beside food that was bought for a meal e
 	await buy(meals);
 	await unbuy(meals);
 	await expect(database.pantryItems.toArray()).resolves.toMatchObject([{ status: 'low' }]);
+});
+
+test('unticking on a page that stays open leaves what a housemate said since', async () => {
+	const failed = vi.fn();
+	const actions = new GroceryActions(
+		async () => ({ database, context }),
+		() => null,
+		failed
+	);
+	await note({ status: 'low' });
+	const low = (await riceRow([]))!;
+	await actions.run(low, 'buy');
+	await actions.run({ ...low, status: 'bought' }, 'unbuy');
+	await expect(database.pantryItems.toArray()).resolves.toMatchObject([{ status: 'low' }]);
+
+	await actions.run((await riceRow([]))!, 'buy');
+	await riceRow([]);
+	await count(750);
+	await actions.run((await riceRow([]))!, 'unbuy');
+	await expect(database.pantryItems.toArray()).resolves.toMatchObject([
+		{ status: 'have', quantity: 750 }
+	]);
+	expect(failed).not.toHaveBeenCalled();
 });
 
 test('unticking what filled the pantry makes it run low again', async () => {

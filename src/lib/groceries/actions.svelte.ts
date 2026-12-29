@@ -1,6 +1,7 @@
 import { SvelteMap } from 'svelte/reactivity';
 
 import {
+	areUnchangedSince,
 	buyRow,
 	chooseForRow,
 	nowUtc,
@@ -30,6 +31,7 @@ interface LastAction {
 	readonly action: GroceryAction;
 	readonly from: GroceryStatus;
 	readonly takeBack: readonly GroceryChange[];
+	readonly savedAt: ReturnType<typeof nowUtc>;
 }
 
 /** Whether `action` only takes back the last one, so everything can be as it was before. */
@@ -102,16 +104,24 @@ export class GroceryActions {
 				// Every record of one tap has the same time, which is how `unbuyRow` knows them again.
 				const context = { ...person, occurredAt: nowUtc() };
 				const last = this.#last.get(key);
-				const changes =
-					last && reverses(action, last)
-						? last.takeBack
-						: action === 'buy'
-							? await buyRow(database, context, row)
-							: action === 'unbuy'
-								? await unbuyRow(database, context, row)
-								: await chooseForRow(database, context, row, action);
+				const canTakeBack =
+					last !== undefined &&
+					reverses(action, last) &&
+					(await areUnchangedSince(database, last.takeBack, last.savedAt));
+				const changes = canTakeBack
+					? last.takeBack
+					: action === 'buy'
+						? await buyRow(database, context, row)
+						: action === 'unbuy'
+							? await unbuyRow(database, context, row)
+							: await chooseForRow(database, context, row, action);
 				const takeBack = await saveGroceries(database, context, changes);
-				this.#last.set(key, { action, from: row.status, takeBack });
+				this.#last.set(key, {
+					action,
+					from: row.status,
+					takeBack,
+					savedAt: context.occurredAt
+				});
 			} catch (cause) {
 				this.#shown.delete(key);
 				this.#onfailed(cause);
