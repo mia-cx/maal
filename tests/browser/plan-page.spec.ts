@@ -225,7 +225,7 @@ test('offers the trial when the Worker refuses paid checkout because one is poss
 test('sends a billing owner to the portal when Stripe still holds their subscription', async () => {
 	const asked = stubBilling({ checkout: refused('already_subscribed') });
 	const screen = await open({ capability: lapsedPlan('user_bob') }, withPrices(false));
-	await expect.element(screen.getByRole('button', { name: /Manage subscription/ })).toBeVisible();
+	await expect.element(screen.getByRole('button', { name: 'Payment and invoices' })).toBeVisible();
 
 	await screen.getByRole('button', { name: 'Start subscription' }).first().click();
 
@@ -257,10 +257,110 @@ test('with a plan it shows how that stands, and lets its owner hand over the bil
 	const screen = await open({ permissions: manager, capability: trialing });
 
 	await expect.element(screen.getByText('Trial until January 27, 2099')).toBeVisible();
-	await expect.element(screen.getByRole('button', { name: 'Manage subscriptions' })).toBeVisible();
+	await expect.element(screen.getByRole('button', { name: 'Payment and invoices' })).toBeVisible();
 	await screen.getByText('Choose a household manager').click();
 	await expect.element(page.getByRole('option', { name: 'Alice' })).toBeVisible();
 	expect(app.goto).not.toHaveBeenCalled();
+});
+
+/** Bob pays by the month, and can't withdraw any more. */
+const ownPlan: BillingCapability = {
+	...paidPlan,
+	subscriberUserId: 'user_bob',
+	withdrawalUntil: '2020-01-21T12:00:00.000Z'
+};
+
+test.each([360, 1280])(
+	'at %i wide, who pays plans a switch, undoes it, and cancels and keeps the plan, and nothing moves',
+	async (width) => {
+		await page.viewport(width, 900);
+		const answers: Record<string, Answer> = {
+			status: status(ownPlan, false),
+			plan: () => Response.json({ switched: true }),
+			cancellation: () => Response.json({ cancelled: true })
+		};
+		const asked = stubBilling(answers);
+		const screen = await open({ capability: ownPlan }, withPrices(false));
+		const button = (name: string) => screen.getByRole('button', { name, exact: true });
+		await expect.element(button('Current plan')).toBeDisabled();
+		const places = () =>
+			[...screen.container.querySelectorAll('section section :is(h2, li, button)')].map(
+				(element) => {
+					const { top, left, width: wide } = element.getBoundingClientRect();
+					return [top, left, wide].map(Math.round);
+				}
+			);
+		await expect.poll(() => asked).toEqual(['status']);
+		const before = places();
+
+		answers.status = status({ ...ownPlan, scheduledPriceId: 'price_year' }, false);
+		await button('Switch').nth(1).click();
+		await expect.element(screen.getByText('From September 21, 2099: €30 per year')).toBeVisible();
+		await expect.element(button('Next plan')).toBeDisabled();
+		expect(places()).toEqual(before);
+
+		answers.status = status(ownPlan, false);
+		await button('Keep plan').click();
+		await expect
+			.element(
+				screen.getByText('A switch starts on September 21, 2099, when your paid period ends.')
+			)
+			.toBeVisible();
+		expect(places()).toEqual(before);
+
+		answers.status = status({ ...ownPlan, cancelAtPeriodEnd: true }, false);
+		await button('Cancel plan').click();
+		await expect.element(screen.getByText('Ends on September 21, 2099')).toBeVisible();
+		await expect.element(button('Switch').first()).toBeDisabled();
+		expect(places()).toEqual(before);
+
+		answers.status = status(ownPlan, false);
+		await button('Keep plan').click();
+		await expect.element(button('Cancel plan')).toBeVisible();
+		expect(places()).toEqual(before);
+		expect(asked.filter((action) => action !== 'status')).toEqual([
+			'plan',
+			'plan',
+			'cancellation',
+			'cancellation'
+		]);
+	}
+);
+
+test('within the period, who pays withdraws after confirming who they are, and hears what comes back', async () => {
+	const open14Days = { ...ownPlan, withdrawalUntil: '2098-12-31T12:00:00.000Z' } as const;
+	const answers: Record<string, Answer> = {
+		status: status(open14Days, false),
+		withdrawal: () =>
+			Response.json({
+				submittedAt: '2098-12-20T12:00:00.000Z',
+				refund: { amountMinor: 600, currency: 'eur' }
+			})
+	};
+	const asked = stubBilling(answers);
+	const screen = await open({ capability: open14Days }, withPrices(false));
+	await expect.element(screen.getByText('Possible until December 30, 2098')).toBeVisible();
+	await screen.getByRole('button', { name: 'Withdraw from contract' }).click();
+	const dialog = page.getByRole('dialog');
+	await expect.element(dialog.getByText('Bob (bob@example.test)')).toBeVisible();
+	expect(asked).not.toContain('withdrawal');
+
+	answers.status = status({ ...noPlan, stripeStatus: 'canceled' }, false);
+	await dialog.getByRole('button', { name: 'Confirm withdrawal' }).click();
+
+	await expect
+		.element(screen.getByText(/^You withdrew from the contract on December 20, 2098/))
+		.toHaveTextContent('€6 is on its way back to you.');
+	await expect.element(screen.getByRole('button', { name: 'Save confirmation' })).toBeVisible();
+	expect(screen.getByRole('button', { name: 'Withdraw from contract' }).elements()).toHaveLength(0);
+});
+
+test('someone who doesn’t pay for the plan can’t switch, cancel or withdraw', async () => {
+	stubBilling({ status: status(paidPlan, false) });
+	const screen = await open({ capability: paidPlan }, withPrices(false));
+
+	await expect.element(screen.getByText('Active', { exact: true })).toBeVisible();
+	expect(screen.getByRole('button').elements()).toHaveLength(1);
 });
 
 test('on a new device it fetches who can take over the billing, and nothing moves', async () => {
@@ -299,7 +399,7 @@ test('on a new device it fetches who can take over the billing, and nothing move
 			}
 		}
 	);
-	const manage = screen.getByRole('button', { name: 'Manage subscriptions' });
+	const manage = screen.getByRole('button', { name: 'Payment and invoices' });
 	await expect.element(manage).toBeVisible();
 	const height = () =>
 		screen.container.querySelector('section section')!.getBoundingClientRect().height;
