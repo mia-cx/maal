@@ -142,6 +142,12 @@ export class Kitchen {
 			);
 		});
 		const householdId = $derived(this.view?.householdId ?? null);
+		// Nothing of one household shows while another is read.
+		$effect(() => {
+			void householdId;
+			this.#meals = null;
+			this.#records = null;
+		});
 		const reader = $derived(
 			this.view && {
 				workosUserId: this.view.userId,

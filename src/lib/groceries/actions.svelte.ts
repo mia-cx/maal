@@ -93,9 +93,11 @@ export class GroceryActions {
 		const { key } = row;
 		this.#shown.set(key, { ...row, status: becomes[action] });
 		this.#waiting.set(key, (this.#waiting.get(key) ?? 0) + 1);
-		this.#queue = this.#queue.then(async () => {
+		// Now, because someone can open another household before it is this tap's turn.
+		const opening = this.#open();
+		this.#queue = Promise.allSettled([opening, this.#queue]).then(async () => {
 			try {
-				const { database, context } = await this.#open();
+				const { database, context } = await opening;
 				const last = this.#last.get(key);
 				const changes =
 					last && reverses(action, last)

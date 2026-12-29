@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 
-import { pantryChange, saveGroceries } from '$lib/client/groceries/index.js';
+import { newItem, pantryChange, saveGroceries } from '$lib/client/groceries/index.js';
 import { clearBrowserDatabasePromises, getBrowserDatabase } from '$lib/client/local/browser.js';
 import { catalogReady, type MaalDatabase } from '$lib/client/local/database.js';
 import { activeHouseholdKey } from '$lib/client/local/profiles.js';
@@ -227,6 +227,27 @@ test('something someone types is on the list, and in the text they share', async
 	await page.getByRole('button', { name: 'Share list' }).click();
 	expect(shared).toHaveBeenCalledWith({ text: '200 g swede\nKitchen paper' });
 	vi.unstubAllGlobals();
+});
+
+test('what someone removed in one household never shows in another', async () => {
+	const { profileId } = await setUp();
+	const household = (await database.households.get('org_family'))!;
+	const membership = (await database.memberships.get('membership-family'))!;
+	await database.households.put({ ...household, householdId: 'org_friends', name: 'Friends' });
+	await database.memberships.put({
+		...membership,
+		membershipId: 'membership-friends',
+		householdId: 'org_friends'
+	});
+	await saveGroceries(database, context, [newItem({ label: 'Kitchen paper' })]);
+	await render(GroceriesPage);
+	await page.getByRole('button', { name: 'Options for Kitchen paper' }).click();
+	await page.getByRole('menuitem', { name: 'Remove' }).click();
+	await expect.element(page.getByRole('button', { name: 'Add to list' })).toBeVisible();
+
+	await database.uiState.put({ key: activeHouseholdKey(profileId), value: 'org_friends' });
+	await expect.element(page.getByText('Nothing to buy for these days')).toBeVisible();
+	await expect.element(page.getByText('Kitchen paper')).not.toBeInTheDocument();
 });
 
 test('someone who may only read the plan sees the list and changes nothing', async () => {

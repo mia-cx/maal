@@ -36,7 +36,12 @@
 
 	const failed = (cause: unknown) => (saveError = errorText(cause, m.notice_change_not_saved()));
 	const read = $derived(kitchen.facts && groceryRows(kitchen.facts));
-	const actions = new GroceryActions(kitchen.open, () => read, failed);
+	const scope = $derived(kitchen.view && scopeOf(kitchen.view));
+	/** Taps are about one household and its chosen days, so others start without them. */
+	const actions = $derived.by(() => {
+		void [scope, days];
+		return new GroceryActions(kitchen.open, () => read, failed);
+	});
 	const rows = $derived(read && actions.withTaps(read));
 
 	$effect(() => {
