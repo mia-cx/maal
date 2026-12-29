@@ -1,12 +1,13 @@
 import { SvelteMap } from 'svelte/reactivity';
 
 import {
-	areUnchangedSince,
 	buyRow,
 	chooseForRow,
+	isChosenFor,
 	nowUtc,
 	saveGroceries,
 	unbuyRow,
+	unchangedSince,
 	type GroceryChange,
 	type GroceryCommandContext
 } from '$lib/client/groceries/commands.js';
@@ -42,6 +43,18 @@ const reverses = (action: GroceryAction, last: LastAction): boolean =>
 	(action === 'list' &&
 		(last.action === 'home' || last.action === 'removed') &&
 		last.from !== 'question');
+
+/** The row as it is after a tap, so the next tap can follow before the list is read again. */
+const afterTap = (row: GroceryRow, action: GroceryAction): GroceryRow => ({
+	...row,
+	status: becomes[action],
+	needs:
+		action === 'list'
+			? row.needs.map((need) =>
+					isChosenFor(row, need) ? { ...need, status: 'list', toBuy: need.unbought } : need
+				)
+			: row.needs
+});
 
 type Rows = readonly GroceryRow[];
 const has = (rows: Rows, key: string): boolean => rows.some((row) => row.key === key);
@@ -94,7 +107,7 @@ export class GroceryActions {
 
 	run(row: GroceryRow, action: GroceryAction): Promise<void> {
 		const { key } = row;
-		this.#shown.set(key, { ...row, status: becomes[action] });
+		this.#shown.set(key, afterTap(row, action));
 		this.#waiting.set(key, (this.#waiting.get(key) ?? 0) + 1);
 		// Now, because someone can open another household before it is this tap's turn.
 		const opening = this.#open();
@@ -104,24 +117,27 @@ export class GroceryActions {
 				// Every record of one tap has the same time, which is how `unbuyRow` knows them again.
 				const context = { ...person, occurredAt: nowUtc() };
 				const last = this.#last.get(key);
-				const canTakeBack =
-					last !== undefined &&
-					reverses(action, last) &&
-					(await areUnchangedSince(database, last.takeBack, last.savedAt));
-				const changes = canTakeBack
-					? last.takeBack
-					: action === 'buy'
-						? await buyRow(database, context, row)
-						: action === 'unbuy'
-							? await unbuyRow(database, context, row)
-							: await chooseForRow(database, context, row, action);
+				const reversed = last && reverses(action, last) ? last : null;
+				// What a housemate changed since stays as they left it.
+				const back = reversed
+					? await unchangedSince(database, reversed.takeBack, reversed.savedAt)
+					: [];
+				const isWhole = reversed !== null && back.length === reversed.takeBack.length;
+				const changes =
+					isWhole || (reversed && action === 'unbuy')
+						? back
+						: action === 'buy'
+							? await buyRow(database, context, row)
+							: action === 'unbuy'
+								? await unbuyRow(database, context, row)
+								: [
+										...back.filter(({ kind }) => kind !== 'groceryMark'),
+										...(await chooseForRow(database, context, row, action))
+									];
 				const takeBack = await saveGroceries(database, context, changes);
-				this.#last.set(key, {
-					action,
-					from: row.status,
-					takeBack,
-					savedAt: context.occurredAt
-				});
+				const { occurredAt: savedAt } = context;
+				if (takeBack.length === 0) this.#last.delete(key);
+				else this.#last.set(key, { action, from: row.status, takeBack, savedAt });
 			} catch (cause) {
 				this.#shown.delete(key);
 				this.#onfailed(cause);

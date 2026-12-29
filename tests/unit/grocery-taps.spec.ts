@@ -8,6 +8,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import {
 	buyRow,
 	chooseForRow,
+	newItem,
 	pantryAddition,
 	pantryChange,
 	saveGroceries,
@@ -283,13 +284,53 @@ test('unticking a pantry purchase works beside food that was bought for a meal e
 	await expect(database.pantryItems.toArray()).resolves.toMatchObject([{ status: 'low' }]);
 });
 
-test('unticking on a page that stays open leaves what a housemate said since', async () => {
-	const failed = vi.fn();
-	const actions = new GroceryActions(
+const failed = vi.fn();
+const openPage = () =>
+	new GroceryActions(
 		async () => ({ database, context }),
 		() => null,
 		failed
 	);
+
+test('a tick right after "add to list" counts, before the list is read again', async () => {
+	const meals = [meal(rice(500, 'grams'))];
+	await note({});
+	const actions = openPage();
+	const asked = (await riceRow(meals))!;
+	expect(asked.status).toBe('question');
+	void actions.run(asked, 'list');
+	await actions.run(actions.withTaps([asked])[0]!, 'buy');
+	expect(await describeRice(meals)).toBe('bought 500 grams');
+});
+
+test('unticking a refill that a housemate moved since keeps what was bought for a meal', async () => {
+	const meals = [meal(rice(500, 'grams'))];
+	await buy(meals);
+	await note({ status: 'low' });
+	const actions = openPage();
+	await actions.run((await riceRow(meals))!, 'buy');
+	await riceRow(meals);
+	await note({ place: 'fridge' });
+	await actions.run((await riceRow(meals))!, 'unbuy');
+	expect(await describeRice(meals)).toBe('bought 500 grams');
+});
+
+test('"add to list" brings back what someone added, also after a housemate moved the food', async () => {
+	const meals = [meal(rice(500, 'grams'))];
+	const at = tapAt();
+	await saveGroceries(database, at, [
+		newItem({ label: 'rice', foodId: 'rice', quantity: 100, unitId: 'grams' })
+	]);
+	const actions = openPage();
+	await actions.run((await riceRow(meals))!, 'home');
+	await riceRow(meals);
+	await note({ place: 'fridge' });
+	await actions.run((await riceRow(meals))!, 'list');
+	expect(await describeRice(meals)).toBe('list 600 grams');
+});
+
+test('unticking on a page that stays open leaves what a housemate said since', async () => {
+	const actions = openPage();
 	await note({ status: 'low' });
 	const low = (await riceRow([]))!;
 	await actions.run(low, 'buy');

@@ -147,16 +147,16 @@ export const saveGroceries = async (
 	return before;
 };
 
-/** Whether these records are still as the tap at `savedAt` left them, so it can be taken back as is. */
-export const areUnchangedSince = async (
+/** The changes to records that are still as the tap at `savedAt` left them. */
+export const unchangedSince = async (
 	database: MaalDatabase,
 	changes: readonly GroceryChange[],
 	savedAt: UtcInstant
-): Promise<boolean> => {
+): Promise<GroceryChange[]> => {
 	const records = await Promise.all(
 		changes.map(({ kind, id }) => database.table<MutableAggregate>(STORES[kind]).get(id))
 	);
-	return records.every((record) => record?.updatedAt === savedAt);
+	return changes.filter((_, index) => records[index]?.updatedAt === savedAt);
 };
 
 type PantryPatch = Partial<Omit<FieldsOf<'pantryItem'>, 'foodId'>>;
@@ -324,6 +324,14 @@ export const unbuyRow = async (
 };
 
 /**
+ * Whether a choice about a row is about this need. The answer to a question is about what was asked:
+ * the days that someone said "yes" for before stay covered, and what is known to be missing stays on
+ * the list.
+ */
+export const isChosenFor = (row: GroceryRow, { status }: GroceryNeed): boolean =>
+	row.status === 'question' ? status === 'question' : status !== 'bought';
+
+/**
  * What to do with a row instead of buying it. `home` says that there is enough at home, and
  * remembers that the household has this food. `list` puts it back on the list.
  */
@@ -333,12 +341,8 @@ export const chooseForRow = async (
 	row: GroceryRow,
 	action: 'home' | 'list' | 'removed'
 ): Promise<GroceryChange[]> => {
-	// The answer to a question is about what was asked. The days that someone said "yes" for before
-	// stay covered, and what is known to be missing stays on the list.
 	const marks = row.needs
-		.filter(({ status }) =>
-			row.status === 'question' ? status === 'question' : status !== 'bought'
-		)
+		.filter((need) => isChosenFor(row, need))
 		.map((need) =>
 			markChange(context.householdId, row, need, action, action === 'list' ? null : need.unbought)
 		);
