@@ -357,9 +357,11 @@
 								src={activeView.profile.profilePictureUrl}
 								class="size-[min(2.25rem,12vw)]"
 							/>
-							<div class="grid flex-1 text-start text-sm leading-tight wrap-anywhere">
-								<span class="font-medium">{activeView.profile.displayName}</span>
-								<span class="text-xs">{activeView.profile.email ?? m.profile_offline()}</span>
+							<div class="grid min-w-0 flex-1 text-start text-sm leading-tight">
+								<span class="truncate font-medium">{activeView.profile.displayName}</span>
+								<span class="truncate text-xs"
+									>{activeView.profile.email ?? m.profile_offline()}</span
+								>
 							</div>
 						{:else}
 							<span class="grid size-9 shrink-0 place-items-center rounded-full bg-field"
