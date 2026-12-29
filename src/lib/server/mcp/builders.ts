@@ -2,6 +2,7 @@ import { Schema } from 'effect';
 import { uuidv7 } from 'uuidv7';
 
 import { CURRENT_SCHEMA_VERSION } from '$lib/domain/contracts/versions.js';
+import { copyRecipeIntoMeal } from '$lib/domain/meals/recipe-following.js';
 import {
 	MealAggregateSchema,
 	MealCheckInSchema,
@@ -16,7 +17,11 @@ import {
 	type RecipeImportedCandidate
 } from '$lib/domain/recipes/schema.js';
 import { createRecipeReader, SHIPPED_CATALOG } from '$lib/recipes/source-normalization.js';
-import { createRecipeAggregate, recipeSearchTokens } from '$lib/server/domain/remote-port.js';
+import {
+	createRecipeAggregate,
+	followRecipeAsMeal,
+	recipeSearchTokens
+} from '$lib/server/domain/remote-port.js';
 
 import { isUpload, toolError } from './results.js';
 
@@ -156,6 +161,18 @@ const candidateFromAggregate = (recipe: RecipeAggregate): RecipeImportedCandidat
 	nutritionFacts: recipe.nutritionFacts
 });
 
+/**
+ * Lists the conflict groups a recipe patch touches, so it writes nothing else. The words a search
+ * finds the recipe by come from the ingredients too, and they are stored with the header.
+ */
+export const recipePatchConflictGroups = (patch: Record<string, unknown>): string[] => {
+	const fields = Object.keys(patch).filter((field) => patch[field] !== undefined);
+	return [
+		...(fields.some((field) => field !== 'instructions') ? ['header'] : []),
+		...['ingredients', 'instructions'].filter((group) => fields.includes(group))
+	];
+};
+
 export const patchRecipe = (
 	recipe: RecipeAggregate,
 	patch: Record<string, unknown>,
@@ -210,53 +227,30 @@ export const patchRecipe = (
 	});
 };
 
-export const customMealFromArgs = (input: {
-	householdId: string;
-	actorUserId: string;
-	custom: Record<string, unknown>;
-	date?: string | null;
-	time?: string | null;
-	plannedCookUserId?: string | null;
-	plannedYield?: number | null;
-	now?: `${string}Z`;
-}): MealAggregate => {
-	const now = input.now ?? (new Date().toISOString() as `${string}Z`);
-	const recipe = createRecipeAggregate({
-		ownerUserId: input.actorUserId,
-		candidate: candidateFromToolRecipe(
-			{
-				...input.custom,
-				title: text(input.custom.title) ?? 'New meal'
-			},
-			now
-		),
-		now
-	});
-	const meal = {
-		...recipe,
-		schemaVersion: CURRENT_SCHEMA_VERSION,
-		revision: 0,
-		createdAt: now,
-		updatedAt: now,
-		deletedAt: null,
-		conflictClocks: {},
-		id: uuidv7(),
-		householdId: input.householdId,
-		sourceRecipeId: null,
-		date: input.date ?? null,
-		time: input.time ?? null,
-		sortOrder: null,
-		plannedCookUserId: input.plannedCookUserId ?? null,
-		plannedYield: input.plannedYield ?? null,
-		status: 'planned' as const,
-		notes: recipe.userNotes,
-		ownerUserId: undefined,
-		userNotes: undefined,
-		searchTokens: undefined,
-		savedFromHouseholdId: undefined
-	};
-	return Schema.decodeUnknownSync(MealAggregateSchema)(meal);
-};
+type MealPlan = Omit<Parameters<typeof followRecipeAsMeal>[0], 'recipe'>;
+
+/** Plans a meal with its own copy of `recipe`, for a recipe that is in nobody's collection. */
+export const planRecipeCopy = (recipe: RecipeAggregate, plan: MealPlan): MealAggregate => ({
+	...copyRecipeIntoMeal(followRecipeAsMeal({ ...plan, recipe }), recipe),
+	sourceRecipeId: null
+});
+
+export const customMealFromArgs = ({
+	actorUserId,
+	custom,
+	...plan
+}: MealPlan & { actorUserId: string; custom: Record<string, unknown> }): MealAggregate =>
+	planRecipeCopy(
+		createRecipeAggregate({
+			ownerUserId: actorUserId,
+			candidate: candidateFromToolRecipe(
+				{ ...custom, title: text(custom.title) ?? 'New meal' },
+				plan.now
+			),
+			now: plan.now
+		}),
+		plan
+	);
 
 /** The meal conflict group each patchable field belongs to. */
 const MEAL_PATCH_GROUPS = [

@@ -302,7 +302,10 @@ export class OAuthTokenRepository {
 	}
 }
 
-/** Deletes ended connections, spent tokens, and client registrations nobody connects with. */
+/**
+ * Deletes ended connections, spent tokens, and clients that registered themselves and that nobody
+ * connects with. A client with an owner stays, because its ID and secret are saved somewhere.
+ */
 export const purgeEndedMcpSignIns = async (database: D1Database, now: string): Promise<void> => {
 	await database.batch([
 		database
@@ -320,7 +323,8 @@ export const purgeEndedMcpSignIns = async (database: D1Database, now: string): P
 		database
 			.prepare(
 				`DELETE FROM mcp_oauth_clients
-				 WHERE (last_used_at <= ? OR (last_used_at IS NULL AND created_at <= ?))
+				 WHERE owner_user_id IS NULL
+				 AND (last_used_at <= ? OR (last_used_at IS NULL AND created_at <= ?))
 				 AND NOT EXISTS (
 				   SELECT 1 FROM mcp_keys WHERE mcp_keys.oauth_client_id = mcp_oauth_clients.id
 				 )`

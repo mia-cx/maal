@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { invalidate } from '$app/navigation';
+	import { goto, invalidate } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { navigating, page } from '$app/state';
 	import { liveQuery } from 'dexie';
 	import { onMount, type Component, type Snippet } from 'svelte';
@@ -10,9 +11,11 @@
 		featurePreviewsDependency,
 		readActiveFeatureFlags
 	} from '$lib/client/feature-previews.js';
+	import { readActiveHouseholdPlan, type HouseholdPlan } from '$lib/client/household-plan.js';
 	import { getBrowserDatabase } from '$lib/client/local/browser.js';
 	import type { MaalDatabase } from '$lib/client/local/database.js';
 	import { readLockedActiveProfile } from '$lib/client/local/profiles.js';
+	import { provideActivePlan } from '$lib/components/billing/plan-context.js';
 	import type { Profile } from '$lib/domain/household/contracts.js';
 	import { activeNavItemForPath } from '$lib/components/dashboard/active-nav.js';
 	import DashboardSidebar from '$lib/components/dashboard/dashboard-sidebar.svelte';
@@ -44,11 +47,19 @@
 	// `undefined` until the first check, so a locked profile's data never flashes on load.
 	let lockedProfile = $state<Profile | null | undefined>(undefined);
 	let featureFlags = $state<readonly string[]>([]);
+	// Read before the first paint, so nothing on a screen locks or unlocks after it shows.
+	let plan = $state.raw<HouseholdPlan | null>(null);
+	provideActivePlan(() => plan);
 
 	const activeNav = $derived(activeNavItemForPath(page.url.pathname));
 	const navigatingWithinApp = $derived(Boolean(navigating.to?.url.pathname.startsWith('/')));
 
 	$effect(() => {
+		// The plan has a page of its own.
+		if (page.url.searchParams.get('settings') === 'billing') {
+			void goto(resolve('/subscribe'), { replaceState: true });
+			return;
+		}
 		if (
 			!database ||
 			!page.url.searchParams.has('settings') ||
@@ -76,10 +87,15 @@
 		if (!database) return;
 		const opened = database;
 		const subscription = liveQuery(() =>
-			Promise.all([readLockedActiveProfile(opened), readActiveFeatureFlags(opened)])
+			Promise.all([
+				readLockedActiveProfile(opened),
+				readActiveFeatureFlags(opened),
+				readActiveHouseholdPlan(opened)
+			])
 		).subscribe({
-			next: ([profile, flags]) => {
+			next: ([profile, flags, activePlan]) => {
 				lockedProfile = profile;
+				plan = activePlan;
 				const changed = Object.values(featurePreviewFlags).some(
 					(flag) => featureFlags.includes(flag) !== flags.includes(flag)
 				);

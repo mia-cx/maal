@@ -68,7 +68,8 @@ evidence. The committed `wrangler.jsonc` must keep these contracts:
 - rate-limit bindings: `RECIPE_URL_RATE_LIMIT`, `MCP_CONNECT_RATE_LIMIT`, `MCP_TOKEN_RATE_LIMIT`
 - cron: `17 3 * * *` (03:17 UTC)
 - assets directory: `.svelte-kit/cloudflare`
-- observability enabled, logs at `1`, traces at `0.01`
+- observability enabled, logs at `1` without invocation logs, traces at `0.01`. Invocation logs would keep an MCP
+  key sent in a header with an unusual name. The Worker's Metrics page shows the request and error rates.
 - staging-only non-secret var: `MAAL_PROOF_TELEMETRY=staging-only` (omit it from production)
 
 Confirm the config matches the candidate commit and inspect the resolved staging configuration without
@@ -159,7 +160,7 @@ organization (every member of that household) or on the user (that person only):
 
 `free`, `lifetime`, `employee`, and `reward` work like `beta`. A grant has no end date: remove the metadata to end
 it, and the next request to the Worker stops remote service. A new grant reaches a device the next time the
-profile opens there, or on **Refresh** in Billing settings. A grant does not cancel or change a Stripe
+profile opens there, or when the plan page (`/subscribe`) opens. A grant does not cancel or change a Stripe
 subscription.
 
 WorkOS staging and production have separate keys, users, organizations, redirects, webhooks, and branding;
@@ -176,17 +177,15 @@ per-unit, licensed recurring Prices on it, using the desired currency and amount
 | month    | `maal_monthly_v1` |
 | year     | `maal_yearly_v1`  |
 
-All three prices grant the same Maal capability. Set the default trial on each Stripe price used for
-trials (`recurring.trial_period_days` on creation, or `trial_period_days` via the
-[Update Plan API](https://docs.stripe.com/api/plans/update)). Maal starts a trial of the monthly price at
-onboarding, and offers one in the plan picker on every price that has a default trial, to households
-that can still start one. Other prices open paid Checkout. Without a default trial on the monthly
-price, new households start without a Maal plan.
+All three prices grant the same Maal capability. Every trial lasts 30 days at every price
+(`MAAL_TRIAL_DAYS`), and a trial set on a Stripe price changes nothing. Maal starts a trial of the monthly
+price at onboarding. A household that can still start one is offered it at every price, and paid Checkout
+opens only after that.
 
 Create a coupon and promotion code in the Stripe Dashboard for special offers. For a free first year
 on the yearly plan, create a 100%-off coupon with duration **Once**, then share its promotion code
-with instructions to select the yearly plan in Checkout. Codes apply to new Checkout subscriptions;
-existing subscriptions are managed in Stripe.
+with instructions to select the yearly plan in Checkout. Codes apply to new Checkout subscriptions, so
+a new household uses one after its trial; existing subscriptions are managed in Stripe.
 
 D1's Stripe webhook projection is canonical; do not make a WorkOS entitlement a v1 correctness dependency.
 Stripe documents multiple prices and stable lookup keys in

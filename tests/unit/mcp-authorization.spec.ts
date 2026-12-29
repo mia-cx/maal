@@ -71,6 +71,16 @@ const authorize = (
 		membershipProvider: { listActiveMemberships: async () => liveMemberships }
 	});
 
+const authorizeHeaders = (headers: Record<string, string>) =>
+	authorizeMcpRequest({
+		request: new Request('https://maal.test/mcp', { method: 'POST', headers }),
+		environment: environment(),
+		now: MCP_TEST_NOW,
+		membershipProvider: { listActiveMemberships: async () => [membership()] }
+	});
+/** Has the form of a key, and belongs to nobody. */
+const OTHER_KEY = `mk_${'o'.repeat(43)}`;
+
 beforeEach(async () => {
 	({ miniflare, database } = await createMcpTestDatabase());
 	await seedMcpHousehold(database);
@@ -197,7 +207,36 @@ describe('MCP request authorization', () => {
 		}
 	);
 
-	test('uses only the Authorization header and returns safe no-store challenges', async () => {
+	test.each<[string, (key: string) => Record<string, string>]>([
+		['Authorization without a prefix', (key) => ({ authorization: key })],
+		['x-api-key', (key) => ({ 'x-api-key': key })],
+		['a header with any other name', (key) => ({ 'my-kitchen': key })],
+		['another header with a prefix', (key) => ({ 'x-auth-token': `Bearer ${key}` })],
+		[
+			"another header beside a proxy's Authorization",
+			(key) => ({ authorization: 'Basic cHJveHk6cHJveHk=', 'x-api-key': key })
+		],
+		[
+			'Authorization, whatever key another header holds',
+			(key) => ({ authorization: `Bearer ${key}`, 'x-api-key': OTHER_KEY })
+		]
+	])('accepts a key in %s', async (_case, headers) => {
+		const { key, record } = await createKey();
+		await expect(authorizeHeaders(headers(key))).resolves.toMatchObject({ keyId: record.id });
+	});
+
+	test.each<[string, (key: string) => Record<string, string>]>([
+		['beside a different key', (key) => ({ 'x-api-key': key, 'api-key': OTHER_KEY })],
+		['inside a longer value', (key) => ({ 'x-api-key': `key=${key}` })],
+		['as a cookie', (key) => ({ cookie: key })]
+	])('refuses a good key %s', async (_case, headers) => {
+		const { key } = await createKey();
+		await expect(authorizeHeaders(headers(key))).rejects.toMatchObject({
+			_tag: 'McpAuthenticationError'
+		});
+	});
+
+	test('refuses a key in the address and returns safe no-store challenges', async () => {
 		const querySecret = `mk_${'q'.repeat(43)}`;
 		const queryOnly = new Request(`https://maal.test/mcp?api_key=${querySecret}`, {
 			method: 'POST'
@@ -240,7 +279,8 @@ describe('MCP request authorization', () => {
 				scheme: 'Bearer',
 				header: 'Authorization',
 				format: 'Authorization: Bearer <Maal MCP key>',
-				instructions: 'Create a Maal MCP key in Settings → MCP keys, then use it as a bearer token.'
+				instructions:
+					'Create a Maal MCP key in Settings → MCP keys, then use it as a bearer token. Any other header works too.'
 			}
 		});
 	});

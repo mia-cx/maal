@@ -16,7 +16,6 @@
 	import type { MaalDatabase } from '$lib/client/local/database.js';
 	import { readPlanGrants } from '$lib/client/plan-grants.js';
 	import {
-		activeHouseholdKey,
 		clearProfilePin,
 		lockProfile,
 		setProfilePin,
@@ -25,7 +24,6 @@
 	import type { AuthSlotRecord } from '$lib/client/local/records.js';
 	import AccountDeletionSection from '$lib/components/settings/account-deletion-section.svelte';
 	import AccountSettingsSection from '$lib/components/settings/account-settings-section.svelte';
-	import BillingSettingsSection from '$lib/components/settings/billing-settings-section.svelte';
 	import LanguageSetting from '$lib/components/settings/language-setting.svelte';
 	import { mcpKeyErrorMessage, mcpKeyLabelError } from '$lib/components/settings/mcp-key-errors.js';
 	import McpSettingsSection from '$lib/components/settings/mcp-settings-section.svelte';
@@ -33,13 +31,13 @@
 	import SecuritySettingsSection from '$lib/components/settings/security-settings-section.svelte';
 	import SettingsCategoryNav from '$lib/components/settings/settings-category-nav.svelte';
 	import DeleteConfirmDialog from '$lib/components/delete-confirm-dialog.svelte';
-	import EmptyPlace from '$lib/components/empty-place.svelte';
+	import { useActivePlan } from '$lib/components/billing/plan-context.js';
+	import LockedSetting from '$lib/components/billing/locked-setting.svelte';
 	import SignInPlace from '$lib/components/sign-in-place.svelte';
-	import { Button } from '$lib/components/ui/button/index.js';
 	import * as Dialog from '$lib/components/ui/dialog/index.js';
-	import type { BillingCapability } from '$lib/domain/billing/contracts.js';
+	import { householdHasPlan } from '$lib/domain/billing/capability.js';
 	import * as m from '$lib/paraglide/messages';
-	import type { Household, Membership, Profile } from '$lib/domain/household/contracts.js';
+	import type { Profile } from '$lib/domain/household/contracts.js';
 	import {
 		filterMcpHouseholds,
 		mcpHouseholdPickerLabel as formatMcpHouseholdPickerLabel,
@@ -66,14 +64,12 @@
 		profiles: readonly Profile[];
 		activeProfile: Profile | null;
 		activeSlot: AuthSlotRecord | null;
-		activeHousehold: Household | null;
-		activeMembership: Membership | null;
 		mcpHouseholds: SettingsHousehold[];
 		mcpPaidAccess: boolean;
-		transferCandidates: readonly { workosUserId: string; name: string }[];
 	};
 
 	let { database }: { database: MaalDatabase } = $props();
+	const activePlan = useActivePlan();
 
 	let open = $state(false);
 	let activeCategory = $state<SettingsCategoryId>('account');
@@ -81,11 +77,8 @@
 		profiles: [],
 		activeProfile: null,
 		activeSlot: null,
-		activeHousehold: null,
-		activeMembership: null,
 		mcpHouseholds: [],
-		mcpPaidAccess: false,
-		transferCandidates: []
+		mcpPaidAccess: false
 	});
 	let viewLoaded = $state(false);
 	let categoryNav = $state<HTMLElement | null>(null);
@@ -158,35 +151,16 @@
 				profiles,
 				activeProfile: null,
 				activeSlot: null,
-				activeHousehold: null,
-				activeMembership: null,
 				mcpHouseholds: [],
-				mcpPaidAccess: false,
-				transferCandidates: []
+				mcpPaidAccess: false
 			};
 		}
-		const activeHouseholdState = await database.uiState.get(
-			activeHouseholdKey(activeProfile.profileId)
-		);
-		const activeHouseholdId =
-			typeof activeHouseholdState?.value === 'string' ? activeHouseholdState.value : null;
 		const [activeSlot, memberships, households, capabilities] = await Promise.all([
 			database.authSlots.where('profileId').equals(activeProfile.profileId).first(),
 			database.memberships.where('workosUserId').equals(activeProfile.workosUserId).toArray(),
 			database.households.toArray(),
 			database.billingCapabilities.toArray()
 		]);
-		const householdById = new Map(
-			households.map((household) => [household.householdId, household])
-		);
-		const activeHousehold = activeHouseholdId
-			? (householdById.get(activeHouseholdId) ?? null)
-			: null;
-		const activeMembership =
-			memberships.find(
-				(membership) =>
-					membership.householdId === activeHouseholdId && membership.status === 'active'
-			) ?? null;
 		const activeMemberships = memberships.filter(({ status }) => status === 'active');
 		const accessibleIds = new Set(activeMemberships.map(({ householdId }) => householdId));
 		const mcpHouseholds = households
@@ -201,35 +175,17 @@
 			capabilities.map((capability) => [capability.householdId, capability] as const)
 		);
 		const grants = await readPlanGrants(database, activeProfile.workosUserId);
-		const mcpPaidAccess = mcpHouseholds.some(({ id }) => {
-			const capability: BillingCapability | undefined = capabilityByHousehold.get(id);
-			return (
-				capability?.state === 'enabled' || capability?.state === 'grace' || grants[id] !== undefined
-			);
-		});
-		const activeHouseholdMemberships = activeHouseholdId
-			? await database.memberships.where('householdId').equals(activeHouseholdId).toArray()
-			: [];
-		const profileByUserId = new Map(profiles.map((profile) => [profile.workosUserId, profile]));
+		// Also with a grant for this person alone, because the keys are theirs.
+		const mcpPaidAccess = mcpHouseholds.some(
+			({ id }) =>
+				grants[id] !== undefined || householdHasPlan(capabilityByHousehold.get(id), grants[id])
+		);
 		return {
 			profiles,
 			activeProfile,
 			activeSlot: activeSlot ?? null,
-			activeHousehold,
-			activeMembership,
 			mcpHouseholds,
-			mcpPaidAccess,
-			transferCandidates: activeHouseholdMemberships
-				.filter(
-					(membership) =>
-						membership.status === 'active' &&
-						membership.roleSlug === 'admin' &&
-						membership.workosUserId !== activeProfile.workosUserId
-				)
-				.map((membership) => ({
-					workosUserId: membership.workosUserId,
-					name: profileByUserId.get(membership.workosUserId)?.displayName ?? membership.workosUserId
-				}))
+			mcpPaidAccess
 		};
 	};
 
@@ -586,9 +542,17 @@
 						onremovepin={removePin}
 						onlock={lockActiveProfile}
 					/>
-				{:else if activeCategory === 'mcp'}
-					{#if view.mcpPaidAccess}
+				{:else if activeCategory === 'mcp' && view.activeProfile}
+					<LockedSetting
+						label={m.settings_mcp_keys()}
+						locked={!view.mcpPaidAccess}
+						plan={activePlan()}
+						from="mcp"
+					>
 						<McpSettingsSection
+							{database}
+							profileId={view.activeProfile.profileId}
+							locked={!view.mcpPaidAccess}
 							{mcpServerUrl}
 							{mcpKeys}
 							{mcpKeysBusy}
@@ -619,28 +583,7 @@
 							{toggleMcpHousehold}
 							{createMcpAccessKey}
 						/>
-					{:else}
-						<div class="grid justify-items-start gap-5">
-							<p class="max-w-prose text-base text-pretty">{m.settings_mcp_needs_a_plan()}</p>
-							<Button href={resolve('/subscribe')}>{m.billing_see_plans()}</Button>
-						</div>
-					{/if}
-				{:else if activeCategory === 'billing'}
-					{#if view.activeProfile && view.activeHousehold}
-						<BillingSettingsSection
-							{database}
-							profileId={view.activeProfile.profileId}
-							householdId={view.activeHousehold.householdId}
-							householdName={view.activeHousehold.name}
-							workosUserId={view.activeProfile.workosUserId}
-							localOnly={view.activeHousehold.localOnly}
-							transferCandidates={view.transferCandidates}
-						/>
-					{:else}
-						<EmptyPlace title={m.settings_billing_needs_household()} class="self-center">
-							<Button href={`${resolve('/household')}?create=1`}>{m.app_create_household()}</Button>
-						</EmptyPlace>
-					{/if}
+					</LockedSetting>
 				{/if}
 			</div>
 		</section>

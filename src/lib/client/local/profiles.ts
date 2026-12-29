@@ -16,6 +16,7 @@ import { PHOTO_CACHE } from '$lib/pwa/photo-cache.js';
 import { catalogIdsInUse } from './catalog-usage.js';
 import type { MaalDatabase } from './database.js';
 import { decodeRows, isDeletedRow } from './decode-rows.js';
+import { forgetUnfinishedOf } from './unfinished.js';
 
 const ACTIVE_PROFILE_KEY = 'activeProfileId';
 export const profileLockKey = (profileId: string) => `profileLock:${profileId}`;
@@ -486,7 +487,10 @@ export const removeProfileFromDevice = async (
 			activeHouseholdKey(profileId),
 			pinResetKey(profileId)
 		]);
-		for (const id of [profileId, ...removedHouseholdIds]) await forgetRecipeNumbers(database, id);
+		for (const id of [profileId, ...removedHouseholdIds]) {
+			await forgetRecipeNumbers(database, id);
+			await forgetUnfinishedOf(database, id);
+		}
 
 		const activeProfile = await database.uiState.get(ACTIVE_PROFILE_KEY);
 		if (activeProfile?.value === profileId) {

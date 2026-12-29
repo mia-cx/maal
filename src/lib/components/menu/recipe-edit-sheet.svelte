@@ -1,6 +1,10 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
+
+	import type { UnfinishedRecipe } from '$lib/client/local/unfinished.js';
 	import * as m from '$lib/paraglide/messages';
 	import { errorText } from '$lib/readable-error';
+	import { allGone } from '$lib/components/glide.js';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import * as Sheet from '$lib/components/ui/sheet';
 	import DeleteConfirmDialog from '$lib/components/delete-confirm-dialog.svelte';
@@ -28,16 +32,23 @@
 	let {
 		open = $bindable(false),
 		recipe,
+		unfinished = null,
+		onkeep,
 		onsaved,
-		ondeleted,
+		onarchive,
 		onimporturl,
 		onupload
 	}: {
 		open?: boolean;
 		recipe: RecipeMenuItem | null;
+		/** What someone had typed for `recipe` when they left. The sheet starts with it, once. */
+		unfinished?: UnfinishedRecipe | null;
+		/** Stores what is typed, for someone who leaves to look at the plans. */
+		onkeep?: (unfinished: UnfinishedRecipe) => Promise<void>;
 		/** Stores the recipe. A photo that is still being prepared follows the save (`picture`). */
 		onsaved?: (recipe: RecipeMenuItem, picture: PictureChoice) => void | Promise<void>;
-		ondeleted?: (recipe: RecipeMenuItem) => void | Promise<void>;
+		/** Archives the recipe. The sheet has closed by then, so the menu says how it went. */
+		onarchive?: (recipe: RecipeMenuItem) => void;
 		onimporturl?: (url: string) => Promise<RecipeMenuItem>;
 		/** Stores a photo and returns the value a recipe keeps for it. */
 		onupload?: (file: File) => Promise<string>;
@@ -92,9 +103,7 @@
 	let instructionDragOffsetY = $state(0);
 	let instructionDragWidth = $state(0);
 	let instructionDropIndex = $state(0);
-	let deleteConfirmOpen = $state(false);
-	let deleteBusy = $state(false);
-	let deleteError = $state<string | null>(null);
+	let archiveConfirmOpen = $state(false);
 	let saveBusy = $state(false);
 	let saveError = $state<string | null>(null);
 	let importBusy = $state(false);
@@ -111,7 +120,7 @@
 	const sheetLeadIn = $derived(Math.max(0, sheetTopOffset - sheetViewportGutter));
 	const isDraftRecipe = $derived(Boolean(recipe?.id.startsWith('draft-recipe-')));
 	/** A recipe that was never saved has nothing to archive. */
-	const canArchive = $derived(Boolean(recipe && ondeleted) && !isDraftRecipe);
+	const canArchive = $derived(Boolean(recipe && onarchive) && !isDraftRecipe);
 	const sourceHeadingId = $props.id();
 	const sourceUrlCanImport = $derived(
 		Boolean(onimporturl && /^https?:\/\//i.test(sourceUrl.trim()))
@@ -151,9 +160,32 @@
 			: sortedInstructions;
 	});
 
+	/** Everything someone can change here, to tell whether they did. */
+	const written = (): string =>
+		JSON.stringify([
+			title,
+			sourceUrl,
+			sourceSiteName,
+			sourceAuthorName,
+			sourcePublisherName,
+			sourceIsBasedOnUrl,
+			description,
+			prepTimeMinutes,
+			cookTimeMinutes,
+			recipeYield,
+			ingredients,
+			instructions
+		]);
+	let writtenAtStart = '';
+	let returning = untrack(() => unfinished);
+
 	const startEditing = () => {
 		picture = 'unchanged';
 		syncRecipe(recipe);
+		writtenAtStart = untrack(written);
+		if (!returning || returning.recipe.id !== recipe?.id) return;
+		syncRecipe(returning.recipe);
+		({ picture } = returning);
 	};
 
 	$effect(() => {
@@ -172,9 +204,8 @@
 
 	$effect(() => {
 		if (open) return;
-		deleteConfirmOpen = false;
-		deleteBusy = false;
-		deleteError = null;
+		returning = null;
+		archiveConfirmOpen = false;
 		saveBusy = false;
 		saveError = null;
 		importBusy = false;
@@ -404,10 +435,8 @@
 		}
 	};
 
-	const saveRecipe = async (event?: SubmitEvent) => {
-		event?.preventDefault();
-		if (!recipe || saveBusy) return;
-
+	/** `original` with everything that was changed here. */
+	const edited = (original: RecipeMenuItem): RecipeMenuItem => {
 		const savedIngredients = ingredients
 			.map(({ id, amount, unit, item, unitId, foodId }) => ({
 				id,
@@ -418,31 +447,59 @@
 				foodId
 			}))
 			.filter((ingredient) => ingredient.amount || ingredient.unit || ingredient.item);
+		return {
+			...original,
+			importedCandidate,
+			title: title.trim() || original.title,
+			sourceUrl: sourceUrl.trim() || undefined,
+			sourceSiteName: sourceSiteName.trim() || undefined,
+			sourceAuthorName: sourceAuthorName.trim() || undefined,
+			sourcePublisherName: sourcePublisherName.trim() || undefined,
+			sourceIsBasedOnUrl: sourceIsBasedOnUrl.trim() || undefined,
+			description: description.trim(),
+			image: image.trim() || undefined,
+			prepTimeMinutes: optionalNumber(prepTimeMinutes),
+			cookTimeMinutes: optionalNumber(cookTimeMinutes),
+			totalTimeMinutes: undefined,
+			yield: optionalWholeNumber(recipeYield),
+			ingredients: savedIngredients,
+			ingredientCount: savedIngredients.length,
+			instructions: savedInstructions()
+		};
+	};
+
+	/** Keeps what is typed here for when someone comes back from the plans. */
+	const keepRecipe = async (): Promise<boolean> => {
+		if (!recipe || !onkeep) return true;
+		saveError = null;
+		await allGone();
+		// The device already stores a photo while it prepares it, so only its address has to follow.
+		// One that can't be used leaves the picture before it, as it does here.
+		const photo =
+			typeof picture === 'string' ? undefined : await picture.address.catch(() => undefined);
+		const current = edited(recipe);
+		try {
+			await onkeep(
+				$state.snapshot({
+					recipe: photo ? { ...current, image: photo } : current,
+					picture: picture === 'unchanged' ? picture : 'chosen'
+				}) as UnfinishedRecipe
+			);
+			return true;
+		} catch (error) {
+			saveError = errorText(error, m.menu_recipe_not_saved());
+			return false;
+		}
+	};
+
+	const saveRecipe = async (event?: SubmitEvent) => {
+		event?.preventDefault();
+		if (!recipe || saveBusy) return;
 		saveBusy = true;
 		saveError = null;
+		await allGone();
 		try {
-			await onsaved?.(
-				{
-					...recipe,
-					importedCandidate,
-					title: title.trim() || recipe.title,
-					sourceUrl: sourceUrl.trim() || undefined,
-					sourceSiteName: sourceSiteName.trim() || undefined,
-					sourceAuthorName: sourceAuthorName.trim() || undefined,
-					sourcePublisherName: sourcePublisherName.trim() || undefined,
-					sourceIsBasedOnUrl: sourceIsBasedOnUrl.trim() || undefined,
-					description: description.trim(),
-					image: image.trim() || undefined,
-					prepTimeMinutes: optionalNumber(prepTimeMinutes),
-					cookTimeMinutes: optionalNumber(cookTimeMinutes),
-					totalTimeMinutes: undefined,
-					yield: optionalWholeNumber(recipeYield),
-					ingredients: savedIngredients,
-					ingredientCount: savedIngredients.length,
-					instructions: savedInstructions()
-				},
-				picture
-			);
+			await onsaved?.(edited(recipe), picture);
 			open = false;
 		} catch (error) {
 			saveError = errorText(error, m.menu_recipe_not_saved());
@@ -451,31 +508,24 @@
 		}
 	};
 
-	const openArchiveConfirm = () => {
-		if (!recipe || !ondeleted || deleteConfirmOpen) return;
-		deleteError = null;
-		deleteConfirmOpen = true;
+	const archiveRecipe = () => {
+		if (!recipe || !onarchive) return;
+		open = false;
+		onarchive(recipe);
 	};
 
-	const archiveRecipe = async () => {
-		if (!recipe || !ondeleted) return;
-		deleteBusy = true;
-		deleteError = null;
-		try {
-			await ondeleted(recipe);
-			deleteConfirmOpen = false;
-			open = false;
-		} catch (error) {
-			deleteError = errorText(error, m.menu_recipe_not_archived());
-		} finally {
-			deleteBusy = false;
-		}
+	/** Archiving can be undone, unsaved changes can't. So it only asks when there are any. */
+	const startArchive = async () => {
+		await allGone();
+		if (picture === 'unchanged' && written() === writtenAtStart) archiveRecipe();
+		else archiveConfirmOpen = true;
 	};
 </script>
 
 {#snippet linkField()}
 	<RecipeLinkField
 		bind:sourceUrl
+		onleave={keepRecipe}
 		canImport={Boolean(onimporturl)}
 		ready={sourceUrlCanImport}
 		busy={importBusy}
@@ -497,9 +547,9 @@
 						bindings: [
 							{
 								id: 'delete-open-recipe',
-								combo: { key: 'd' },
-								handler: openArchiveConfirm,
-								when: () => open && canArchive && !deleteConfirmOpen
+								combo: { key: 'd', meta: false, ctrl: false, alt: false },
+								handler: () => void startArchive(),
+								when: () => open && canArchive && !archiveConfirmOpen
 							}
 						]
 					}}
@@ -589,7 +639,7 @@
 							{#snippet footer()}
 								<RecipeEditorFooterActions
 									{canArchive}
-									{openArchiveConfirm}
+									archiveRecipe={() => void startArchive()}
 									saveRecipe={() => void saveRecipe()}
 									{saveBusy}
 									{saveError}
@@ -613,13 +663,10 @@
 />
 
 <DeleteConfirmDialog
-	bind:open={deleteConfirmOpen}
+	bind:open={archiveConfirmOpen}
 	title={m.menu_archive_this_recipe()}
 	description={m.menu_archive_recipe_description()}
 	confirmLabel={m.menu_archive_recipe()}
-	confirmingLabel={m.menu_archiving()}
 	cancelLabel={m.menu_keep_recipe()}
-	busy={deleteBusy}
-	error={deleteError}
 	onconfirm={archiveRecipe}
 />

@@ -69,6 +69,9 @@
 		{ href: '/household', label: m.app_household, nav: 'household', icon: HomeIcon }
 	] as const;
 
+	const menuButtonClass =
+		'h-auto min-h-11 gap-3 rounded-control px-4 text-[0.9375rem] leading-tight font-medium group-data-[collapsible=icon]:size-9! group-data-[collapsible=icon]:p-2! data-active:font-semibold [&_svg]:size-[1.125rem] data-active:[&_svg]:text-[var(--brand-salmon)]';
+
 	// The other screens open at once, and getting them ready doesn't hold up this one.
 	onMount(() => {
 		void afterFirstScreen().then(async () => {
@@ -101,10 +104,7 @@
 								aria-disabled={unavailable || undefined}
 								aria-label={unavailable ? undefined : link.label()}
 								tooltipContent={unavailable ? link.unavailable() : link.label()}
-								class={[
-									'h-auto min-h-11 gap-3 rounded-control px-4 text-[0.9375rem] leading-tight font-medium group-data-[collapsible=icon]:size-9! group-data-[collapsible=icon]:p-2! data-active:font-semibold [&_svg]:size-[1.125rem] data-active:[&_svg]:text-[var(--brand-salmon)]',
-									unavailable && 'text-muted-foreground'
-								]}
+								class={[menuButtonClass, unavailable && 'text-muted-foreground']}
 							>
 								{#snippet child({ props })}
 									{#if unavailable}

@@ -53,9 +53,6 @@ const slotAndOwnerForProfile = async (
 	return { slotId: slot.authSlotId, ownerUserId: profile.workosUserId };
 };
 
-const endpoint = (slotId: string): string =>
-	`/api/auth-slots/${encodeURIComponent(slotId)}/mcp-keys`;
-
 const safeError = async (response: Response): Promise<string> => {
 	const body = await response.json().catch(() => null);
 	return typeof body === 'object' && body !== null && 'error' in body
@@ -116,14 +113,16 @@ const toLocalSummary = (ownerUserId: string, record: PublicMcpKey): McpKeySummar
 	signedIn: record.signedIn
 });
 
-const request = async (
+/** Calls a route behind the MCP settings as this profile. Throws when the route refuses. */
+export const request = async (
 	database: MaalDatabase,
 	profileId: string,
 	init: RequestInit,
-	fetcher: Fetch
+	fetcher: Fetch,
+	route: 'mcp-keys' | 'mcp-clients' = 'mcp-keys'
 ): Promise<{ response: Response; ownerUserId: string }> => {
 	const { slotId, ownerUserId } = await slotAndOwnerForProfile(database, profileId);
-	const response = await fetcher(endpoint(slotId), init);
+	const response = await fetcher(`/api/auth-slots/${encodeURIComponent(slotId)}/${route}`, init);
 	if (!response.ok) throw new McpKeyRequestFailed(await safeError(response));
 	return { response, ownerUserId };
 };

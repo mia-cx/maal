@@ -188,7 +188,7 @@ units, whatever their role there. Without a plan or grant, nothing syncs.
   `revision`. The Worker reads the stored ones before it asks WorkOS, and leaves alone what changed since. An
   answer with a new membership ID means that the person left and joined again, so the stored membership ends
   first, with its copies. Someone can also be removed outside Maal, in WorkOS itself. Before the Worker takes a
-  sync push or backfill, it ends every stored membership of that person that a complete WorkOS answer leaves
+  sync push or backfill, or runs an MCP tool that writes, it ends every stored membership of that person that a complete WorkOS answer leaves
   out, so nothing they send reaches that household. When WorkOS doesn't answer, the request fails and nothing
   ends.
   The device follows the same rule when it refreshes a profile in the background: a household, plan, grant, or
@@ -676,12 +676,23 @@ one check decides for both at every request: revoked, expired, account deletion,
 and plan. Maal issues the tokens itself, and WorkOS only signs the person in.
 [How MCP clients sign in](../research/mcp-client-auth.md) says what each client needs and why.
 
+- **Sending a key:** in any header but `Cookie`, as the whole value, with or without `Bearer ` before it. A key or
+  token in `Authorization` wins. Two different keys in other headers are refused, and so is a key in the address
+  or the body. An access token works only as `Authorization: Bearer`. `wrangler.jsonc`
+  turns invocation logs off: they keep every header, and
+  [hide a value only when the header's name looks secret](https://developers.cloudflare.com/workers/observability/logs/workers-logs/#fetch-request-data).
 - **Addresses:** the `401` of `/mcp` names `/.well-known/oauth-protected-resource/mcp`, which leads to
   `/.well-known/oauth-authorization-server`, `/authorize`, `/token`, `/register`, and `/revoke`. The Worker
   answers all but `/authorize` before SvelteKit, which refuses form posts without an `Origin` header.
 - **Clients:** a client ID is the web address of the client's own description, or a row in `mcp_oauth_clients`
-  from `/register`. The description is read only from a public `https` host, without redirects, within 5
-  seconds and 10 KB. Redirect addresses must match exactly, except the port on the person's own computer.
+  from `/register` or from the settings. The description is read only from a public `https` host, without
+  redirects, within 5 seconds and 10 KB. Redirect addresses must match exactly, except the port on the
+  person's own computer.
+- **Own clients:** someone who may create keys can create up to 8 clients in the settings, each with a name and
+  1 to 20 redirect addresses. Such a client has an `owner_user_id` and always a secret, shown once. Only its
+  owner sees it or deletes it; to anyone else its ID doesn't exist. Other people can sign in through it, because
+  one app can serve a whole team. Deleting it, or purging the owner's account, ends every connection made
+  through it.
 - **Consent:** the person always signs in again, because a local profile may be locked with a PIN. The page
   names the client, its website when that vouches for the name, and where the person goes next. There are two
   levels, and the page names everything each includes: read-only gives every `:read` scope, and full access
@@ -699,7 +710,8 @@ and plan. Maal issues the tokens itself, and WorkOS only signs the person in.
 - **Limits:** 20 requests a minute per network to `/authorize` and `/register`, and 300 to `/token` and
   `/revoke`, because one chat app renews for many people from a few addresses.
 - **Cleanup:** the nightly job deletes ended connections, spent tokens after 7 days, registrations that never
-  connected after 7 days, and other registrations 90 days after their last use.
+  connected after 7 days, and other registrations 90 days after their last use. It never deletes a client with
+  an owner.
 
 User-recipe MCP tools require their recipe scope plus membership in at least one household with active/grace
 Maal service. Household tools additionally require the specific target household to pass the grant,
@@ -719,6 +731,10 @@ effect at the later of the request time and one millisecond after the recipe's l
 only while the recipe head and the recipe's versions are what it read. After a race it reads again, and
 it adds nothing once a later commit changed the content, which versions its own. Overlapping tool writes
 therefore always leave the newest version matching the recipe.
+
+Planning a meal from a link or a written recipe also saves that recipe in the person's collection, but only
+with `recipes:write`. Without it the meal is a meal copy with no source recipe, and the collection stays as it
+was. A tool refuses input it can't use, including a field it doesn't have, and names each field to correct.
 
 Every recipe and meal in a tool result says `hasPicture`. A tool never gets the address or the bytes of an
 upload, only `imageUrl: null`, and it can't set one. It can set and read links and drawings.

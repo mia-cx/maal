@@ -4,6 +4,11 @@ import type { LiveWorkOSMembership } from '$lib/server/auth-slots/adapter.js';
 import { authSlotAdapterFor } from '$lib/server/auth-slots/index.js';
 import { expandWorkOSPermissions } from '$lib/domain/household/permissions.js';
 import { householdEnablesRemoteService } from '$lib/server/billing/entitlement.js';
+import {
+	endAbsentMemberships,
+	readStoredMemberships,
+	type StoredMembership
+} from '$lib/server/household-administration/memberships.js';
 import { reportError } from '$lib/server/observability/report-error.js';
 
 import {
@@ -35,13 +40,30 @@ export interface LiveMembershipProvider {
 	listActiveMemberships(userId: string): Promise<readonly LiveWorkOSMembership[]>;
 }
 
-/** Reads the pasted key or the access token. The prefix tells them apart. */
-const bearerCredential = (request: Request): string => {
-	const value = request.headers.get('authorization');
-	if (value === null) throw new McpAuthenticationError({ code: 'missing_key' });
-	const match = /^[Bb]earer ((?:mk|mat)_[A-Za-z0-9_-]{43})$/.exec(value);
-	if (!match?.[1]) throw new McpAuthenticationError({ code: 'malformed_key' });
-	return match[1];
+const PASTED_KEY = /^(?:[Bb]earer )?(mk_[A-Za-z0-9_-]{43})$/;
+const ACCESS_TOKEN = /^[Bb]earer (mat_[A-Za-z0-9_-]{43})$/;
+
+/**
+ * Reads the access token or the pasted key. An access token comes only as `Authorization: Bearer`.
+ * Clients let people choose the header for a key, so a key counts in any header but `Cookie`, as long
+ * as it is the whole value. `Authorization` wins, and two different keys elsewhere are refused.
+ */
+const requestCredential = ({ headers }: Request): string => {
+	const authorization = headers.get('authorization');
+	const authorized = (ACCESS_TOKEN.exec(authorization ?? '') ??
+		PASTED_KEY.exec(authorization ?? ''))?.[1];
+	if (authorized) return authorized;
+
+	const keys = new Set<string>();
+	for (const [name, value] of headers) {
+		const key = name === 'cookie' ? undefined : PASTED_KEY.exec(value)?.[1];
+		if (key) keys.add(key);
+	}
+	const [key, ...others] = keys;
+	if (key && others.length === 0) return key;
+	throw new McpAuthenticationError({
+		code: key || authorization !== null ? 'malformed_key' : 'missing_key'
+	});
 };
 
 const stringArray = (encoded: string): readonly string[] => {
@@ -153,13 +175,20 @@ const membershipProviderFor = (environment: Env): LiveMembershipProvider => ({
 	listActiveMemberships: (userId) => authSlotAdapterFor(environment).listActiveMemberships(userId)
 });
 
+/**
+ * Decides who an agent works for and which households it reaches. When `shares` says that what the
+ * request writes can also reach the person's other households, a membership that WorkOS no longer
+ * lists ends first, as in a sync push (spec §4.3). When WorkOS doesn't answer, nothing ends.
+ */
 export const authorizeMcpRequest = async (input: {
 	request: Request;
 	environment: Env;
 	now?: string;
 	membershipProvider?: LiveMembershipProvider;
+	/** Asked only once the key is good. */
+	shares?: () => Promise<boolean>;
 }): Promise<McpPrincipal> => {
-	const credential = bearerCredential(input.request);
+	const credential = requestCredential(input.request);
 	const now = input.now ?? new Date().toISOString();
 	const repository = new McpKeyRepository(input.environment.DB);
 	let key;
@@ -186,6 +215,16 @@ export const authorizeMcpRequest = async (input: {
 	}
 	if (deletion) throw new McpAuthorizationError({ code: ACCOUNT_DELETION_PENDING });
 
+	const database = input.environment.DB;
+	const workosUserId = key.ownerUserId;
+	let stored: readonly StoredMembership[];
+	try {
+		stored = (await input.shares?.())
+			? await readStoredMemberships(database, { workosUserId })
+			: [];
+	} catch {
+		throw new McpAuthorizationUnavailable({ code: 'd1_unavailable' });
+	}
 	let liveMemberships: readonly LiveWorkOSMembership[];
 	try {
 		liveMemberships = await (
@@ -197,9 +236,15 @@ export const authorizeMcpRequest = async (input: {
 
 	let households: readonly McpEffectiveHousehold[];
 	try {
+		await endAbsentMemberships(
+			database,
+			stored,
+			liveMemberships.map(({ householdId }) => ({ householdId, workosUserId })),
+			now
+		);
 		households = await mcpHouseholds({
-			database: input.environment.DB,
-			ownerUserId: key.ownerUserId,
+			database,
+			ownerUserId: workosUserId,
 			liveMemberships,
 			now
 		});
@@ -229,7 +274,8 @@ const MCP_BEARER_AUTHENTICATION = {
 	scheme: 'Bearer',
 	header: 'Authorization',
 	format: 'Authorization: Bearer <Maal MCP key>',
-	instructions: 'Create a Maal MCP key in Settings → MCP keys, then use it as a bearer token.'
+	instructions:
+		'Create a Maal MCP key in Settings → MCP keys, then use it as a bearer token. Any other header works too.'
 } as const;
 
 /** What the person can do about a refusal. Clients show this text as it is. */

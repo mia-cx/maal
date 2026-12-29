@@ -26,6 +26,7 @@ export const POST: RequestHandler = async (event) => {
 				email: actor.email,
 				priceId: input.priceId,
 				origin: event.url.origin,
+				from: input.from,
 				idempotencyKey: input.idempotencyKey,
 				now: new Date().toISOString()
 			})

@@ -45,7 +45,9 @@ There are two corners. `rounded-control` is half a control's height, so a one-li
 
 - `PageHeader` opens every screen with the sidebar button, one large heading and the screen's actions.
 - `SettingsGroup` holds one subject. Space separates groups, not lines or boxes. With enough room the heading stands beside its fields.
+- `LockedSetting` wraps what needs a plan. It stays in its usual place, greyed out, under "Requires a paid plan" and one button to the plan page. Prices show only there.
 - `EmptyPlace` is a laid place with one sentence and one thing to do. `SignInPlace` is the same for a screen that needs to know who is there.
+- `FloatingBar` holds a few buttons about the ticked recipes, or Undo after archiving. What can be undone happens at once and offers Undo. A dialog asks first only when something would be lost for good.
 - `NoticeStrip` says something about the screen, in the screen. `NoticeCard` says something about the app, in the corner.
 - A menu or a panel in place comes before another dialog. A dialog keeps its size while its content changes, and a tall one fills a phone.
 - A row someone can only read is text (`SettingsFacts`), not a disabled field.
@@ -56,6 +58,8 @@ There are two corners. `rounded-control` is half a control's height, so a one-li
 - A dropped plate tips and settles. A carried plate leans with the pointer.
 - Homepage scenes use CSS scroll timelines and no script. Plates that travel really roll: the turn matches the distance over their circumference.
 - The header of the public pages lies flat at the top, and lifts off as a pill while the first screen scrolls away. The page blurs and fades out under it. `site-header.svelte` times its first frames and drops the blur on a computer that can't keep up.
+- A menu grows from its button. A removed recipe, ingredient or step fades out before the rest closes the gap (`glide.ts`), and the focus goes to the next one.
+- The recipes appear at once, without an entrance, because people open the menu every day.
 - With reduced motion, or without scroll timelines, every scene is an ordinary section with all its content.
 
 ## Homepage demos

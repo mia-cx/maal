@@ -3,7 +3,7 @@ import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import LandingPage from '../../src/routes/(public)/+page.svelte';
 
-async function catchAboveCloth(x: number) {
+async function catchAboveCloth(x: number, legs = 2) {
 	await render(LandingPage, { data: { prices: [] } });
 	const cat = document.querySelector<SVGSVGElement>('svg.cat')!;
 	cat.scrollIntoView({ block: 'center', behavior: 'instant' });
@@ -21,25 +21,46 @@ async function catchAboveCloth(x: number) {
 			);
 			return document.querySelectorAll('.forelegs path[fill="var(--fur)"]').length;
 		})
-		.toBe(2);
+		.toBe(legs);
 	return { box, unit };
 }
 
-test('both elbows rest on the cloth when the paws hang over the edge', async () => {
+test('a leg that reaches out grows out of her body, with no line across her chest', async () => {
+	const { box, unit } = await catchAboveCloth(250, 1);
+	const paw = document.querySelectorAll('.forelegs path[fill="#fff"]')[1];
+	await expect.poll(() => paw.getBoundingClientRect().right).toBeGreaterThan(box.left + 250 * unit);
+	const fur = document.querySelector('.forelegs path[fill="var(--fur)"]')!;
+	const ink = [...fur.parentElement!.querySelectorAll<SVGPathElement>('path:not([transform])')];
+	for (const path of ink) path.style.pointerEvents = 'stroke';
+	const inked = (x: number, y: number) =>
+		document
+			.elementsFromPoint(box.left + x * unit, box.top + y * unit)
+			.some((element) => ink.includes(element as SVGPathElement));
+	const across = (from: number, to: number) =>
+		Array.from({ length: to - from }, (_, x) => x + from).filter((x) =>
+			[96, 98, 100, 102, 104, 106, 108, 110, 112, 114, 116].some((y) => inked(x, y))
+		);
+	// Past her side the leg does have a line, so an empty chest is not a missed measurement.
+	expect(across(205, 215)).not.toEqual([]);
+	expect(across(150, 188)).toEqual([]);
+});
+
+test('both legs come from under her head and rest their elbows on the cloth', async () => {
 	const { box, unit } = await catchAboveCloth(125);
-	// Hit-test painted elbows. The SVG bounds include parts hidden by a clip.
+	// Hit-test the paint. The SVG bounds include parts hidden by a clip.
+	const legAt = (x: number, y: number) => {
+		const legs = [
+			...document.querySelectorAll<SVGPathElement>('.forelegs path[fill="var(--fur)"]')
+		];
+		for (const leg of legs) leg.style.pointerEvents = 'all';
+		const stack = document.elementsFromPoint(box.left + x * unit, box.top + y * unit);
+		return legs.some((leg) => stack.includes(leg));
+	};
+	const elbows = [98, 146].map((x) => [x, 122]);
+	const cheeks = [76, 162].map((x) => [x, 95]);
 	await expect
-		.poll(() => {
-			const arms = [
-				...document.querySelectorAll<SVGPathElement>('.forelegs path[fill="var(--fur)"]')
-			];
-			for (const arm of arms) arm.style.pointerEvents = 'all';
-			return [71, 167].every((x) => {
-				const stack = document.elementsFromPoint(box.left + x * unit, box.top + 124 * unit);
-				return arms.some((arm) => stack.includes(arm));
-			});
-		})
-		.toBe(true);
+		.poll(() => [...elbows, ...cheeks].map(([x, y]) => legAt(x, y)))
+		.toEqual([true, true, false, false]);
 });
 
 test('the far foreleg stays solid under the chin when both paws meet above the cloth', async () => {

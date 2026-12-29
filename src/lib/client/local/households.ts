@@ -35,6 +35,7 @@ import {
 	deleteUnusedSubmissions,
 	LocalProfileMissing
 } from './profiles.js';
+import { forgetUnfinishedOf } from './unfinished.js';
 
 export class LocalHouseholdMissing extends Data.TaggedError('LocalHouseholdMissing')<{
 	readonly householdId: string;
@@ -534,6 +535,7 @@ const deleteHouseholdRows = async (database: MaalDatabase, householdId: string):
 		.filter((entry) => entry.key.startsWith('activeHouseholdId:') && entry.value === householdId)
 		.delete();
 	await forgetRecipeNumbers(database, householdId);
+	await forgetUnfinishedOf(database, householdId);
 	await deleteHouseholdCatalogRows(database, householdId);
 	await deleteUnusedSubmissions(database, null);
 };

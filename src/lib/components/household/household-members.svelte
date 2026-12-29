@@ -16,10 +16,14 @@
 		updateHouseholdMemberRole,
 		type CreatedHouseholdInvite
 	} from '$lib/client/household-administration.js';
+	import type { HouseholdPlan } from '$lib/client/household-plan.js';
 	import type { MaalDatabase } from '$lib/client/local/database.js';
 	import type { HouseholdInviteRecord } from '$lib/client/local/records.js';
+	import { arriveHere } from '$lib/components/arrive-here.js';
+	import LockedSetting from '$lib/components/billing/locked-setting.svelte';
 	import DeleteConfirmDialog from '$lib/components/delete-confirm-dialog.svelte';
 	import { intoView } from '$lib/components/into-view.js';
+	import { keepsHeight } from '$lib/components/keeps-height.js';
 	import ProfileAvatar from '$lib/components/profile-avatar.svelte';
 	import SettingsGroup from '$lib/components/settings-group.svelte';
 	import { Button } from '$lib/components/ui/button/index.js';
@@ -38,6 +42,7 @@
 		database,
 		household,
 		profile,
+		plan,
 		members,
 		invites,
 		canManage
@@ -45,6 +50,7 @@
 		database: MaalDatabase;
 		household: Household;
 		profile: Profile;
+		plan: HouseholdPlan | null;
 		members: readonly MemberView[];
 		invites: readonly HouseholdInviteRecord[];
 		canManage: boolean;
@@ -290,16 +296,29 @@
 		{/each}
 	</ul>
 	{#if canInvite}
-		<Button
-			variant="secondary"
-			class="justify-self-start"
-			onclick={() => {
-				error = null;
-				createdInvite = null;
-				inviteCopied = false;
-				inviteOpen = true;
-			}}>{m.household_invite_people()}</Button
-		>
+		<div id="invites" {@attach keepsHeight} {@attach arriveHere}>
+			<!-- A plan for this person alone is not enough: whoever joined would see an empty household. -->
+			<LockedSetting
+				label={m.household_invite_people()}
+				locked={plan !== null && !plan.hasPlan}
+				{plan}
+				from="invites"
+				small
+			>
+				<!-- With less room, the words about the plan stand below the button instead of on it. -->
+				<div class="min-h-24 @min-[36rem]/group:min-h-11">
+					<Button
+						variant="secondary"
+						onclick={() => {
+							error = null;
+							createdInvite = null;
+							inviteCopied = false;
+							inviteOpen = true;
+						}}>{m.household_invite_people()}</Button
+					>
+				</div>
+			</LockedSetting>
+		</div>
 	{/if}
 </SettingsGroup>
 

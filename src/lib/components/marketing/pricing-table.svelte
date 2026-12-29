@@ -27,8 +27,8 @@
 		});
 	};
 
-	const subscribeHref = resolve('/subscribe');
-	// Not `subscribeHref`: on the server that is a relative path, which sign-in does not accept.
+	const planHref = resolve('/subscribe');
+	// Not `planHref`: on the server that is a relative path, which sign-in does not accept.
 	const loginHref = resolve('/auth/login?returnTo=%2Fsubscribe');
 </script>
 
@@ -46,7 +46,7 @@
 {/if}
 <a
 	class="mt-6 inline-flex min-h-13 items-center rounded-full bg-[var(--brand-salmon)] px-7 font-bold text-white"
-	href={signedIn ? subscribeHref : loginHref}
+	href={signedIn ? planHref : loginHref}
 	data-sveltekit-reload>{m.landing_subscribe()}</a
 >
 

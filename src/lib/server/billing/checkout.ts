@@ -1,5 +1,7 @@
 import type Stripe from 'stripe';
 
+import { planPlace } from '$lib/domain/billing/plan-places.js';
+
 import { BillingConflictError } from './errors.js';
 import { requireMaalPrice } from './pricing.js';
 import type { BillingRepository } from './repository.js';
@@ -14,10 +16,12 @@ export const createMaalCheckout = async (input: {
 	email: string;
 	priceId: string;
 	origin: string;
+	/** What the browser says needed the plan. Only a known name reaches the return address. */
+	from?: string;
 	idempotencyKey: string;
 	now: string;
 }): Promise<{ url: string }> => {
-	const price = await requireMaalPrice(input.stripe, input.productId, input.priceId);
+	await requireMaalPrice(input.stripe, input.productId, input.priceId);
 	const [existing, deletion] = await Promise.all([
 		input.repository.subscription(input.householdId),
 		input.repository.deletionRequest(input.householdId)
@@ -48,15 +52,15 @@ export const createMaalCheckout = async (input: {
 	if ((await openStripeSubscriptions(input.stripe, customerId)).length > 0) {
 		throw new BillingConflictError('already_subscribed');
 	}
-	// The device may show a price from before Stripe offered a trial on it. This runs after the
-	// Stripe check, so a paid checkout whose webhook has not landed is never sent to a second plan.
+	// The device may not know yet that a trial is possible. This runs after the Stripe check, so a
+	// paid checkout whose webhook has not landed is never sent to a second plan.
 	if (
-		price.recurring?.trial_period_days &&
 		(await trialAvailability(input.repository, input.workosUserId, input.householdId)) ===
-			'available'
+		'available'
 	) {
 		throw new BillingConflictError('trial_available');
 	}
+	const planPage = `${input.origin}/subscribe?from=${planPlace(input.from)}`;
 	const session = await input.stripe.checkout.sessions.create(
 		{
 			mode: 'subscription',
@@ -68,8 +72,8 @@ export const createMaalCheckout = async (input: {
 			subscription_data: {
 				metadata: { householdId: input.householdId, workosUserId: input.workosUserId }
 			},
-			success_url: `${input.origin}/household?billing=checkout-success`,
-			cancel_url: `${input.origin}/household?billing=checkout-cancelled`
+			success_url: `${planPage}&billing=checkout-success`,
+			cancel_url: planPage
 		},
 		{ idempotencyKey: input.idempotencyKey }
 	);
@@ -91,7 +95,7 @@ export const createMaalPortal = async (input: {
 	}
 	const portal = await input.stripe.billingPortal.sessions.create({
 		customer: subscription.stripeCustomerId,
-		return_url: `${input.origin}/household?billing=returned`
+		return_url: `${input.origin}/subscribe?billing=returned`
 	});
 	return { url: portal.url };
 };

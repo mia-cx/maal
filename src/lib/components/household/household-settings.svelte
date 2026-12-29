@@ -10,6 +10,7 @@
 		leaveRemoteHousehold,
 		refreshRemoteHousehold
 	} from '$lib/client/household-administration.js';
+	import { readHouseholdPlan, type HouseholdPlan } from '$lib/client/household-plan.js';
 	import type { MaalDatabase } from '$lib/client/local/database.js';
 	import {
 		deleteLocalHousehold,
@@ -17,7 +18,9 @@
 		updateHouseholdAppliances,
 		updateHouseholdSettings
 	} from '$lib/client/local/households.js';
-	import type { HouseholdInviteRecord } from '$lib/client/local/records.js';
+	import type { AuthSlotRecord, HouseholdInviteRecord } from '$lib/client/local/records.js';
+	import { readSyncStatus, type SyncStatus } from '$lib/client/sync/status.js';
+	import { planPlaceAddress } from '$lib/domain/billing/plan-places.js';
 	import {
 		applianceValues,
 		type Appliance,
@@ -34,10 +37,12 @@
 	import HouseholdMembers, {
 		type MemberView
 	} from '$lib/components/household/household-members.svelte';
+	import HouseholdSync from '$lib/components/household/household-sync.svelte';
 	import HouseholdTaxonomyPreferences from '$lib/components/household/household-taxonomy-preferences.svelte';
 	import PageHeader from '$lib/components/page-header.svelte';
 	import SettingsFacts from '$lib/components/settings-facts.svelte';
 	import SettingsGroup from '$lib/components/settings-group.svelte';
+	import { signInAgainHref } from '$lib/components/sign-in-href.js';
 	import { Button } from '$lib/components/ui/button/index.js';
 	import * as Dialog from '$lib/components/ui/dialog/index.js';
 	import { Input } from '$lib/components/ui/input/index.js';
@@ -121,7 +126,10 @@
 	let members = $state<MemberView[]>([]);
 	let invites = $state<HouseholdInviteRecord[]>([]);
 	let profile = $state<Profile | null>(null);
-	let authSlotId = $state<string | null>(null);
+	let plan = $state.raw<HouseholdPlan | null>(null);
+	/** `undefined` until it is read. */
+	let sync = $state.raw<SyncStatus | null>();
+	let authSlot = $state<AuthSlotRecord | null>(null);
 	let originDeviceId = $state<string | null>(null);
 	let appliances = $state<ApplianceView[]>([]);
 	let savedAppliances = $state('');
@@ -143,6 +151,14 @@
 
 	const canManage = $derived(
 		household?.localOnly || hasCachedPermission(membership ?? undefined, 'households:write')
+	);
+	const syncSignInHref = $derived(
+		signInAgainHref(
+			profile,
+			authSlot,
+			// This household can't have a plan, so the way to one is a new household.
+			plan?.localOnly ? '/onboarding?new=1' : planPlaceAddress('sync')
+		)
 	);
 	const isDetached = $derived(membership?.status === 'detached');
 	const readOnly = $derived(isDetached || !canManage);
@@ -262,6 +278,9 @@
 			const nextMembership = nextProfile
 				? nextMembers.find(({ workosUserId }) => workosUserId === nextProfile.workosUserId)
 				: undefined;
+			const nextPlan = nextProfile
+				? await readHouseholdPlan(database, householdId, nextProfile.workosUserId)
+				: null;
 			const profilesByUser = new Map(
 				profiles.map((candidate) => [candidate.workosUserId, candidate])
 			);
@@ -271,7 +290,8 @@
 			return {
 				household: nextHousehold ?? null,
 				profile: nextProfile ?? null,
-				authSlotId: nextAuthSlot?.authSlotId ?? null,
+				plan: nextPlan,
+				authSlot: nextAuthSlot ?? null,
 				originDeviceId: typeof device?.value === 'string' ? device.value : null,
 				membership: nextMembership ?? null,
 				members: nextMembers
@@ -302,7 +322,8 @@
 			loaded = true;
 			household = value.household;
 			profile = value.profile;
-			authSlotId = value.authSlotId;
+			plan = value.plan;
+			authSlot = value.authSlot;
 			originDeviceId = value.originDeviceId;
 			membership = value.membership;
 			members = value.members;
@@ -326,7 +347,15 @@
 				stalenessThresholdMinutes = String(value.household.stalenessThresholdMinutes);
 			}
 		});
-		return () => subscription.unsubscribe();
+		// Apart from the rest, because it changes with every sync.
+		const syncSubscription = liveQuery(async () => {
+			const owner = await database.profiles.get(profileId);
+			return owner ? readSyncStatus(database, householdId, owner.workosUserId) : null;
+		}).subscribe((status) => (sync = status));
+		return () => {
+			subscription.unsubscribe();
+			syncSubscription.unsubscribe();
+		};
 	});
 
 	/** Runs one action and says how it went in its own group. `action` returns the text for success. */
@@ -499,7 +528,7 @@
 	</Dialog.Content>
 </Dialog.Root>
 
-{#if household && profile && membership}
+{#if household && profile && membership && sync}
 	<PageHeader
 		title={household.name}
 		detail={readOnly ? m.household_read_only() : m.household_household_settings()}
@@ -531,6 +560,7 @@
 				{database}
 				{household}
 				{profile}
+				{plan}
 				{members}
 				{invites}
 				canManage={!readOnly}
@@ -639,6 +669,10 @@
 				{/if}
 			</SettingsGroup>
 
+			{#if plan && !isDetached}
+				<HouseholdSync householdName={household.name} {plan} {sync} signInHref={syncSignInHref} />
+			{/if}
+
 			<SettingsGroup title={m.household_appliances()}>
 				{#if readOnly}
 					<p class="text-base font-medium">
@@ -675,7 +709,7 @@
 			{#if originDeviceId}
 				<HouseholdTaxonomyPreferences
 					{database}
-					authSlotId={authSlotId ?? `signed-out:${profileId}`}
+					authSlotId={authSlot?.authSlotId ?? `signed-out:${profileId}`}
 					{originDeviceId}
 					workosUserId={profile.workosUserId}
 					{householdId}
@@ -723,7 +757,7 @@
 			{/if}
 		</div>
 	</div>
-{:else if loaded}
+{:else if loaded && sync !== undefined}
 	<PageHeader title={m.app_household()} />
 	<div class="grid min-h-0 flex-1 place-items-center overflow-y-auto pb-20">
 		<EmptyPlace title={m.household_no_household_found()} />

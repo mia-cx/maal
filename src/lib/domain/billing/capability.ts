@@ -1,4 +1,8 @@
 import type { BillingCapability, StripeSubscriptionStatus } from '$lib/domain/billing/contracts.js';
+import type { PlanGrant } from '$lib/domain/billing/grants.js';
+
+/** How long a trial lasts, at every price. A trial length set on a Stripe price changes nothing. */
+export const MAAL_TRIAL_DAYS = 30 as const;
 
 export const BILLING_GRACE_DAYS = 30 as const;
 export const BILLING_GRACE_MILLISECONDS = BILLING_GRACE_DAYS * 24 * 60 * 60 * 1_000;
@@ -36,6 +40,17 @@ export const billingCapabilityIsEnabledAt = (capability: BillingCapability, now:
 	capability.state !== 'disabled' &&
 	capability.validUntil !== null &&
 	now < Date.parse(capability.validUntil);
+
+/**
+ * Whether the whole household has a plan, which ends every offer of one. A personal grant covers only
+ * the person who has it, so their household can still start a plan for the others. A stored plan counts
+ * past its end until the server says otherwise, so someone who pays never sees an offer while offline.
+ */
+export const householdHasPlan = (
+	capability: BillingCapability | null | undefined,
+	grant: PlanGrant | undefined
+): boolean =>
+	grant === 'household' || capability?.state === 'enabled' || capability?.state === 'grace';
 
 /**
  * A stored plan without `stale`, which is this device's own bookkeeping. Compare it as JSON, before

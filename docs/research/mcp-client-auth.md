@@ -48,6 +48,8 @@ Details that decide whether a client works:
 
 - **Claude** uses a metadata document only when the server also lists `none` as a way to authenticate. It
   requires `resource` to equal the address the person typed, and waits 10 seconds for an answer.
+- **Claude** lets the person choose the header for a key: `Authorization` with or without `Bearer`, `x-api-key`,
+  `api-key`, `x-api-token`, `x-auth-token`, or a name they type. So Maal knows a key by its form, in any header.
 - **Claude Code and Codex** pick a random port, so the port of an address on the person's own computer can't be
   part of the comparison.
 - **ChatGPT and Codex** use their stable return address only when the server sends `iss` and says so in its
@@ -79,10 +81,14 @@ access rules already live. The price of the chosen way is more security code of 
 
 Nothing changes in the WorkOS dashboard. The sign-in uses the callback address that is already registered.
 
+## An OAuth client made by hand
+
+Every client above registers itself, and most also accept a client ID and secret that a person fills in. Claude
+calls it "Your own OAuth client". People create one in the settings, below the connected agents. The form
+offers the return addresses of Claude and ChatGPT from the table above, and takes any other.
+
 ## What Maal leaves out
 
-- **A form to register a client by hand.** Every client above registers itself. A tool that insists on a fixed
-  client ID can use one from a single `POST /register`.
 - **`private_key_jwt`, DPoP, and enterprise-managed sign-in.** No client above needs them.
 - **OpenID discovery** (`/.well-known/openid-configuration`). Clients try it only when the OAuth metadata is
   missing.

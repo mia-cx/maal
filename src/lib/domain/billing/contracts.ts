@@ -46,8 +46,7 @@ export const BillingPriceSchema = Schema.Struct({
 	amountMinor: Schema.NonNegativeInt,
 	currency: Schema.String,
 	interval: BillingPriceIntervalSchema,
-	intervalCount: Schema.Number.pipe(Schema.int(), Schema.positive()),
-	trialConfigured: Schema.optional(Schema.Boolean)
+	intervalCount: Schema.Number.pipe(Schema.int(), Schema.positive())
 });
 export type BillingPrice = typeof BillingPriceSchema.Type;
 
@@ -71,6 +70,8 @@ export const BillingHouseholdRequestSchema = Schema.Struct({
 export const BillingCheckoutRequestSchema = Schema.Struct({
 	...BillingHouseholdRequestSchema.fields,
 	priceId: Schema.String.pipe(Schema.minLength(1)),
+	/** The name of the place that needed the plan. See `plan-places.ts`. */
+	from: Schema.optional(Schema.String),
 	idempotencyKey: Schema.String.pipe(Schema.minLength(8), Schema.maxLength(200))
 });
 export const BillingTrialRequestSchema = Schema.Struct({

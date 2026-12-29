@@ -7,6 +7,7 @@ motion she keeps both paws on the table and watches the dish.
 	import { quadInOut } from 'svelte/easing';
 	import { prefersReducedMotion, Spring } from 'svelte/motion';
 	import { trackCursorScale } from './cursors';
+	import { foreleg, fraction } from './hero-cat-legs';
 	import { createPlay, pawOffset, paws, stance, table, upReach } from './hero-cat-motion';
 
 	const eyes = { x: 119, y: 73 };
@@ -68,7 +69,6 @@ motion she keeps both paws on the table and watches the dish.
 	const legs = $derived((left.catch === 'top' ? [right, left] : [left, right]).map(pose));
 	const squash = $derived(Math.max(left.squash, right.squash));
 	const mirror = 'translate(238 0) scale(-1 1)';
-	const fraction = (value: number) => Math.max(0, Math.min(1, value));
 
 	$effect(() => {
 		const observer = new IntersectionObserver(([entry]) => (visible = entry.isIntersecting));
@@ -127,56 +127,19 @@ motion she keeps both paws on the table and watches the dish.
 		const x = paws[1] + strike.x + dx;
 		const y = table + strike.y + dy;
 		const side = strike.paw === paws[0] ? -1 : 1;
-		const chest = paws[1] + side * shift;
-		const raised = fraction((table - y - 10) / 30);
-		// The paw covers the shoulder for the first half paw-width of an inward reach.
-		const fold = fraction((chest - x - 10) / 20) * fraction((y - 60) / 24);
-		const shoulderX = chest + 6 * fold - 3 * raised;
-		const horizontal = x - shoulderX;
-		const tucked = Math.max(fold, fraction((y - table) / 22));
-		// Trace the inner arm up to the jaw as the paw folds in or reaches down. Finish within
-		// a short stretch, or a resting paw leaves a loose line end on her chest.
-		const trace = fraction((tucked - 0.4) * 8);
-		const tuck = Math.min(11, Math.max(6, -headY - 5));
-		// Lift the elbow clear of the cloth before the wrist leaves it.
-		const contact = fraction((y - (table - 16)) / 4);
-		const shoulderY = Math.min(
-			table - 4 - tuck * tucked,
-			Math.max(table - 19, y - 9 + 10 * fold * contact)
-		);
-		const length = Math.hypot(horizontal, y - shoulderY);
-		const direction = Math.atan2(y - shoulderY, horizontal);
-		const transform = `translate(${shoulderX} ${shoulderY}) rotate(${(direction * 180) / Math.PI})`;
-		const across = Math.cos(direction);
-		const down = Math.sin(direction);
-		const size = Math.min(1, length / 28);
-		const elbow = 16 * size;
-		const wrist = 13 * size;
-		// Both sides follow the same bend so a turn of the wrist can't pinch the arm.
-		const inward = Math.max(0, -across) * contact;
-		const bend = size * (5 * inward + 8 * Math.min(0, down) + 4 * Math.max(0, across));
-		const point = (along: number, offset: number) =>
-			`${shoulderX + along * across + offset * down} ${shoulderY + along * down - offset * across}`;
-		const forearm = length * 0.6;
 		return {
+			...foreleg(paws[1] + side * shift, { x, y }),
 			x,
 			y,
 			over,
-			length,
 			pawId: strike.paw,
 			side,
-			trace,
 			extension: strike.extension,
 			pressure: strike.pressure,
 			pads: over ? 0 : fraction((-strike.wrist - 65) / 45),
 			paw: `translate(${x} ${y}) rotate(${strike.wrist})`,
 			width: 1 + (over ? 0.05 * strike.pressure : strike.extension * 0.1) + 0.09 * squash,
-			height: 1 - 0.08 * strike.pressure - 0.1 * squash,
-			stripes: `${transform} translate(${forearm} ${-5 - bend * 0.5})`,
-			outline: `M${x} ${y}L${point(length, -wrist)}
-				C${point(forearm, -wrist + bend)} ${point(length / 3, -elbow)} ${point(0, -elbow)}
-				A${elbow} ${elbow} 0 0 1 ${point(0, elbow)}
-				C${point(length / 3, elbow)} ${point(forearm, wrist + bend)} ${point(length, wrist)}Z`
+			height: 1 - 0.08 * strike.pressure - 0.1 * squash
 		};
 	}
 
@@ -280,13 +243,20 @@ motion she keeps both paws on the table and watches the dish.
 			<ellipse cx="142" cy="72" rx="17.25" ry="21.25" />
 		</clipPath>
 		<clipPath id={clip}><rect x="-140" y="-96" width="520" height={table + 96} /></clipPath>
-		<!-- Always ink the arm over the face, beyond the flank and below the table.
-		     On the chest the solid line grows from the wrist around the folding elbow. -->
 		{#each legs as leg (leg.pawId)}
+			<!-- Always ink a leg over the face, beyond the flank and below the table. On the chest it
+			     grows out of her body, and the line comes in from the wrist as the paw folds in. -->
 			<clipPath id="{clip}-seam-{leg.pawId}" transform={leg.side < 0 ? mirror : undefined}>
 				<path d="M-200 -180V300H500V-180Z {body}" transform="translate({-leg.side * 2} 0) {lean}" />
 				<path d="M184 75{jaw}V0H184Z" transform="translate(0 2) {head}" />
 				<rect x="-140" y={table} width="520" height="160" />
+			</clipPath>
+			<!-- A bent leg stays under her head and its outline. -->
+			<clipPath id="{clip}-under-{leg.pawId}" transform={leg.side < 0 ? mirror : undefined}>
+				<path
+					d="M-200 -180V300H500V-180ZM184 75{jaw}V0H184Z"
+					transform="{head} translate(-3.1 1.8) scale(1.025 1)"
+				/>
 			</clipPath>
 		{/each}
 	</defs>
@@ -389,22 +359,24 @@ motion she keeps both paws on the table and watches the dish.
 							opacity={0.2 * leg.pressure}
 						/>
 					{/if}
-					<path
-						d={leg.outline}
-						fill="var(--fur)"
-						pathLength="1"
-						stroke-dasharray="{leg.trace} {1 - leg.trace}"
-						stroke-dashoffset={leg.trace / 2}
-					/>
-					<path d={leg.outline} clip-path="url(#{clip}-seam-{leg.pawId})" />
-					{#if leg.length > 35}
+					<g clip-path={leg.bent ? `url(#${clip}-under-${leg.pawId})` : undefined}>
 						<path
-							transform={leg.stripes}
-							stroke-width="4"
-							stroke="var(--stripe)"
-							d="M-5 11Q-8 7 -6 3M5 10Q2 6 4 4"
+							d={leg.outline}
+							fill="var(--fur)"
+							pathLength="1"
+							stroke-dasharray="{leg.trace} {1 - leg.trace}"
+							stroke-dashoffset={leg.trace / 2}
 						/>
-					{/if}
+						<path d={leg.outline} clip-path="url(#{clip}-seam-{leg.pawId})" />
+						{#if leg.stripes}
+							<path
+								transform={leg.stripes}
+								stroke-width="4"
+								stroke="var(--stripe)"
+								d="M-5 11Q-8 7 -6 3M5 10Q2 6 4 4"
+							/>
+						{/if}
+					</g>
 				</g>
 			{/if}
 		{/each}

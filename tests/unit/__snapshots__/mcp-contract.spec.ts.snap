@@ -79,16 +79,47 @@ exports[`public MCP contract > snapshots every advertised Effect-derived JSON Sc
           "additionalProperties": false,
           "properties": {
             "cookTimeMinutes": {
-              "type": "number",
+              "anyOf": [
+                {
+                  "description": "a non-negative number",
+                  "minimum": 0,
+                  "title": "greaterThanOrEqualTo(0)",
+                  "type": "integer",
+                },
+                {
+                  "type": "null",
+                },
+              ],
             },
             "description": {
-              "type": "string",
+              "anyOf": [
+                {
+                  "type": "string",
+                },
+                {
+                  "type": "null",
+                },
+              ],
             },
             "image": {
-              "type": "string",
+              "anyOf": [
+                {
+                  "type": "string",
+                },
+                {
+                  "type": "null",
+                },
+              ],
             },
             "imageUrl": {
-              "type": "string",
+              "anyOf": [
+                {
+                  "type": "string",
+                },
+                {
+                  "type": "null",
+                },
+              ],
             },
             "ingredients": {
               "items": {
@@ -103,31 +134,90 @@ exports[`public MCP contract > snapshots every advertised Effect-derived JSON Sc
               "type": "array",
             },
             "prepTimeMinutes": {
-              "type": "number",
+              "anyOf": [
+                {
+                  "description": "a non-negative number",
+                  "minimum": 0,
+                  "title": "greaterThanOrEqualTo(0)",
+                  "type": "integer",
+                },
+                {
+                  "type": "null",
+                },
+              ],
             },
             "sourceAuthorName": {
-              "type": "string",
+              "anyOf": [
+                {
+                  "type": "string",
+                },
+                {
+                  "type": "null",
+                },
+              ],
             },
             "sourceIsBasedOnUrl": {
-              "type": "string",
+              "anyOf": [
+                {
+                  "type": "string",
+                },
+                {
+                  "type": "null",
+                },
+              ],
             },
             "sourcePublisherName": {
-              "type": "string",
+              "anyOf": [
+                {
+                  "type": "string",
+                },
+                {
+                  "type": "null",
+                },
+              ],
             },
             "sourceSiteName": {
-              "type": "string",
+              "anyOf": [
+                {
+                  "type": "string",
+                },
+                {
+                  "type": "null",
+                },
+              ],
             },
             "sourceUrl": {
-              "type": "string",
+              "anyOf": [
+                {
+                  "type": "string",
+                },
+                {
+                  "type": "null",
+                },
+              ],
             },
             "title": {
               "type": "string",
             },
             "userNotes": {
-              "type": "string",
+              "anyOf": [
+                {
+                  "type": "string",
+                },
+                {
+                  "type": "null",
+                },
+              ],
             },
             "yield": {
-              "type": "number",
+              "anyOf": [
+                {
+                  "type": "number",
+                },
+                {
+                  "type": "null",
+                },
+              ],
             },
           },
           "required": [
@@ -158,16 +248,47 @@ exports[`public MCP contract > snapshots every advertised Effect-derived JSON Sc
           "additionalProperties": false,
           "properties": {
             "cookTimeMinutes": {
-              "type": "number",
+              "anyOf": [
+                {
+                  "description": "a non-negative number",
+                  "minimum": 0,
+                  "title": "greaterThanOrEqualTo(0)",
+                  "type": "integer",
+                },
+                {
+                  "type": "null",
+                },
+              ],
             },
             "description": {
-              "type": "string",
+              "anyOf": [
+                {
+                  "type": "string",
+                },
+                {
+                  "type": "null",
+                },
+              ],
             },
             "image": {
-              "type": "string",
+              "anyOf": [
+                {
+                  "type": "string",
+                },
+                {
+                  "type": "null",
+                },
+              ],
             },
             "imageUrl": {
-              "type": "string",
+              "anyOf": [
+                {
+                  "type": "string",
+                },
+                {
+                  "type": "null",
+                },
+              ],
             },
             "ingredients": {
               "items": {
@@ -182,31 +303,90 @@ exports[`public MCP contract > snapshots every advertised Effect-derived JSON Sc
               "type": "array",
             },
             "prepTimeMinutes": {
-              "type": "number",
+              "anyOf": [
+                {
+                  "description": "a non-negative number",
+                  "minimum": 0,
+                  "title": "greaterThanOrEqualTo(0)",
+                  "type": "integer",
+                },
+                {
+                  "type": "null",
+                },
+              ],
             },
             "sourceAuthorName": {
-              "type": "string",
+              "anyOf": [
+                {
+                  "type": "string",
+                },
+                {
+                  "type": "null",
+                },
+              ],
             },
             "sourceIsBasedOnUrl": {
-              "type": "string",
+              "anyOf": [
+                {
+                  "type": "string",
+                },
+                {
+                  "type": "null",
+                },
+              ],
             },
             "sourcePublisherName": {
-              "type": "string",
+              "anyOf": [
+                {
+                  "type": "string",
+                },
+                {
+                  "type": "null",
+                },
+              ],
             },
             "sourceSiteName": {
-              "type": "string",
+              "anyOf": [
+                {
+                  "type": "string",
+                },
+                {
+                  "type": "null",
+                },
+              ],
             },
             "sourceUrl": {
-              "type": "string",
+              "anyOf": [
+                {
+                  "type": "string",
+                },
+                {
+                  "type": "null",
+                },
+              ],
             },
             "title": {
               "type": "string",
             },
             "userNotes": {
-              "type": "string",
+              "anyOf": [
+                {
+                  "type": "string",
+                },
+                {
+                  "type": "null",
+                },
+              ],
             },
             "yield": {
-              "type": "number",
+              "anyOf": [
+                {
+                  "type": "number",
+                },
+                {
+                  "type": "null",
+                },
+              ],
             },
           },
           "required": [],
@@ -288,43 +468,386 @@ exports[`public MCP contract > snapshots every advertised Effect-derived JSON Sc
       "additionalProperties": false,
       "properties": {
         "customMeal": {
-          "additionalProperties": {
-            "$id": "/schemas/unknown",
-            "title": "unknown",
-          },
-          "properties": {},
-          "required": [],
-          "type": "object",
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "cookTimeMinutes": {
+                  "anyOf": [
+                    {
+                      "description": "a non-negative number",
+                      "minimum": 0,
+                      "title": "greaterThanOrEqualTo(0)",
+                      "type": "integer",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "description": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "image": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "imageUrl": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "ingredients": {
+                  "items": {
+                    "type": "string",
+                  },
+                  "type": "array",
+                },
+                "instructions": {
+                  "items": {
+                    "type": "string",
+                  },
+                  "type": "array",
+                },
+                "prepTimeMinutes": {
+                  "anyOf": [
+                    {
+                      "description": "a non-negative number",
+                      "minimum": 0,
+                      "title": "greaterThanOrEqualTo(0)",
+                      "type": "integer",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "sourceAuthorName": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "sourceIsBasedOnUrl": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "sourcePublisherName": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "sourceSiteName": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "sourceUrl": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "title": {
+                  "type": "string",
+                },
+                "userNotes": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "yield": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+              },
+              "required": [],
+              "type": "object",
+            },
+            {
+              "type": "null",
+            },
+          ],
         },
         "date": {
-          "type": "string",
+          "anyOf": [
+            {
+              "description": "a string matching the pattern ^\\d{4}-\\d{2}-\\d{2}$",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string",
+            },
+            {
+              "type": "null",
+            },
+          ],
         },
         "householdId": {
           "type": "string",
         },
         "plannedCookUserId": {
-          "type": "string",
+          "anyOf": [
+            {
+              "type": "string",
+            },
+            {
+              "type": "null",
+            },
+          ],
         },
         "recipe": {
-          "additionalProperties": {
-            "$id": "/schemas/unknown",
-            "title": "unknown",
-          },
-          "properties": {},
-          "required": [],
-          "type": "object",
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "cookTimeMinutes": {
+                  "anyOf": [
+                    {
+                      "description": "a non-negative number",
+                      "minimum": 0,
+                      "title": "greaterThanOrEqualTo(0)",
+                      "type": "integer",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "description": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "image": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "imageUrl": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "ingredients": {
+                  "items": {
+                    "type": "string",
+                  },
+                  "type": "array",
+                },
+                "instructions": {
+                  "items": {
+                    "type": "string",
+                  },
+                  "type": "array",
+                },
+                "prepTimeMinutes": {
+                  "anyOf": [
+                    {
+                      "description": "a non-negative number",
+                      "minimum": 0,
+                      "title": "greaterThanOrEqualTo(0)",
+                      "type": "integer",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "sourceAuthorName": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "sourceIsBasedOnUrl": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "sourcePublisherName": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "sourceSiteName": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "sourceUrl": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "title": {
+                  "type": "string",
+                },
+                "userNotes": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+                "yield": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                    },
+                    {
+                      "type": "null",
+                    },
+                  ],
+                },
+              },
+              "required": [
+                "title",
+              ],
+              "type": "object",
+            },
+            {
+              "type": "null",
+            },
+          ],
         },
         "servingsPlanned": {
-          "type": "number",
+          "anyOf": [
+            {
+              "description": "a positive number",
+              "exclusiveMinimum": 0,
+              "title": "greaterThan(0)",
+              "type": "integer",
+            },
+            {
+              "type": "null",
+            },
+          ],
         },
         "time": {
-          "type": "string",
+          "anyOf": [
+            {
+              "description": "a string matching the pattern ^(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?$",
+              "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?$",
+              "type": "string",
+            },
+            {
+              "type": "null",
+            },
+          ],
         },
         "url": {
-          "type": "string",
+          "anyOf": [
+            {
+              "type": "string",
+            },
+            {
+              "type": "null",
+            },
+          ],
         },
         "userRecipeId": {
-          "type": "string",
+          "anyOf": [
+            {
+              "type": "string",
+            },
+            {
+              "type": "null",
+            },
+          ],
         },
       },
       "required": [],
@@ -345,11 +868,389 @@ exports[`public MCP contract > snapshots every advertised Effect-derived JSON Sc
         },
         "meals": {
           "items": {
-            "additionalProperties": {
-              "$id": "/schemas/unknown",
-              "title": "unknown",
+            "$schema": undefined,
+            "additionalProperties": false,
+            "properties": {
+              "customMeal": {
+                "anyOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "cookTimeMinutes": {
+                        "anyOf": [
+                          {
+                            "description": "a non-negative number",
+                            "minimum": 0,
+                            "title": "greaterThanOrEqualTo(0)",
+                            "type": "integer",
+                          },
+                          {
+                            "type": "null",
+                          },
+                        ],
+                      },
+                      "description": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                          },
+                          {
+                            "type": "null",
+                          },
+                        ],
+                      },
+                      "image": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                          },
+                          {
+                            "type": "null",
+                          },
+                        ],
+                      },
+                      "imageUrl": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                          },
+                          {
+                            "type": "null",
+                          },
+                        ],
+                      },
+                      "ingredients": {
+                        "items": {
+                          "type": "string",
+                        },
+                        "type": "array",
+                      },
+                      "instructions": {
+                        "items": {
+                          "type": "string",
+                        },
+                        "type": "array",
+                      },
+                      "prepTimeMinutes": {
+                        "anyOf": [
+                          {
+                            "description": "a non-negative number",
+                            "minimum": 0,
+                            "title": "greaterThanOrEqualTo(0)",
+                            "type": "integer",
+                          },
+                          {
+                            "type": "null",
+                          },
+                        ],
+                      },
+                      "sourceAuthorName": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                          },
+                          {
+                            "type": "null",
+                          },
+                        ],
+                      },
+                      "sourceIsBasedOnUrl": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                          },
+                          {
+                            "type": "null",
+                          },
+                        ],
+                      },
+                      "sourcePublisherName": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                          },
+                          {
+                            "type": "null",
+                          },
+                        ],
+                      },
+                      "sourceSiteName": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                          },
+                          {
+                            "type": "null",
+                          },
+                        ],
+                      },
+                      "sourceUrl": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                          },
+                          {
+                            "type": "null",
+                          },
+                        ],
+                      },
+                      "title": {
+                        "type": "string",
+                      },
+                      "userNotes": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                          },
+                          {
+                            "type": "null",
+                          },
+                        ],
+                      },
+                      "yield": {
+                        "anyOf": [
+                          {
+                            "type": "number",
+                          },
+                          {
+                            "type": "null",
+                          },
+                        ],
+                      },
+                    },
+                    "required": [],
+                    "type": "object",
+                  },
+                  {
+                    "type": "null",
+                  },
+                ],
+              },
+              "date": {
+                "anyOf": [
+                  {
+                    "description": "a string matching the pattern ^\\d{4}-\\d{2}-\\d{2}$",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                    "type": "string",
+                  },
+                  {
+                    "type": "null",
+                  },
+                ],
+              },
+              "plannedCookUserId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                  },
+                  {
+                    "type": "null",
+                  },
+                ],
+              },
+              "recipe": {
+                "anyOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "cookTimeMinutes": {
+                        "anyOf": [
+                          {
+                            "description": "a non-negative number",
+                            "minimum": 0,
+                            "title": "greaterThanOrEqualTo(0)",
+                            "type": "integer",
+                          },
+                          {
+                            "type": "null",
+                          },
+                        ],
+                      },
+                      "description": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                          },
+                          {
+                            "type": "null",
+                          },
+                        ],
+                      },
+                      "image": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                          },
+                          {
+                            "type": "null",
+                          },
+                        ],
+                      },
+                      "imageUrl": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                          },
+                          {
+                            "type": "null",
+                          },
+                        ],
+                      },
+                      "ingredients": {
+                        "items": {
+                          "type": "string",
+                        },
+                        "type": "array",
+                      },
+                      "instructions": {
+                        "items": {
+                          "type": "string",
+                        },
+                        "type": "array",
+                      },
+                      "prepTimeMinutes": {
+                        "anyOf": [
+                          {
+                            "description": "a non-negative number",
+                            "minimum": 0,
+                            "title": "greaterThanOrEqualTo(0)",
+                            "type": "integer",
+                          },
+                          {
+                            "type": "null",
+                          },
+                        ],
+                      },
+                      "sourceAuthorName": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                          },
+                          {
+                            "type": "null",
+                          },
+                        ],
+                      },
+                      "sourceIsBasedOnUrl": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                          },
+                          {
+                            "type": "null",
+                          },
+                        ],
+                      },
+                      "sourcePublisherName": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                          },
+                          {
+                            "type": "null",
+                          },
+                        ],
+                      },
+                      "sourceSiteName": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                          },
+                          {
+                            "type": "null",
+                          },
+                        ],
+                      },
+                      "sourceUrl": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                          },
+                          {
+                            "type": "null",
+                          },
+                        ],
+                      },
+                      "title": {
+                        "type": "string",
+                      },
+                      "userNotes": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                          },
+                          {
+                            "type": "null",
+                          },
+                        ],
+                      },
+                      "yield": {
+                        "anyOf": [
+                          {
+                            "type": "number",
+                          },
+                          {
+                            "type": "null",
+                          },
+                        ],
+                      },
+                    },
+                    "required": [
+                      "title",
+                    ],
+                    "type": "object",
+                  },
+                  {
+                    "type": "null",
+                  },
+                ],
+              },
+              "servingsPlanned": {
+                "anyOf": [
+                  {
+                    "description": "a positive number",
+                    "exclusiveMinimum": 0,
+                    "title": "greaterThan(0)",
+                    "type": "integer",
+                  },
+                  {
+                    "type": "null",
+                  },
+                ],
+              },
+              "time": {
+                "anyOf": [
+                  {
+                    "description": "a string matching the pattern ^(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?$",
+                    "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?$",
+                    "type": "string",
+                  },
+                  {
+                    "type": "null",
+                  },
+                ],
+              },
+              "url": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                  },
+                  {
+                    "type": "null",
+                  },
+                ],
+              },
+              "userRecipeId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                  },
+                  {
+                    "type": "null",
+                  },
+                ],
+              },
             },
-            "properties": {},
             "required": [],
             "type": "object",
           },
@@ -400,11 +1301,128 @@ exports[`public MCP contract > snapshots every advertised Effect-derived JSON Sc
           "type": "string",
         },
         "patch": {
-          "additionalProperties": {
-            "$id": "/schemas/unknown",
-            "title": "unknown",
+          "additionalProperties": false,
+          "properties": {
+            "cookTimeMinutes": {
+              "anyOf": [
+                {
+                  "description": "a non-negative number",
+                  "minimum": 0,
+                  "title": "greaterThanOrEqualTo(0)",
+                  "type": "integer",
+                },
+                {
+                  "type": "null",
+                },
+              ],
+            },
+            "date": {
+              "anyOf": [
+                {
+                  "description": "a string matching the pattern ^\\d{4}-\\d{2}-\\d{2}$",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                  "type": "string",
+                },
+                {
+                  "type": "null",
+                },
+              ],
+            },
+            "description": {
+              "anyOf": [
+                {
+                  "type": "string",
+                },
+                {
+                  "type": "null",
+                },
+              ],
+            },
+            "ingredients": {
+              "items": {
+                "type": "string",
+              },
+              "type": "array",
+            },
+            "instructions": {
+              "items": {
+                "type": "string",
+              },
+              "type": "array",
+            },
+            "plannedCookUserId": {
+              "anyOf": [
+                {
+                  "type": "string",
+                },
+                {
+                  "type": "null",
+                },
+              ],
+            },
+            "plannedYield": {
+              "anyOf": [
+                {
+                  "description": "a positive number",
+                  "exclusiveMinimum": 0,
+                  "title": "greaterThan(0)",
+                  "type": "integer",
+                },
+                {
+                  "type": "null",
+                },
+              ],
+            },
+            "servingsPlanned": {
+              "anyOf": [
+                {
+                  "description": "a positive number",
+                  "exclusiveMinimum": 0,
+                  "title": "greaterThan(0)",
+                  "type": "integer",
+                },
+                {
+                  "type": "null",
+                },
+              ],
+            },
+            "sortOrder": {
+              "anyOf": [
+                {
+                  "description": "a non-negative number",
+                  "minimum": 0,
+                  "title": "greaterThanOrEqualTo(0)",
+                  "type": "integer",
+                },
+                {
+                  "type": "null",
+                },
+              ],
+            },
+            "status": {
+              "enum": [
+                "planned",
+                "cooked",
+                "skipped",
+              ],
+              "type": "string",
+            },
+            "time": {
+              "anyOf": [
+                {
+                  "description": "a string matching the pattern ^(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?$",
+                  "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?$",
+                  "type": "string",
+                },
+                {
+                  "type": "null",
+                },
+              ],
+            },
+            "title": {
+              "type": "string",
+            },
           },
-          "properties": {},
           "required": [],
           "type": "object",
         },
@@ -449,10 +1467,24 @@ exports[`public MCP contract > snapshots every advertised Effect-derived JSON Sc
       "additionalProperties": false,
       "properties": {
         "cookTime": {
-          "type": "number",
+          "anyOf": [
+            {
+              "type": "number",
+            },
+            {
+              "type": "null",
+            },
+          ],
         },
         "cookTimeMinutes": {
-          "type": "number",
+          "anyOf": [
+            {
+              "type": "number",
+            },
+            {
+              "type": "null",
+            },
+          ],
         },
         "cooked": {
           "type": "boolean",
@@ -464,7 +1496,14 @@ exports[`public MCP contract > snapshots every advertised Effect-derived JSON Sc
           "type": "string",
         },
         "reason": {
-          "type": "string",
+          "anyOf": [
+            {
+              "type": "string",
+            },
+            {
+              "type": "null",
+            },
+          ],
         },
         "verdict": {
           "enum": [

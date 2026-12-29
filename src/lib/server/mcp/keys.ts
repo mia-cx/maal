@@ -41,7 +41,7 @@ export class McpKeyLimitError extends Error {
 	}
 }
 
-/** A request the key routes refuse. The settings explain most codes (`mcp-key-errors.ts`). */
+/** A request the key and client routes refuse. The settings explain most codes (`mcp-key-errors.ts`). */
 export class McpKeyRequestError extends Error {
 	readonly _tag = 'McpKeyRequestError';
 	constructor(
@@ -52,6 +52,8 @@ export class McpKeyRequestError extends Error {
 			| 'household_required'
 			| 'household_forbidden'
 			| 'all_grant_cannot_select_households'
+			| 'redirect_uri_refused'
+			| 'client_limit'
 			| 'not_found'
 	) {
 		super(code);

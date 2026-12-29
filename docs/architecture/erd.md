@@ -46,6 +46,7 @@ erDiagram
     households ||--o| billing_subscriptions : enables_sync
     users ||--o{ billing_subscriptions : subscribes
     users ||--o{ mcp_keys : owns
+    users |o--o{ mcp_oauth_clients : creates
     mcp_keys ||--o{ mcp_key_households : grants
     mcp_keys ||--o{ mcp_oauth_tokens : issues
     households ||--o{ mcp_key_households : scopes

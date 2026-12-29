@@ -21,6 +21,15 @@ const MUTATION_REJECTION_CODES: ReadonlySet<string> = new Set([
 	'body_too_large'
 ]);
 
+/**
+ * Whether the server never took what this refused row holds, so only this device has it. After any
+ * other refusal the device takes the server's version.
+ */
+export const staysOnDevice = ({ rejectionCode = '' }: OutboxRecord): boolean =>
+	MUTATION_REJECTION_CODES.has(rejectionCode) ||
+	rejectionCode === 'backfill_payload_too_large' ||
+	rejectionCode === REFERENCE_MISSING;
+
 const utc = (date: Date): `${string}Z` => date.toISOString() as `${string}Z`;
 
 export const retryDelay = (attempt: number): number =>
