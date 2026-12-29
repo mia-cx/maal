@@ -2,6 +2,7 @@ import { table } from './hero-cat-motion';
 
 type Point = { x: number; y: number };
 type Flank = ReturnType<typeof flank>;
+type Side = Record<'top' | 'bendTop' | 'handleTop' | 'handleEnd' | 'bendEnd' | 'end', Point>;
 
 export const fraction = (value: number) => Math.max(0, Math.min(1, value));
 
@@ -9,8 +10,11 @@ export const fraction = (value: number) => Math.max(0, Math.min(1, value));
  * The right foreleg from her body to the paw, in the 240 × 140 drawing. Low or sideways it comes from
  * under her head with a bent elbow. Going up it stands before her cheek. In between, one shape turns
  * into the other, so a paw that sways never makes the leg jump.
+ *
+ * `extension` goes to 0 as the paw comes home. The leg then lies within her body, so nothing is left
+ * to vanish when it is no longer drawn.
  */
-export function foreleg(chest: number, paw: Point, flank: Flank) {
+export function foreleg(chest: number, paw: Point, flank: Flank, extension = 1) {
 	const sideways = fraction(1.4 - ((table - 6 - paw.y) / Math.max(1, paw.x - flank.x + 14)) * 1.2);
 	const low = fraction((paw.y - table + 26) / 10);
 	const folded = fraction((paw.y - 84) / 8) * fraction((chest - paw.x - 6) / 8);
@@ -19,14 +23,21 @@ export function foreleg(chest: number, paw: Point, flank: Flank) {
 	const [up, bent] = [raisedLeg(chest, paw, flank), bentLeg(chest, paw, flank)];
 	// Beside her, the outside of a raised leg is the underside of one that reaches out.
 	const from = beside ? up.points.toReversed() : up.points;
-	const line = from.map((point, i) => write(between(point, bent.points[i]!, behind)));
+	const line = from.map((point, i) => {
+		const reached = between(point, bent.points[i]!, behind);
+		const tucked = { x: Math.min(reached.x, flank.x - 10), y: Math.min(reached.y, table - 3) };
+		return write(between(tucked, reached, extension));
+	});
+	const under = behind === 1 && extension === 1 ? bent.underside : undefined;
+	const outside = `L${line.slice(5, 8).join('L')}C${line.slice(8, 11).join(' ')}L${line[11]}`;
 	return {
 		bent: behind > 0,
-		crease: behind === 1 ? bent.crease : undefined,
+		underside: under,
+		// What gets a line where the leg is not on her chest.
+		inked: under && outside.replace('L', 'M'),
 		trace: up.trace + (bent.trace - up.trace) * behind,
 		stripes: behind === 1 ? bent.stripes : !behind && up.stripes,
-		outline: `M${write(paw)}L${line.slice(0, 2).join('L')}C${line.slice(2, 5).join(' ')}
-			L${line.slice(5, 8).join('L')}C${line.slice(8, 11).join(' ')}L${line[11]}Z`
+		outline: `M${write(paw)}L${line.slice(0, 2).join('L')}C${line.slice(2, 5).join(' ')}${outside}Z`
 	};
 }
 
@@ -146,7 +157,7 @@ function bentLeg(chest: number, paw: Point, flank: Flank) {
 	return {
 		// Over her chest only the forearm gets a line, and it stays open towards the shoulder.
 		trace: 0.6 * fold,
-		crease: crease(inside),
+		underside: underside(inside, flank, paw.y > table - 3),
 		stripes: reach > 45 && `translate(${write(between(elbow, paw, 0.4))}) ${turn} translate(0 -7)`,
 		points: [
 			inside.end,
@@ -173,12 +184,17 @@ const between = (a: Point, b: Point, t: number) => ({
 });
 
 /**
- * The line between leg and chest starts at the cloth. This runs a little way up from there, so that
- * it starts with the round end of a pen instead of a flat cut.
+ * The underside of a leg that reaches out: one pen stroke from where it leaves her body, since a line
+ * that is only cut off there would start flat. With the paw on the cloth, that is where the leg comes
+ * over its edge, and the fur between the leg, her side and the cloth is `filled`.
  */
-function crease({ top, bendTop, handleTop, handleEnd, bendEnd, end }: Record<string, Point>) {
-	const bend = Array.from({ length: 13 }, (_, i) => {
-		const t = i / 12;
+function underside(
+	{ top, bendTop, handleTop, handleEnd, bendEnd, end }: Side,
+	flank: Flank,
+	overCloth: boolean
+) {
+	const bend = Array.from({ length: 25 }, (_, i) => {
+		const t = i / 24;
 		const [a, b, c] = [
 			between(bendTop, handleTop, t),
 			between(handleTop, handleEnd, t),
@@ -187,13 +203,24 @@ function crease({ top, bendTop, handleTop, handleEnd, bendEnd, end }: Record<str
 		return between(between(a, b, t), between(b, c, t), t);
 	});
 	const line = [top, ...bend, end];
-	const last = line.findIndex(({ y }) => y >= table);
-	if (last < 1) return;
-	const [above, under] = [line[last - 1], line[last]];
-	const cloth = between(above, under, (table - above.y) / (under.y - above.y));
-	const length = Math.hypot(above.x - cloth.x, above.y - cloth.y);
-	const start = between(cloth, above, Math.min(1, 2 / (length || 1)));
-	return `M${start.x} ${start.y}L${cloth.x} ${cloth.y}L${under.x} ${under.y}`;
+	const within = ({ x, y }: Point) =>
+		y < table && (overCloth || x < flank.x - flank.slope * (table - y));
+	const last = line.findLastIndex(within);
+	if (last < 0 || last === line.length - 1) return;
+	let [inside, start] = [line[last]!, line[last + 1]!];
+	for (let i = 0; i < 8; i++) {
+		const middle = between(inside, start, 0.5);
+		if (within(middle)) inside = middle;
+		else start = middle;
+	}
+	const corner = { x: flank.x - 5, y: table - 0.5 };
+	return {
+		stroke: `M${[start, ...line.slice(last + 1)].map(write).join('L')}`,
+		filled:
+			overCloth && start.x > corner.x
+				? `M${[...line.slice(0, last + 1), { x: start.x, y: corner.y }, corner].map(write).join('L')}Z`
+				: undefined
+	};
 }
 
 /** Where the right side of her body meets the cloth, and how it leans there, for a tilted body. */

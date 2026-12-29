@@ -63,3 +63,19 @@ it('a leg stays thick on its way from straight up to sideways', () => {
 it('still draws a leg when the paw lands exactly on her shoulder', () => {
 	expect(foreleg(167, { x: 158, y: 86 }, flank(6, 0, 0)).outline).not.toContain('NaN');
 });
+
+it('as the paw comes home, the leg draws in until nothing of it sticks out of her body', () => {
+	const side = flank(0, 0, 0);
+	const sticksOut = (extension: number) => {
+		const { outline } = foreleg(167, { x: 167, y: table }, side, extension);
+		// The first point is the paw itself.
+		const points = outline
+			.match(/-?[\d.]+ -?[\d.]+/g)!
+			.slice(1)
+			.map((point) => point.split(' ').map(Number));
+		return Math.max(...points.map(([x, y]) => Math.max(x! - side.x, y! - table)));
+	};
+	expect(sticksOut(1)).toBeGreaterThan(0);
+	expect(sticksOut(0.5)).toBeLessThan(sticksOut(1));
+	expect(sticksOut(0)).toBeLessThan(0);
+});

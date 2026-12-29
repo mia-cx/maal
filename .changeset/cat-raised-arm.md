@@ -2,4 +2,4 @@
 'maal': patch
 ---
 
-The homepage cat raises her paw with a whole arm that grows out of her side.
+The homepage cat’s arms grow out of her side, fold in as her paws come home, and her paws lie flat on the table.

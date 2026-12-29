@@ -130,7 +130,12 @@ motion she keeps both paws on the table and watches the dish.
 		const y = table + strike.y + dy;
 		const side = strike.paw === paws[0] ? -1 : 1;
 		return {
-			...foreleg(paws[1] + side * shift, { x, y }, flank(lift, side * shift, side * turn)),
+			...foreleg(
+				paws[1] + side * shift,
+				{ x, y },
+				flank(lift, side * shift, side * turn),
+				strike.extension
+			),
 			x,
 			y,
 			over,
@@ -369,8 +374,12 @@ motion she keeps both paws on the table and watches the dish.
 							stroke-dasharray="{leg.trace} {1 - leg.trace}"
 							stroke-dashoffset={leg.trace / 2}
 						/>
-						<path d={leg.outline} clip-path="url(#{clip}-seam-{leg.pawId})" />
-						<path d={leg.crease} />
+						<path d={leg.inked ?? leg.outline} clip-path="url(#{clip}-seam-{leg.pawId})" />
+						<!-- The thin line of its own colour closes the seam with the fur around it. -->
+						<g fill="var(--fur)" stroke="var(--fur)" stroke-width="1">
+							<path d={leg.underside?.filled} />
+						</g>
+						<path d={leg.underside?.stroke} />
 						{#if leg.stripes}
 							<path
 								transform={leg.stripes}
