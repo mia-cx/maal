@@ -56,14 +56,23 @@ complete. A household subscription adds sync, collaboration, and MCP access.
   show no prices, and the sidebar sells nothing.
 - **A paid setting stays in its normal place.** Without a plan it is greyed out, with "Requires a paid plan" over
   it and a link to the plan page.
-- **Every plan starts with the same 30-day trial**, once per person and once per household.
+- **Every plan starts with the same 30-day trial**, once per person and once per household. Switching between weekly,
+  monthly and yearly never makes it longer.
+- **No refunds for unused time.** A cancelled plan runs until the paid period ends, and a switch starts then. The only
+  exception is the legal 14-day right to change your mind.
 - **People can delete their own account in v1.**
 - **After the first release, migrations only go forward.**
 - **Sending a list to a store and comparing prices are free for everyone.** One index serves everybody, and
   brands and stores pay for reach.
+- **Albert Heijn, Jumbo, PLUS, Lidl, ALDI and Picnic come first**, for lists and for prices, then every other Dutch
+  store that can be connected.
 - **A sponsored default works like a browser's default search engine.** It is there at the start, always
-  labelled as paid, and any preference replaces it for good: cheapest, best value, fairtrade, vegan, gluten
+  labelled "Gesponsord door [brand]", one switch turns them all off, and any preference replaces it for good: cheapest, best value, fairtrade, vegan, gluten
   free, or one brand of peanut butter. Only deleting all preferences brings it back.
+- **The grocery list covers the days someone picks**, any range from today on. It follows the plan, and takes what is
+  already at home into account.
+- **Maal asks about food at home only when the answer changes the list**, and keeps what is left of a pack as an amount,
+  with recipes that use it.
 - **The pantry asks for little:** have it, running low, or out, with amounts only where someone wants them.
   Counted pantries fail in every app that tries them
   ([research](docs/research/pantry-lists-and-meal-prep.md)).
