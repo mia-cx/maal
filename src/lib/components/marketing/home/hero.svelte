@@ -122,8 +122,7 @@
 				{/each}
 			</span>
 		</h1>
-		<a href={resolve('/plan')} data-sveltekit-reload>{m.landing_start()} <ArrowRight size={20} /></a
-		>
+		<a href={resolve('plan')} data-sveltekit-reload>{m.landing_start()} <ArrowRight size={20} /></a>
 	</div>
 	<div class="table" aria-hidden="true">
 		<div class="cat"><HeroCat /></div>

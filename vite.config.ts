@@ -67,9 +67,16 @@ const reportsErrors = Boolean(process.env.VITE_SENTRY_DSN);
  */
 const fewerFiles = {
 	groups: [
+		// SvelteKit's first file sets the version here, and only then loads the rest. Together with the
+		// rest, the version would come too late, and every page would look out of date.
+		{
+			name: 'version',
+			test: [/@sveltejs\/kit\/src\/runtime\/client\/payload\.js$/, /vite\/preload-helper/]
+		},
 		{
 			name: 'every-page',
 			test: [
+				/@sveltejs\/kit\/src\/runtime\/client\/client-entry\.js$/,
 				/src\/hooks\.client\.ts$/,
 				/src\/routes\/\+layout\.svelte$/,
 				// SvelteKit loads the error page along with every page.
@@ -114,7 +121,11 @@ const fewerFiles = {
 	}))
 };
 
+/** `$lib` in every import. `tsconfig.json` holds the same address for TypeScript. */
+const lib = { find: '$lib', replacement: fileURLToPath(new URL('src/lib', import.meta.url)) };
+
 export default defineConfig({
+	resolve: { alias: [lib] },
 	environments: {
 		client: {
 			build: {
@@ -122,7 +133,11 @@ export default defineConfig({
 				rolldownOptions: { output: { codeSplitting: fewerFiles } }
 			}
 		},
-		ssr: { build: { sourcemap: reportsErrors } }
+		ssr: {
+			build: { sourcemap: reportsErrors },
+			// `pnpm dev` finds every package at the start. One found later fails the page that needed it.
+			optimizeDeps: { entries: ['src/hooks.server.ts', 'src/routes/**/+*.{svelte,ts}'] }
+		}
 	},
 	plugins: [
 		tailwindcss(),
@@ -134,14 +149,12 @@ export default defineConfig({
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
-			adapter: adapter({ config: 'wrangler.sveltekit.jsonc' }),
+			// The adapter starts a local Worker for every Vite server. The tests bring their own environment.
+			adapter: process.env.VITEST ? undefined : adapter({ config: 'wrangler.sveltekit.jsonc' }),
 			// `hooks.client.ts` does it, once the first screen is there.
 			serviceWorker: { register: false },
-			typescript: {
-				config: (config) => {
-					config.include.push('../drizzle.config.ts');
-				}
-			}
+			// The service worker finds new versions.
+			version: { pollInterval: 0 }
 		}),
 
 		paraglideVitePlugin({
@@ -167,6 +180,12 @@ export default defineConfig({
 		]
 	},
 	test: {
+		alias: [
+			{
+				find: 'cloudflare:workers',
+				replacement: fileURLToPath(new URL('tests/fixtures/cloudflare-workers.ts', import.meta.url))
+			}
+		],
 		expect: {
 			requireAssertions: true,
 			// How long `expect.poll` and `expect.element` keep trying, which costs nothing once they

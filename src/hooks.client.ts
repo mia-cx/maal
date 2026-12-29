@@ -1,4 +1,4 @@
-import type { ClientInit, HandleClientError } from '@sveltejs/kit';
+import type { ClientInit, HandleClientError } from '@sveltejs/kit/hooks';
 
 import { chosenLanguage, rememberLanguage, startLanguage } from '$lib/current-language.svelte.js';
 import { afterFirstScreen } from '$lib/first-screen.js';
@@ -22,9 +22,11 @@ if (import.meta.env.VITE_SENTRY_DSN) {
 	window.addEventListener('unhandledrejection', (event) => report(event.reason));
 }
 
-export const handleError: HandleClientError = ({ error, status }) => {
+export const handleError: HandleClientError = ({ kind, error }) => {
+	// Thrown on purpose by our own code, such as for a page that is not there.
+	if (kind === 'app') return;
 	console.error(error);
-	if (status !== 404) report(error);
+	if (kind !== 'framework' || error.status !== 404) report(error);
 };
 
 /** Makes the app work offline. It downloads the whole app, so it waits until this page is there. */

@@ -67,7 +67,7 @@
 					onboarding = undefined;
 					signInAt = state.href;
 				} else if (state.destination === 'plan' || !busy) {
-					void goto(resolve('/plan'), { replaceState: true });
+					void goto(resolve('plan'), { replace: true });
 				}
 			},
 			error: () => {
@@ -92,11 +92,7 @@
 			oncomplete={(_, trialStarted) =>
 				goto(
 					resolve(
-						trialStarted === undefined
-							? '/plan'
-							: trialStarted
-								? '/plan?trial=started'
-								: '/subscribe'
+						trialStarted === undefined ? 'plan' : trialStarted ? 'plan?trial=started' : 'subscribe'
 					)
 				)}
 		/>

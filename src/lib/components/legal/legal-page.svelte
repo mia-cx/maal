@@ -24,7 +24,7 @@
 			<nav
 				class="-ml-4 flex flex-wrap text-[0.9375rem] font-medium text-muted-foreground [&>a]:inline-flex [&>a]:h-11 [&>a]:items-center [&>a]:rounded-full [&>a]:px-4 [&>a]:transition-colors [&>a:hover]:bg-field [&>a:hover]:text-foreground"
 			>
-				<a href={resolve(localizeHref('/') as '/')}>← Back home</a>
+				<a href={resolve(localizeHref('/') as '/(public)')}>← Back home</a>
 				{#each links as link (link.href)}
 					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- every caller resolves it -->
 					<a href={link.href}>{link.label}</a>

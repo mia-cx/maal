@@ -23,7 +23,7 @@ export const needsPlan = (plan: HouseholdPlan | null): boolean =>
 	plan !== null && !plan.hasPlan && !plan.coversMember;
 
 /** Where a household starts and manages its plan. Once it runs, someone goes back to `from`. */
-export const planHref = (from: PlanPlace): string => `${resolve('/subscribe')}?from=${from}`;
+export const planHref = (from: PlanPlace): string => `${resolve('subscribe')}?from=${from}`;
 
 /** Who to ask, for a member who can't start a plan. */
 export const whoCanStart = ({ managerName }: HouseholdPlan): string =>
