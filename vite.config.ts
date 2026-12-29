@@ -80,6 +80,8 @@ const fewerFiles = {
 				/@lucide\/svelte\/dist\/(?:Icon\.svelte|utils\/)/,
 				/src\/lib\/next-task\.ts$/,
 				/src\/lib\/client\/local\/signed-in\.ts$/,
+				// The homepage and the plan page write prices the same way.
+				/src\/lib\/components\/billing\/price-text\.ts$/,
 				// The week and the month, which the homepage shows too. Styles in a later group never reach it.
 				/dashboard\/(?:multi-day-column|month-day-cell|meal-pool|meal-drag-overlay)\.svelte$/,
 				/dashboard\/meal-check-in-form\.svelte$/,
