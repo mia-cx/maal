@@ -113,6 +113,33 @@ test.each(['mouse', 'pen'])(
 	}
 );
 
+test('the pointer is in front of a paw in the air, and under it once it lands on the table', async () => {
+	await page.viewport(1280, 860);
+	await render(LandingPage, { data: { prices: [] } });
+	const cat = document.querySelector<SVGSVGElement>('svg.cat')!;
+	const cursor = document.querySelector<HTMLElement>('[data-cat-pointer]')!;
+	const paw = document.querySelectorAll<SVGPathElement>('.forelegs path[fill="#fff"]')[1]!;
+	cat.scrollIntoView({ block: 'center', behavior: 'instant' });
+	const box = cat.getBoundingClientRect();
+	const unit = box.width / 240;
+	/** Where the pointer is, once the paw reaches it. */
+	const pointAt = (x: number, y: number) => () => {
+		const [clientX, clientY] = [box.left + x * unit, box.top + y * unit];
+		cursor.style.pointerEvents = paw.style.pointerEvents = 'none';
+		document
+			.elementFromPoint(clientX, clientY)!
+			.dispatchEvent(
+				new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse', clientX, clientY })
+			);
+		cursor.style.pointerEvents = paw.style.pointerEvents = 'all';
+		const stack = document.elementsFromPoint(clientX, clientY);
+		const [front, paws] = [stack.indexOf(cursor), stack.indexOf(paw)];
+		return front < 0 || paws < 0 ? 'apart' : front < paws ? 'in front' : 'under';
+	};
+	await expect.poll(pointAt(205, 60), { timeout: 4000, interval: 20 }).toBe('in front');
+	await expect.poll(pointAt(175, 140), { timeout: 4000, interval: 20 }).toBe('under');
+});
+
 test('a resting paw still covers the pointer in the header fade', async () => {
 	await render(LandingPage, { data: { prices: [] } });
 	const paw = document.querySelector<SVGPathElement>('.cat path[fill="#fff"]')!;
