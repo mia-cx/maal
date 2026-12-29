@@ -1,7 +1,8 @@
 import type { Schema } from 'effect';
 
 import type { MaalDatabase } from '$lib/client/local/database.js';
-import { decodeRowsInParts, isDeletedRow } from '$lib/client/local/decode-rows.js';
+import { decodeRowsInParts, isDeletedRow, isInstant } from '$lib/client/local/decode-rows.js';
+import type { LocalAggregateRecord } from '$lib/client/local/records.js';
 import { rowsWithAny } from '$lib/client/local/rows-with-any.js';
 import { listHouseholdMealsInRange } from '$lib/client/meals/queries.js';
 import { readFoodNames, type FoodName } from '$lib/client/taxonomy/queries.js';
@@ -85,10 +86,14 @@ export const readPantry = async (
 	householdId: string
 ): Promise<PantryItem[]> => liveRows(PantryItemSchema, await pantryRows(database, householdId));
 
-export type GroceryRecords = Pick<
-	GroceryListInput,
-	'marks' | 'items' | 'pantry' | 'droppedMealIds'
->;
+export type GroceryRecords = Pick<GroceryListInput, 'marks' | 'items' | 'pantry' | 'droppedMeals'>;
+
+const isDropped = (meal: LocalAggregateRecord): boolean =>
+	isDeletedRow(meal) || meal.status === 'skipped';
+
+/** When a dropped meal was deleted or skipped. It is a stored row, so any part can be damaged. */
+const droppedAt = (meal: LocalAggregateRecord): string | null =>
+	[meal.deletedAt, meal.conflictClocks?.status?.occurredAt, meal.updatedAt].find(isInstant) ?? null;
 
 /** What people did: the ticks and answers about `meals`, what they added, and what is at home. */
 export const readGroceryRecords = async (
@@ -97,12 +102,23 @@ export const readGroceryRecords = async (
 	{ meals, today }: { readonly meals: readonly PlannedMeal[]; readonly today: string }
 ): Promise<GroceryRecords> => {
 	// A day more than the list needs, because a date here can be another one in UTC.
-	const recently = `${addDays(today, -SPARE_FOOD_DAYS - 1)}T00:00:00.000Z`;
+	const firstDay = addDays(today, -SPARE_FOOD_DAYS - 1);
+	const recently = `${firstDay}T00:00:00.000Z`;
+	const [deleted, dated] = await Promise.all([
+		database.meals.where('deletedAt').aboveOrEqual(recently).toArray(),
+		database.meals
+			.where('[householdId+date]')
+			.between([householdId, firstDay], [householdId, '\uffff'])
+			.toArray()
+	]);
+	const dropped = [...deleted, ...dated].filter(
+		(meal) => meal.householdId === householdId && isDropped(meal)
+	);
 	const [ofMeals, recent, items, pantry] = await Promise.all([
 		rowsWithAny<GroceryMark>(
 			database.groceryMarks,
 			'mealId',
-			meals.map(({ id }) => id)
+			[...meals, ...dropped].map(({ id }) => id)
 		),
 		database.groceryMarks
 			.where('[householdId+updatedAt]')
@@ -116,17 +132,14 @@ export const readGroceryRecords = async (
 		(id) => !planned.has(id)
 	);
 	const found = await database.meals.bulkGet(elsewhere);
-	const droppedMealIds = new Set(
-		elsewhere.filter((_, index) => {
+	const droppedMeals = new Map([
+		...elsewhere.flatMap((id, index) => {
 			const meal = found[index];
-			return (
-				meal === undefined ||
-				meal.householdId !== householdId ||
-				isDeletedRow(meal) ||
-				meal.status === 'skipped'
-			);
-		})
-	);
+			const isGone = meal === undefined || meal.householdId !== householdId || isDropped(meal);
+			return isGone ? [[id, null] as const] : [];
+		}),
+		...dropped.map((meal) => [meal.id, droppedAt(meal)] as const)
+	]);
 	const marks = new Map<string, GroceryMark>(
 		[...ofMeals, ...recent]
 			.filter((mark) => mark.householdId === householdId)
@@ -139,7 +152,7 @@ export const readGroceryRecords = async (
 		marks: decodedMarks,
 		items: decodedItems,
 		pantry: await liveRows(PantryItemSchema, pantry),
-		droppedMealIds
+		droppedMeals
 	};
 };
 

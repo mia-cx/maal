@@ -26,11 +26,14 @@ export const groceryMarkActionValues = ['bought', 'home', 'list', 'removed', 'un
  * What someone did with a food that one meal needs. The list itself is never stored: it is worked
  * out from the plan, and these records say what of it is done.
  *
- * A meal and food have at most two: what was bought (`purchase`), and what someone chose instead of
- * buying it (`choice`). They are apart so that a tick on one phone never overwrites an answer on
- * another. The ID comes from the meal, food, unit and kind, so two phones that tick the same thing
- * make the same record. Taking something back is `undone`, not a deletion, because a deleted record
- * refuses a tick that was made offline hours ago (spec §8.5).
+ * One record is about one meal, one food and one unit, and never says anything about another. A
+ * `purchase` is all that was bought of it, and a `choice` is what someone answered instead. What they
+ * mean together is written down once, above `boughtFor` in `list.ts`.
+ *
+ * The two are apart so that a tick on one phone never overwrites an answer on another. The ID comes
+ * from the meal, food, unit and kind, so two phones that tick the same thing make the same record.
+ * Taking something back is `undone`, not a deletion, because a deleted record refuses a tick that was
+ * made offline hours ago (spec §8.5).
  */
 export const GroceryMarkSchema = Schema.Struct({
 	...MutableAggregateFields,

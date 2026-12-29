@@ -62,6 +62,19 @@
 			})
 		]);
 
+	/** A food that is not in sight can still have a record, with an amount that meals have used up. */
+	const add = (foodId: string) => {
+		const isHere = items?.some((view) =>
+			[view.item, ...view.others].some((item) => item.foodId === foodId)
+		);
+		return save(async (database, context) => [
+			await pantryChange(database, context, foodId, {
+				status: 'have',
+				...(isHere ? {} : noAmount)
+			})
+		]);
+	};
+
 	const remove = async (view: PantryView) => {
 		const takeBack = await save(() => forgetPantryItems([view.item, ...view.others]));
 		return takeBack && (async () => void (await save(() => takeBack)));
@@ -106,10 +119,7 @@
 			error={kitchen.error ?? saveError}
 			onchange={(item, patch) => void change(item, patch)}
 			onremove={remove}
-			onadd={(foodId) =>
-				void save(async (database, context) => [
-					await pantryChange(database, context, foodId, { status: 'have' })
-				])}
+			onadd={(foodId) => void add(foodId)}
 			onfindrecipes={findRecipes}
 			onplan={plan}
 		/>

@@ -556,15 +556,24 @@ what people did. Changing them takes `meals:write`, like the meals. None of them
   `freezer`), nullable `quantity`, `unitId`, `countedAt`, `boughtAt`. One per household and food. `quantity`
   and `countedAt` are both null or both set.
 
+**What the records mean.** One rule, which `list.ts` reads in one place:
+
+- A purchase is all that was bought of a food for one meal, in one unit. Buying more makes the same record
+  larger. Purchases in other units add up beside it.
+- An answer (`choice`) is about one meal and one unit. The newest counts.
+- A count (`quantity` with `countedAt`) is what was at home at that moment. It replaces every older answer.
+
+A tap changes only the records it is about. Every record of one tap has the same time.
+
 **Two devices.** A mark's ID comes from its household, meal, food, unit and kind, so the same tick on two phones
-is one record, and never counts twice. A purchase and a choice are apart, so an answer never overwrites a tick.
-Taking a tick back stores `undone` instead of deleting it: a tombstone would refuse a tick that someone made
-offline hours ago (§8.5).
+is one record, and never counts twice. Two phones can also tick a food under two names: before and after its
+words got their food, or before and after a merge. Those are two records of one purchase, so the larger amount
+counts. A purchase and a choice are apart, so an answer never overwrites a tick. Taking a tick back stores
+`undone` instead of deleting it: a tombstone would refuse a tick that someone made offline hours ago (§8.5).
 
 **Bought food stays with its meal.** What is left to buy is what the meal needs minus what was bought for it, so
 moving or scaling the meal corrects the list. `mealId` has no foreign key: when the meal is deleted or skipped,
-the food shows as bought without a meal for 14 days. Earlier marks count for a merged food, and for an ingredient
-that got its food after someone ticked its words.
+the food shows as bought without a meal, until 14 days after the meal was dropped or the food was bought.
 
 **Adding up.** Amounts add up when they are in one family of units, or a food weight links them. Otherwise one
 line has both amounts. A range counts as its highest amount. Rounding up happens once, on screen.
@@ -573,8 +582,8 @@ line has both amounts. A range counts as its highest amount. Rounding up happens
 before the chosen days. Meals eaten since `countedAt` have used what was not bought for them, and nobody has to
 check in: a meal counts as eaten once its day has passed. After 60 days an amount says nothing anymore. A food that
 is at home without a usable amount is a question, only for days that need it. The answer is a choice for each of
-those meals, so it is asked again only when a meal needs more. A choice no longer counts when the food at home
-changed after it: `home` after the food runs low or out, and `list` after someone noted an amount.
+those meals, so it is asked again only when a meal needs more. A newer count replaces it, and `home` also ends
+once the food runs low or out. Buying a food that ran low forgets its count, unless the chosen days use it.
 
 **On the device.** The chosen days are in `uiState`, for each person and household. While the list is open every
 row keeps its place, whatever happens to it.

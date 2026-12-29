@@ -264,9 +264,13 @@ test('one tap puts a food that runs low on the list, and buying it brings it bac
 	await setUp();
 	await saveGroceries(database, context, [await pantryChange(database, context, 'tomato', {})]);
 	const pantry = await render(PantryPage);
-	const low = page.getByRole('button', { name: /tomatoes: Running low/i });
-	await low.click();
-	await expect.element(low).toHaveAttribute('aria-pressed', 'true');
+	const mark = page.getByRole('button', { name: 'tomatoes: Mark as low' });
+	const low = page.getByRole('button', { name: 'tomatoes: Running low' });
+	await expect.element(mark).toBeVisible();
+	const { width } = mark.element().getBoundingClientRect();
+	await mark.click();
+	await expect.element(low).toBeVisible();
+	expect(low.element().getBoundingClientRect().width).toBe(width);
 	await pantry.unmount();
 
 	const list = await render(GroceriesPage);
@@ -275,7 +279,28 @@ test('one tap puts a food that runs low on the list, and buying it brings it bac
 	await list.unmount();
 
 	await render(PantryPage);
-	await expect.element(low).toHaveAttribute('aria-pressed', 'false');
+	await expect.element(mark).toBeVisible();
+});
+
+test('a food that was used up can come back to the pantry', async () => {
+	await setUp();
+	await plan('Soup', -1, [['3', '', 'tomatoes']]);
+	const counted = { quantity: 3, unitId: 'each' };
+	await saveGroceries(database, context, [
+		await pantryChange(database, context, 'tomato', {
+			...counted,
+			countedAt: new Date(Date.now() - 3 * 86_400_000).toISOString() as `${string}Z`
+		})
+	]);
+	await render(PantryPage);
+	await expect.element(page.getByText('What do you have at home?')).toBeVisible();
+	await page.getByRole('button', { name: 'Add a food' }).click();
+	await page.getByRole('combobox').fill('tomato');
+	await page
+		.getByRole('option', { name: /tomato/i })
+		.first()
+		.click();
+	await expect.element(page.getByRole('button', { name: 'tomatoes: Mark as low' })).toBeVisible();
 });
 
 test('what is left offers the recipes that use it, and they go on the plan', async () => {

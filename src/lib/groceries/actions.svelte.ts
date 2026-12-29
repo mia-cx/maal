@@ -3,6 +3,7 @@ import { SvelteMap } from 'svelte/reactivity';
 import {
 	buyRow,
 	chooseForRow,
+	nowUtc,
 	saveGroceries,
 	unbuyRow,
 	type GroceryChange,
@@ -97,7 +98,9 @@ export class GroceryActions {
 		const opening = this.#open();
 		this.#queue = Promise.allSettled([opening, this.#queue]).then(async () => {
 			try {
-				const { database, context } = await opening;
+				const { database, context: person } = await opening;
+				// Every record of one tap has the same time, which is how `unbuyRow` knows them again.
+				const context = { ...person, occurredAt: nowUtc() };
 				const last = this.#last.get(key);
 				const changes =
 					last && reverses(action, last)

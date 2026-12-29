@@ -11,7 +11,12 @@ import {
 	saveGroceries,
 	type GroceryChange
 } from '$lib/client/groceries/index.js';
-import { openMaalDatabase, type MaalDatabase } from '$lib/client/local/database.js';
+import {
+	DATABASE_STORES,
+	getMaalDatabaseName,
+	openMaalDatabase,
+	type MaalDatabase
+} from '$lib/client/local/database.js';
 import {
 	deleteLocalHousehold,
 	detachHouseholdSnapshot,
@@ -20,7 +25,7 @@ import {
 } from '$lib/client/local/households.js';
 import { removeProfileFromDevice } from '$lib/client/local/profiles.js';
 import { exportRecoveryArchives } from '$lib/client/local/recovery-export.js';
-import { planRecipeAsMeal } from '$lib/client/meals/index.js';
+import { deleteMeal, planRecipeAsMeal, setMealStatus } from '$lib/client/meals/index.js';
 import {
 	commitPortableImport,
 	decodePortableArchive,
@@ -189,6 +194,52 @@ const rowsOf = async (database: MaalDatabase, householdId: string) =>
 			)
 		)
 	).reduce((total, count) => total + count, 0);
+
+test('a device from before the grocery list gets one, with its household as it was', async () => {
+	const environment = `groceries-${crypto.randomUUID()}`;
+	const before = new Dexie(getMaalDatabaseName(environment));
+	const stores = Object.entries(DATABASE_STORES).filter(
+		([name]) => !GROCERY_STORES.some((store) => store === name)
+	);
+	before.version(3).stores(Object.fromEntries(stores));
+	await before.table('meta').bulkPut([
+		{ key: 'databaseVersion', value: 3, updatedAt: started },
+		{ key: 'deviceId', value: uuidv7(), updatedAt: started }
+	]);
+	await before.table('households').put({ householdId: FAMILY, name: 'Family kitchen' });
+	before.close();
+
+	const database = await openMaalDatabase(environment);
+	databases.push(database);
+	await expect(database.households.count()).resolves.toBe(1);
+	await expect(describeList(database, FAMILY)).resolves.toEqual([]);
+	await expect(describePantry(database, FAMILY)).resolves.toEqual([]);
+	await expect(rowsOf(database, FAMILY)).resolves.toBe(0);
+});
+
+describe('food for a meal that is dropped weeks after shopping', () => {
+	const drops = {
+		deleted: deleteMeal,
+		skipped: (...args: Parameters<typeof deleteMeal>) => setMealStatus(...args, 'skipped')
+	};
+	test.each(Object.entries(drops))('stays in sight once the meal is %s', async (_name, drop) => {
+		const { database, context } = await shoppedFor();
+		await database.groceryMarks.toCollection().modify({ updatedAt: '2026-12-01T10:00:00.000Z' });
+		const [meal] = await database.meals.toArray();
+		await drop(database, { ...context, reporterUserId: 'user_alice' }, meal!.id);
+		await expect(describeList(database, FAMILY)).resolves.toContain(
+			'bought tomatoes 800 grams without a meal'
+		);
+
+		// Two weeks later nobody needs to hear about it anymore.
+		await database.meals.toCollection().modify((stored) => {
+			stored.updatedAt = '2026-12-10T10:00:00.000Z';
+			if (stored.deletedAt) stored.deletedAt = '2026-12-10T10:00:00.000Z';
+			stored.conflictClocks = {};
+		});
+		await expect(describeList(database, FAMILY)).resolves.toEqual(['list', 'list Kitchen paper']);
+	});
+});
 
 describe('a backup', () => {
 	const restore = async (blob: Blob, isMember: boolean) => {

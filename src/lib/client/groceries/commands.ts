@@ -5,7 +5,13 @@ import { executeLocalCommands, type LocalCommand } from '$lib/client/local/comma
 import type { MaalDatabase } from '$lib/client/local/database.js';
 import { derivedId } from '$lib/domain/contracts/derived-id.js';
 import type { MutableAggregate, UtcInstant } from '$lib/domain/contracts/primitives.js';
-import { groceryMarkId, type GroceryNeed, type GroceryRow } from '$lib/domain/groceries/list.js';
+import {
+	boughtFor,
+	familyOf,
+	groceryMarkId,
+	type GroceryNeed,
+	type GroceryRow
+} from '$lib/domain/groceries/list.js';
 import {
 	GrocerySchemas,
 	type GroceryItem,
@@ -41,7 +47,7 @@ const STORES = {
 
 const PayloadSchema = Schema.Struct({ id: Schema.String });
 
-const nowUtc = (): UtcInstant => new Date().toISOString() as UtcInstant;
+export const nowUtc = (): UtcInstant => new Date().toISOString() as UtcInstant;
 
 const commandFor = (
 	context: GroceryCommandContext,
@@ -179,62 +185,53 @@ export const pantryChange = async (
 export const forgetPantryItems = (items: readonly PantryItem[]): GroceryChange[] =>
 	items.map(({ id }) => ({ kind: 'pantryItem', id, fields: null }));
 
-/**
- * The marks that say `action` about these needs. They replace what was said before about the same
- * meal and food, also when that food had another ID or no ID at all then.
- */
-const markChanges = (
+/** The mark that says `action` about one need, and nothing about any other. */
+const markChange = (
 	householdId: string,
 	row: GroceryRow,
-	needs: readonly GroceryNeed[],
-	kind: GroceryMark['kind'],
-	action: GroceryMark['action'],
-	quantityOf: (need: GroceryNeed) => number
-): GroceryChange[] => {
-	const changes = new Map<string, GroceryChange>();
-	const mealIds = new Set(needs.map(({ mealId }) => mealId));
-	for (const mark of row.marks) {
-		if (mark.kind !== kind || !mealIds.has(mark.mealId)) continue;
-		changes.set(mark.id, { kind: 'groceryMark', id: mark.id, fields: markFields(mark, 'undone') });
-	}
-	for (const need of needs) {
-		const quantity = need.needed === null ? 0 : quantityOf(need);
-		const fields = {
-			mealId: need.mealId,
-			foodId: row.foodId,
-			label: row.label,
-			kind,
-			action,
-			quantity: quantity > 0 ? quantity : null,
-			unitId: need.needed?.unitId ?? null,
-			unitLabel: need.needed?.unitLabel ?? null
-		} as const;
-		const id = groceryMarkId(householdId, { ...fields, quantity: need.needed?.quantity ?? null });
-		changes.set(id, { kind: 'groceryMark', id, fields });
-	}
-	return [...changes.values()];
+	{ mealId, needed }: GroceryNeed,
+	action: 'bought' | 'home' | 'list' | 'removed',
+	/** All that was bought, or that should be at home. */
+	quantity: number | null
+): GroceryChange => {
+	const fields = {
+		mealId,
+		foodId: row.foodId,
+		label: row.label,
+		kind: action === 'bought' ? 'purchase' : 'choice',
+		action,
+		quantity: quantity || null,
+		unitId: needed?.unitId ?? null,
+		unitLabel: needed?.unitLabel ?? null
+	} as const;
+	const id = groceryMarkId(householdId, { ...fields, quantity: needed?.quantity ?? null });
+	return { kind: 'groceryMark', id, fields };
 };
 
-/** Which part of a row a tap is about: every need that it still has. */
-const openNeeds = ({ needs }: GroceryRow): GroceryNeed[] =>
-	needs.filter(({ status }) => status === 'list' || status === 'question');
+/** All that will have been bought for a need once its rest is bought too. */
+const totalFor = (row: GroceryRow, { mealId, needed, toBuy }: GroceryNeed): number | null => {
+	if (needed === null) return null;
+	const before = boughtFor(mealId, row.marks, row.foodId).find(
+		(amount) => familyOf(amount) === familyOf(needed)
+	);
+	return (before?.quantity ?? 0) + toBuy;
+};
 
-/** Got it: the amount goes to each meal it was for, and a food that was running low is back. */
+/**
+ * Got it: the amount goes to each meal it was for, and a food that was running low is back. Of that
+ * food nobody knows the amount anymore, unless these days count on what was still there.
+ */
 export const buyRow = async (
 	database: MaalDatabase,
 	context: GroceryCommandContext,
 	row: GroceryRow
 ): Promise<GroceryChange[]> => {
 	const boughtAt = context.occurredAt ?? nowUtc();
+	const usesAmount = row.needs.some(({ toBuy, unbought }) => toBuy < unbought);
 	return [
-		...markChanges(
-			context.householdId,
-			row,
-			openNeeds(row),
-			'purchase',
-			'bought',
-			({ bought, toBuy, unbought, status }) => bought + (status === 'question' ? unbought : toBuy)
-		),
+		...row.needs
+			.filter(({ status }) => status === 'list')
+			.map((need) => markChange(context.householdId, row, need, 'bought', totalFor(row, need))),
 		...row.items
 			.filter((item) => item.boughtAt === null)
 			.map((item): GroceryChange => {
@@ -244,10 +241,8 @@ export const buyRow = async (
 			? [
 					await pantryChange(database, context, row.pantry.foodId, {
 						status: 'have',
-						quantity: null,
-						unitId: null,
-						countedAt: null,
-						boughtAt
+						boughtAt,
+						...(usesAmount ? {} : { quantity: null, unitId: null, countedAt: null })
 					})
 				]
 			: [])
@@ -261,18 +256,31 @@ export const unbuyRow = async (
 	row: GroceryRow
 ): Promise<GroceryChange[]> => {
 	const mealIds = new Set(row.needs.map(({ mealId }) => mealId));
+	const purchases = row.marks.filter(
+		({ kind, mealId }) => kind === 'purchase' && (row.isSpare || mealIds.has(mealId))
+	);
+	// One tick has one time in every record. The pantry can also have been filled by another tick, or
+	// someone can have said something about it since.
+	const ticks = [
+		...purchases.map(({ updatedAt }) => updatedAt),
+		...row.items.map(({ boughtAt }) => boughtAt)
+	];
+	const { pantry } = row;
+	const filledPantry =
+		!row.isSpare &&
+		pantry !== null &&
+		pantry.boughtAt === pantry.updatedAt &&
+		(ticks.length === 0 || ticks.includes(pantry.boughtAt));
 	return [
-		...row.marks
-			.filter(({ kind, mealId }) => kind === 'purchase' && (row.isSpare || mealIds.has(mealId)))
-			.map((mark): GroceryChange => {
-				return { kind: 'groceryMark', id: mark.id, fields: markFields(mark, 'undone') };
-			}),
+		...purchases.map((mark): GroceryChange => {
+			return { kind: 'groceryMark', id: mark.id, fields: markFields(mark, 'undone') };
+		}),
 		...row.items.map((item): GroceryChange => {
 			return { kind: 'groceryItem', id: item.id, fields: itemFields(item, { boughtAt: null }) };
 		}),
-		...(!row.isSpare && row.pantry?.boughtAt
+		...(filledPantry
 			? [
-					await pantryChange(database, context, row.pantry.foodId, {
+					await pantryChange(database, context, pantry.foodId, {
 						status: 'low',
 						boughtAt: null
 					})
@@ -291,16 +299,15 @@ export const chooseForRow = async (
 	row: GroceryRow,
 	action: 'home' | 'list' | 'removed'
 ): Promise<GroceryChange[]> => {
-	const needs =
-		action === 'list'
-			? // A day that someone said "yes" for stays covered when the question comes back for more.
-				row.needs.filter(({ status }) =>
-					row.status === 'question' ? status === 'question' : status !== 'bought'
-				)
-			: row.needs.filter(({ status }) => status !== 'bought');
-	const marks = markChanges(context.householdId, row, needs, 'choice', action, ({ unbought }) =>
-		action === 'list' ? 0 : unbought
-	);
+	// The answer to a question is about what was asked. The days that someone said "yes" for before
+	// stay covered, and what is known to be missing stays on the list.
+	const marks = row.needs
+		.filter(({ status }) =>
+			row.status === 'question' ? status === 'question' : status !== 'bought'
+		)
+		.map((need) =>
+			markChange(context.householdId, row, need, action, action === 'list' ? null : need.unbought)
+		);
 	if (action === 'list') return marks;
 	const remembers =
 		action === 'home' &&

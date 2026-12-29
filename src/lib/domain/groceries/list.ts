@@ -60,8 +60,8 @@ export interface GroceryFacts {
 
 export interface GroceryListInput extends GroceryFacts {
 	readonly range: { readonly start: string; readonly end: string };
-	/** The meals that marks name and that were deleted, purged or skipped. */
-	readonly droppedMealIds: ReadonlySet<string>;
+	/** The meals that marks name and that are gone or skipped, and since when. Null if nobody knows. */
+	readonly droppedMeals: ReadonlyMap<string, string | null>;
 	readonly items: readonly GroceryItem[];
 }
 
@@ -152,7 +152,8 @@ export const toBaseAmount = (
 	return { quantity, unitId: word ? null : COUNT_UNIT_ID, unitLabel: word || null };
 };
 
-const familyOf = ({ unitId, unitLabel }: Omit<GroceryAmount, 'quantity'>): string =>
+/** The same for amounts that are certain to be in the same unit. */
+export const familyOf = ({ unitId, unitLabel }: Omit<GroceryAmount, 'quantity'>): string =>
 	unitId ?? `word:${normalizedAlias(unitLabel ?? '')}`;
 
 /** `amount` in the unit of `target`, or null when nothing certain links the two. */
@@ -327,6 +328,41 @@ const needsPerMeal = (needs: readonly MealNeed[]): MealNeed[] =>
 		})
 		.toSorted((left, right) => Date.parse(left.meal.date) - Date.parse(right.meal.date));
 
+/*
+ * What the records mean. This is the only place that reads them, and `commands.ts` writes them so.
+ *
+ * - A purchase (`boughtFor`) is all that was bought of a food for one meal, in one unit. Buying more
+ *   makes the same record larger. Other units add up beside it.
+ * - An answer (`choiceFor`) is about one meal and one unit. The newest counts.
+ * - A count (`leftAtHome`) is what was at home at that moment. It replaces every older answer, and
+ *   goes down by what later meals use and did not buy.
+ */
+
+/**
+ * What was bought of a food for one meal, once per unit. Two phones can tick the same thing under two
+ * names: before and after the words got their food, or the food was merged into another. Nobody can
+ * tell that from buying it twice, so the larger amount counts: asking again is better than coming
+ * home with too little.
+ */
+export const boughtFor = (
+	mealId: string,
+	marks: readonly GroceryMark[],
+	foodId: string | null
+): GroceryAmount[] => {
+	const amounts = marks.flatMap((mark) => {
+		const amount = mark.kind === 'purchase' && mark.mealId === mealId ? amountOf(mark) : null;
+		return amount ? [{ amount, hasOldName: mark.foodId !== foodId }] : [];
+	});
+	return [...Map.groupBy(amounts, ({ amount }) => familyOf(amount)).values()].map((alike) => {
+		const total = (hasOldName: boolean) =>
+			alike.reduce(
+				(sum, each) => sum + (each.hasOldName === hasOldName ? each.amount.quantity : 0),
+				0
+			);
+		return { ...alike[0]!.amount, quantity: Math.max(total(false), total(true)) };
+	});
+};
+
 /** What was bought for each need. A purchase stays with its meal, whatever happens to the meal. */
 const purchases = (
 	needs: readonly MealNeed[],
@@ -345,7 +381,7 @@ const purchases = (
 	return new Map(
 		needs.map((need) => {
 			const ofMeal = marksByMeal.get(need.meal.id) ?? [];
-			const pool = pools.get(need.meal.id) ?? ofMeal.flatMap((mark) => amountOf(mark) ?? []);
+			const pool = pools.get(need.meal.id) ?? boughtFor(need.meal.id, ofMeal, foodId);
 			pools.set(need.meal.id, pool);
 			const quantity = need.needed?.quantity ?? 0;
 			const isAll =
@@ -386,30 +422,25 @@ const leftAtHome = (
 	return pool;
 };
 
-/** The latest answer about a need, unless what is at home changed after it. */
+/** The latest answer about a need, unless someone said something newer about the food at home. */
 const choiceFor = (
 	{ meal, needed }: MealNeed,
 	marks: readonly GroceryMark[],
 	pantry: PantryItem | null
 ): GroceryMark | null => {
+	const hasUnit = ({ unitId, unitLabel }: GroceryMark) => unitId !== null || unitLabel !== null;
 	const choice = newestOf(
 		marks.filter(
 			(mark) =>
 				mark.kind === 'choice' &&
 				mark.mealId === meal.id &&
-				(mark.quantity === null || needed === null || familyOf(mark) === familyOf(needed))
+				(needed === null || !hasUnit(mark) || familyOf(mark) === familyOf(needed))
 		)
 	);
-	if (choice === null || pantry === null) return choice;
-	const changedAt =
-		choice.action === 'home'
-			? pantry.status === 'have'
-				? null
-				: pantry.updatedAt
-			: choice.action === 'list'
-				? pantry.countedAt
-				: null;
-	return changedAt !== null && isAfter(changedAt, choice.updatedAt) ? null : choice;
+	if (choice === null || pantry === null || choice.action === 'removed') return choice;
+	const isGone = choice.action === 'home' && pantry.status !== 'have';
+	const saidAt = isGone ? pantry.updatedAt : pantry.countedAt;
+	return saidAt !== null && isAfter(saidAt, choice.updatedAt) ? null : choice;
 };
 
 const isTapWater = (label: string): boolean =>
@@ -445,6 +476,8 @@ const rowOf = (key: string, facts: FoodFacts, input: GroceryListInput): GroceryR
 	const used: { readonly mealId: string; readonly amount: GroceryAmount }[] = [];
 	const settle = (need: (typeof planned)[number]): Pick<GroceryNeed, 'status' | 'toBuy'> => {
 		const { needed, unbought, done, choice } = need;
+		// Bought the part that wasn't at home: that is bought too.
+		const covered = { status: need.bought > 0 ? 'bought' : 'home', toBuy: 0 } as const;
 		if (done) return { status: 'bought', toBuy: 0 };
 		if (choice === 'removed') return { status: 'removed', toBuy: 0 };
 		if (choice === 'list') return { status: 'list', toBuy: unbought };
@@ -460,11 +493,10 @@ const rowOf = (key: string, facts: FoodFacts, input: GroceryListInput): GroceryR
 				amount: { ...needed, quantity: unbought - missing }
 			});
 		}
-		if (choice === 'home' && need.covered >= unbought - NOTHING)
-			return { status: 'home', toBuy: 0 };
+		if (choice === 'home' && need.covered >= unbought - NOTHING) return covered;
 		if (pantry === null && isTapWater(need.label)) return { status: 'home', toBuy: 0 };
 		if (needed === null) return { status: isAtHome ? 'home' : 'list', toBuy: 0 };
-		if (isKnown) return { status: missing === 0 ? 'home' : 'list', toBuy: missing };
+		if (isKnown) return missing === 0 ? covered : { status: 'list', toBuy: missing };
 		return isAtHome && !buysAnyway
 			? { status: 'question', toBuy: 0 }
 			: { status: 'list', toBuy: unbought };
@@ -513,18 +545,16 @@ const rowOf = (key: string, facts: FoodFacts, input: GroceryListInput): GroceryR
 			? []
 			: toBaseAmount({ quantity, unitId }, measures)
 	);
-	const purchased = marks.filter(
-		({ kind, mealId }) => kind === 'purchase' && about.some(({ meal }) => meal.id === mealId)
+	const meals = new Map(
+		about.map(({ meal: { id, title, date } }) => [id, { id, title, date }] as const)
 	);
+	const purchased = [...meals.keys()].flatMap((mealId) => boughtFor(mealId, marks, foodId));
 	const amounts =
 		status === 'list'
 			? [...neededIn(({ toBuy }) => toBuy), ...itemAmounts]
 			: status === 'bought'
-				? [...purchased.flatMap((mark) => amountOf(mark) ?? []), ...itemAmounts]
+				? [...purchased, ...itemAmounts]
 				: neededIn(({ unbought }) => unbought);
-	const meals = new Map(
-		about.map(({ meal: { id, title, date } }) => [id, { id, title, date }] as const)
-	);
 	return {
 		key,
 		foodId,
@@ -559,10 +589,12 @@ const rowOf = (key: string, facts: FoodFacts, input: GroceryListInput): GroceryR
 /** What was bought for meals that are gone. It stays in sight, so someone can use or freeze it. */
 const spareRow = (key: string, facts: FoodFacts, input: GroceryListInput): GroceryRow | null => {
 	const oldest = addDays(input.today, -SPARE_FOOD_DAYS);
-	const marks = facts.marks.filter(
-		({ kind, mealId, updatedAt }) =>
-			kind === 'purchase' && input.droppedMealIds.has(mealId) && input.dateOf(updatedAt) >= oldest
-	);
+	const marks = facts.marks.filter(({ kind, mealId, updatedAt }) => {
+		const droppedAt = input.droppedMeals.get(mealId);
+		if (kind !== 'purchase' || droppedAt === undefined) return false;
+		// Someone can shop weeks ahead, or tick something for a meal that a housemate just dropped.
+		return [updatedAt, droppedAt].some((at) => at !== null && input.dateOf(at) >= oldest);
+	});
 	const [first] = marks;
 	if (!first) return null;
 	return {
@@ -571,7 +603,9 @@ const spareRow = (key: string, facts: FoodFacts, input: GroceryListInput): Groce
 		label: first.label,
 		status: 'bought',
 		amounts: addAmounts(
-			marks.flatMap((mark) => amountOf(mark) ?? []),
+			[...new Set(marks.map(({ mealId }) => mealId))].flatMap((mealId) =>
+				boughtFor(mealId, marks, facts.foodId)
+			),
 			facts.foodId,
 			input.measures
 		),

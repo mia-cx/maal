@@ -159,7 +159,7 @@ const input = (fields: Partial<GroceryListInput>): GroceryListInput => ({
 	range: { start: tuesday, end: '2027-01-03' },
 	meals: [],
 	marks: [],
-	droppedMealIds: new Set(),
+	droppedMeals: new Map(),
 	items: [],
 	pantry: [],
 	measures: preferences,
@@ -293,10 +293,9 @@ describe('a plan that changes after shopping', () => {
 	});
 	test('food for a dropped meal stays in sight, and pays for no other meal', () => {
 		const pasta = meal('Pasta', friday, [['mince', 300, 'grams']]);
-		expect(read({ meals: [pasta], marks: bought, droppedMealIds: new Set([chilli.id]) })).toEqual([
-			'bought mince 750 g without a meal',
-			'list mince 300 g'
-		]);
+		expect(
+			read({ meals: [pasta], marks: bought, droppedMeals: new Map([[chilli.id, null]]) })
+		).toEqual(['bought mince 750 g without a meal', 'list mince 300 g']);
 	});
 	test('a tick on words still counts once the food behind them is known', () => {
 		const words = { label: 'Minced beef' };
