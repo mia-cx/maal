@@ -148,6 +148,8 @@ In the WorkOS **staging** environment:
    each with `read` and `write`. The proof's second person uses `member`, which must have `recipes` and `meals`,
    each with `read` and `write`. Verify the rest of the member/child mapping against the product role policy.
 5. Confirm hosted AuthKit password login is enabled. Passkeys are not a v1 gate.
+6. Confirm multi-factor authentication is required. The proof gives each disposable person an authenticator, and
+   fails when a password alone signs them in.
 
 To give someone the Maal plan without a subscription, add metadata in the WorkOS dashboard, on the
 organization (every member of that household) or on the user (that person only):
@@ -329,7 +331,6 @@ check. Errors from WorkOS, Stripe, and Cloudflare show only their type.
 The runtime step creates two people in one household and deletes both again. It needs, besides the settings
 above:
 
-- a default trial on the monthly Stripe price, because a new household starts its trial while it is created;
 - a Wrangler login, or a `CLOUDFLARE_API_TOKEN`, that may change D1 and R2. The proof uploads one picture, and
   clean-up deletes its file;
 - Chromium, for the sign-in of the assistants;

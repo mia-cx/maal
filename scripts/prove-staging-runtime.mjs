@@ -11,6 +11,7 @@ import { NotFoundException, WorkOS } from '@workos-inc/node';
 import Stripe from 'stripe';
 import { uuidv7 } from 'uuidv7';
 
+import { enrollProofAuthenticator } from './lib/proof-authenticator.ts';
 import { proveAssistants } from './lib/staging-assistant-proof.mjs';
 import {
 	ProofFailure,
@@ -86,7 +87,7 @@ try {
 	stage = 'WorkOS fixture creation';
 	created.user = await createFixtureUser(email, 'Disposable');
 	const member = await createFixtureUser(memberEmail, 'Disposable member');
-	const session = await signIn(email);
+	const session = await signIn(created.user);
 
 	stage = 'household projection and trial';
 	const householdResponse = await slotJson(slotId, session, 'households', {
@@ -107,7 +108,7 @@ try {
 	assert(
 		householdResponse.payload.trialStarted === true &&
 			householdResponse.payload.trialCapability?.state === 'enabled',
-		'A new household did not start its trial. The monthly Stripe price needs a default trial.'
+		'A new household did not start its trial.'
 	);
 	checks.trialStarted = true;
 
@@ -294,7 +295,7 @@ try {
 	checks.paidSyncConverged = true;
 
 	stage = 'second household member';
-	const memberSession = { slotId: randomSlotId(), session: await signIn(memberEmail) };
+	const memberSession = { slotId: randomSlotId(), session: await signIn(member) };
 	const joined = await slotJson(memberSession.slotId, memberSession.session, 'households/join', {
 		method: 'POST',
 		body: { code: inviteCode }
@@ -310,7 +311,7 @@ try {
 		slotJson,
 		slotFetch,
 		phoneSession: { slotId, session },
-		laptopSession: { slotId: randomSlotId(), session: await signIn(email) },
+		laptopSession: { slotId: randomSlotId(), session: await signIn(created.user) },
 		memberSession,
 		userId: created.user.id,
 		householdId: created.householdId,
@@ -329,7 +330,7 @@ try {
 		const assistants = await proveAssistants({
 			baseUrl: config.baseUrl,
 			browser,
-			person: { email, password },
+			person: { email, password, authenticator: created.user.authenticator },
 			nonce,
 			householdId: created.householdId,
 			mealTitle: 'Disposable assistant soup',
@@ -510,14 +511,14 @@ async function createFixtureUser(address, firstName) {
 	});
 	created.userIds = mergeFixtureIds(created.userIds, [user.id]);
 	await updatePrivateFixtureLedger();
-	return user;
+	return { ...user, authenticator: await enrollProofAuthenticator(workos, user.id) };
 }
 
-async function signIn(address) {
-	const { sealedSession } = await workos.userManagement.authenticateWithPassword({
-		email: address,
+async function signIn(user) {
+	const { sealedSession } = await user.authenticator.signIn({
+		email: user.email,
 		password,
-		session: { sealSession: true, cookiePassword: process.env.WORKOS_COOKIE_PASSWORD }
+		cookiePassword: process.env.WORKOS_COOKIE_PASSWORD
 	});
 	assert(sealedSession, 'WorkOS did not return a sealed staging session.');
 	return sealedSession;

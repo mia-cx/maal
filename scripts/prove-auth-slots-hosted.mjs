@@ -2,6 +2,8 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { chromium, devices, firefox, webkit } from '@playwright/test';
 import { NotFoundException, WorkOS } from '@workos-inc/node';
 
+import { enrollProofAuthenticator, enterAuthenticatorCode } from './lib/proof-authenticator.ts';
+
 const apiKey = process.env.WORKOS_API_KEY ?? '';
 const clientId = process.env.WORKOS_CLIENT_ID ?? '';
 const cookiePassword = process.env.WORKOS_COOKIE_PASSWORD ?? '';
@@ -42,9 +44,9 @@ try {
 	const page = await context.newPage();
 	await page.route(`${new URL(redirectUri).origin}/**`, (route) => route.abort());
 
-	const aliceCode = await hostedCode(page, alice.email, password);
+	const aliceCode = await hostedCode(page, alice);
 	const aliceSession = await exchange(aliceCode);
-	const bobCode = await hostedCode(page, bob.email, password);
+	const bobCode = await hostedCode(page, bob);
 	const bobSession = await exchange(bobCode);
 
 	const aliceAuth = await load(aliceSession.sealedSession).authenticate();
@@ -96,7 +98,8 @@ try {
 if (!evidence) throw new Error('The Hosted AuthKit proof did not produce evidence');
 process.stdout.write(`${JSON.stringify({ ...evidence, cleanup }, null, 2)}\n`);
 
-async function hostedCode(page, email, userPassword) {
+async function hostedCode(page, { email, authenticator }) {
+	const authenticatorCode = await authenticator.code();
 	const state = randomUUID();
 	const authorizationUrl = workos.userManagement.getAuthorizationUrl({
 		provider: 'authkit',
@@ -118,10 +121,11 @@ async function hostedCode(page, email, userPassword) {
 
 	const passwordInput = page.locator('input[type="password"]').first();
 	await passwordInput.waitFor({ state: 'visible' });
-	await passwordInput.fill(userPassword);
+	await passwordInput.fill(password);
+	await page.getByRole('button', { name: /^sign in$/i }).click();
 	const [callbackRequest] = await Promise.all([
 		page.waitForRequest((request) => request.url().startsWith(redirectUri)),
-		page.getByRole('button', { name: /^sign in$/i }).click()
+		enterAuthenticatorCode(page, authenticatorCode)
 	]);
 	const callbackUrl = new URL(callbackRequest.url());
 	assert(
@@ -152,7 +156,7 @@ async function createProofUser(label) {
 		metadata: { proof: 'retained-auth-slots', device: 'shared-kitchen-display' }
 	});
 	createdUsers.push(user);
-	return user;
+	return { ...user, authenticator: await enrollProofAuthenticator(workos, user.id) };
 }
 
 async function deleteAndVerifyUsers(users) {

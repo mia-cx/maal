@@ -6,6 +6,7 @@ import {
 	UnauthorizedError
 } from '@modelcontextprotocol/client';
 
+import { enterAuthenticatorCode } from './proof-authenticator.ts';
 import { assert } from './staging-cutover-proof.mjs';
 import { proofClientName } from './staging-fixture-rows.mjs';
 
@@ -80,7 +81,8 @@ const createAssistant = ({ baseUrl, listener, identity, versionNegotiation }) =>
 	};
 };
 
-const signInOnAuthKit = async (page, { email, password }) => {
+const signInOnAuthKit = async (page, { email, password, authenticator }) => {
+	const authenticatorCode = await authenticator.code();
 	const emailInput = page.locator('input[type="email"], input[name="email"]').first();
 	if (await emailInput.isVisible()) {
 		await emailInput.fill(email);
@@ -90,6 +92,7 @@ const signInOnAuthKit = async (page, { email, password }) => {
 	await passwordInput.waitFor({ state: 'visible' });
 	await passwordInput.fill(password);
 	await page.getByRole('button', { name: /^sign in$/i }).click();
+	await enterAuthenticatorCode(page, authenticatorCode);
 };
 
 /** Waits on this computer for the browser to come back, as a command-line assistant does. */
