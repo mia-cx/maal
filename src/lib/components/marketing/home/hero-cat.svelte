@@ -258,11 +258,12 @@ motion she keeps both paws on the table and watches the dish.
 				<path d="M184 75{jaw}V0H184Z" transform="translate(0 2) {head}" />
 				<rect x="-140" y={table} width="520" height="160" />
 			</clipPath>
-			<!-- A bent leg stays under her head and its outline. -->
+			<!-- A bent leg stays under her head and its outline. As a raised one comes down, her head slides
+			     over it from the middle, so nothing on her cheek vanishes at once. -->
 			<clipPath id="{clip}-under-{leg.pawId}" transform={leg.side < 0 ? mirror : undefined}>
 				<path
 					d="M-200 -180V300H500V-180ZM184 75{jaw}V0H184Z"
-					transform="{head} translate(-3.1 1.8) scale(1.025 1)"
+					transform="{head} translate({-3.1 - leg.side * 90 * (1 - leg.behind)} 1.8) scale(1.025 1)"
 				/>
 			</clipPath>
 		{/each}
@@ -366,7 +367,7 @@ motion she keeps both paws on the table and watches the dish.
 							opacity={0.2 * leg.pressure}
 						/>
 					{/if}
-					<g clip-path={leg.bent ? `url(#${clip}-under-${leg.pawId})` : undefined}>
+					<g clip-path={leg.behind ? `url(#${clip}-under-${leg.pawId})` : undefined}>
 						<path
 							d={leg.outline}
 							fill="var(--fur)"

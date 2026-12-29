@@ -31,7 +31,8 @@ export function foreleg(chest: number, paw: Point, flank: Flank, extension = 1) 
 	const under = behind === 1 && extension === 1 ? bent.underside : undefined;
 	const outside = `L${line.slice(5, 8).join('L')}C${line.slice(8, 11).join(' ')}L${line[11]}`;
 	return {
-		bent: behind > 0,
+		// How far her head lies over the leg. At 0 the leg is in front of her cheek.
+		behind,
 		underside: under,
 		// What gets a line where the leg is not on her chest.
 		inked: under && outside.replace('L', 'M'),

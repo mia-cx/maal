@@ -79,3 +79,13 @@ it('as the paw comes home, the leg draws in until nothing of it sticks out of he
 	expect(sticksOut(0.5)).toBeLessThan(sticksOut(1));
 	expect(sticksOut(0)).toBeLessThan(0);
 });
+
+it('her head comes over a raised leg little by little as the paw moves sideways', () => {
+	const side = flank(6, 0, 0);
+	const steps = Array.from({ length: 131 }, (_, i) =>
+		foreleg(167, { x: 215, y: 40 + i * 0.5 }, side)
+	);
+	const cover = steps.map(({ behind }) => behind);
+	expect([cover[0], cover.at(-1)]).toEqual([0, 1]);
+	for (const [i, now] of cover.slice(1).entries()) expect(now - cover[i]!).toBeLessThan(0.1);
+});
