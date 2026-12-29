@@ -51,7 +51,7 @@ const connectPageHeaders = {
 };
 
 /** The headings and the text of every first screen. A font that comes later moves what is there. */
-const firstFonts = /\/(?:lexend-latin-700-normal|inter-latin-wght-normal)\.[^/]+\.woff2$/;
+const firstFonts = /\/(?:lexend-latin-[57]00-normal|inter-latin-wght-normal)\.[^/]+\.woff2$/;
 
 export const handle: Handle = async ({ event, resolve }) => {
 	// The routes read the Worker's environment here, and the tests give them their own.
