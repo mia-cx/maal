@@ -25,10 +25,6 @@ export const needsPlan = (plan: HouseholdPlan | null): boolean =>
 /** Where a household starts and manages its plan. Once it runs, someone goes back to `from`. */
 export const planHref = (from: PlanPlace): string => `${resolve('/subscribe')}?from=${from}`;
 
-/** What every way to the plan is called. */
-export const planLinkLabel = (plan: HouseholdPlan | null): string =>
-	plan?.canStart && plan.trialAvailable ? m.billing_start_trial() : m.billing_see_plans();
-
 /** Who to ask, for a member who can't start a plan. */
 export const whoCanStart = ({ managerName }: HouseholdPlan): string =>
 	managerName ? m.billing_who_can_start({ name: managerName }) : m.billing_manager_can_start();

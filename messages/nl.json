@@ -307,7 +307,7 @@
 	"billing_after_trial": "Daarna stopt het abonnement, tenzij je een betaalmethode hebt toegevoegd onder ‘{button}’.",
 	"billing_grace_through": "Extra tijd · tot en met {date}",
 	"billing_only_on_device": "{householdName} staat alleen op dit apparaat en kan dus geen abonnement hebben. Een nieuw huishouden kan dat wel, maar de maaltijden hier blijven op dit apparaat.",
-	"billing_see_plans": "Bekijk abonnementen",
+	"billing_see_plans": "Bekijk prijzen",
 	"billing_requires_plan": "Abonnement nodig",
 	"billing_manage_plan": "Abonnement beheren",
 	"sync_cloud_sync": "Cloudsynchronisatie",

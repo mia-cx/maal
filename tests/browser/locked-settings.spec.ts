@@ -116,7 +116,7 @@ test.each(names)('without a plan, %s is locked and leads to the plan page', asyn
 	const lock = page.getByRole('group', { name: label, exact: true });
 	await expect.element(lock.getByText('Requires a paid plan')).toBeVisible();
 	await expect
-		.element(lock.getByRole('link', { name: 'Start trial' }))
+		.element(lock.getByRole('link', { name: 'See plans' }))
 		.toHaveAttribute('href', expect.stringMatching(new RegExp(`/subscribe\\?from=${name}$`)));
 	expect(withinReach(control)).toHaveLength(0);
 });

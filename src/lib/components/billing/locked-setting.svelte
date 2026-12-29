@@ -6,7 +6,7 @@
 	import type { PlanPlace } from '$lib/domain/billing/plan-places.js';
 	import * as m from '$lib/paraglide/messages.js';
 
-	import { planHref, planLinkLabel, whoCanStart } from './plan-context.js';
+	import { planHref, whoCanStart } from './plan-context.js';
 
 	/**
 	 * Wraps the controls of something that needs a plan. Unlocked it adds nothing. Locked, the controls
@@ -70,11 +70,12 @@
 				{#if plan && asksSomeoneElse}
 					<p class={['text-pretty wrap-anywhere', small && 'pr-2']}>{whoCanStart(plan)}</p>
 				{:else}
+					<!-- It only opens the plan page, so it never promises to start a trial. -->
 					<Button
 						href={planHref(from)}
 						variant={small ? 'secondary' : 'default'}
 						size={small ? 'sm' : 'default'}
-						aria-describedby={id}>{planLinkLabel(plan)}</Button
+						aria-describedby={id}>{m.billing_see_plans()}</Button
 					>
 				{/if}
 			{/if}
