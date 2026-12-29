@@ -402,8 +402,16 @@ const glyphs: readonly (readonly [number, string])[] = [
 	[7 / 8, '⅞']
 ];
 
-const formatDecimal = (value: number, locale: string): string =>
-	new Intl.NumberFormat(locale, { maximumFractionDigits: 3, useGrouping: false }).format(value);
+/** Making one takes far longer than using it, and a grocery list shows hundreds of amounts. */
+const numberFormats = new Map<string, Intl.NumberFormat>();
+
+const formatDecimal = (value: number, locale: string): string => {
+	const known =
+		numberFormats.get(locale) ??
+		new Intl.NumberFormat(locale, { maximumFractionDigits: 3, useGrouping: false });
+	numberFormats.set(locale, known);
+	return known.format(value);
+};
 
 const formatFraction = (value: number, locale: string): string => {
 	const whole = Math.floor(value + 1e-6);

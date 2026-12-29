@@ -1,16 +1,11 @@
 <script lang="ts">
-	import { goto, invalidate } from '$app/navigation';
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { navigating, page } from '$app/state';
 	import { liveQuery } from 'dexie';
 	import { onMount, type Component, type Snippet } from 'svelte';
 
 	import { keyboardShortcut } from '$lib/actions/keyboard-shortcut.js';
-	import {
-		featurePreviewFlags,
-		featurePreviewsDependency,
-		readActiveFeatureFlags
-	} from '$lib/client/feature-previews.js';
 	import { readActiveHouseholdPlan, type HouseholdPlan } from '$lib/client/household-plan.js';
 	import { getBrowserDatabase } from '$lib/client/local/browser.js';
 	import type { MaalDatabase } from '$lib/client/local/database.js';
@@ -46,7 +41,6 @@
 	let settingsDialogError = $state<string | null>(null);
 	// `undefined` until the first check, so a locked profile's data never flashes on load.
 	let lockedProfile = $state<Profile | null | undefined>(undefined);
-	let featureFlags = $state<readonly string[]>([]);
 	// Read before the first paint, so nothing on a screen locks or unlocks after it shows.
 	let plan = $state.raw<HouseholdPlan | null>(null);
 	provideActivePlan(() => plan);
@@ -87,20 +81,11 @@
 		if (!database) return;
 		const opened = database;
 		const subscription = liveQuery(() =>
-			Promise.all([
-				readLockedActiveProfile(opened),
-				readActiveFeatureFlags(opened),
-				readActiveHouseholdPlan(opened)
-			])
+			Promise.all([readLockedActiveProfile(opened), readActiveHouseholdPlan(opened)])
 		).subscribe({
-			next: ([profile, flags, activePlan]) => {
+			next: ([profile, activePlan]) => {
 				lockedProfile = profile;
 				plan = activePlan;
-				const changed = Object.values(featurePreviewFlags).some(
-					(flag) => featureFlags.includes(flag) !== flags.includes(flag)
-				);
-				featureFlags = flags;
-				if (changed) void invalidate(featurePreviewsDependency);
 			},
 			error: () => {
 				error = m.billing_local_data_unavailable();
@@ -211,7 +196,7 @@
 					{/snippet}
 				</NoticeCard>
 			{/if}
-			<DashboardSidebar {database} {activeNav} {featureFlags} />
+			<DashboardSidebar {database} {activeNav} />
 			{#if sidebarOpen}
 				<button
 					type="button"

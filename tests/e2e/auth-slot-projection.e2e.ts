@@ -17,11 +17,7 @@ const resetDatabase = async () => {
 	});
 };
 
-const seedProfiles = async (options: {
-	includeBob: boolean;
-	aliceNeedsReauth: boolean;
-	bobFeatureFlags?: string[];
-}) => {
+const seedProfiles = async (options: { includeBob: boolean; aliceNeedsReauth: boolean }) => {
 	const databaseName = 'maal-v2:production';
 	const aliceSlot = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 	const bobSlot = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
@@ -83,7 +79,6 @@ const seedProfiles = async (options: {
 			profileId: bobProfile,
 			workosUserId: 'user_bob',
 			sessionState: 'authenticated',
-			featureFlags: options.bobFeatureFlags,
 			lastRefreshedAt: seededAt,
 			lastVerifiedAt: seededAt,
 			nextRetryAt: null,
@@ -112,12 +107,7 @@ const seedProfiles = async (options: {
 	database.close();
 };
 
-const prepareDatabase = async (
-	page: Page,
-	includeBob = false,
-	aliceNeedsReauth = false,
-	bobFeatureFlags?: string[]
-) => {
+const prepareDatabase = async (page: Page, includeBob = false, aliceNeedsReauth = false) => {
 	await page.goto('/');
 	await page.evaluate(resetDatabase);
 	await page.goto('/plan');
@@ -139,25 +129,24 @@ const prepareDatabase = async (
 	// Seed from a page without the app. A planner that is still open can open the seeded profile
 	// itself, and then reads its slot before the page under test does.
 	await page.goto('/robots.txt');
-	await page.evaluate(seedProfiles, { includeBob, aliceNeedsReauth, bobFeatureFlags });
+	await page.evaluate(seedProfiles, { includeBob, aliceNeedsReauth });
 };
 
-test('opens the original previews for the active flagged profile', async ({ page }) => {
+test('opens the pantry and the grocery list from the sidebar', async ({ page }) => {
 	await holdSlotReads(page);
-	await prepareDatabase(page, true, false, ['pantry', 'grocery-rollup']);
+	await prepareDatabase(page, true);
 	await page.goto('/plan');
 	const sidebar = page.getByTestId('app-sidebar');
-	for (const [path, label, message] of [
-		['/pantry', 'Pantry', 'The pantry isn’t ready yet'],
-		['/groceries', 'Grocery list', 'The grocery list isn’t ready yet']
-	]) {
-		const link = sidebar.getByRole('link', { name: label, exact: true });
-		await expect(link).toHaveAttribute('href', path);
-		await link.click();
+	for (const [path, label] of [
+		['/pantry', 'Pantry'],
+		['/groceries', 'Grocery list']
+	] as const) {
+		await sidebar.getByRole('link', { name: label, exact: true }).click();
 		await expect(page).toHaveURL(path);
-		await expect(page.getByRole('heading', { name: message })).toBeVisible();
+		await expect(page.getByRole('heading', { name: label, level: 1 })).toBeVisible();
 		await page.reload();
-		await expect(page.getByRole('heading', { name: message })).toBeVisible();
+		// Bob has no household yet, and both belong to one.
+		await expect(page.getByRole('heading', { name: 'Set up your household' })).toBeVisible();
 	}
 });
 

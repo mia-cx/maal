@@ -322,6 +322,11 @@ describe('what is at home', () => {
 		expect(amountsIn(row!.amounts, 'rice')).toBe('900 g');
 	});
 
+	test('names every meal that uses the food, also one that needs nothing bought', () => {
+		const [row] = groceryRows(input({ meals, pantry: [counted(450)] }));
+		expect(row?.meals.map(({ title }) => title)).toEqual(['Pilaf', 'Curry']);
+	});
+
 	const cases: readonly [name: string, fields: Partial<GroceryListInput>, expected: string[]][] = [
 		['no question when no day needs the food', { pantry: [atHome('rice')] }, []],
 		[

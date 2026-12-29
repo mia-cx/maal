@@ -17,7 +17,7 @@ future remote compute or integrations.
 
 V1 includes profiles, recipes, meals, households, custom invite codes, import/export, focused check-ins,
 uploaded pictures, the implemented taxonomy and preferences, billing, sync, MCP, and PWA behavior. It excludes
-groceries, pantry, anonymous profiles, passkeys, external grocery integrations, bring-your-own storage,
+anonymous profiles, passkeys, external grocery integrations, bring-your-own storage,
 alternate identity providers, prototype-data migration, and marketing work.
 
 Portable file import/export is free and local. Importing a recipe from a remote URL is an existing core Maal
@@ -540,6 +540,45 @@ unit in, because it also knows the household's names in review.
 Display resolution is `user > household > catalog default` and is derived at query time. Round-trip tests
 must prove Dexie -> mutation -> D1 -> Dexie preserves every catalog and preference field.
 
+### 5.6 Grocery list and pantry
+
+The grocery list is never stored. `groceryRows` (`src/lib/domain/groceries/list.ts`) works it out from the
+planned meals of the chosen days, every time, and is the only place with its rules. Three household records say
+what people did. Changing them takes `meals:write`, like the meals. None of them says who did it.
+
+- `GroceryMark`: `id`, `householdId`, `mealId`, nullable `foodId`, `label`, `kind`, `action`, nullable
+  `quantity`, `unitId`, `unitLabel`. What someone did with a food that one meal needs. `purchase` is `bought`.
+  `choice` is `home`, `list` or `removed`. Either can be `undone`. The amount is for the whole meal, in the base
+  unit of the recipe's unit.
+- `GroceryItem`: `id`, `householdId`, nullable `foodId`, `label`, nullable `quantity`, `unitId`, `boughtAt`.
+  Something a person added, until someone buys or removes it.
+- `PantryItem`: `id`, `householdId`, `foodId`, `status` (`have`, `low` or `out`), `place` (`pantry`, `fridge` or
+  `freezer`), nullable `quantity`, `unitId`, `countedAt`, `boughtAt`. One per household and food. `quantity`
+  and `countedAt` are both null or both set.
+
+**Two devices.** A mark's ID comes from its household, meal, food, unit and kind, so the same tick on two phones
+is one record, and never counts twice. A purchase and a choice are apart, so an answer never overwrites a tick.
+Taking a tick back stores `undone` instead of deleting it: a tombstone would refuse a tick that someone made
+offline hours ago (§8.5).
+
+**Bought food stays with its meal.** What is left to buy is what the meal needs minus what was bought for it, so
+moving or scaling the meal corrects the list. `mealId` has no foreign key: when the meal is deleted or skipped,
+the food shows as bought without a meal for 14 days. Earlier marks count for a merged food, and for an ingredient
+that got its food after someone ticked its words.
+
+**Adding up.** Amounts add up when they are in one family of units, or a food weight links them. Otherwise one
+line has both amounts. A range counts as its highest amount. Rounding up happens once, on screen.
+
+**What is at home.** A noted amount goes to the meals in the order of their dates, from today on, also to those
+before the chosen days. Meals eaten since `countedAt` have used what was not bought for them, and nobody has to
+check in: a meal counts as eaten once its day has passed. After 60 days an amount says nothing anymore. A food that
+is at home without a usable amount is a question, only for days that need it. The answer is a choice for each of
+those meals, so it is asked again only when a meal needs more. A choice no longer counts when the food at home
+changed after it: `home` after the food runs low or out, and `list` after someone noted an amount.
+
+**On the device.** The chosen days are in `uiState`, for each person and household. While the list is open every
+row keeps its place, whatever happens to it.
+
 ## 6. One shared Dexie database
 
 Database name: `maal-v2:<environment>`. `maal-v1` databases belong to pre-launch staging builds; the app never
@@ -561,6 +600,9 @@ exact list; an index is added together with the query that needs it.
 | `recipeVersions`       | `&id`; indexes `recipeId,recipe.imageUrl`. Immutable versions of local profiles' recipes and versions shared with a household (§5.2, §8.7).                                  |
 | `meals`                | Recipe-following meal or meal copy; indexes `householdId,[householdId+date],sourceRecipeId,deletedAt,imageUrl`.                                                              |
 | `mealCheckIns`         | Complete check-in; unique `[mealId+reporterUserId]`; index `mealId`.                                                                                                         |
+| `groceryMarks`         | `&id`; indexes `mealId,[householdId+updatedAt]` (§5.6).                                                                                                                      |
+| `groceryItems`         | `&id`; index `householdId`.                                                                                                                                                  |
+| `pantryItems`          | `&id`; unique `[householdId+foodId]`.                                                                                                                                        |
 | `pictures`             | `&id`; index `uploadUserId`. The file of an uploaded picture (§5.2) and whose upload to the server is still to come (§8.9).                                                  |
 | catalog, preferences   | One store for each catalog table and preference in §5.5.                                                                                                                     |
 | `foodNames`            | `&language`; the food names that ship with the app, one record per language. `foodAliases` holds only the names people add. `client/taxonomy/alias-names.ts` reads both.     |
@@ -613,6 +655,7 @@ D1 retains the prototype's normalized domain table families and every field/cons
   validated as a recipe and always read whole, so one JSON column holds it. Only its `imageUrl` is indexed,
   to find the versions that show an uploaded picture (§7.6);
 - `meal_check_ins`, with nullable `recipe_version_id`;
+- `grocery_marks`, `grocery_items`, and `pantry_items` (§5.6), without a foreign key to meals, foods, or units;
 - the catalog tables `foods`, `food_aliases`, `food_weights`, `units`, and `unit_aliases`, and the preference
   and display-override tables from §5.5.
 
@@ -826,7 +869,8 @@ one kind the same ID is rejected as `part_id_repeated`, because D1 can hold only
 
 - Routine live mutations resolve latest-wins by committed D1 sequence within their named conflict group.
 - Some records have a unique key besides their ID: a check-in its meal and reporter, an appliance its
-  household and kind, a preference its owner, food or unit, and locale. Two devices that make one while apart
+  household and kind, a food at home its household and food, a preference its owner, food or unit, and locale.
+  Two devices that make one while apart
   give it two IDs. The first ID in D1 stays. The server merges the other into it once, with the event times of
   both: the later one wins, also against a deletion, whatever the staleness threshold says. The receipt names
   the stored ID in `storedEntityId`, and an older record is rejected as `historical_loser`. The sync
@@ -1068,6 +1112,7 @@ V1 portable archives are unencrypted ZIP files with:
 - `taxonomy.json` containing the visible catalog rows in review (rows in production ship with the app), and
   `preferences.json`;
 - `recipe-versions.json` holding the versions of the exported recipes;
+- `groceries.json` holding the grocery marks and items and the food at home, when there are any (§5.6);
 - `deleted-recipes.json` and `detached-households.json` when visible;
 - `picture-<id>.webp` or `.jpg` for each uploaded picture the archived records show.
 

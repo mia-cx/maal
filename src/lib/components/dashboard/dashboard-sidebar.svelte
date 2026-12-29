@@ -10,7 +10,6 @@
 	import ShoppingCartIcon from '@lucide/svelte/icons/shopping-cart';
 	import SoupIcon from '@lucide/svelte/icons/soup';
 
-	import { featurePreviewFlags } from '$lib/client/feature-previews.js';
 	import type { MaalDatabase } from '$lib/client/local/database.js';
 	import ProfileSwitcher from '$lib/components/profile-switcher.svelte';
 	import TeamSwitcher from '$lib/components/team-switcher.svelte';
@@ -20,12 +19,10 @@
 
 	let {
 		database,
-		activeNav = 'meal-plan',
-		featureFlags = []
+		activeNav = 'meal-plan'
 	}: {
 		database: MaalDatabase;
 		activeNav?: DashboardNavItem;
-		featureFlags?: readonly string[];
 	} = $props();
 
 	const sidebar = Sidebar.useSidebar();
@@ -50,21 +47,12 @@
 	const links = [
 		{ href: '/plan', label: m.app_meal_plan, nav: 'meal-plan', icon: CalendarDaysIcon },
 		{ href: '/menu', label: m.app_my_menu, nav: 'my-menu', icon: ListIcon },
-		{
-			href: '/pantry',
-			label: m.app_pantry,
-			nav: 'pantry',
-			icon: SoupIcon,
-			flag: featurePreviewFlags.pantry,
-			unavailable: m.app_pantry_preview_unavailable
-		},
+		{ href: '/pantry', label: m.app_pantry, nav: 'pantry', icon: SoupIcon },
 		{
 			href: '/groceries',
 			label: m.app_grocery_rollup,
 			nav: 'grocery-rollup',
-			icon: ShoppingCartIcon,
-			flag: featurePreviewFlags.groceryRollup,
-			unavailable: m.app_grocery_rollup_preview_unavailable
+			icon: ShoppingCartIcon
 		},
 		{ href: '/household', label: m.app_household, nav: 'household', icon: HomeIcon }
 	] as const;
@@ -97,21 +85,15 @@
 			<Sidebar.GroupContent>
 				<Sidebar.Menu class="gap-1">
 					{#each links as link (link.href)}
-						{@const unavailable = 'flag' in link && !featureFlags.includes(link.flag)}
 						<Sidebar.MenuItem>
 							<Sidebar.MenuButton
 								isActive={activeNav === link.nav}
-								aria-disabled={unavailable || undefined}
-								aria-label={unavailable ? undefined : link.label()}
-								tooltipContent={unavailable ? link.unavailable() : link.label()}
-								class={[menuButtonClass, unavailable && 'text-muted-foreground']}
+								aria-label={link.label()}
+								tooltipContent={link.label()}
+								class={menuButtonClass}
 							>
 								{#snippet child({ props })}
-									{#if unavailable}
-										<span {...props}><link.icon /><span>{link.label()}</span></span>
-									{:else}
-										<a href={link.href} {...props}><link.icon /><span>{link.label()}</span></a>
-									{/if}
+									<a href={link.href} {...props}><link.icon /><span>{link.label()}</span></a>
 								{/snippet}
 							</Sidebar.MenuButton>
 						</Sidebar.MenuItem>

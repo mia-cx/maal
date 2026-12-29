@@ -50,6 +50,8 @@ There are two corners. `rounded-control` is half a control's height, so a one-li
 - `FloatingBar` holds a few buttons about the ticked recipes, or Undo after archiving. What can be undone happens at once and offers Undo. A dialog asks first only when something would be lost for good.
 - `NoticeStrip` says something about the screen, in the screen. `NoticeCard` says something about the app, in the corner.
 - A menu or a panel in place comes before another dialog. A dialog keeps its size while its content changes, and a tall one fills a phone.
+- The grocery list and pantry are rows with a line between them. What someone adds goes in a field at the bottom, in reach of a thumb.
+- A row on the grocery list keeps its place and height while the list is open, also after a tick or an answer. The parts of the page are sorted again the next time.
 - A row someone can only read is text (`SettingsFacts`), not a disabled field.
 - Nothing explains what the screen already shows.
 

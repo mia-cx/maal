@@ -441,7 +441,8 @@ const rowOf = (key: string, facts: FoodFacts, input: GroceryListInput): GroceryR
 		asksToBuy ||
 		planned.some(({ isInRange, choice, done }) => isInRange && choice === 'list' && !done);
 
-	const used: GroceryAmount[] = [];
+	/** What each meal takes of a noted amount at home. */
+	const used: { readonly mealId: string; readonly amount: GroceryAmount }[] = [];
 	const settle = (need: (typeof planned)[number]): Pick<GroceryNeed, 'status' | 'toBuy'> => {
 		const { needed, unbought, done, choice } = need;
 		if (done) return { status: 'bought', toBuy: 0 };
@@ -453,7 +454,12 @@ const rowOf = (key: string, facts: FoodFacts, input: GroceryListInput): GroceryR
 			home.some((amount) => inUnitOf(amount, needed, foodId, measures) !== null);
 		// What an earlier meal uses is not there for a later one, also before the chosen days.
 		const missing = isKnown ? takeFrom(home, unbought, needed, foodId, measures) : unbought;
-		if (isKnown && need.isInRange) used.push({ ...needed, quantity: unbought - missing });
+		if (isKnown && need.isInRange && missing < unbought) {
+			used.push({
+				mealId: need.meal.id,
+				amount: { ...needed, quantity: unbought - missing }
+			});
+		}
 		if (choice === 'home' && need.covered >= unbought - NOTHING)
 			return { status: 'home', toBuy: 0 };
 		if (pantry === null && isTapWater(need.label)) return { status: 'home', toBuy: 0 };
@@ -486,11 +492,15 @@ const rowOf = (key: string, facts: FoodFacts, input: GroceryListInput): GroceryR
 						: null;
 	if (status === null) return null;
 
-	/** What someone who says "yes" has at home covers the days that were answered before too. */
-	const about = needs.filter((need) =>
-		status === 'question'
-			? need.status === 'question' || need.status === 'home'
-			: need.status === status
+	/**
+	 * What someone who says "yes" has at home covers the days that were answered before too. And beside
+	 * "300 g at home" stand all the meals that use it.
+	 */
+	const usesHome = ({ id }: PlannedMeal) => used.some(({ mealId }) => mealId === id);
+	const about = needs.filter(
+		({ status: own, meal }) =>
+			own === status ||
+			(own === 'home' && (status === 'question' || (status === 'list' && usesHome(meal))))
 	);
 	const neededIn = (read: (need: GroceryNeed) => number): GroceryAmount[] =>
 		about.flatMap((need) =>
@@ -521,7 +531,14 @@ const rowOf = (key: string, facts: FoodFacts, input: GroceryListInput): GroceryR
 		label: facts.needs[0]?.label ?? facts.items[0]?.label ?? '',
 		status,
 		amounts: addAmounts(amounts, foodId, measures),
-		atHome: status === 'list' ? addAmounts(used, foodId, measures) : [],
+		atHome:
+			status === 'list'
+				? addAmounts(
+						used.map(({ amount }) => amount),
+						foodId,
+						measures
+					)
+				: [],
 		meals: [...meals.values()],
 		needs: needs.map(({ meal, status, needed, bought, toBuy, unbought }) => ({
 			mealId: meal.id,
