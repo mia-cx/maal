@@ -1,3 +1,4 @@
+import { showsInHousehold } from '$lib/client/local/catalog-usage.js';
 import type { MaalDatabase } from '$lib/client/local/database.js';
 import {
 	DURATION_FAMILY,
@@ -111,11 +112,41 @@ const namesOf = <T extends UnitAlias | FoodAlias>(
 	const inLanguage = bestByKey(spoken, ({ id }) => id, ranks);
 	const inAny = bestByKey(names, ({ id }) => id, ranks);
 	const all = Map.groupBy(spoken, ({ id }) => id);
+	const best = (id: string) => inLanguage.get(id) ?? inAny.get(id);
 	return {
-		label: (id: string) => (inLanguage.get(id) ?? inAny.get(id))?.alias ?? labelFromId(id),
+		best,
+		ids: () => new Set(names.map(({ id }) => id)),
+		label: (id: string) => best(id)?.alias ?? labelFromId(id),
 		keywords: (id: string) =>
 			(all.get(id) ?? []).flatMap(({ alias, pluralAlias }) => [alias, pluralAlias ?? alias])
 	};
+};
+
+/** What a household calls a food: "onion", and "onions" for more of them. */
+export interface FoodName {
+	readonly one: string;
+	readonly other: string;
+}
+
+/**
+ * The household's name for every food, by ID. It also names foods whose submitter has left, because
+ * the household's own records can still use them.
+ */
+export const readFoodNames = async (
+	database: MaalDatabase,
+	{ householdId, locale }: Pick<HouseholdReader, 'householdId' | 'locale'>
+): Promise<Record<string, FoodName>> => {
+	const ranks = localeRank(locale);
+	const aliases = (await readFoodAliases(database, ranks.keys()))
+		.filter(showsInHousehold(householdId))
+		.filter(({ deletedAt }) => deletedAt === null);
+	const names = namesOf(aliases, ({ foodId }) => foodId, ranks);
+	return Object.fromEntries(
+		[...names.ids()].map((id) => {
+			const { alias, pluralAlias } = names.best(id)!;
+			return [id, { one: alias, other: pluralAlias ?? alias }];
+		})
+	);
 };
 
 const byLabel = (left: TaxonomyOption, right: TaxonomyOption) =>

@@ -5,6 +5,7 @@ import {
 	CURRENT_PROTOCOL_VERSION,
 	CURRENT_SCHEMA_VERSION
 } from '$lib/domain/contracts/versions.js';
+import { GROCERY_ENTITY_KINDS } from '$lib/domain/groceries/schema.js';
 import { CATALOG_ENTITY_KINDS } from '$lib/domain/taxonomy/schema.js';
 
 import { MAX_MANIFEST_ENTRIES, MutationReceiptSchema } from './contracts.js';
@@ -15,6 +16,7 @@ export const HOUSEHOLD_SYNC_ENTITY_KINDS = [
 	...CATALOG_ENTITY_KINDS,
 	'meal',
 	'meal_check_in',
+	...GROCERY_ENTITY_KINDS,
 	'householdAppliance',
 	'householdFoodDisplayPreference',
 	'householdUnitDisplayPreference'

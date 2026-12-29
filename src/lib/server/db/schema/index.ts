@@ -1,4 +1,5 @@
 export * from './enums.js';
+export * from './groceries.js';
 export * from './identity.js';
 export * from './meals.js';
 export * from './pictures.js';

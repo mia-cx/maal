@@ -85,6 +85,13 @@
       "when": 1798389873743,
       "tag": "0011_mcp_client_owner",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1798571285665,
+      "tag": "0012_grocery_list",
+      "breakpoints": true
     }
   ]
 }

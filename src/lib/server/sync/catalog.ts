@@ -273,10 +273,21 @@ const readCatalog = async (
 		)
 	).flat();
 
-/** What the meals of household `?1` use, and the recipes and preferences of the reader, `?2`. */
+/** The grocery list and what is at home (spec §5.6). Each of these can name a food and a unit. */
+const GROCERY_TABLES = ['grocery_marks', 'grocery_items', 'pantry_items'] as const;
+
+/**
+ * What the meals, grocery list and pantry of household `?1` use, and the recipes and preferences of
+ * the reader, `?2`. D1 takes at most five terms in one compound SELECT, so the household's are nested.
+ */
 const used = (column: 'food_id' | 'unit_id', key: 'foodId' | 'unitId'): string =>
-	`SELECT i.${column} FROM meal_ingredients i JOIN meals m ON m.id = i.meal_id
-	  WHERE m.household_id = ?1 AND i.${column} IS NOT NULL
+	`SELECT ${column} FROM (
+	  SELECT i.${column} FROM meal_ingredients i JOIN meals m ON m.id = i.meal_id
+	   WHERE m.household_id = ?1 AND i.${column} IS NOT NULL
+	  ${GROCERY_TABLES.map(
+			(table) => `UNION SELECT ${column} FROM ${table}
+	   WHERE household_id = ?1 AND ${column} IS NOT NULL AND deleted_at IS NULL`
+		).join('\n	  ')})
 	 UNION SELECT i.${column} FROM recipe_ingredients i JOIN recipes r ON r.id = i.recipe_id
 	  WHERE r.owner_user_id = ?2 AND i.${column} IS NOT NULL
 	 UNION SELECT field.atom FROM recipe_versions v, json_tree(v.recipe) field
@@ -368,6 +379,7 @@ const stillUsed: Record<CatalogEntityKind, readonly string[]> = {
 		namedIn('user_food_preferences', 'food_id'),
 		namedIn('user_food_display_overrides', 'food_id'),
 		namedIn('household_food_display_overrides', 'food_id', REMAINING_HOUSEHOLD),
+		...GROCERY_TABLES.map((table) => namedIn(table, 'food_id', REMAINING_HOUSEHOLD)),
 		namedIn('food_aliases', 'food_id', SOMEONE_ELSE),
 		namedIn('food_weights', 'food_id', SOMEONE_ELSE)
 	],
@@ -385,6 +397,7 @@ const stillUsed: Record<CatalogEntityKind, readonly string[]> = {
 				namedIn(`${owner}_${part}`, 'unit_id')
 			)
 		),
+		...GROCERY_TABLES.map((table) => namedIn(table, 'unit_id', REMAINING_HOUSEHOLD)),
 		namedIn('units', 'base_unit_id', 'n.id <> shared.id'),
 		namedIn('foods', 'default_measure_unit_id'),
 		namedIn('food_aliases', 'default_measure_unit_id'),

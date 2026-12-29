@@ -2,6 +2,12 @@ import { Schema } from 'effect';
 
 import { UtcInstantSchema } from '$lib/domain/contracts/primitives.js';
 import {
+	GROCERY_STORES,
+	GroceryItemSchema,
+	GroceryMarkSchema,
+	PantryItemSchema
+} from '$lib/domain/groceries/schema.js';
+import {
 	HouseholdApplianceSchema,
 	HouseholdSchema,
 	MembershipSchema
@@ -41,6 +47,7 @@ import {
 import {
 	clearUnknownPair,
 	knownFoodDisplay,
+	knownGroceries,
 	knownUnitDisplay,
 	unlinkUnknownRows
 } from './catalog-usage.js';
@@ -64,6 +71,9 @@ const recoveryDecoders = {
 	recipeVersions: RecipeVersionSchema,
 	meals: StoredMealSchema,
 	mealCheckIns: MealCheckInSchema,
+	groceryMarks: GroceryMarkSchema,
+	groceryItems: GroceryItemSchema,
+	pantryItems: PantryItemSchema,
 	pictures: Schema.Struct({
 		id: Schema.String,
 		blob: Schema.instanceOf(Blob),
@@ -212,6 +222,7 @@ const closeRecoverySource = async (
 	for (const store of ['userUnitDisplayPreferences', 'householdUnitDisplayPreferences'] as const) {
 		repairStore(store, (row) => knownUnitDisplay(row, isKnown));
 	}
+	for (const store of GROCERY_STORES) repairStore(store, (row) => knownGroceries(row, isKnown));
 	closed.recipes = closed.recipes.filter(isRecipeAggregate);
 	repairStore('recipes', (row) => {
 		const next = unlinkUnknownRows(row, isKnown);

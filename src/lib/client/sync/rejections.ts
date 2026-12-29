@@ -30,6 +30,9 @@ const ENTITY_NOUNS: Readonly<Record<string, () => string>> = {
 	meal: m.sync_a_meal,
 	meal_check_in: m.sync_a_check_in,
 	household: m.sync_household_settings,
+	groceryMark: m.sync_grocery_list,
+	groceryItem: m.sync_grocery_list,
+	pantryItem: m.sync_pantry,
 	householdAppliance: m.sync_household_appliances,
 	...Object.fromEntries(CATALOG_ENTITY_KINDS.map((kind) => [kind, m.sync_a_food_or_unit]))
 };

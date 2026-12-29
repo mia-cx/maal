@@ -4,6 +4,7 @@ import { uuidv7 } from 'uuidv7';
 import {
 	catalogIdsInUse,
 	knownFoodDisplay,
+	knownGroceries,
 	knownUnitDisplay,
 	unlinkUnknownRows
 } from '$lib/client/local/catalog-usage.js';
@@ -22,6 +23,11 @@ import { readStoredRecipeVersions } from '$lib/client/recipes/versions.js';
 import { requestLocalSync, type SyncRequestedScope } from '$lib/client/sync/requests.js';
 import { derivedId } from '$lib/domain/contracts/derived-id.js';
 import { PortableArchiveError } from '$lib/domain/contracts/errors.js';
+import {
+	GROCERY_STORES,
+	type GroceryItem,
+	type GroceryStore
+} from '$lib/domain/groceries/schema.js';
 import {
 	hasCachedPermission,
 	householdWritePermission
@@ -431,6 +437,14 @@ interface PlannerState {
 	readonly pause: ReturnType<typeof pauseInParts>;
 }
 
+const archivedGroceries = ({
+	groceries
+}: PortableArchive): Readonly<Record<GroceryStore, readonly object[]>> => ({
+	groceryMarks: groceries?.marks ?? [],
+	groceryItems: groceries?.items ?? [],
+	pantryItems: groceries?.pantry ?? []
+});
+
 /** Reads them together: one by one takes seconds for years of meals. */
 const readLocalMatches = async (
 	database: MaalDatabase,
@@ -444,6 +458,7 @@ const readLocalMatches = async (
 		recipeVersions: archive.recipeVersions?.versions ?? [],
 		meals: archive.meals.meals,
 		mealCheckIns: archive.checkIns.checkIns,
+		...archivedGroceries(archive),
 		userFoodPreferences: archive.preferences.userFoodPreferences,
 		userFoodDisplayPreferences: archive.preferences.userFoodDisplayPreferences,
 		householdFoodDisplayPreferences,
@@ -504,7 +519,7 @@ const recordLabel = (
 	row: Record<string, unknown>,
 	names: PlannerState['names']
 ): string => {
-	const own = row.title ?? row.name ?? row.alias ?? row.appliance;
+	const own = row.title ?? row.name ?? row.alias ?? row.appliance ?? row.label;
 	if (typeof own === 'string') {
 		return store === 'meals' && typeof row.date === 'string' ? `${own} · ${row.date}` : own;
 	}
@@ -658,7 +673,8 @@ const planCatalogRows = async (
 			archive.deletedRecipes,
 			archive.recipeVersions,
 			archive.meals,
-			archive.preferences
+			archive.preferences,
+			archive.groceries
 		],
 		CATALOG_STORES.flatMap((store) => archive.taxonomy[store] as readonly CatalogRow[])
 	);
@@ -887,6 +903,11 @@ const validatePlannedReferences = async (
 	for (const store of ['userUnitDisplayPreferences', 'householdUnitDisplayPreferences'] as const) {
 		repair(store, (row: UserUnitDisplayPreference) => knownUnitDisplay(row, isPossible));
 	}
+	for (const store of GROCERY_STORES) {
+		repair(store, (row: Pick<GroceryItem, 'foodId' | 'unitId' | 'quantity' | 'label'>) =>
+			knownGroceries(row, isPossible)
+		);
+	}
 	const requireReference = (
 		value: unknown,
 		available: ReadonlySet<string>,
@@ -939,6 +960,14 @@ const validatePlannedReferences = async (
 	for (const row of state.writes.get('mealCheckIns') ?? []) {
 		requireReference(row.mealId, mealIds, 'check-in meal');
 		requireReference(row.recipeVersionId, versionIds, 'pinned recipe version');
+	}
+	// A mark outlives its meal, so its meal is not required.
+	for (const store of GROCERY_STORES) {
+		for (const row of state.writes.get(store) ?? []) {
+			requireReference(row.householdId, householdIds, 'grocery household');
+			requireReference(row.foodId, foodIds, 'grocery food');
+			requireReference(row.unitId, unitIds, 'grocery unit');
+		}
 	}
 	for (const row of state.writes.get('userFoodPreferences') ?? []) {
 		// A food whose household is gone is known by the name the preference carries.
@@ -1338,6 +1367,31 @@ export const planPortableImport = async (
 		const decision = await resolveCandidate(database, state, 'mealCheckIns', candidate, true);
 		candidate.id = decision.id;
 		if (decision.action === 'write') addWrite(state, 'mealCheckIns', candidate);
+	}
+
+	const groceries = archivedGroceries(archive);
+	for (const store of GROCERY_STORES) {
+		for (const archived of groceries[store]) {
+			const original = copyRecord(archived);
+			const householdId = mapId(householdIds, original.householdId);
+			const mealId = mapId(mealIds, original.mealId);
+			const isSame = householdId === original.householdId && mealId === original.mealId;
+			const id = isSame ? text(original.id) : uuidv7();
+			const withCatalog = (catalogIds: ReadonlyMap<string, string>) => ({
+				...original,
+				id,
+				householdId,
+				...(store === 'groceryMarks' ? { mealId } : {}),
+				foodId: mapId(catalogIds, original.foodId),
+				unitId: mapId(catalogIds, original.unitId)
+			});
+			const candidate: Record<string, unknown> = withCatalog(taxonomyIds);
+			const decision = await resolveCandidate(database, state, store, candidate, false, () =>
+				withCatalog(new Map())
+			);
+			candidate.id = decision.id;
+			if (decision.action === 'write') addWrite(state, store, candidate);
+		}
 	}
 
 	for (const store of preferenceStores) {

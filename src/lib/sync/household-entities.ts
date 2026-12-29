@@ -2,6 +2,11 @@ import { Schema } from 'effect';
 
 import type { AggregateStoreName } from '$lib/client/local/commands.js';
 import { LocalDecodeError } from '$lib/domain/contracts/errors.js';
+import {
+	GroceryItemSchema,
+	GroceryMarkSchema,
+	PantryItemSchema
+} from '$lib/domain/groceries/schema.js';
 import { HouseholdApplianceSchema, HouseholdSchema } from '$lib/domain/household/contracts.js';
 import {
 	MEAL_CONFLICT_GROUPS,
@@ -41,6 +46,15 @@ export const HOUSEHOLD_SYNC_ENTITY_DESCRIPTORS = {
 		schema: MealCheckInSchema,
 		conflictGroups: ['response'],
 		uniqueKey: ['mealId', 'reporterUserId']
+	},
+	// Its ID comes from what it is about, so every device already gives it the same one.
+	groceryMark: { store: 'groceryMarks', schema: GroceryMarkSchema, conflictGroups: ['row'] },
+	groceryItem: { store: 'groceryItems', schema: GroceryItemSchema, conflictGroups: ['row'] },
+	pantryItem: {
+		store: 'pantryItems',
+		schema: PantryItemSchema,
+		conflictGroups: ['row'],
+		uniqueKey: ['householdId', 'foodId']
 	},
 	householdAppliance: {
 		store: 'householdAppliances',

@@ -2,6 +2,7 @@ import Dexie, { type Table } from 'dexie';
 import { uuidv7 } from 'uuidv7';
 
 import { LocalMigrationError } from '$lib/domain/contracts/errors.js';
+import type { GroceryItem, GroceryMark, PantryItem } from '$lib/domain/groceries/schema.js';
 import {
 	seedAliasPrefix,
 	type ShippedFoodNames,
@@ -48,9 +49,11 @@ import { getMaalDatabaseName } from './database-name.js';
 /**
  * Version 2 adds uploaded pictures and the indexes that find the records using them. Version 3 adds
  * `foodNames` and `unitNames`, for the shipped names that were rows in `foodAliases` and
- * `unitAliases` before.
+ * `unitAliases` before. Version 4 adds the grocery list and what is at home.
  */
-export const CURRENT_DATABASE_VERSION = 3 as const;
+export const CURRENT_DATABASE_VERSION = 4 as const;
+/** A device from before this version has its food and unit names in their old stores. */
+const NAMES_MOVED_IN_VERSION = 3;
 
 /**
  * Every index here serves a query or a uniqueness rule. Add one together with the query that needs
@@ -69,6 +72,9 @@ export const DATABASE_STORES = {
 	meals: '&id,householdId,[householdId+date],sourceRecipeId,deletedAt,imageUrl',
 	pictures: '&id,uploadUserId',
 	mealCheckIns: '&id,&[mealId+reporterUserId],mealId',
+	groceryMarks: '&id,mealId,[householdId+updatedAt]',
+	groceryItems: '&id,householdId',
+	pantryItems: '&id,&[householdId+foodId]',
 	units: '&id,submittedByUserId',
 	// `unitAliases` and `foodAliases` hold only the names people add. Read them with
 	// `client/taxonomy/alias-names.ts`, together with the shipped ones.
@@ -112,6 +118,9 @@ export class MaalDatabase extends Dexie {
 	recipeVersions!: Table<LocalAggregateRecord, string>;
 	meals!: Table<LocalAggregateRecord, string>;
 	mealCheckIns!: Table<LocalAggregateRecord, string>;
+	groceryMarks!: Table<GroceryMark, string>;
+	groceryItems!: Table<GroceryItem, string>;
+	pantryItems!: Table<PantryItem, string>;
 	pictures!: Table<PictureRecord, string>;
 	foods!: Table<Food, string>;
 	foodAliases!: Table<FoodAlias, string>;
@@ -142,13 +151,14 @@ export class MaalDatabase extends Dexie {
 			.stores(DATABASE_STORES)
 			.upgrade(async (transaction) => {
 				const meta = transaction.table<MetaRecord, string>('meta');
+				const previousVersion = Number((await meta.get('databaseVersion'))?.value ?? 0);
 				await meta.put({
 					key: 'databaseVersion',
 					value: CURRENT_DATABASE_VERSION,
 					updatedAt: nowUtc()
 				});
 				// Installs the catalog again, in the background, which moves the food names to their new store.
-				await meta.delete('taxonomySeedVersion');
+				if (previousVersion < NAMES_MOVED_IN_VERSION) await meta.delete('taxonomySeedVersion');
 			});
 
 		this.on('populate', (transaction) => {

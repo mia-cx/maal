@@ -68,6 +68,9 @@ const HOUSEHOLD_PURGE_STATEMENTS = [
 	)`,
 	...[
 		'meals',
+		'grocery_marks',
+		'grocery_items',
+		'pantry_items',
 		'household_appliances',
 		'household_invites',
 		'household_membership_mutation_locks',
