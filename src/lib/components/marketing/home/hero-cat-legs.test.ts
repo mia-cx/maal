@@ -18,3 +18,44 @@ it.each([
 	expect(nearX).toBeCloseTo(side.x);
 	expect(nearY).toBeCloseTo(table);
 });
+
+it('a leg stays thick on its way from straight up to sideways', () => {
+	const side = flank(6, 0, 0);
+	const widths = Array.from({ length: 13 }, (_, step) => {
+		const angle = (step * Math.PI) / 24;
+		const paw = { x: 170 + 75 * Math.sin(angle), y: 105 - 75 * Math.cos(angle) };
+		const { outline } = foreleg(167, paw, side);
+		// Every corner and curve of the outline as short straight pieces.
+		const line: number[][] = [];
+		for (const [, command, numbers] of outline.matchAll(/([MLC])([^MLCZ]+)/g)) {
+			const points = numbers!
+				.match(/-?[\d.]+ -?[\d.]+/g)!
+				.map((pair) => pair.split(' ').map(Number));
+			if (command !== 'C') line.push(points[0]!);
+			else {
+				const curve = [line.at(-1)!, ...points];
+				for (let t = 0.05; t < 1.01; t += 0.05) {
+					const share = [(1 - t) ** 3, 3 * t * (1 - t) ** 2, 3 * t * t * (1 - t), t ** 3];
+					line.push(
+						[0, 1].map((axis) => curve.reduce((sum, p, i) => sum + p[axis]! * share[i]!, 0))
+					);
+				}
+			}
+		}
+		// Where a cut across the leg, 28 units before the paw, meets the outline.
+		const [along, across] = [
+			[Math.sin(angle), -Math.cos(angle)],
+			[Math.cos(angle), Math.sin(angle)]
+		] as const;
+		const seen = line.map(([x, y]) => [
+			(x! - paw.x) * along[0] + (y! - paw.y) * along[1] + 28,
+			(x! - paw.x) * across[0] + (y! - paw.y) * across[1]
+		]);
+		const cuts = seen.flatMap(([u, v], i) => {
+			const [nextU, nextV] = seen[(i + 1) % seen.length]!;
+			return u! < 0 === nextU! < 0 ? [] : [v! + ((nextV! - v!) * u!) / (u! - nextU!)];
+		});
+		return Math.max(...cuts) - Math.min(...cuts);
+	});
+	expect(Math.min(...widths)).toBeGreaterThan(20);
+});
