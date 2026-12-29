@@ -2,46 +2,93 @@ import { table } from './hero-cat-motion';
 
 type Point = { x: number; y: number };
 type Flank = ReturnType<typeof flank>;
+type Side = Record<'top' | 'bendTop' | 'handleTop' | 'handleEnd' | 'bendEnd' | 'end', Point>;
 
 export const fraction = (value: number) => Math.max(0, Math.min(1, value));
 
 /**
- * The right foreleg from her chest to the paw, in the 240 × 140 drawing. Below the jaw it comes out
- * from under her head with a bent elbow. In the air it grows out of her chest, in front of her face.
+ * The right foreleg from her body to the paw, in the 240 × 140 drawing. Low or sideways it comes from
+ * under her head with a bent elbow. Going up it stands before her cheek. In between, one shape turns
+ * into the other, so a paw that sways never makes the leg jump.
+ *
+ * `extension` goes to 0 as the paw comes home. The leg then lies within her body, so nothing is left
+ * to vanish when it is no longer drawn.
  */
-export function foreleg(chest: number, paw: Point, flank: Flank) {
-	const folded = paw.y > 90 && chest - paw.x > 12;
-	return folded || paw.y > table - 16 ? bentLeg(chest, paw, flank) : raisedLeg(chest, paw);
+export function foreleg(chest: number, paw: Point, flank: Flank, extension = 1) {
+	const sideways = fraction(1.4 - ((table - 6 - paw.y) / Math.max(1, paw.x - flank.x + 14)) * 1.2);
+	const low = fraction((paw.y - table + 26) / 10);
+	const folded = fraction((paw.y - 84) / 8) * fraction((chest - paw.x - 6) / 8);
+	const beside = paw.x > flank.x - 14 && sideways > 0;
+	const behind = Math.max(beside ? sideways : 0, low, folded);
+	const [up, bent] = [raisedLeg(chest, paw, flank), bentLeg(chest, paw, flank)];
+	// Beside her, the outside of a raised leg is the underside of one that reaches out.
+	const from = beside ? up.points.toReversed() : up.points;
+	const line = from.map((point, i) => {
+		const reached = between(point, bent.points[i]!, behind);
+		const tucked = { x: Math.min(reached.x, flank.x - 10), y: Math.min(reached.y, table - 3) };
+		return write(between(tucked, reached, extension));
+	});
+	const under = behind === 1 && extension === 1 ? bent.underside : undefined;
+	const outside = `L${line.slice(5, 8).join('L')}C${line.slice(8, 11).join(' ')}L${line[11]}`;
+	return {
+		// How far her head lies over the leg. At 0 the leg is in front of her cheek.
+		behind,
+		underside: under,
+		// What gets a line where the leg is not on her chest.
+		inked: under && outside.replace('L', 'M'),
+		trace: up.trace + (bent.trace - up.trace) * behind,
+		stripes: behind === 1 ? bent.stripes : !behind && up.stripes,
+		outline: `M${write(paw)}L${line.slice(0, 2).join('L')}C${line.slice(2, 5).join(' ')}${outside}Z`
+	};
 }
 
-function raisedLeg(chest: number, { x, y }: Point) {
-	// The paw covers the shoulder for the first half paw-width of an inward reach.
-	const fold = fraction((chest - x - 10) / 20) * fraction((y - 60) / 24);
-	const shoulderX = chest + 6 * fold - 3 * fraction((table - y - 10) / 30);
-	const shoulderY = Math.max(table - 19, y - 9);
-	const length = Math.hypot(x - shoulderX, y - shoulderY);
-	const direction = Math.atan2(y - shoulderY, x - shoulderX);
-	const across = Math.cos(direction);
-	const down = Math.sin(direction);
-	const size = Math.min(1, length / 28);
-	const elbow = 16 * size;
-	const wrist = 13 * size;
-	// Both sides follow the same bend so a turn of the wrist can't pinch the arm.
-	const bend = size * (8 * Math.min(0, down) + 4 * Math.max(0, across));
-	const point = (along: number, offset: number) =>
-		`${shoulderX + along * across + offset * down} ${shoulderY + along * down - offset * across}`;
-	const forearm = length * 0.6;
-	const turn = `translate(${shoulderX} ${shoulderY}) rotate(${(direction * 180) / Math.PI})`;
+function raisedLeg(chest: number, paw: Point, flank: Flank) {
+	const root = { x: flank.x - 14, y: table - 6 };
+	const length = Math.hypot(paw.x - root.x, paw.y - root.y);
+	/** The way to the right of a line, seen from her chest. Her elbow points there. */
+	const right = (from: Point, to: Point) => {
+		const size = Math.hypot(to.x - from.x, to.y - from.y) || 1;
+		return { x: (from.y - to.y) / size, y: (to.x - from.x) / size };
+	};
+	const move = (from: Point, way: Point, by: number) => ({
+		x: from.x + way.x * by,
+		y: from.y + way.y * by
+	});
+	// The closer the paw, the more her elbow folds. It never straightens into a tube.
+	const bend = 5 + 9 * fraction((56 - length) / 30);
+	const elbow = move(between(root, paw, 0.5), right(root, paw), bend);
+	elbow.y = Math.min(elbow.y, table - 10);
+	const wrist = right(elbow, paw);
+	const [outerWrist, innerWrist] = [move(paw, wrist, 13), move(paw, wrist, -13)];
+	const outerElbow = move(elbow, right(root, paw), 15);
+	const innerElbow = move(elbow, right(root, paw), -13);
+	// Her side runs up into the outside of the leg. The inside comes down to her chest, where it has
+	// no line.
+	const side = (up: number) => ({ x: flank.x - flank.slope * up, y: table - up });
+	const inner = { x: flank.x - 30, y: table - 5 };
+	const reach = (to: Point, from: Point) => 0.5 * Math.hypot(to.x - from.x, to.y - from.y);
+	const turn = (Math.atan2(paw.y - elbow.y, paw.x - elbow.x) * 180) / Math.PI;
+	const fold = fraction((chest - paw.x - 10) / 20) * fraction((paw.y - 60) / 24);
 	return {
-		bent: false,
-		crease: undefined,
 		// The solid line grows from the wrist as the paw folds in, so no loose end shows.
 		trace: fraction((fold - 0.4) * 8),
-		stripes: length > 35 && `${turn} translate(${forearm} ${-5 - bend * 0.5})`,
-		outline: `M${x} ${y}L${point(length, -wrist)}
-			C${point(forearm, -wrist + bend)} ${point(length / 3, -elbow)} ${point(0, -elbow)}
-			A${elbow} ${elbow} 0 0 1 ${point(0, elbow)}
-			C${point(length / 3, elbow)} ${point(forearm, wrist + bend)} ${point(length, wrist)}Z`
+		stripes:
+			length > 44 &&
+			`translate(${write(between(elbow, paw, 0.3))}) rotate(${turn}) translate(0 -5)`,
+		points: [
+			innerWrist,
+			innerWrist,
+			between(innerWrist, innerElbow, 0.9),
+			{ x: inner.x, y: inner.y - reach(innerElbow, inner) },
+			inner,
+			inner,
+			side(5),
+			side(5),
+			side(5 + reach(outerElbow, side(5))),
+			between(outerWrist, outerElbow, 0.9),
+			outerWrist,
+			outerWrist
+		]
 	};
 }
 
@@ -52,17 +99,16 @@ function raisedLeg(chest: number, { x, y }: Point) {
 function bentLeg(chest: number, paw: Point, flank: Flank) {
 	const shoulder = { x: chest - 9, y: 86 };
 	const fold = fraction((chest + 8 - paw.x) / 30);
-	const reach = Math.hypot(paw.x - shoulder.x, paw.y - shoulder.y);
+	const reach = Math.hypot(paw.x - shoulder.x, paw.y - shoulder.y) || 1;
 	const bend = (7 + 9 * fraction((105 - reach) / 50)) / reach;
 	const elbow = {
 		x: (shoulder.x + paw.x) / 2 + (paw.y - shoulder.y) * bend,
 		y: (shoulder.y + paw.y) / 2 - (paw.x - shoulder.x) * bend
 	};
 	// Folded up to her chin, the elbow still shows below the jaw, beside the paw.
-	if (paw.x < shoulder.x) {
-		elbow.x = Math.max(elbow.x, Math.min(shoulder.x, paw.x + 24));
-		elbow.y = Math.max(elbow.y, table - 6);
-	}
+	const tucked = fraction((shoulder.x + 6 - paw.x) / 16);
+	elbow.x += Math.max(0, Math.min(shoulder.x, paw.x + 24) - elbow.x) * tucked;
+	elbow.y += Math.max(0, table - 6 - elbow.y) * tucked;
 	const upper = Math.atan2(elbow.y - shoulder.y, elbow.x - shoulder.x);
 	// Positive when the forearm folds in, also past straight left where the angle itself jumps.
 	const across = Math.atan2(paw.y - elbow.y, paw.x - elbow.x) - upper;
@@ -77,7 +123,6 @@ function bentLeg(chest: number, paw: Point, flank: Flank) {
 		x: from.x + offset * Math.sin(angle),
 		y: from.y - offset * Math.cos(angle)
 	});
-	const write = ({ x, y }: Point) => `${x} ${y}`;
 	// Straight bones with one rounded corner, so the bend reads as an elbow.
 	const bones = (sign: number) => {
 		// Reaching out, the inside flares into her flank like an armpit. Folded in, it is narrow, so
@@ -110,17 +155,28 @@ function bentLeg(chest: number, paw: Point, flank: Flank) {
 	const outsideEnd = between(bendEnd, corner, 2 / 3 + (Math.min(4 / 3, room) - 2 / 3) * join);
 	const turn = `rotate(${(fore * 180) / Math.PI})`;
 	return {
-		bent: true,
 		// Over her chest only the forearm gets a line, and it stays open towards the shoulder.
 		trace: 0.6 * fold,
-		crease: crease(inside),
+		underside: underside(inside, flank, paw.y > table - 3),
 		stripes: reach > 45 && `translate(${write(between(elbow, paw, 0.4))}) ${turn} translate(0 -7)`,
-		outline: `M${write(paw)}L${write(inside.end)}L${write(inside.bendEnd)}
-			C${write(inside.handleEnd)} ${write(inside.handleTop)} ${write(inside.bendTop)}L${write(inside.top)}
-			L${write(top)}L${write(outsideTop)}
-			C${write(outsideHandle)} ${write(outsideEnd)} ${write(bendEnd)}L${write(outside.end)}Z`
+		points: [
+			inside.end,
+			inside.bendEnd,
+			inside.handleEnd,
+			inside.handleTop,
+			inside.bendTop,
+			inside.top,
+			top,
+			outsideTop,
+			outsideHandle,
+			outsideEnd,
+			bendEnd,
+			outside.end
+		]
 	};
 }
+
+const write = ({ x, y }: Point) => `${x} ${y}`;
 
 const between = (a: Point, b: Point, t: number) => ({
 	x: a.x + (b.x - a.x) * t,
@@ -128,12 +184,17 @@ const between = (a: Point, b: Point, t: number) => ({
 });
 
 /**
- * The line between leg and chest starts at the cloth. This runs a little way up from there, so that
- * it starts with the round end of a pen instead of a flat cut.
+ * The underside of a leg that reaches out: one pen stroke from where it leaves her body, since a line
+ * that is only cut off there would start flat. With the paw on the cloth, that is where the leg comes
+ * over its edge, and the fur between the leg, her side and the cloth is `filled`.
  */
-function crease({ top, bendTop, handleTop, handleEnd, bendEnd, end }: Record<string, Point>) {
-	const bend = Array.from({ length: 13 }, (_, i) => {
-		const t = i / 12;
+function underside(
+	{ top, bendTop, handleTop, handleEnd, bendEnd, end }: Side,
+	flank: Flank,
+	overCloth: boolean
+) {
+	const bend = Array.from({ length: 25 }, (_, i) => {
+		const t = i / 24;
 		const [a, b, c] = [
 			between(bendTop, handleTop, t),
 			between(handleTop, handleEnd, t),
@@ -142,13 +203,24 @@ function crease({ top, bendTop, handleTop, handleEnd, bendEnd, end }: Record<str
 		return between(between(a, b, t), between(b, c, t), t);
 	});
 	const line = [top, ...bend, end];
-	const last = line.findIndex(({ y }) => y >= table);
-	if (last < 1) return;
-	const [above, under] = [line[last - 1], line[last]];
-	const cloth = between(above, under, (table - above.y) / (under.y - above.y));
-	const length = Math.hypot(above.x - cloth.x, above.y - cloth.y);
-	const start = between(cloth, above, Math.min(1, 2 / (length || 1)));
-	return `M${start.x} ${start.y}L${cloth.x} ${cloth.y}L${under.x} ${under.y}`;
+	const within = ({ x, y }: Point) =>
+		y < table && (overCloth || x < flank.x - flank.slope * (table - y));
+	const last = line.findLastIndex(within);
+	if (last < 0 || last === line.length - 1) return;
+	let [inside, start] = [line[last]!, line[last + 1]!];
+	for (let i = 0; i < 8; i++) {
+		const middle = between(inside, start, 0.5);
+		if (within(middle)) inside = middle;
+		else start = middle;
+	}
+	const corner = { x: flank.x - 5, y: table - 0.5 };
+	return {
+		stroke: `M${[start, ...line.slice(last + 1)].map(write).join('L')}`,
+		filled:
+			overCloth && start.x > corner.x
+				? `M${[...line.slice(0, last + 1), { x: start.x, y: corner.y }, corner].map(write).join('L')}Z`
+				: undefined
+	};
 }
 
 /** Where the right side of her body meets the cloth, and how it leans there, for a tilted body. */

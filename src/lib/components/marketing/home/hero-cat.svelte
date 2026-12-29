@@ -130,7 +130,12 @@ motion she keeps both paws on the table and watches the dish.
 		const y = table + strike.y + dy;
 		const side = strike.paw === paws[0] ? -1 : 1;
 		return {
-			...foreleg(paws[1] + side * shift, { x, y }, flank(lift, side * shift, side * turn)),
+			...foreleg(
+				paws[1] + side * shift,
+				{ x, y },
+				flank(lift, side * shift, side * turn),
+				strike.extension
+			),
 			x,
 			y,
 			over,
@@ -253,11 +258,12 @@ motion she keeps both paws on the table and watches the dish.
 				<path d="M184 75{jaw}V0H184Z" transform="translate(0 2) {head}" />
 				<rect x="-140" y={table} width="520" height="160" />
 			</clipPath>
-			<!-- A bent leg stays under her head and its outline. -->
+			<!-- A bent leg stays under her head and its outline. As a raised one comes down, her head slides
+			     over it from the middle, so nothing on her cheek vanishes at once. -->
 			<clipPath id="{clip}-under-{leg.pawId}" transform={leg.side < 0 ? mirror : undefined}>
 				<path
 					d="M-200 -180V300H500V-180ZM184 75{jaw}V0H184Z"
-					transform="{head} translate(-3.1 1.8) scale(1.025 1)"
+					transform="{head} translate({-3.1 - leg.side * 90 * (1 - leg.behind)} 1.8) scale(1.025 1)"
 				/>
 			</clipPath>
 		{/each}
@@ -361,7 +367,7 @@ motion she keeps both paws on the table and watches the dish.
 							opacity={0.2 * leg.pressure}
 						/>
 					{/if}
-					<g clip-path={leg.bent ? `url(#${clip}-under-${leg.pawId})` : undefined}>
+					<g clip-path={leg.behind ? `url(#${clip}-under-${leg.pawId})` : undefined}>
 						<path
 							d={leg.outline}
 							fill="var(--fur)"
@@ -369,8 +375,12 @@ motion she keeps both paws on the table and watches the dish.
 							stroke-dasharray="{leg.trace} {1 - leg.trace}"
 							stroke-dashoffset={leg.trace / 2}
 						/>
-						<path d={leg.outline} clip-path="url(#{clip}-seam-{leg.pawId})" />
-						<path d={leg.crease} />
+						<path d={leg.inked ?? leg.outline} clip-path="url(#{clip}-seam-{leg.pawId})" />
+						<!-- The thin line of its own colour closes the seam with the fur around it. -->
+						<g fill="var(--fur)" stroke="var(--fur)" stroke-width="1">
+							<path d={leg.underside?.filled} />
+						</g>
+						<path d={leg.underside?.stroke} />
 						{#if leg.stripes}
 							<path
 								transform={leg.stripes}
