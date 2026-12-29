@@ -365,6 +365,8 @@ test('every old way to the plan leads to its page, and the sidebar has none', as
 	await expect(page.getByTestId('app-sidebar').getByRole('link')).toHaveText([
 		'Meal Plan',
 		'My Menu',
+		'Pantry',
+		'Grocery list',
 		'Household'
 	]);
 });
