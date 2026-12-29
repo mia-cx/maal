@@ -1,8 +1,9 @@
 import type Stripe from 'stripe';
 
+import { subscriptionIsOpen } from '$lib/domain/billing/capability.js';
+
 import { BillingConflictError } from './errors.js';
 import type { BillingRepository, BillingSubscriptionRow } from './repository.js';
-import { subscriptionIsOpen } from './subscriptions.js';
 
 export const PAYER_CLEANUP_PENDING_EVENT = 'billing_payer_cleanup_pending';
 export const PAYER_CLEANUP_COMPLETED_EVENT = 'billing_payer_cleanup_completed';

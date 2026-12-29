@@ -188,7 +188,7 @@ const fakeStripe = (
 				return cancelled;
 			})
 		},
-		refunds: { retrieve: async () => null },
+		invoices: { list: async () => ({ data: [] }) },
 		prices: {
 			retrieve: async () => selectedPrice,
 			list: async () => ({ data: [selectedPrice] })
@@ -524,6 +524,7 @@ describe('Stripe grace projection', () => {
 				status: 'past_due',
 				currentPeriodEnd: iso(t0 + 2_592_000),
 				cancelAtPeriodEnd: false,
+				scheduledPriceId: null,
 				interruptionStartedAt: iso(t0),
 				graceUntil: iso(t0 + 30 * 86_400),
 				lastSuccessfulPaymentAt: iso(t0 - 100),
@@ -1181,7 +1182,7 @@ describe('household deletion and billing', () => {
 			deleteWorkOSOrganization: async () => undefined
 		});
 		expect(calls.filter(({ method }) => method === 'subscriptions.cancel')).toMatchObject([
-			{ args: ['sub_a', expect.anything(), expect.anything()] }
+			{ args: ['sub_a', expect.anything()] }
 		]);
 		expect(subscriptions.get('sub_a')?.status).toBe('canceled');
 	});

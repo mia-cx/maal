@@ -3,6 +3,7 @@ import type Stripe from 'stripe';
 import { planPlace } from '$lib/domain/billing/plan-places.js';
 
 import { BillingConflictError } from './errors.js';
+import { requireOwnSubscription } from './plan-changes.js';
 import { requireMaalPrice } from './pricing.js';
 import type { BillingRepository } from './repository.js';
 import { openStripeSubscriptions, trialAvailability } from './subscriptions.js';
@@ -81,6 +82,10 @@ export const createMaalCheckout = async (input: {
 	return { url: session.url };
 };
 
+/**
+ * Opens Stripe's portal for payment methods and invoices. Its settings in Stripe must leave out
+ * cancelling and switching, which have Maal's own rules (`docs/operations/staging-cutover.md`).
+ */
 export const createMaalPortal = async (input: {
 	stripe: Stripe;
 	repository: BillingRepository;
@@ -88,11 +93,11 @@ export const createMaalPortal = async (input: {
 	workosUserId: string;
 	origin: string;
 }): Promise<{ url: string }> => {
-	const subscription = await input.repository.subscription(input.householdId);
-	if (!subscription?.stripeCustomerId) throw new BillingConflictError('customer_missing');
-	if (subscription.subscriberUserId !== input.workosUserId) {
-		throw new BillingConflictError('billing_owner_required');
-	}
+	const subscription = await requireOwnSubscription(
+		input.repository,
+		input.householdId,
+		input.workosUserId
+	);
 	const portal = await input.stripe.billingPortal.sessions.create({
 		customer: subscription.stripeCustomerId,
 		return_url: `${input.origin}/subscribe?billing=returned`

@@ -43,6 +43,8 @@ interface DiscoveryRow {
 	stripe_price_id: string | null;
 	current_period_end: string | null;
 	cancel_at_period_end: number | null;
+	scheduled_price_id: string | null;
+	withdrawal_until: string | null;
 	interruption_started_at: string | null;
 	grace_until: string | null;
 	deletion_state: string | null;
@@ -70,6 +72,8 @@ const capabilityFor = (row: DiscoveryRow, now: string): BillingCapability => {
 			stripePriceId: row.stripe_price_id,
 			currentPeriodEnd: row.current_period_end,
 			cancelAtPeriodEnd: row.cancel_at_period_end === 1,
+			scheduledPriceId: row.scheduled_price_id,
+			withdrawalUntil: row.withdrawal_until,
 			interruptionStartedAt: row.interruption_started_at,
 			graceUntil: row.grace_until
 		},
@@ -139,7 +143,8 @@ export const discoverActiveHouseholds = async (input: {
 						 bs.status AS billing_status, bs.stripe_subscription_id, bs.stripe_price_id,
 						 bs.subscriber_user_id,
 					 bs.current_period_end, bs.cancel_at_period_end, bs.interruption_started_at,
-						 bs.grace_until, hdr.state AS deletion_state, hdr.stripe_cancellation_id
+						 bs.grace_until, bs.scheduled_price_id, bs.withdrawal_until,
+						 hdr.state AS deletion_state, hdr.stripe_cancellation_id
 					 FROM households h
 					 JOIN household_memberships hm ON hm.household_id = h.household_id
 					  AND hm.workos_user_id = ? AND hm.membership_id = ? AND hm.status = 'active'

@@ -1,8 +1,8 @@
 import type Stripe from 'stripe';
 import { uuidv7 } from 'uuidv7';
 
+import { subscriptionIsOpen } from '$lib/domain/billing/capability.js';
 import { BillingRepository, deleteInOrder } from '$lib/server/billing/repository.js';
-import { subscriptionIsOpen } from '$lib/server/billing/subscriptions.js';
 import { missingStripeResource } from '$lib/server/billing/trial-maintenance.js';
 import { HouseholdAdministrationRepository } from '$lib/server/household-administration/repository.js';
 import { forgetSubmitterStatements } from '$lib/server/sync/catalog.js';

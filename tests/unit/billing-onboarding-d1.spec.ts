@@ -62,6 +62,7 @@ test('a projected trial prevents new claims by its user or household and survive
 			status: 'trialing',
 			currentPeriodEnd: '2026-12-24T05:00:00.000Z',
 			cancelAtPeriodEnd: false,
+			scheduledPriceId: null,
 			interruptionStartedAt: null,
 			graceUntil: null,
 			lastSuccessfulPaymentAt: null,

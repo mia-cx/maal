@@ -10,9 +10,9 @@ import {
 	createStripeClient,
 	MAX_PURGE_ROWS,
 	purgeExpiredHouseholds,
-	reconcileOutstandingHouseholdDeletionRefunds,
 	reconcilePendingPayerCleanups,
-	reconcileStaleTrialClaims
+	reconcileStaleTrialClaims,
+	settlePendingWithdrawals
 } from '$lib/server/billing/index.js';
 import { purgeEndedMcpSignIns } from '$lib/server/mcp/oauth/tokens.js';
 import { deleteUnusedPictures } from '$lib/server/pictures/store.js';
@@ -38,8 +38,8 @@ export interface ScheduledMaintenanceResult {
 	readonly trialReservationsReleased: number;
 	readonly trialRollbacksCompleted: number;
 	readonly trialRollbacksPending: number;
-	readonly deletionRefundsReconciled: number;
-	readonly deletionRefundsPending: number;
+	readonly withdrawalsSettled: number;
+	readonly withdrawalsPending: number;
 	readonly payerCleanupsCompleted: number;
 	readonly payerCleanupsPending: number;
 	readonly picturesDeleted: number;
@@ -98,7 +98,13 @@ export const runScheduledMaintenance = async (
 	const serverNow = retention[0]?.serverNow;
 	if (!serverNow) throw new TypeError('Scheduled retention did not return D1 server time.');
 	await purgeEndedMcpSignIns(database, serverNow);
-	// Accounts go first, because they hand the households they leave empty to the household purge.
+	// Before the accounts, whose purge deletes the Stripe customer that a refund is looked up by.
+	const withdrawalResult = await settlePendingWithdrawals({
+		repository: new BillingRepository(database),
+		stripe,
+		now: serverNow
+	});
+	// Before the households, because an account hands those it leaves empty to the household purge.
 	const accountResult = await purgeDeletedAccounts({
 		database,
 		stripe,
@@ -113,11 +119,6 @@ export const runScheduledMaintenance = async (
 		rowBatchSize: MAX_PURGE_ROWS
 	});
 	const trialResult = await reconcileStaleTrialClaims({
-		repository: new BillingRepository(database),
-		stripe,
-		now: serverNow
-	});
-	const deletionRefundResult = await reconcileOutstandingHouseholdDeletionRefunds({
 		repository: new BillingRepository(database),
 		stripe,
 		now: serverNow
@@ -140,8 +141,8 @@ export const runScheduledMaintenance = async (
 		trialReservationsReleased: trialResult.reservationsReleased,
 		trialRollbacksCompleted: trialResult.rollbacksCompleted,
 		trialRollbacksPending: trialResult.pending,
-		deletionRefundsReconciled: deletionRefundResult.reconciled,
-		deletionRefundsPending: deletionRefundResult.pending,
+		withdrawalsSettled: withdrawalResult.settled,
+		withdrawalsPending: withdrawalResult.pending,
 		payerCleanupsCompleted: payerCleanupResult.completed,
 		payerCleanupsPending: payerCleanupResult.pending,
 		picturesDeleted
