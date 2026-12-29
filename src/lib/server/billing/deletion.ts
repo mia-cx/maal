@@ -73,9 +73,12 @@ export const deleteHousehold = async (input: {
 	}
 	// A checkout can have completed while its webhook is on its way, so Stripe knows every plan of
 	// this customer. One that someone else pays for is theirs to end.
-	const open = billing ? await openStripeSubscriptions(stripe, billing.stripeCustomerId) : [];
+	const openPlans = async () =>
+		billing ? await openStripeSubscriptions(stripe, billing.stripeCustomerId) : [];
 	if (
-		open.some(({ metadata }) => metadata.workosUserId && metadata.workosUserId !== requesterUserId)
+		(await openPlans()).some(
+			({ metadata }) => metadata.workosUserId && metadata.workosUserId !== requesterUserId
+		)
 	) {
 		throw new BillingConflictError('billing_owner_required');
 	}
@@ -100,7 +103,9 @@ export const deleteHousehold = async (input: {
 				stripe,
 				repository,
 				billing,
-				open,
+				// Asked again now that the request is stored. The webhook of a checkout that completes
+				// after this finds the request, and ends that plan itself.
+				open: await openPlans(),
 				workosUserId: requesterUserId,
 				now
 			}));

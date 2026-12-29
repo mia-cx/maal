@@ -602,6 +602,32 @@ describe('deleting the household', () => {
 		});
 	});
 
+	test('also ends a plan whose webhook comes just before the request is stored', async () => {
+		const plan = await openHousehold('week', 'active');
+		await plan.pay();
+		setTime(start + 7 * DAY);
+		await plan.runOut();
+		setTime(start + 40 * DAY);
+		const store = repository.upsertDeletionRequest.bind(repository);
+		let paid = false;
+		const stored = vi.spyOn(repository, 'upsertDeletionRequest').mockImplementation(async (row) => {
+			if (!paid) {
+				paid = true;
+				await plan.pay(plan.subscribe('month', 'user_alice'));
+			}
+			await store(row);
+		});
+
+		await plan.remove();
+
+		stored.mockRestore();
+		expect([...plan.subscriptions.values()].map(({ status }) => status)).toEqual([
+			'canceled',
+			'canceled'
+		]);
+		expect(plan.refunded).toEqual(['pi_in_2']);
+	});
+
 	test('refuses while someone else has a new plan that Maal hasn’t heard of', async () => {
 		const plan = await openHousehold('week', 'active');
 		await plan.pay();
