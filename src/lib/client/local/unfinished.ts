@@ -1,3 +1,5 @@
+import type { UtcInstant } from '$lib/domain/contracts/primitives.js';
+import { uploadedPictureId } from '$lib/domain/pictures.js';
 import type { RecipeMenuItem } from '$lib/menu/menu-types.js';
 
 import type { MaalDatabase } from './database.js';
@@ -50,13 +52,24 @@ export const readUnfinished = async <What extends keyof Unfinished>(
 ): Promise<Unfinished[What] | null> =>
 	((await database.uiState.get(keyOf(owner, what)))?.value as Unfinished[What] | undefined) ?? null;
 
-export const forgetUnfinished = async (
+/**
+ * Call it once it is back on screen. A photo that only the open recipe has by then counts as just
+ * added, so the cleanup of unused pictures leaves it as long as any new one.
+ */
+export const forgetUnfinished = (
 	database: MaalDatabase,
 	owner: Owner,
 	what: keyof Unfinished
-): Promise<void> => {
-	await database.uiState.delete(keyOf(owner, what));
-};
+): Promise<void> =>
+	database.transaction('rw', database.uiState, database.pictures, async () => {
+		if (what === 'recipe') {
+			const unfinished = await readUnfinished(database, owner, what);
+			const photo = uploadedPictureId(unfinished?.recipe.image);
+			const createdAt = new Date().toISOString() as UtcInstant;
+			if (photo) await database.pictures.update(photo, { createdAt });
+		}
+		await database.uiState.delete(keyOf(owner, what));
+	});
 
 /** Call it when the profile or household with this ID leaves the device. */
 export const forgetUnfinishedOf = async (database: MaalDatabase, id: string): Promise<void> => {
