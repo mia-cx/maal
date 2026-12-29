@@ -9,7 +9,7 @@ import {
 	projectLiveSubscription,
 	requireOwnSubscription
 } from './plan-changes.js';
-import type { BillingRepository, BillingSubscriptionRow, Withdrawal } from './repository.js';
+import type { BillingRepository, Withdrawal } from './repository.js';
 import { stripeId } from './subscriptions.js';
 
 const WITHDRAWAL_SECONDS = WITHDRAWAL_DAYS * 24 * 60 * 60;
@@ -18,7 +18,6 @@ const toIso = (seconds: number): string => new Date(seconds * 1_000).toISOString
 /** One paid invoice. Free ones, such as a trial's or a fully discounted year's, are left out. */
 export interface PlanPayment {
 	readonly invoiceId: string;
-	readonly subscriptionId: string | null;
 	readonly priceId: string | null;
 	/** In seconds, as Stripe counts. */
 	readonly paidAt: number;
@@ -26,14 +25,20 @@ export interface PlanPayment {
 	readonly currency: string;
 }
 
-/** Everything a customer paid, oldest first. Stripe gives the newest 100, far more than one period. */
-const planPayments = async (stripe: Stripe, customerId: string): Promise<PlanPayment[]> => {
-	const invoices = await stripe.invoices.list({ customer: customerId, status: 'paid', limit: 100 });
+/**
+ * Everything paid for one subscription, oldest first. Never by customer: a household keeps its
+ * customer when someone else subscribes. Stripe gives the newest 100, far more than one period.
+ */
+const planPayments = async (stripe: Stripe, subscriptionId: string): Promise<PlanPayment[]> => {
+	const invoices = await stripe.invoices.list({
+		subscription: subscriptionId,
+		status: 'paid',
+		limit: 100
+	});
 	return invoices.data
 		.filter(({ amount_paid }) => amount_paid > 0)
 		.map((invoice) => ({
 			invoiceId: invoice.id!,
-			subscriptionId: stripeId(invoice.parent?.subscription_details?.subscription ?? null),
 			priceId: stripeId(
 				invoice.lines.data.find(({ pricing }) => pricing?.price_details)?.pricing?.price_details
 					?.price ?? null
@@ -46,20 +51,15 @@ const planPayments = async (stripe: Stripe, customerId: string): Promise<PlanPay
 };
 
 /**
- * When a period to withdraw starts: at the first payment, and at the first payment for another price
- * or a new subscription. A renewal doesn't start one.
+ * When a period to withdraw starts: at the first payment, and at the first payment for another price.
+ * A renewal doesn't start one.
  *
  * The law counts from the contract and only once (BW 6:230o; CJEU C-565/22), but only when the price
  * was clear at the start of the trial. The first payment is never earlier, so nobody gets less.
  */
 const periodStarts = (payments: readonly PlanPayment[]): number[] =>
 	payments
-		.filter((payment, index) => {
-			const previous = payments[index - 1];
-			return (
-				payment.priceId !== previous?.priceId || payment.subscriptionId !== previous.subscriptionId
-			);
-		})
+		.filter(({ priceId }, index) => index === 0 || priceId !== payments[index - 1]!.priceId)
 		.map(({ paidAt }) => paidAt);
 
 /** Until when someone can withdraw. `null` before the first payment, when there is no end yet. */
@@ -70,8 +70,8 @@ export const withdrawalDeadline = (payments: readonly PlanPayment[]): string | n
 
 export const readWithdrawalDeadline = async (
 	stripe: Stripe,
-	customerId: string
-): Promise<string | null> => withdrawalDeadline(await planPayments(stripe, customerId));
+	subscriptionId: string
+): Promise<string | null> => withdrawalDeadline(await planPayments(stripe, subscriptionId));
 
 /**
  * Whether someone can withdraw from a subscription at `now`, and from which payment on they get
@@ -79,23 +79,15 @@ export const readWithdrawalDeadline = async (
  */
 export const openWithdrawal = (
 	payments: readonly PlanPayment[],
-	subscriptionId: string,
 	now: string
 ): { readonly refundFrom: number | null } | null => {
+	if (payments.length === 0) return { refundFrom: null };
 	const nowSeconds = Date.parse(now) / 1_000;
-	const refundFrom =
-		periodStarts(payments).find((start) => nowSeconds < start + WITHDRAWAL_SECONDS) ?? null;
-	const paidNothing = !payments.some((payment) => payment.subscriptionId === subscriptionId);
-	return refundFrom !== null || paidNothing ? { refundFrom } : null;
+	const refundFrom = periodStarts(payments).find(
+		(start) => nowSeconds < start + WITHDRAWAL_SECONDS
+	);
+	return refundFrom === undefined ? null : { refundFrom };
 };
-
-/** A payment that lands after someone withdrew also goes back, but never one for a later plan. */
-const goesBack = (payment: PlanPayment, withdrawal: Withdrawal): boolean =>
-	payment.subscriptionId === withdrawal.subscriptionId
-		? payment.paidAt >= (withdrawal.refundFrom ?? 0)
-		: withdrawal.refundFrom !== null &&
-			payment.paidAt >= withdrawal.refundFrom &&
-			payment.paidAt <= Date.parse(withdrawal.submittedAt) / 1_000;
 
 const alreadyRefunded = (cause: unknown): boolean =>
 	typeof cause === 'object' &&
@@ -136,14 +128,12 @@ export const settleWithdrawal = async (input: {
 	now: string;
 }): Promise<WithdrawalReceipt> => {
 	const { stripe, repository, withdrawal } = input;
-	const subscription = await endSubscriptionNow(
-		stripe,
-		withdrawal.subscriptionId,
-		'Withdrawn within the legal period'
-	);
-	await projectLiveSubscription(stripe, repository, subscription.id);
-	const payments = (await planPayments(stripe, stripeId(subscription.customer)!)).filter(
-		(payment) => goesBack(payment, withdrawal)
+	const { subscriptionId, refundFrom } = withdrawal;
+	await endSubscriptionNow(stripe, subscriptionId, 'Withdrawn within the legal period');
+	await projectLiveSubscription(stripe, repository, subscriptionId);
+	// Without an end, so a payment that lands after the withdrawal also goes back.
+	const payments = (await planPayments(stripe, subscriptionId)).filter(
+		({ paidAt }) => paidAt >= (refundFrom ?? 0)
 	);
 	for (const payment of payments) await refundInvoice(stripe, payment);
 	const refund = payments[0]
@@ -156,26 +146,28 @@ export const settleWithdrawal = async (input: {
 	return { submittedAt: withdrawal.submittedAt as `${string}Z`, refund };
 };
 
+interface PlanToEnd {
+	readonly stripe: Stripe;
+	readonly repository: BillingRepository;
+	readonly subscriptionId: string;
+	readonly householdId: string;
+	/** Who asked, or `null` when Maal ends it for someone it doesn't know. */
+	readonly workosUserId: string | null;
+	readonly now: string;
+}
+
 /**
  * Withdraws from a plan when the period still allows it, and answers `null` when it doesn't. The
  * statement is stored before anything else happens, so the nightly maintenance can finish it.
  */
-export const withdrawIfOpen = async (input: {
-	stripe: Stripe;
-	repository: BillingRepository;
-	billing: BillingSubscriptionRow;
-	workosUserId: string;
-	now: string;
-}): Promise<WithdrawalReceipt | null> => {
-	const { stripe, repository, billing, now } = input;
-	const subscriptionId = billing.stripeSubscriptionId;
+const withdrawIfOpen = async (input: PlanToEnd): Promise<WithdrawalReceipt | null> => {
+	const { stripe, repository, subscriptionId, householdId, now } = input;
 	let withdrawal = await repository.withdrawal(subscriptionId);
 	if (!withdrawal) {
-		const payments = await planPayments(stripe, billing.stripeCustomerId);
-		const open = openWithdrawal(payments, subscriptionId, now);
+		const open = openWithdrawal(await planPayments(stripe, subscriptionId), now);
 		if (!open) return null;
 		withdrawal = await repository.recordWithdrawal(
-			{ ...open, subscriptionId, householdId: billing.householdId, submittedAt: now },
+			{ ...open, subscriptionId, householdId, submittedAt: now },
 			input.workosUserId
 		);
 	}
@@ -189,31 +181,27 @@ export const withdrawFromPlan = async (input: {
 	workosUserId: string;
 	now: string;
 }): Promise<WithdrawalReceipt> => {
-	const billing = await requireOwnSubscription(
+	const { stripeSubscriptionId: subscriptionId } = await requireOwnSubscription(
 		input.repository,
 		input.householdId,
 		input.workosUserId
 	);
-	const receipt = await withdrawIfOpen({ ...input, billing });
+	const receipt = await withdrawIfOpen({ ...input, subscriptionId });
 	if (!receipt) throw new BillingConflictError('withdrawal_period_over');
 	return receipt;
 };
 
-/** Ends the plan of a household that is being deleted. Within the period, the money goes back. */
-export const endPlanForDeletion = async (input: {
-	stripe: Stripe;
-	repository: BillingRepository;
-	billing: BillingSubscriptionRow;
-	workosUserId: string;
-	now: string;
-}): Promise<WithdrawalReceipt['refund']> => {
-	const { stripe, repository, billing } = input;
+/** Ends one plan of a household that is being deleted. Within the period, the money goes back. */
+export const endPlanForDeletion = async (
+	input: PlanToEnd
+): Promise<WithdrawalReceipt['refund']> => {
+	const { stripe, repository, subscriptionId } = input;
 	// Someone who withdrew before already has their money, and hears nothing new about it.
-	if (await repository.withdrawalIsSettled(billing.stripeSubscriptionId)) return null;
+	if (await repository.withdrawalIsSettled(subscriptionId)) return null;
 	const receipt = await withdrawIfOpen(input);
 	if (receipt) return receipt.refund;
-	await endSubscriptionNow(stripe, billing.stripeSubscriptionId, 'Household deleted');
-	await projectLiveSubscription(stripe, repository, billing.stripeSubscriptionId);
+	await endSubscriptionNow(stripe, subscriptionId, 'Household deleted');
+	await projectLiveSubscription(stripe, repository, subscriptionId);
 	return null;
 };
 

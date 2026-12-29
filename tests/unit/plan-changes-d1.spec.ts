@@ -92,7 +92,9 @@ const openHousehold = async (interval: Interval, status: 'trialing' | 'active') 
 		}
 	};
 	const item = subscription.items.data[0]!;
-	const invoices: { id: string; price: string; paidAt: number; amount: number }[] = [];
+	/** Every subscription of this household's one Stripe customer. */
+	const subscriptions = new Map([[id, subscription]]);
+	const invoices: { id: string; of: string; price: string; paidAt: number; amount: number }[] = [];
 	const refunded: string[] = [];
 	const failing = new Set<string>();
 	const step = async (name: string) => {
@@ -102,7 +104,8 @@ const openHousehold = async (interval: Interval, status: 'trialing' | 'active') 
 	const stripe = {
 		prices: { retrieve: async (priceId: string) => price(priceId.slice(6) as Interval) },
 		subscriptions: {
-			retrieve: async () => structuredClone(subscription),
+			retrieve: async (key: string) => structuredClone(subscriptions.get(key)),
+			list: async () => ({ data: structuredClone([...subscriptions.values()]) }),
 			update: async (_: string, change: Stripe.SubscriptionUpdateParams) => {
 				await step('update');
 				if (change.items) {
@@ -118,15 +121,18 @@ const openHousehold = async (interval: Interval, status: 'trialing' | 'active') 
 					subscription.cancel_at = null;
 				}
 			},
-			cancel: async () => {
+			cancel: async (key: string) => {
 				await step('cancel');
-				if (subscription.status === 'canceled') throw new Error('No such subscription');
-				subscription.status = 'canceled';
-				return structuredClone(subscription);
+				const target = subscriptions.get(key)!;
+				if (target.status === 'canceled') throw new Error('No such subscription');
+				target.status = 'canceled';
+				return structuredClone(target);
 			}
 		},
 		subscriptionSchedules: {
 			create: async () => {
+				await step('schedule');
+				if (subscription.schedule) throw new Error('already has a schedule');
 				const phase = {
 					start_date: item.current_period_start,
 					end_date: item.current_period_end,
@@ -136,7 +142,10 @@ const openHousehold = async (interval: Interval, status: 'trialing' | 'active') 
 				return structuredClone(subscription.schedule);
 			},
 			update: async (_: string, { phases }: { phases: Phase[] }) => {
+				await step('schedule');
 				const [current, next] = phases;
+				// Stripe refuses to move the start of the phase that runs.
+				expect(current!.start_date).toBe(subscription.schedule!.current_phase.start_date);
 				Object.assign(subscription.schedule!, {
 					phases: [current, { ...next, start_date: current!.end_date }]
 				});
@@ -147,16 +156,18 @@ const openHousehold = async (interval: Interval, status: 'trialing' | 'active') 
 			}
 		},
 		invoices: {
-			list: async () => ({
-				data: invoices.map(({ id: invoiceId, price: priceId, paidAt, amount }) => ({
-					id: invoiceId,
-					created: paidAt,
-					amount_paid: amount,
-					currency: 'eur',
-					status_transitions: { paid_at: paidAt },
-					parent: { subscription_details: { subscription: id } },
-					lines: { data: [{ pricing: { price_details: { price: priceId } } }] }
-				}))
+			list: async (asked: Stripe.InvoiceListParams) => ({
+				data: invoices
+					.filter(({ of }) => !asked.subscription || asked.subscription === of)
+					.map(({ id: invoiceId, of, price: priceId, paidAt, amount }) => ({
+						id: invoiceId,
+						created: paidAt,
+						amount_paid: amount,
+						currency: 'eur',
+						status_transitions: { paid_at: paidAt },
+						parent: { subscription_details: { subscription: of } },
+						lines: { data: [{ pricing: { price_details: { price: priceId } } }] }
+					}))
 			})
 		},
 		invoicePayments: {
@@ -181,7 +192,7 @@ const openHousehold = async (interval: Interval, status: 'trialing' | 'active') 
 	const deliver = (
 		type: string,
 		created = nowSeconds(),
-		{ eventId = crypto.randomUUID() as string, seen = null as object | null } = {}
+		{ eventId = crypto.randomUUID() as string, seen = null as object | null, of = id } = {}
 	) =>
 		processStripeWebhook({
 			stripe: seen
@@ -194,21 +205,50 @@ const openHousehold = async (interval: Interval, status: 'trialing' | 'active') 
 				created,
 				data: {
 					object: type.startsWith('invoice')
-						? { object: 'invoice', parent: { subscription_details: { subscription: id } } }
-						: { ...structuredClone(subscription), object: 'subscription' }
+						? { object: 'invoice', parent: { subscription_details: { subscription: of } } }
+						: { ...structuredClone(subscriptions.get(of)!), object: 'subscription' }
 				}
 			} as unknown as Stripe.Event,
 			receivedAt: new Date().toISOString()
 		});
-	/** Someone pays for the running period, and Stripe tells Maal. */
-	const pay = async () => {
+	/** Someone pays for the running period. Stripe tells Maal, unless its webhook is `late`. */
+	const pay = async (of = subscription, { late = false, amount = NaN } = {}) => {
+		const { price: paidPrice } = of.items.data[0]!;
 		invoices.push({
 			id: `in_${invoices.length + 1}`,
-			price: item.price.id,
+			of: of.id,
+			price: paidPrice.id,
 			paidAt: nowSeconds(),
-			amount: item.price.unit_amount
+			amount: Number.isNaN(amount) ? paidPrice.unit_amount : amount
 		});
-		await deliver('invoice.paid');
+		if (!late) await deliver('invoice.paid', nowSeconds(), { of: of.id });
+	};
+	/** The cancelled plan reaches its end. */
+	const runOut = async () => {
+		subscription.status = 'canceled';
+		await deliver('customer.subscription.deleted');
+	};
+	/** Someone finishes a new checkout with the same customer. */
+	const subscribe = (to: Interval, workosUserId: string) => {
+		const next = {
+			...structuredClone(subscription),
+			id: `${id}_${subscriptions.size + 1}`,
+			status: 'active' as const,
+			metadata: { householdId, workosUserId },
+			cancel_at_period_end: false,
+			items: {
+				data: [
+					{
+						id: 'si_next',
+						price: price(to),
+						current_period_start: nowSeconds(),
+						current_period_end: nowSeconds() + periodDays[to] * DAY
+					}
+				]
+			}
+		};
+		subscriptions.set(next.id, next);
+		return next;
 	};
 	/** Goes to the end of the period, where Stripe starts the next one and a planned switch. */
 	const renew = () => {
@@ -244,7 +284,9 @@ const openHousehold = async (interval: Interval, status: 'trialing' | 'active') 
 		deliver,
 		pay,
 		renew,
-		who,
+		runOut,
+		subscribe,
+		subscriptions,
 		row: () => repository.subscription(householdId),
 		switchTo: (to: Interval, by?: string) => {
 			passMoment();
@@ -336,6 +378,24 @@ describe('switching plans', () => {
 	});
 });
 
+test('a planned switch stays when replacing it fails, and then gives way to the new one', async () => {
+	const plan = await openHousehold('month', 'active');
+	await plan.switchTo('year');
+	plan.failing.add('schedule');
+	await expect(plan.switchTo('week')).rejects.toThrow('schedule');
+	expect(await plan.row()).toMatchObject({ scheduledPriceId: 'price_year' });
+	expect(plan.subscription.schedule?.phases[1]?.items).toEqual([
+		{ price: 'price_year', quantity: 1 }
+	]);
+	plan.failing.clear();
+
+	await plan.switchTo('week');
+
+	expect(await plan.row()).toMatchObject({ scheduledPriceId: 'price_week' });
+	plan.renew();
+	expect(plan.item.price.id).toBe('price_week');
+});
+
 describe('cancelling', () => {
 	test('wins over a planned switch, which stays gone when the cancellation is undone', async () => {
 		const plan = await openHousehold('month', 'active');
@@ -407,6 +467,39 @@ describe('withdrawing', () => {
 		expect(plan.refunded).toEqual(['pi_in_1', 'pi_in_2', 'pi_in_3']);
 	});
 
+	test.each([
+		{ by: 'user_bob', late: false, refunded: 'pi_in_2', amountMinor: 300 },
+		{ by: 'user_alice', late: true, refunded: 'pi_in_1', amountMinor: 100 }
+	])(
+		'pays back only their own plan, when $by withdraws after someone else subscribed (webhook late: $late)',
+		async ({ by, late, refunded, amountMinor }) => {
+			const plan = await openHousehold('week', 'active');
+			await plan.pay();
+			await plan.cancel(true);
+			setTime(start + 7 * DAY);
+			await plan.runOut();
+			setTime(start + 8 * DAY);
+			await plan.pay(plan.subscribe('month', 'user_bob'), { late });
+			setTime(start + 9 * DAY);
+
+			expect(await plan.withdraw(by)).toMatchObject({ refund: { amountMinor } });
+
+			expect(plan.refunded).toEqual([refunded]);
+		}
+	);
+
+	test('an old plan’s period says nothing about a new plan that nobody paid for yet', async () => {
+		const plan = await openHousehold('week', 'active');
+		await plan.pay();
+		setTime(start + 7 * DAY);
+		await plan.runOut();
+		setTime(start + 40 * DAY);
+
+		await plan.pay(plan.subscribe('year', 'user_alice'), { amount: 0 });
+
+		expect(await plan.row()).toMatchObject({ status: 'active', withdrawalUntil: null });
+	});
+
 	test('ends when the period is over', async () => {
 		const plan = await openHousehold('month', 'active');
 		await plan.pay();
@@ -470,6 +563,41 @@ describe('deleting the household', () => {
 
 		expect(plan.refunded).toEqual(['pi_in_1']);
 	});
+
+	test('also ends and pays back a new plan that Maal hasn’t heard of', async () => {
+		const plan = await openHousehold('week', 'active');
+		await plan.pay();
+		setTime(start + 7 * DAY);
+		await plan.runOut();
+		setTime(start + 40 * DAY);
+		const unheard = plan.subscribe('month', 'user_alice');
+		await plan.pay(unheard, { late: true });
+
+		expect(await plan.remove()).toMatchObject({ state: 'recoverable', refundedAmountMinor: 300 });
+
+		expect(unheard.status).toBe('canceled');
+		expect(plan.refunded).toEqual(['pi_in_2']);
+	});
+
+	test('a checkout that completes after it is ended and paid back once', async () => {
+		const plan = await openHousehold('week', 'active');
+		await plan.pay();
+		setTime(start + 30 * DAY);
+		await plan.remove();
+		const late = plan.subscribe('month', 'user_alice');
+		setTime(start + 31 * DAY);
+
+		await plan.pay(late);
+		await plan.deliver('checkout.session.completed', nowSeconds(), { of: late.id });
+		await plan.deliver('customer.subscription.created', nowSeconds(), { of: late.id });
+
+		expect(late.status).toBe('canceled');
+		expect(plan.refunded).toEqual(['pi_in_2']);
+		expect(await plan.row()).toMatchObject({
+			stripeSubscriptionId: plan.subscription.id,
+			status: 'canceled'
+		});
+	});
 });
 
 test('someone who doesn’t pay for the plan can do none of it', async () => {
@@ -491,9 +619,8 @@ test('someone who doesn’t pay for the plan can do none of it', async () => {
 });
 
 describe('the period to withdraw', () => {
-	const paid = (day: number, priceId: string, subscriptionId = 'sub_now'): PlanPayment => ({
+	const paid = (day: number, priceId: string): PlanPayment => ({
 		invoiceId: `in_${day}`,
-		subscriptionId,
 		priceId,
 		paidAt: start + day * DAY,
 		amountMinor: 100,
@@ -528,16 +655,9 @@ describe('the period to withdraw', () => {
 			day: 19,
 			from: 0,
 			until: 27
-		},
-		{
-			name: 'starts for a new subscription at the same price',
-			payments: [paid(0, 'month', 'sub_before'), paid(60, 'month')],
-			day: 61,
-			from: 60,
-			until: 80
 		}
 	])('$name', ({ payments, day, from, until }) => {
-		expect(openWithdrawal(payments, 'sub_now', iso(start + day * DAY))).toEqual(
+		expect(openWithdrawal(payments, iso(start + day * DAY))).toEqual(
 			from === 'over' ? null : { refundFrom: from === null ? null : start + Number(from) * DAY }
 		);
 		expect(withdrawalDeadline(payments)).toBe(until === null ? null : iso(start + until * DAY));

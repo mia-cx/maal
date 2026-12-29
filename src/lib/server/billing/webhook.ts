@@ -11,7 +11,12 @@ import {
 	projectionFromStripeSubscription,
 	stripeId
 } from './subscriptions.js';
-import { readWithdrawalDeadline, RefundFailedError, settleWithdrawal } from './withdrawal.js';
+import {
+	endPlanForDeletion,
+	readWithdrawalDeadline,
+	RefundFailedError,
+	settleWithdrawal
+} from './withdrawal.js';
 
 const utcFromSeconds = (seconds: number): `${string}Z` =>
 	new Date(seconds * 1_000).toISOString() as `${string}Z`;
@@ -113,10 +118,30 @@ export const processStripeWebhook = async (input: {
 			stripeCreatedAt: utcFromSeconds(input.event.created),
 			eventStatus: statusReportedByEvent(input.event)
 		};
+		const deletion = await input.repository.deletionRequest(householdId);
+		// A checkout can complete after its household was deleted. Nobody can use that plan, so it
+		// ends and the money goes back. The plan that the deletion knew was ended by the deletion.
+		const strayPlan =
+			deletion !== null &&
+			deletion.state !== 'recovered' &&
+			deletion.stripeCancellationId !== subscription.id;
+		if (strayPlan && subscriptionIsOpen(subscription.status)) {
+			await endPlanForDeletion({
+				stripe: input.stripe,
+				repository: input.repository,
+				subscriptionId: subscription.id,
+				householdId,
+				workosUserId: subscription.metadata.workosUserId || null,
+				now: input.receivedAt
+			});
+		}
 		// A purged household has no rows to project onto; its late webhooks finish quietly so
 		// Stripe stops retrying them.
-		const deletion = await input.repository.deletionRequest(householdId);
-		if (deletion?.state === 'purged' || !(await input.repository.householdExists(householdId))) {
+		if (
+			strayPlan ||
+			deletion?.state === 'purged' ||
+			!(await input.repository.householdExists(householdId))
+		) {
 			await input.repository.finishStripeEventWithoutProjection(
 				input.event.id,
 				input.receivedAt,
@@ -149,7 +174,7 @@ export const processStripeWebhook = async (input: {
 		const eventCreatedAt = utcFromSeconds(input.event.created);
 		const withdrawalUntil =
 			paidPeriodSucceeded && !withdrawal
-				? await readWithdrawalDeadline(input.stripe, stripeId(subscription.customer)!)
+				? await readWithdrawalDeadline(input.stripe, subscription.id)
 				: null;
 		await input.repository.commitStripeProjection(
 			input.event.id,

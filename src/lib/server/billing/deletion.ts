@@ -1,10 +1,13 @@
 import type Stripe from 'stripe';
 
+import type { WithdrawalReceipt } from '$lib/domain/billing/contracts.js';
+
 import { BillingConflictError } from './errors.js';
 import { endSubscriptionNow } from './plan-changes.js';
 import {
 	HOUSEHOLD_PURGE_CLAIM_CODE,
 	type BillingRepository,
+	type BillingSubscriptionRow,
 	type HouseholdDeletionRow
 } from './repository.js';
 import { openStripeSubscriptions } from './subscriptions.js';
@@ -16,6 +19,36 @@ const safeCode = (cause: unknown): string =>
 	cause instanceof Error && '_tag' in cause && typeof cause._tag === 'string'
 		? cause._tag.slice(0, 80)
 		: 'household_deletion_failed';
+
+/**
+ * Ends the plan D1 knows, and any that Stripe still bills the same customer for: a checkout can have
+ * completed while its webhook is on its way. Returns everything that is paid back.
+ */
+const endHouseholdPlans = async (input: {
+	stripe: Stripe;
+	repository: BillingRepository;
+	billing: BillingSubscriptionRow;
+	workosUserId: string;
+	now: string;
+}): Promise<WithdrawalReceipt['refund']> => {
+	const { billing, ...rest } = input;
+	const open = await openStripeSubscriptions(input.stripe, billing.stripeCustomerId);
+	let amountMinor = 0;
+	let currency: string | null = null;
+	for (const subscriptionId of new Set([
+		billing.stripeSubscriptionId,
+		...open.map(({ id }) => id)
+	])) {
+		const part = await endPlanForDeletion({
+			...rest,
+			subscriptionId,
+			householdId: billing.householdId
+		});
+		amountMinor += part?.amountMinor ?? 0;
+		currency ??= part?.currency ?? null;
+	}
+	return currency === null ? null : { amountMinor, currency };
+};
 
 /**
  * Ends the household's plan and starts the 30 days in which it can be recovered. Unused time is not
@@ -57,7 +90,7 @@ export const deleteHousehold = async (input: {
 	try {
 		const refund =
 			billing &&
-			(await endPlanForDeletion({
+			(await endHouseholdPlans({
 				stripe,
 				repository,
 				billing,

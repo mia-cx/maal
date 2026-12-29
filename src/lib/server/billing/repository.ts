@@ -47,6 +47,7 @@ export interface Withdrawal {
 
 const WITHDRAWAL_PREFIX = 'withdrawal:';
 const WITHDRAWAL_SETTLED_PREFIX = 'withdrawal-settled:';
+const CUSTOMER_DELETION_PREFIX = 'customer-deletion:';
 
 interface AuditRow {
 	readonly idempotencyKey: string;
@@ -448,7 +449,7 @@ export class BillingRepository {
 	}
 
 	/** Keeps the first statement when two arrive together, and returns the one that counts. */
-	async recordWithdrawal(withdrawal: Withdrawal, actorUserId: string): Promise<Withdrawal> {
+	async recordWithdrawal(withdrawal: Withdrawal, actorUserId: string | null): Promise<Withdrawal> {
 		await this.audit({
 			idempotencyKey: `${WITHDRAWAL_PREFIX}${withdrawal.subscriptionId}`,
 			householdId: withdrawal.householdId,
@@ -765,12 +766,67 @@ export class BillingRepository {
 		);
 	}
 
-	/** Rows of one type that no row with the same key under `donePrefix` finishes, oldest first. */
+	/** Takes the payer off the plan at once, and keeps their Stripe customer until `dueAt`. */
+	async planCustomerDeletion(input: {
+		customerId: string;
+		householdId: string;
+		dueAt: string;
+		now: string;
+	}): Promise<void> {
+		await this.database.batch([
+			this.auditStatement({
+				idempotencyKey: `${CUSTOMER_DELETION_PREFIX}${input.customerId}`,
+				householdId: input.householdId,
+				actorUserId: null,
+				eventType: 'billing_customer_deletion_planned',
+				occurredAt: input.now,
+				safeDetails: { dueAt: input.dueAt }
+			}),
+			this.database
+				.prepare(
+					`UPDATE billing_subscriptions SET subscriber_user_id = NULL WHERE stripe_customer_id = ?`
+				)
+				.bind(input.customerId)
+		]);
+	}
+
+	/** The Stripe customers whose last period is over. */
+	async dueCustomerDeletions(now: string, limit = 10): Promise<readonly string[]> {
+		const rows = await this.unfinishedAudits(
+			'billing_customer_deletion_planned',
+			CUSTOMER_DELETION_PREFIX,
+			'customer-deleted:',
+			limit,
+			now
+		);
+		return rows.map(({ idempotencyKey }) => idempotencyKey.slice(CUSTOMER_DELETION_PREFIX.length));
+	}
+
+	async finishCustomerDeletion(customerId: string, now: string): Promise<void> {
+		await this.database.batch([
+			this.database
+				.prepare('DELETE FROM billing_subscriptions WHERE stripe_customer_id = ?')
+				.bind(customerId),
+			this.auditStatement({
+				idempotencyKey: `customer-deleted:${customerId}`,
+				householdId: null,
+				actorUserId: null,
+				eventType: 'billing_customer_deleted',
+				occurredAt: now
+			})
+		]);
+	}
+
+	/**
+	 * Rows of one type that no row with the same key under `donePrefix` finishes, oldest first. A row
+	 * with a `dueAt` in its details waits until `now` reaches it.
+	 */
 	private async unfinishedAudits(
 		eventType: string,
 		pendingPrefix: string,
 		donePrefix: string,
-		limit: number
+		limit: number,
+		now = ''
 	): Promise<readonly AuditRow[]> {
 		return (
 			(
@@ -780,6 +836,7 @@ export class BillingRepository {
 						pending.safe_details AS safeDetails, pending.occurred_at AS occurredAt
 					 FROM billing_audit_events pending
 					 WHERE pending.event_type = ?1
+					 AND COALESCE(json_extract(pending.safe_details, '$.dueAt'), '') <= ?5
 					 AND NOT EXISTS (
 						SELECT 1 FROM billing_audit_events done
 						WHERE done.idempotency_key = ?2 || substr(pending.idempotency_key, ?3)
@@ -787,7 +844,7 @@ export class BillingRepository {
 					 ORDER BY pending.occurred_at, pending.idempotency_key LIMIT ?4`
 					)
 					// SQLite counts from 1, so the rest of the key starts one past the prefix.
-					.bind(eventType, donePrefix, pendingPrefix.length + 1, boundedSize(limit))
+					.bind(eventType, donePrefix, pendingPrefix.length + 1, boundedSize(limit), now)
 					.all<AuditRow>()
 			).results
 		);

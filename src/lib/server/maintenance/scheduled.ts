@@ -8,6 +8,7 @@ import {
 import {
 	BillingRepository,
 	createStripeClient,
+	deleteDepartedCustomers,
 	MAX_PURGE_ROWS,
 	purgeExpiredHouseholds,
 	reconcilePendingPayerCleanups,
@@ -32,6 +33,8 @@ export interface ScheduledMaintenanceResult {
 	readonly accountsPurged: number;
 	readonly accountsPending: number;
 	readonly accountsFailed: number;
+	readonly departedCustomersDeleted: number;
+	readonly departedCustomersPending: number;
 	readonly householdsPurged: number;
 	readonly householdsPending: number;
 	readonly householdRowsDeleted: number;
@@ -111,6 +114,11 @@ export const runScheduledMaintenance = async (
 		identity: workos,
 		now: serverNow
 	});
+	const departedResult = await deleteDepartedCustomers({
+		repository: new BillingRepository(database),
+		stripe,
+		now: serverNow
+	});
 	const householdResult = await purgeExpiredHouseholds({
 		repository: new BillingRepository(database),
 		stripe,
@@ -135,6 +143,8 @@ export const runScheduledMaintenance = async (
 		accountsPurged: accountResult.purged,
 		accountsPending: accountResult.pending,
 		accountsFailed: accountResult.failed,
+		departedCustomersDeleted: departedResult.deleted,
+		departedCustomersPending: departedResult.pending,
 		householdsPurged: householdResult.purged.length,
 		householdsPending: householdResult.pending.length,
 		householdRowsDeleted: householdResult.rowsDeleted,

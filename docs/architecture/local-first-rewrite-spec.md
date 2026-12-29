@@ -206,9 +206,10 @@ units, whatever their role there. Without a plan or grant, nothing syncs.
   following in the frozen copy when the recipe is the removed person's own, and is left out otherwise. The same
   happens to a snapshot from before, once a member signs in on the device. When the person becomes a member
   again, their frozen copy is deleted and they see the live household.
-- **Delete household:** end the plan first, then enter 30-day recoverable deletion. Unused time is not paid
-  back, unless the payer could still withdraw (§7.3). Remote access stops immediately. Recovery does not recreate a subscription. Final purge removes household content and
-  the WorkOS organization while retaining only required financial/idempotency audit identifiers. Recipes,
+- **Delete household:** end every open plan of its Stripe customer first, then enter 30-day recoverable
+  deletion. Unused time is not paid back, unless the payer could still withdraw (§7.3). A checkout that
+  completes after that is ended and paid back when its webhook arrives. Remote access stops immediately.
+  Recovery does not recreate a subscription. Final purge removes household content and the WorkOS organization while retaining only required financial/idempotency audit identifiers. Recipes,
   other households' meals, and preferences that name its foods or units stay as they are (§5.5), and so does
   one that a device changed or made before. A recipe that was saved from the household forgets that with an
   ordinary server change, so its devices hear of it. When that can't be written, only its row forgets it. A
@@ -230,6 +231,9 @@ units, whatever their role there. Without a plan or grant, nothing syncs.
   record or a remaining household uses them. Rows that stay lose their submitter. Afterwards only
   `billing_trial_claims`, `billing_audit_events`, and `household_deletion_requests` with a canceled
   subscription still hold the user ID, as the privacy policy says.
+  A cancelled plan that other members still use runs until its paid period ends. Until then its Stripe
+  customer stays, without the name, email, address, phone, payment methods or user ID. The nightly maintenance
+  deletes it once Stripe ended the plan. No checkout uses that customer again.
 
 ## 5. Domain aggregate schemas
 
@@ -653,11 +657,12 @@ The billing owner changes the plan on the plan page, and the Worker stores Strip
   with a new billing date and no proration. Choosing the running plan releases the schedule.
 - **Cancel:** the plan runs until the paid period ends, and until then it can be undone. Cancelling releases a
   planned switch for good. A plan whose payment failed ends at once.
-- **Withdraw:** the billing owner can withdraw until 20 days after the first payment for a price or a
-  subscription (`src/lib/domain/billing/withdrawal.ts`). A renewal doesn't start a new period, a switch does.
-  Before the first payment there is no end. Withdrawing ends the plan and refunds in full every payment since
-  that period started. The statement is stored first, the nightly maintenance finishes what stopped halfway,
-  and a payment that lands later is refunded too. There is no other refund.
+- **Withdraw:** the billing owner can withdraw until 20 days after a subscription's first payment for a price
+  (`src/lib/domain/billing/withdrawal.ts`). A renewal doesn't start a new period, a switch does. Before the
+  first payment there is no end. Withdrawing ends the plan and refunds in full every payment for that
+  subscription since the period started, never one for another subscription of the same customer.
+  The statement is stored first, the nightly maintenance finishes what stopped halfway, and a payment that
+  lands later is refunded too. There is no other refund.
 
 One Stripe Product is named `Maal`; weekly, monthly, and yearly Prices all grant the same plan. Direct Stripe
 webhooks and the D1 projection are canonical. A WorkOS entitlement named `maal` may mirror this state if the

@@ -1045,6 +1045,41 @@ describe('one live subscription per household', () => {
 		});
 	});
 
+	test('checkout waits for the plan of someone whose account is gone, and then never uses their customer', async () => {
+		await insertSubscription({
+			status: 'active',
+			currentPeriodEnd: iso(t0),
+			cancelAtPeriodEnd: true
+		});
+		await database.prepare('UPDATE billing_subscriptions SET subscriber_user_id = NULL').run();
+		await useUpTrial();
+		const { stripe, subscriptions, calls } = fakeStripe();
+		Object.assign(stripe.customers, { create: async () => ({ id: 'cus_new' }) });
+		const checkout = () =>
+			createMaalCheckout({
+				stripe,
+				repository: new BillingRepository(database),
+				productId: 'prod_maal',
+				householdId,
+				workosUserId: 'user_alice',
+				email: 'alice@example.test',
+				priceId: 'price_monthly',
+				origin: 'https://maal.test',
+				idempotencyKey: 'checkout-after-departure',
+				now: iso(t0)
+			});
+
+		subscriptions.set('sub_a', sub('sub_a', 'active'));
+		await expect(checkout()).rejects.toMatchObject({ reason: 'already_subscribed' });
+
+		subscriptions.set('sub_a', sub('sub_a', 'canceled'));
+		await database.prepare("UPDATE billing_subscriptions SET status = 'canceled'").run();
+		await checkout();
+		expect(calls.find(({ method }) => method === 'checkout.create')?.args[0]).toMatchObject({
+			customer: 'cus_new'
+		});
+	});
+
 	test('checkout refuses while Stripe still retries the previous subscription', async () => {
 		const repository = new BillingRepository(database);
 		const { stripe, subscriptions, calls } = fakeStripe();

@@ -21,7 +21,11 @@ import {
 	purgeDeletedAccounts,
 	requestAccountDeletion
 } from '$lib/server/account-deletion/index.js';
-import { requireBillingActor } from '$lib/server/billing/index.js';
+import {
+	BillingRepository,
+	deleteDepartedCustomers,
+	requireBillingActor
+} from '$lib/server/billing/index.js';
 import {
 	D1RemoteDomainPort,
 	allMealConflictGroups,
@@ -307,6 +311,13 @@ const providers = (afterEffect: (step: string) => void = () => undefined) => {
 	const subscriptionMetadata: Record<string, Record<string, string>> = {
 		[`sub_${shared}`]: { householdId: shared, workosUserId: alice }
 	};
+	/** How every subscription stands. The person's plan was not cancelled, unless a test says so. */
+	const plan = {
+		status: 'active',
+		cancel_at_period_end: false,
+		items: { data: [{ current_period_end: Date.parse('2099-01-01T00:00:00.000Z') / 1_000 }] }
+	};
+	const cards = new Set(['pm_card']);
 	const identity = {
 		deleteUser: async (userId: string) => {
 			if (!users.delete(userId)) return;
@@ -335,23 +346,25 @@ const providers = (afterEffect: (step: string) => void = () => undefined) => {
 			del: async (id: string) => {
 				if (!customers.delete(id)) throw Object.assign(new Error('missing'), { statusCode: 404 });
 				afterEffect('stripe customer');
-			}
+			},
+			listPaymentMethods: async () => ({ data: [...cards].map((id) => ({ id })) })
 		},
+		paymentMethods: { detach: async (id: string) => void cards.delete(id) },
 		subscriptions: {
 			list: async () => ({
 				data: Object.entries(subscriptionMetadata).map(([id, metadata]) => ({
 					id,
 					metadata,
-					status: 'active'
+					...plan
 				}))
 			}),
 			update: async (id: string, { metadata }: { metadata: Record<string, string> }) => {
-				subscriptionMetadata[id] = metadata;
+				subscriptionMetadata[id] = { ...subscriptionMetadata[id], ...metadata };
 				afterEffect('stripe subscription');
 			}
 		}
 	} as unknown as Stripe;
-	return { identity, stripe, members, users, customers, subscriptionMetadata };
+	return { identity, stripe, members, users, customers, subscriptionMetadata, plan, cards };
 };
 
 const images = async () => (await miniflare.getR2Bucket('UGC')) as unknown as R2Bucket;
@@ -614,6 +627,59 @@ describe('purging a deleted account', () => {
 
 		expect(fakes.customers.size).toBe(0);
 		expect(fakes.subscriptionMetadata[`sub_${shared}`]).not.toMatchObject({ workosUserId: bob });
+		expect((await dump()).billing_subscriptions).toEqual([]);
+	});
+
+	test('lets a cancelled plan run out for the others, and deletes the customer after that', async () => {
+		await addHousehold(shared, [alice, bob]);
+		await addSubscription(shared, alice, { customer: 'cus_family', cancelAtPeriodEnd: 1 });
+		await requestAccountDeletion(database, alice, requestedAt);
+		const fakes = providers();
+		const { customers, stripe, plan } = fakes;
+		customers.clear();
+		customers.set('cus_family', {
+			email: 'alice@example.test',
+			name: 'Alice',
+			metadata: { householdId: shared, workosUserId: alice }
+		});
+		plan.cancel_at_period_end = true;
+		const deleteDeparted = (now: string) =>
+			deleteDepartedCustomers({ repository: new BillingRepository(database), stripe, now });
+
+		// The first night, Stripe stops answering halfway.
+		const { update } = stripe.customers;
+		stripe.customers.update = async () => {
+			throw new Error('unreachable');
+		};
+		const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+		expect(await maintain(fakes)).toMatchObject({ accountsFailed: 1 });
+		error.mockRestore();
+		stripe.customers.update = update;
+		expect(await maintain(fakes)).toMatchObject({ accountsPurged: 1 });
+
+		// Nothing names her any more, and the plan still runs for Bob.
+		expect((await dump()).account_deletion_requests).toEqual([]);
+		expect(customers.get('cus_family')).toMatchObject({
+			email: '',
+			name: '',
+			metadata: { workosUserId: '' }
+		});
+		expect(fakes.cards.size).toBe(0);
+		expect(fakes.subscriptionMetadata[`sub_${shared}`]).toEqual({
+			householdId: shared,
+			workosUserId: ''
+		});
+		expect(await tablesNaming(alice)).toEqual([]);
+		expect((await dump()).billing_subscriptions).toMatchObject([
+			{ household_id: shared, subscriber_user_id: null, status: 'active' }
+		]);
+
+		// The period is over, but Stripe hasn't ended the plan yet.
+		await deleteDeparted('2099-01-01T00:00:00.000Z');
+		expect(customers.size).toBe(1);
+		plan.status = 'canceled';
+		await deleteDeparted('2099-01-02T00:00:00.000Z');
+		expect(customers.size).toBe(0);
 		expect((await dump()).billing_subscriptions).toEqual([]);
 	});
 

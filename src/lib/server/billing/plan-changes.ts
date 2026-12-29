@@ -113,7 +113,10 @@ export const switchPlan = async ({
 		workosUserId
 	);
 	const price = await requireMaalPrice(stripe, productId, priceId);
-	const subscription = await stripe.subscriptions.retrieve(stripeSubscriptionId);
+	const subscription = await stripe.subscriptions.retrieve(
+		stripeSubscriptionId,
+		PROJECTED_SUBSCRIPTION
+	);
 	const status = effectiveStripeStatus(subscription);
 	const item = subscription.items.data[0];
 	if (!item || (status !== 'active' && status !== 'trialing')) {
@@ -121,22 +124,25 @@ export const switchPlan = async ({
 	}
 	if (cancelsAtPeriodEnd(subscription)) throw new BillingConflictError('plan_cancelled');
 
-	await releaseSchedule(stripe, subscription);
-	if (item.price.id !== price.id) {
-		if (status === 'trialing' && subscription.trial_end) {
-			await stripe.subscriptions.update(subscription.id, {
-				items: [{ id: item.id, price: price.id }],
-				// Another interval can move the billing date. Naming the same end keeps both where they are.
-				trial_end: subscription.trial_end,
-				proration_behavior: 'none'
-			});
-		} else {
-			await scheduleSwitch(stripe, subscription, item, price);
-		}
+	if (item.price.id === price.id) {
+		await releaseSchedule(stripe, subscription);
+	} else if (status === 'trialing' && subscription.trial_end) {
+		await stripe.subscriptions.update(subscription.id, {
+			items: [{ id: item.id, price: price.id }],
+			// Another interval can move the billing date. Naming the same end keeps both where they are.
+			trial_end: subscription.trial_end,
+			proration_behavior: 'none'
+		});
+	} else {
+		await scheduleSwitch(stripe, subscription, item, price);
 	}
 	await projectLiveSubscription(stripe, repository, subscription.id);
 };
 
+/**
+ * Plans another price for the end of the paid period. A switch that was planned before is replaced in
+ * one call, so when Stripe refuses, that one still stands, as Maal shows.
+ */
 const scheduleSwitch = async (
 	stripe: Stripe,
 	subscription: Stripe.Subscription,
@@ -146,16 +152,16 @@ const scheduleSwitch = async (
 	const { interval, interval_count } = price.recurring!;
 	// Stripe drops what an update leaves out, so a discount is named in both phases.
 	const discounts = subscription.discounts.map((discount) => ({ discount: stripeId(discount)! }));
-	const schedule = await stripe.subscriptionSchedules.create({
-		from_subscription: subscription.id
-	});
+	const planned = subscription.schedule as Stripe.SubscriptionSchedule | null;
+	const schedule =
+		planned ?? (await stripe.subscriptionSchedules.create({ from_subscription: subscription.id }));
 	await stripe.subscriptionSchedules.update(schedule.id, {
 		end_behavior: 'release',
 		proration_behavior: 'none',
 		phases: [
 			{
 				items: [{ price: item.price.id, quantity: 1 }],
-				start_date: schedule.phases[0]!.start_date,
+				start_date: schedule.current_phase!.start_date,
 				end_date: item.current_period_end,
 				proration_behavior: 'none',
 				discounts
