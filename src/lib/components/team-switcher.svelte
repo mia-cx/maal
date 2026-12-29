@@ -133,7 +133,7 @@
 					</DropdownMenu.Item>
 				{/each}
 				{#if households.length > 0}<DropdownMenu.Separator />{/if}
-				<DropdownMenu.Item onclick={() => goto(resolve('/household?create=1'))}>
+				<DropdownMenu.Item onclick={() => goto(resolve('household?create=1'))}>
 					<PlusIcon />
 					{m.app_new_household()}
 				</DropdownMenu.Item>

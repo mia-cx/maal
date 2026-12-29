@@ -1,4 +1,4 @@
-import type { Handle } from '@sveltejs/kit';
+import type { Handle } from '@sveltejs/kit/hooks';
 import { expect, test, vi } from 'vitest';
 
 vi.mock('$app/state', () => ({ page: { status: 500 } }));

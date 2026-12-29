@@ -61,7 +61,7 @@ export const GET: RequestHandler = async (event) => {
 				? { loginHint: event.url.searchParams.get('loginHint')! }
 				: {})
 		});
-		redirect(303, authorizationUrl);
+		redirect(303, authorizationUrl, { external: true });
 	} catch (cause) {
 		if (cause && typeof cause === 'object' && 'status' in cause) throw cause;
 		return taggedErrorResponse(cause);

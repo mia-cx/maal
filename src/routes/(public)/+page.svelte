@@ -163,15 +163,15 @@
 			<a href="https://github.com/mia-cx/maal">GitHub</a>
 		</div>
 		<nav aria-label={m.landing_legal()}>
-			<a href={resolve('/legal/privacy')}>{m.landing_privacy()}</a>
-			<a href={resolve('/legal/terms')}>{m.landing_terms()}</a>
-			<a href={resolve('/legal/cookies')}>{m.landing_cookies()}</a>
+			<a href={resolve('legal/privacy')}>{m.landing_privacy()}</a>
+			<a href={resolve('legal/terms')}>{m.landing_terms()}</a>
+			<a href={resolve('legal/cookies')}>{m.landing_cookies()}</a>
 		</nav>
 		<nav aria-label={m.landing_languages()}>
 			{#each alternates as { locale: language, href } (language)}
 				{#if language !== 'x-default'}
 					<a
-						href={resolve(href as '/')}
+						href={resolve(href as '/(public)')}
 						lang={language}
 						hreflang={language}
 						aria-current={language === locale ? 'page' : undefined}

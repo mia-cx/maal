@@ -218,14 +218,12 @@
 		const previousCategory = activeCategory;
 		activeCategory = category.id;
 		navigationError = null;
-		const nextUrl = new URL(page.url);
+		const nextUrl = new URL(page.url.href);
 		nextUrl.searchParams.set('settings', category.id);
 		try {
-			// eslint-disable-next-line svelte/no-navigation-without-resolve -- the route path is resolved before its query string is appended
-			await goto(`${resolve('/plan')}${nextUrl.search}${nextUrl.hash}`, {
-				keepFocus: true,
-				noScroll: true,
-				replaceState: true
+			await goto(`${resolve('plan')}${nextUrl.search}${nextUrl.hash}`, {
+				reset: false,
+				replace: true
 			});
 			if (requestId === categoryNavigationRequestId) lastSettingsUrlParam = category.id;
 		} catch {
@@ -260,14 +258,12 @@
 
 	$effect(() => {
 		if (open || !lastSettingsUrlParam) return;
-		const nextUrl = new URL(page.url);
+		const nextUrl = new URL(page.url.href);
 		nextUrl.searchParams.delete('settings');
 		lastSettingsUrlParam = null;
-		// eslint-disable-next-line svelte/no-navigation-without-resolve -- the route path is resolved before its query string is appended
-		void goto(`${resolve('/plan')}${nextUrl.search}${nextUrl.hash}`, {
-			keepFocus: true,
-			noScroll: true,
-			replaceState: true
+		void goto(`${resolve('plan')}${nextUrl.search}${nextUrl.hash}`, {
+			reset: false,
+			replace: true
 		});
 	});
 
