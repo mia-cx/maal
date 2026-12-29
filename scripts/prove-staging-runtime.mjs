@@ -355,7 +355,11 @@ try {
 	);
 	const purge = await platformJson('/api/billing/purge', {
 		method: 'POST',
-		headers: { authorization: `Bearer ${process.env.BILLING_MAINTENANCE_SECRET}` }
+		headers: {
+			authorization: `Bearer ${process.env.BILLING_MAINTENANCE_SECRET}`,
+			// Without it, SvelteKit takes the request for a form from another site.
+			'content-type': 'application/json'
+		}
 	});
 	assert(purge.purged?.includes(created.householdId), 'The expired household was not purged.');
 	checks.retentionPurgeCompleted = true;

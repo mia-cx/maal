@@ -181,7 +181,7 @@
 	>
 		{#if isEmpty}
 			<EmptyPlace title={m.grocery_empty()} class="min-h-full content-center">
-				<Button variant="secondary" href={resolve('/plan')}>{m.plan_a_meal()}</Button>
+				<Button variant="secondary" href={resolve('plan')}>{m.plan_a_meal()}</Button>
 			</EmptyPlace>
 		{:else if words}
 			<div

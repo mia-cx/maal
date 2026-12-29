@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { browser } from '$app/environment';
+	import { browser } from '$app/env';
 	import * as m from '$lib/paraglide/messages';
 	import { textScale } from '$lib/components/text-scale';
 	import {

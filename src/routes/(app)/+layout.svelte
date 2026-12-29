@@ -51,7 +51,7 @@
 	$effect(() => {
 		// The plan has a page of its own.
 		if (page.url.searchParams.get('settings') === 'billing') {
-			void goto(resolve('/subscribe'), { replaceState: true });
+			void goto(resolve('subscribe'), { replace: true });
 			return;
 		}
 		if (

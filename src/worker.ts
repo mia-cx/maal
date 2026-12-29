@@ -1,3 +1,5 @@
+import { withEnv } from 'cloudflare:workers';
+
 import { handleScheduledMaintenance } from './lib/server/maintenance/scheduled.js';
 import { answerOAuthClient } from './lib/server/mcp/oauth/endpoints.js';
 import { forgetMissingAppFile } from './lib/server/missing-app-file.js';
@@ -19,7 +21,10 @@ const answer = async (request: Request, env: Env, ctx: ExecutionContext): Promis
 	if (oauthResponse) return oauthResponse;
 	const telemetry = stagingProofTelemetry(request, env);
 	if (!telemetry) return svelteKitWorker.fetch(request, env, ctx);
-	const response = await svelteKitWorker.fetch(request, telemetry.environment, ctx);
+	// SvelteKit reads the environment from `cloudflare:workers`, not from the argument.
+	const response = await (withEnv(telemetry.environment, () =>
+		svelteKitWorker.fetch(request, telemetry.environment, ctx)
+	) as ReturnType<typeof svelteKitWorker.fetch>);
 	console.log(stagingProofLogEvent(request, telemetry));
 	return withStagingProofTelemetry(response, telemetry.evidence);
 };

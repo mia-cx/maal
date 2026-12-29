@@ -6,6 +6,7 @@
  * those only: the held-out recipes show how well the names work on recipes nobody looked at.
  */
 import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 
 import { createServer } from 'vite';
 
@@ -15,8 +16,11 @@ const misses = process.argv.includes('--misses')
 const { recipes } = JSON.parse(await readFile('docs/research/food-match-corpus.json', 'utf8'));
 const vite = await createServer({
 	appType: 'custom',
+	// Without the app's plugins, because SvelteKit's adapter starts a Worker that never stops.
+	configFile: false,
 	logLevel: 'error',
-	server: { middlewareMode: true }
+	resolve: { alias: { $lib: fileURLToPath(new URL('../src/lib', import.meta.url)) } },
+	server: { middlewareMode: true, ws: false }
 });
 
 try {

@@ -14,7 +14,7 @@ nothing moves: the pill and the background fade in.
 	import { localizeHref } from '$lib/paraglide/runtime';
 	import WordmarkLogo from '$lib/components/wordmark-logo.svelte';
 
-	const home = resolve(localizeHref('/') as '/');
+	const home = resolve(localizeHref('/') as '/(public)');
 	let {
 		pricingHref = `${home}#pricing`,
 		scroller
@@ -126,7 +126,7 @@ nothing moves: the pill and the background fade in.
 	<nav aria-label={m.landing_nav()}>
 		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- every caller resolves it -->
 		<a href={pricingHref}>{m.landing_pricing()}</a>
-		<a class="open" href={resolve('/plan')} data-sveltekit-reload>{m.landing_open()}</a>
+		<a class="open" href={resolve('plan')} data-sveltekit-reload>{m.landing_open()}</a>
 	</nav>
 </header>
 
