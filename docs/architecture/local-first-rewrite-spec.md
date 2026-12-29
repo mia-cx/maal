@@ -568,8 +568,9 @@ A tap changes only the records it is about. Every record of one tap has the same
 **Two devices.** A mark's ID comes from its household, meal, food, unit and kind, so the same tick on two phones
 is one record, and never counts twice. Two phones can also tick a food under two names: before and after its
 words got their food, or before and after a merge. Those are two records of one purchase, so the larger amount
-counts. A purchase and a choice are apart, so an answer never overwrites a tick. Taking a tick back stores
-`undone` instead of deleting it: a tombstone would refuse a tick that someone made offline hours ago (§8.5).
+counts. The same goes for a restored copy, whose marks have new IDs. A purchase and a choice are apart, so an
+answer never overwrites a tick. Taking a tick back stores `undone` instead of deleting it: a tombstone would
+refuse a tick that someone made offline hours ago (§8.5).
 
 **Bought food stays with its meal.** What is left to buy is what the meal needs minus what was bought for it, so
 moving or scaling the meal corrects the list. `mealId` has no foreign key: when the meal is deleted or skipped,

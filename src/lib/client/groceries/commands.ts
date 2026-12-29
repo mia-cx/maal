@@ -10,7 +10,8 @@ import {
 	familyOf,
 	groceryMarkId,
 	type GroceryNeed,
-	type GroceryRow
+	type GroceryRow,
+	type PantryView
 } from '$lib/domain/groceries/list.js';
 import {
 	GrocerySchemas,
@@ -181,6 +182,28 @@ export const pantryChange = async (
 	};
 };
 
+/** Have it, however much. */
+export const noAmount = { quantity: null, unitId: null, countedAt: null } as const;
+
+/**
+ * Someone says that a food is at home. One that is not in sight can still have a record, with an
+ * amount that meals have used up. `inSight` is what the pantry shows, or null until it is read.
+ */
+export const pantryAddition = (
+	database: MaalDatabase,
+	context: Pick<GroceryCommandContext, 'householdId'>,
+	foodId: string,
+	inSight: readonly PantryView[] | null
+): Promise<GroceryChange> => {
+	const isUsedUp =
+		inSight !== null &&
+		!inSight.some(({ item, others }) => [item, ...others].some((each) => each.foodId === foodId));
+	return pantryChange(database, context, foodId, {
+		status: 'have',
+		...(isUsedUp ? noAmount : {})
+	});
+};
+
 /** Takes a food out of what is at home, with the records of foods that were merged into it. */
 export const forgetPantryItems = (items: readonly PantryItem[]): GroceryChange[] =>
 	items.map(({ id }) => ({ kind: 'pantryItem', id, fields: null }));
@@ -227,7 +250,6 @@ export const buyRow = async (
 	row: GroceryRow
 ): Promise<GroceryChange[]> => {
 	const boughtAt = context.occurredAt ?? nowUtc();
-	const usesAmount = row.needs.some(({ toBuy, unbought }) => toBuy < unbought);
 	return [
 		...row.needs
 			.filter(({ status }) => status === 'list')
@@ -242,7 +264,7 @@ export const buyRow = async (
 					await pantryChange(database, context, row.pantry.foodId, {
 						status: 'have',
 						boughtAt,
-						...(usesAmount ? {} : { quantity: null, unitId: null, countedAt: null })
+						...(row.atHome.length > 0 ? {} : noAmount)
 					})
 				]
 			: [])
@@ -259,18 +281,18 @@ export const unbuyRow = async (
 	const purchases = row.marks.filter(
 		({ kind, mealId }) => kind === 'purchase' && (row.isSpare || mealIds.has(mealId))
 	);
-	// One tick has one time in every record. The pantry can also have been filled by another tick, or
-	// someone can have said something about it since.
+	// One tick has one time in every record. The pantry was filled by the last tick, unless something
+	// was bought later or someone said something about it since.
 	const ticks = [
 		...purchases.map(({ updatedAt }) => updatedAt),
-		...row.items.map(({ boughtAt }) => boughtAt)
+		...row.items.flatMap(({ boughtAt }) => boughtAt ?? [])
 	];
 	const { pantry } = row;
 	const filledPantry =
 		!row.isSpare &&
 		pantry !== null &&
 		pantry.boughtAt === pantry.updatedAt &&
-		(ticks.length === 0 || ticks.includes(pantry.boughtAt));
+		ticks.every((at) => Date.parse(at) <= Date.parse(pantry.updatedAt));
 	return [
 		...purchases.map((mark): GroceryChange => {
 			return { kind: 'groceryMark', id: mark.id, fields: markFields(mark, 'undone') };

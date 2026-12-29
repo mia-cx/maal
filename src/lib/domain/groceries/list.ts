@@ -339,10 +339,10 @@ const needsPerMeal = (needs: readonly MealNeed[]): MealNeed[] =>
  */
 
 /**
- * What was bought of a food for one meal, once per unit. Two phones can tick the same thing under two
- * names: before and after the words got their food, or the food was merged into another. Nobody can
- * tell that from buying it twice, so the larger amount counts: asking again is better than coming
- * home with too little.
+ * What was bought of a food for one meal, once per unit. There can be more records of it than one: a
+ * restored copy has new IDs, and two phones can tick the same thing under two names, before and after
+ * its words got their food or the food was merged into another. Nobody can tell that from buying it
+ * twice, so the largest counts: asking again is better than coming home with too little.
  */
 export const boughtFor = (
 	mealId: string,
@@ -351,15 +351,16 @@ export const boughtFor = (
 ): GroceryAmount[] => {
 	const amounts = marks.flatMap((mark) => {
 		const amount = mark.kind === 'purchase' && mark.mealId === mealId ? amountOf(mark) : null;
-		return amount ? [{ amount, hasOldName: mark.foodId !== foodId }] : [];
+		return amount ? [{ amount, name: mark.foodId ?? wordsKey(mark.label) }] : [];
 	});
 	return [...Map.groupBy(amounts, ({ amount }) => familyOf(amount)).values()].map((alike) => {
-		const total = (hasOldName: boolean) =>
-			alike.reduce(
-				(sum, each) => sum + (each.hasOldName === hasOldName ? each.amount.quantity : 0),
-				0
-			);
-		return { ...alike[0]!.amount, quantity: Math.max(total(false), total(true)) };
+		const perName = new Map<string, number>();
+		for (const { name, amount } of alike) {
+			perName.set(name, Math.max(perName.get(name) ?? 0, amount.quantity));
+		}
+		const now = perName.get(foodId ?? '') ?? 0;
+		const underOldNames = [...perName.values()].reduce((sum, each) => sum + each, 0) - now;
+		return { ...alike[0]!.amount, quantity: Math.max(now, underOldNames) };
 	});
 };
 

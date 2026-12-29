@@ -1,6 +1,8 @@
 <script lang="ts">
 	import {
 		forgetPantryItems,
+		noAmount,
+		pantryAddition,
 		pantryChange,
 		saveGroceries,
 		type GroceryChange,
@@ -47,7 +49,6 @@
 		}
 	};
 
-	const noAmount = { quantity: null, unitId: null, countedAt: null };
 	const change = (item: PantryItem, { amount, ...patch }: PantryPatch) =>
 		save(async (database, context) => [
 			await pantryChange(database, context, item.foodId, {
@@ -62,18 +63,8 @@
 			})
 		]);
 
-	/** A food that is not in sight can still have a record, with an amount that meals have used up. */
-	const add = (foodId: string) => {
-		const isHere = items?.some((view) =>
-			[view.item, ...view.others].some((item) => item.foodId === foodId)
-		);
-		return save(async (database, context) => [
-			await pantryChange(database, context, foodId, {
-				status: 'have',
-				...(isHere ? {} : noAmount)
-			})
-		]);
-	};
+	const add = (foodId: string) =>
+		save(async (database, context) => [await pantryAddition(database, context, foodId, items)]);
 
 	const remove = async (view: PantryView) => {
 		const takeBack = await save(() => forgetPantryItems([view.item, ...view.others]));

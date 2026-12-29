@@ -8,6 +8,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import {
 	buyRow,
 	chooseForRow,
+	pantryAddition,
 	pantryChange,
 	saveGroceries,
 	unbuyRow
@@ -233,6 +234,52 @@ test('unticking a meal’s food leaves an earlier purchase for the pantry alone'
 	await buy(meals);
 	await unbuy(meals);
 	await expect(database.pantryItems.toArray()).resolves.toMatchObject([{ status: 'have' }]);
+});
+
+test('a count that no chosen day uses is forgotten once the food is bought', async () => {
+	const meals = [meal(rice(500, 'grams'))];
+	await choose(meals, 'removed');
+	await count(200);
+	await note({ status: 'low' });
+	await buy(meals);
+	await expect(database.pantryItems.toArray()).resolves.toMatchObject([
+		{ status: 'have', quantity: null }
+	]);
+});
+
+test('buying more after a backup was brought back counts what it says once', async () => {
+	const dinner = meal(rice(300, 'grams'));
+	await buy([dinner]);
+	// A copy of a household gets new IDs.
+	const [mark] = await database.groceryMarks.toArray();
+	await database.groceryMarks.clear();
+	await database.groceryMarks.put({ ...mark!, id: uuidv7() as typeof mark.id });
+	await buy([{ ...dinner, scale: 2 }]);
+	expect(await describeRice([{ ...dinner, scale: 3 }])).toBe('list 300 grams');
+});
+
+test('adding a food keeps its count, unless meals have used it up', async () => {
+	await count(200);
+	const add = async (inSight: Parameters<typeof pantryAddition>[3]) => {
+		vi.setSystemTime(Date.now() + 3_600_000);
+		const at = tapAt();
+		await saveGroceries(database, at, [await pantryAddition(database, at, 'rice', inSight)]);
+		return (await database.pantryItems.toArray())[0]!.quantity;
+	};
+	// Nobody knows yet what is in sight.
+	expect(await add(null)).toBe(200);
+	const [item] = await database.pantryItems.toArray();
+	expect(await add([{ item: item!, quantity: 200, others: [] }])).toBe(200);
+	expect(await add([])).toBeNull();
+});
+
+test('unticking a pantry purchase works beside food that was bought for a meal earlier', async () => {
+	const meals = [meal(rice(500, 'grams'))];
+	await buy(meals);
+	await note({ status: 'low' });
+	await buy(meals);
+	await unbuy(meals);
+	await expect(database.pantryItems.toArray()).resolves.toMatchObject([{ status: 'low' }]);
 });
 
 test('unticking what filled the pantry makes it run low again', async () => {
