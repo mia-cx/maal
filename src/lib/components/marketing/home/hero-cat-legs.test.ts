@@ -59,3 +59,7 @@ it('a leg stays thick on its way from straight up to sideways', () => {
 	});
 	expect(Math.min(...widths)).toBeGreaterThan(20);
 });
+
+it('still draws a leg when the paw lands exactly on her shoulder', () => {
+	expect(foreleg(167, { x: 158, y: 86 }, flank(6, 0, 0)).outline).not.toContain('NaN');
+});

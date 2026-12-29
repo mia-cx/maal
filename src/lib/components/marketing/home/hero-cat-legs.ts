@@ -87,7 +87,7 @@ function raisedLeg(chest: number, paw: Point, flank: Flank) {
 function bentLeg(chest: number, paw: Point, flank: Flank) {
 	const shoulder = { x: chest - 9, y: 86 };
 	const fold = fraction((chest + 8 - paw.x) / 30);
-	const reach = Math.hypot(paw.x - shoulder.x, paw.y - shoulder.y);
+	const reach = Math.hypot(paw.x - shoulder.x, paw.y - shoulder.y) || 1;
 	const bend = (7 + 9 * fraction((105 - reach) / 50)) / reach;
 	const elbow = {
 		x: (shoulder.x + paw.x) / 2 + (paw.y - shoulder.y) * bend,
