@@ -207,6 +207,17 @@
 		inset: 0;
 		z-index: 50;
 	}
+	/*
+	 * On an ordinary screen, Chromium on Linux rounds the width of each letter to whole pixels, which
+	 * leaves uneven gaps between them. Browsers reset this on form controls, so it names them.
+	 */
+	html,
+	button,
+	input,
+	select,
+	textarea {
+		text-rendering: geometricPrecision;
+	}
 	h1,
 	h2,
 	h3,
