@@ -706,6 +706,8 @@
 	"pantry_have": "Finns",
 	"pantry_low": "Snart slut",
 	"pantry_out": "Slut",
+	"pantry_mark_low": "Markera som snart slut",
+	"grocery_have_it": "Har jag hemma",
 	"pantry_fridge": "Kylskåp",
 	"pantry_freezer": "Frys",
 	"pantry_shelf": "Skafferi",

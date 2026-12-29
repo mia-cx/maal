@@ -246,7 +246,7 @@
 				>
 			{/if}
 			{#if row.status === 'list'}
-				<DropdownMenu.Item onSelect={() => act('home')}>{m.grocery_at_home()}</DropdownMenu.Item>
+				<DropdownMenu.Item onSelect={() => act('home')}>{m.grocery_have_it()}</DropdownMenu.Item>
 			{/if}
 			{#if row.isSpare}
 				<DropdownMenu.Item onSelect={() => act('unbuy')}>{m.menu_remove()}</DropdownMenu.Item>

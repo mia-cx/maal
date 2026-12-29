@@ -708,6 +708,8 @@
 	"pantry_have": "Har det",
 	"pantry_low": "Næsten tom",
 	"pantry_out": "Tom",
+	"pantry_mark_low": "Markér som næsten tom",
+	"grocery_have_it": "Har jeg hjemme",
 	"pantry_fridge": "Køleskab",
 	"pantry_freezer": "Fryser",
 	"pantry_shelf": "Spisekammer",

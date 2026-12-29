@@ -52,6 +52,7 @@ There are two corners. `rounded-control` is half a control's height, so a one-li
 - A menu or a panel in place comes before another dialog. A dialog keeps its size while its content changes, and a tall one fills a phone.
 - The grocery list and pantry are rows with a line between them. What someone adds goes in a field at the bottom, in reach of a thumb.
 - A row on the grocery list keeps its place and height while the list is open, also after a tick or an answer. The parts of the page are sorted again the next time.
+- A button in a row says what it does ("Mark as low"). A state stands there only when it needs attention ("Running low"), and both take the same room.
 - A row someone can only read is text (`SettingsFacts`), not a disabled field.
 - Nothing explains what the screen already shows.
 

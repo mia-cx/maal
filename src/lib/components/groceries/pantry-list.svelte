@@ -75,6 +75,9 @@
 		out: m.pantry_out
 	};
 
+	/** What stands in a row: what someone can do with a food they have, or the state of one they need. */
+	const badges = { ...statusNames, have: m.pantry_mark_low };
+
 	type Named = { readonly view: PantryView; readonly name: string };
 	/** Foods that were just taken out. They keep their row, so they can come back in one tap. */
 	const removed = new SvelteMap<string, { view: PantryView; undo: () => Promise<void> }>();
@@ -196,17 +199,27 @@
 											>{m.menu_undo()}</Button
 										>
 									{:else}
+										<!-- Only a food that needs attention shows its state. All words take their room, so
+										nothing moves when they change. -->
 										<Button
-											variant="secondary"
+											variant="ghost"
 											size="sm"
 											disabled={readOnly}
-											aria-pressed={item.status !== 'have'}
-											aria-label={`${name}: ${item.status === 'out' ? m.pantry_out() : m.pantry_low()}`}
-											class="max-w-32 aria-pressed:bg-foreground aria-pressed:text-background"
+											aria-label={`${name}: ${badges[item.status]()}`}
+											class={[
+												'grid max-w-32 px-2 *:[grid-area:1/1]',
+												item.status === 'have'
+													? ['text-muted-foreground', readOnly && 'invisible']
+													: 'bg-foreground text-background hover:bg-foreground/85 disabled:text-background disabled:opacity-100'
+											]}
 											onclick={() =>
 												onchange(item, { status: item.status === 'have' ? 'low' : 'have' })}
 										>
-											{item.status === 'out' ? m.pantry_out() : m.pantry_low()}
+											{#each pantryStatusValues as status (status)}
+												<span class={[status !== item.status && 'invisible']}
+													>{badges[status]()}</span
+												>
+											{/each}
 										</Button>
 										{#if !readOnly}
 											<Button

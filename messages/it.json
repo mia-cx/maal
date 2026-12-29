@@ -706,6 +706,8 @@
 	"pantry_have": "C’è",
 	"pantry_low": "Sta finendo",
 	"pantry_out": "Finito",
+	"pantry_mark_low": "Segna che sta finendo",
+	"grocery_have_it": "Ce l’ho in casa",
 	"pantry_fridge": "Frigorifero",
 	"pantry_freezer": "Congelatore",
 	"pantry_shelf": "Dispensa",

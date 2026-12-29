@@ -706,6 +706,8 @@
 	"pantry_have": "Hay",
 	"pantry_low": "Queda poco",
 	"pantry_out": "Se acabó",
+	"pantry_mark_low": "Marcar que queda poco",
+	"grocery_have_it": "Tengo en casa",
 	"pantry_fridge": "Nevera",
 	"pantry_freezer": "Congelador",
 	"pantry_shelf": "Despensa",

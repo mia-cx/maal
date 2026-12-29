@@ -708,6 +708,8 @@
 	"pantry_have": "Il y en a",
 	"pantry_low": "Bientôt fini",
 	"pantry_out": "Fini",
+	"pantry_mark_low": "Marquer bientôt fini",
+	"grocery_have_it": "J’en ai à la maison",
 	"pantry_fridge": "Réfrigérateur",
 	"pantry_freezer": "Congélateur",
 	"pantry_shelf": "Garde-manger",
