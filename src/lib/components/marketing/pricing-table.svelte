@@ -1,31 +1,12 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { moneyText, periodText } from '$lib/components/billing/price-text.js';
 	import type { BillingPrice } from '$lib/domain/billing/contracts.js';
 	import * as m from '$lib/paraglide/messages';
-	import { getLocale } from '$lib/paraglide/runtime';
 
 	/** The household prices from Stripe, one row each, with a link to subscribe. */
 	let { pricing, signedIn = false }: { pricing: readonly BillingPrice[]; signedIn?: boolean } =
 		$props();
-
-	const money = ({ amountMinor, currency }: BillingPrice): string =>
-		new Intl.NumberFormat(getLocale(), {
-			style: 'currency',
-			currency,
-			minimumFractionDigits: amountMinor % 100 === 0 ? 0 : 2
-		}).format(amountMinor / 100);
-	const perInterval = {
-		week: m.landing_per_week,
-		month: m.landing_per_month,
-		year: m.landing_per_year
-	};
-	const period = ({ interval, intervalCount }: BillingPrice): string => {
-		if (intervalCount === 1) return perInterval[interval]();
-		const length = { style: 'unit', unit: interval, unitDisplay: 'long' } as const;
-		return m.landing_per_period({
-			period: new Intl.NumberFormat(getLocale(), length).format(intervalCount)
-		});
-	};
 
 	const planHref = resolve('subscribe');
 	// Not `planHref`: on the server that is a relative path, which sign-in does not accept.
@@ -36,8 +17,8 @@
 	<div class="mt-4 flex flex-wrap gap-x-10 gap-y-3">
 		{#each pricing as price (price.id)}
 			<p class="price">
-				<strong>{money(price)}</strong>
-				{period(price)}
+				<strong>{moneyText(price)}</strong>
+				{periodText(price)}
 			</p>
 		{/each}
 	</div>

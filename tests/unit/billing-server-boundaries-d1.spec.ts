@@ -20,6 +20,7 @@ import {
 import {
 	BillingRepository,
 	createMaalCheckout,
+	deleteDepartedCustomers,
 	loadBillingProjection,
 	MAAL_PRICE_LOOKUP_KEYS,
 	processStripeWebhook,
@@ -188,7 +189,7 @@ const fakeStripe = (
 				return cancelled;
 			})
 		},
-		refunds: { retrieve: async () => null },
+		invoices: { list: async () => ({ data: [] }) },
 		prices: {
 			retrieve: async () => selectedPrice,
 			list: async () => ({ data: [selectedPrice] })
@@ -524,6 +525,7 @@ describe('Stripe grace projection', () => {
 				status: 'past_due',
 				currentPeriodEnd: iso(t0 + 2_592_000),
 				cancelAtPeriodEnd: false,
+				scheduledPriceId: null,
 				interruptionStartedAt: iso(t0),
 				graceUntil: iso(t0 + 30 * 86_400),
 				lastSuccessfulPaymentAt: iso(t0 - 100),
@@ -1044,6 +1046,62 @@ describe('one live subscription per household', () => {
 		});
 	});
 
+	test('checkout waits for the plan of someone whose account is gone, and then never uses their customer', async () => {
+		await insertSubscription({
+			status: 'active',
+			currentPeriodEnd: iso(t0),
+			cancelAtPeriodEnd: true
+		});
+		await database.prepare('UPDATE billing_subscriptions SET subscriber_user_id = NULL').run();
+		await useUpTrial();
+		const { stripe, subscriptions, calls } = fakeStripe();
+		// As in Stripe, the same key brings the same customer.
+		Object.assign(stripe.customers, {
+			create: async (_: unknown, { idempotencyKey }: Stripe.RequestOptions) => ({
+				id: `cus:${idempotencyKey}`
+			}),
+			del: async () => ({})
+		});
+		const checkout = () =>
+			createMaalCheckout({
+				stripe,
+				repository: new BillingRepository(database),
+				productId: 'prod_maal',
+				householdId,
+				workosUserId: 'user_alice',
+				email: 'alice@example.test',
+				priceId: 'price_monthly',
+				origin: 'https://maal.test',
+				idempotencyKey: 'checkout-after-departure',
+				now: iso(t0)
+			});
+
+		subscriptions.set('sub_a', sub('sub_a', 'active'));
+		await expect(checkout()).rejects.toMatchObject({ reason: 'already_subscribed' });
+
+		subscriptions.set('sub_a', sub('sub_a', 'canceled'));
+		await database.prepare("UPDATE billing_subscriptions SET status = 'canceled'").run();
+		await checkout();
+		const { customer } = calls.find(({ method }) => method === 'checkout.create')!
+			.args[0] as unknown as { customer: string };
+		expect(customer).not.toBe('cus_family');
+
+		// They paid. Before the webhook is here, the nightly clean-up deletes the old customer.
+		subscriptions.set('sub_new', { ...sub('sub_new', 'active'), customer });
+		const repository = new BillingRepository(database);
+		await repository.planCustomerDeletion({
+			customerId: 'cus_family',
+			householdId,
+			dueAt: iso(t0),
+			now: iso(t0)
+		});
+		await deleteDepartedCustomers({ stripe, repository, now: iso(t0) });
+		Object.assign(stripe.customers, {
+			retrieve: async (id: string) => ({ id, deleted: id === 'cus_family' })
+		});
+		await expect(checkout()).rejects.toMatchObject({ reason: 'already_subscribed' });
+	});
+
 	test('checkout refuses while Stripe still retries the previous subscription', async () => {
 		const repository = new BillingRepository(database);
 		const { stripe, subscriptions, calls } = fakeStripe();
@@ -1181,7 +1239,7 @@ describe('household deletion and billing', () => {
 			deleteWorkOSOrganization: async () => undefined
 		});
 		expect(calls.filter(({ method }) => method === 'subscriptions.cancel')).toMatchObject([
-			{ args: ['sub_a', expect.anything(), expect.anything()] }
+			{ args: ['sub_a', expect.anything()] }
 		]);
 		expect(subscriptions.get('sub_a')?.status).toBe('canceled');
 	});

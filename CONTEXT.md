@@ -28,6 +28,14 @@ _Avoid_: Tier, add-on, sync plan
 A one-time pairing between a person and a household that activates a Maal plan trial, which lasts 30 days at every price. Each person may appear in at most one claim, and each household may appear in at most one claim.
 _Avoid_: Household trial allowance, free plan
 
+**Planned switch**:
+Another price (per week, month or year) that starts when the paid period ends. It can be undone until then.
+_Avoid_: Upgrade, downgrade
+
+**Withdrawal**:
+The legal right to change your mind soon after paying. It ends the plan at once and pays everything back, unlike a cancellation, which lets the paid period run out and pays nothing back.
+_Avoid_: Refund request, cancellation
+
 **Local snapshot**:
 The current set of sync-eligible records in a local profile when remote synchronization begins for the first time.
 _Avoid_: Backup, database dump

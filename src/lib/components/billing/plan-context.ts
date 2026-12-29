@@ -4,7 +4,8 @@ import { resolve } from '$app/paths';
 import type { HouseholdPlan } from '$lib/client/household-plan.js';
 import type { PlanPlace } from '$lib/domain/billing/plan-places.js';
 import * as m from '$lib/paraglide/messages.js';
-import { getLocale } from '$lib/paraglide/runtime.js';
+
+import { longDate } from './price-text.js';
 
 const contextKey = Symbol('active-household-plan');
 const noPlanKnown = (): HouseholdPlan | null => null;
@@ -29,17 +30,15 @@ export const planHref = (from: PlanPlace): string => `${resolve('subscribe')}?fr
 export const whoCanStart = ({ managerName }: HouseholdPlan): string =>
 	managerName ? m.billing_who_can_start({ name: managerName }) : m.billing_manager_can_start();
 
-const longDate = (date: string): string =>
-	new Date(date).toLocaleDateString(getLocale(), { dateStyle: 'long' });
-
 /** How the household's plan stands, in a few words: "Trial until January 27, 2027". */
 export const planStatus = ({ capability, planGrant }: HouseholdPlan): string => {
 	if (capability?.state === 'enabled') {
-		const label =
-			capability.stripeStatus === 'trialing' && capability.currentPeriodEnd
-				? m.billing_trial_until({ date: longDate(capability.currentPeriodEnd) })
-				: m.billing_active();
-		return capability.cancelAtPeriodEnd ? `${label} · ${m.billing_cancels_at_period_end()}` : label;
+		if (!capability.currentPeriodEnd) return m.billing_active();
+		const date = longDate(capability.currentPeriodEnd);
+		if (capability.cancelAtPeriodEnd) return m.billing_ends_on({ date });
+		return capability.stripeStatus === 'trialing'
+			? m.billing_trial_until({ date })
+			: m.billing_active();
 	}
 	if (capability?.state === 'grace' && capability.graceUntil) {
 		return m.billing_grace_through({ date: longDate(capability.graceUntil) });

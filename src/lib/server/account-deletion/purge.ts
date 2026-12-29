@@ -1,8 +1,9 @@
 import type Stripe from 'stripe';
 import { uuidv7 } from 'uuidv7';
 
+import { subscriptionIsOpen } from '$lib/domain/billing/capability.js';
+import { leavePlanRunning, runsOut } from '$lib/server/billing/departed-customers.js';
 import { BillingRepository, deleteInOrder } from '$lib/server/billing/repository.js';
-import { subscriptionIsOpen } from '$lib/server/billing/subscriptions.js';
 import { missingStripeResource } from '$lib/server/billing/trial-maintenance.js';
 import { HouseholdAdministrationRepository } from '$lib/server/household-administration/repository.js';
 import { forgetSubmitterStatements } from '$lib/server/sync/catalog.js';
@@ -68,18 +69,37 @@ const ACCOUNT_PURGE_STATEMENTS = [
 	].map((table) => ownedRows(table, `audience_kind = 'user' AND audience_id`))
 ] as const;
 
+/** Who else pays through a Stripe customer now, or `null` when nobody does. */
+const payerBesides = async (
+	database: D1Database,
+	customerId: string,
+	workosUserId: string
+): Promise<string | null> =>
+	(
+		await database
+			.prepare(
+				`SELECT subscriber_user_id FROM billing_subscriptions
+				 WHERE stripe_customer_id = ? AND subscriber_user_id <> ?`
+			)
+			.bind(customerId, workosUserId)
+			.first<{ subscriber_user_id: string }>()
+	)?.subscriber_user_id ?? null;
+
 const refusedByStripe = (cause: unknown): boolean =>
 	typeof cause === 'object' && cause !== null && 'statusCode' in cause && cause.statusCode === 400;
 
 /**
- * Deletes the person's Stripe customers, which also ends any subscription on them. D1 knows the
+ * Deletes the person's Stripe customers, which also ends any subscription on them. Only a cancelled
+ * plan that others in the household still use runs until its paid period ends. D1 knows the
  * customers they pay through, which can name whoever paid for the household before. Stripe knows the
  * ones that name them, which D1 never recorded if nobody finished the checkout.
  */
 const deleteStripeCustomers = async (
 	stripe: Stripe,
 	database: D1Database,
-	workosUserId: string
+	identity: AccountPurgeIdentity,
+	workosUserId: string,
+	now: string
 ): Promise<void> => {
 	const [named, paidThrough] = await Promise.all([
 		stripe.customers.search({
@@ -98,14 +118,21 @@ const deleteStripeCustomers = async (
 	]);
 	for (const customerId of customerIds) {
 		try {
-			// Later events about these subscriptions must not find the household or the person again.
 			const subscriptions = await stripe.subscriptions.list({
 				customer: customerId,
 				status: 'all',
 				limit: 100
 			});
+			const paidByOther = await payerBesides(database, customerId, workosUserId);
+			const cancelled = paidByOther === null ? subscriptions.data.find(runsOut) : undefined;
+			const householdId = cancelled?.metadata.householdId;
+			const staysInUse =
+				!!householdId &&
+				(await identity.listMemberIds(householdId)).some((id) => id !== workosUserId);
+			// Later events about these subscriptions must not find the household or the person again.
 			for (const { id, metadata, status } of subscriptions.data) {
 				if (metadata.workosUserId !== workosUserId) continue;
+				if (staysInUse && id === cancelled?.id) continue;
 				try {
 					await stripe.subscriptions.update(id, {
 						metadata: { householdId: '', workosUserId: '' }
@@ -115,19 +142,23 @@ const deleteStripeCustomers = async (
 					if (subscriptionIsOpen(status) || !refusedByStripe(cause)) throw cause;
 				}
 			}
-			const payer = await database
-				.prepare(
-					`SELECT subscriber_user_id FROM billing_subscriptions
-					 WHERE stripe_customer_id = ? AND subscriber_user_id <> ?`
-				)
-				.bind(customerId, workosUserId)
-				.first<{ subscriber_user_id: string }>();
-			if (payer) {
+			if (paidByOther !== null) {
 				// Someone else now pays through the customer this person created.
 				await stripe.customers.update(customerId, {
 					email: '',
 					name: '',
-					metadata: { workosUserId: payer.subscriber_user_id }
+					metadata: { workosUserId: paidByOther }
+				});
+				continue;
+			}
+			if (cancelled && staysInUse) {
+				await leavePlanRunning({
+					stripe,
+					repository: new BillingRepository(database),
+					customerId,
+					subscription: cancelled,
+					householdId,
+					now
 				});
 				continue;
 			}
@@ -298,7 +329,7 @@ export const purgeDeletedAccounts = async (input: {
 	const result = { purged: 0, pending: 0, failed: 0 };
 	for (const { workos_user_id: workosUserId } of claimed) {
 		try {
-			await deleteStripeCustomers(input.stripe, database, workosUserId);
+			await deleteStripeCustomers(input.stripe, database, input.identity, workosUserId, now);
 			// WorkOS goes before D1, so no other member's refresh can bring the membership back.
 			await input.identity.deleteUser(workosUserId);
 			await leaveHouseholds(database, input.identity, workosUserId, now);

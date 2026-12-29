@@ -8,6 +8,8 @@
 		LocalBillingRequestFailed,
 		openBillingPortal,
 		refreshBillingProjection,
+		setPlanCancellation,
+		switchPlan,
 		transferBillingOwner
 	} from '$lib/client/billing.js';
 	import { refreshRemoteHousehold } from '$lib/client/household-administration.js';
@@ -16,18 +18,26 @@
 	import BillingPlanPicker from '$lib/components/billing/billing-plan-picker.svelte';
 	import OnlyOnDevice from '$lib/components/billing/only-on-device.svelte';
 	import { planStatus, whoCanStart } from '$lib/components/billing/plan-context.js';
+	import PlanWithdrawal from '$lib/components/billing/plan-withdrawal.svelte';
+	import { longDate, moneyText, periodText } from '$lib/components/billing/price-text.js';
+	import DeleteConfirmDialog from '$lib/components/delete-confirm-dialog.svelte';
 	import { intoView } from '$lib/components/into-view.js';
 	import { keepsHeight } from '$lib/components/keeps-height.js';
 	import { Button } from '$lib/components/ui/button/index.js';
 	import * as Select from '$lib/components/ui/select/index.js';
-	import { billingCapabilityIsEnabledAt, MAAL_TRIAL_DAYS } from '$lib/domain/billing/capability.js';
+	import {
+		billingCapabilityIsEnabledAt,
+		MAAL_TRIAL_DAYS,
+		subscriptionIsOpen
+	} from '$lib/domain/billing/capability.js';
 	import type { PlanPlace } from '$lib/domain/billing/plan-places.js';
 	import * as m from '$lib/paraglide/messages.js';
 
 	/**
-	 * The household's plan: the prices without one, and with one its status and the way to manage it or
-	 * hand it over. It asks the server each time it opens, and shows what this device knows until the
-	 * answer is here. Its height never shrinks and leaves room for prices and errors, so nothing moves.
+	 * The household's plan: the prices without one, and with one its status. Who pays for it can switch,
+	 * cancel, withdraw or hand it over here. It asks the server each time it opens, and shows what this
+	 * device knows until the answer is here. Its height never shrinks and leaves room for prices and
+	 * errors, so nothing moves.
 	 */
 	let {
 		database,
@@ -35,6 +45,7 @@
 		householdId,
 		householdName,
 		workosUserId,
+		person,
 		plan,
 		signInHref,
 		transferCandidates,
@@ -47,6 +58,8 @@
 		householdId: string;
 		householdName: string;
 		workosUserId: string;
+		/** Whose profile this is, for a statement that they withdraw. */
+		person: { readonly name: string; readonly email: string | null };
 		plan: HouseholdPlan;
 		/** Where to sign in first, for someone whose session ended. It comes back to the next step. */
 		signInHref: string | null;
@@ -82,16 +95,32 @@
 			!signInHref &&
 			!(capability && billingCapabilityIsEnabledAt(capability, Date.now()))
 	);
-	const showsPrices = $derived(plan.canStart || mayHaveEnded);
-	const pricing = $derived(plan.canStart ? plan.prices : []);
-	/** Nobody stores whether there is a payment method yet, so the words are true either way. */
-	const trialMayGoOn = $derived(
-		ownsBilling &&
-			capability?.state === 'enabled' &&
-			capability.stripeStatus === 'trialing' &&
-			!capability.cancelAtPeriodEnd
+	const offersPlan = $derived(plan.canStart || mayHaveEnded);
+	/** Their plan runs, so they can choose another one. */
+	const switches = $derived(!offersPlan && ownsBilling && capability?.state === 'enabled');
+	const pricing = $derived(plan.canStart || switches ? plan.prices : []);
+	const nextPrice = $derived(plan.prices.find(({ id }) => id === capability?.scheduledPriceId));
+	const canCancel = $derived(
+		ownsBilling && !!capability?.stripeStatus && subscriptionIsOpen(capability.stripeStatus)
 	);
+	/** They cancelled a plan that still runs, so they can take that back. */
+	const canKeep = $derived(switches && !!capability?.cancelAtPeriodEnd);
+	/** Nobody stores whether there is a payment method yet, so the words are true either way. */
+	const afterTrial = m.billing_after_trial({ button: m.billing_payment_and_invoices() });
+	/** What comes after now, for the one who pays. */
+	const outlook = $derived.by(() => {
+		if (capability?.state === 'grace') return m.billing_grace_notice();
+		if (!switches || !capability?.currentPeriodEnd || capability.cancelAtPeriodEnd) return null;
+		if (capability.stripeStatus === 'trialing') return afterTrial;
+		const date = longDate(capability.currentPeriodEnd);
+		return nextPrice
+			? m.billing_next_plan({ date, price: moneyText(nextPrice), period: periodText(nextPrice) })
+			: m.billing_switch_starts({ date });
+	});
 	const trialTerms = m.billing_trial_terms({ days: MAAL_TRIAL_DAYS });
+	let endsNowOpen = $state(false);
+	/** Keeps the confirmation on screen, whoever the plan belongs to by then. */
+	let withdrew = $state(false);
 	/** Everything `problem` can say. The page keeps room for the longest. */
 	const possibleProblems = [
 		m.billing_trial_failed,
@@ -99,6 +128,7 @@
 		m.billing_checkout_already_subscribed,
 		m.billing_portal_failed,
 		m.billing_transfer_failed,
+		m.billing_change_failed,
 		m.billing_plans_load_failed,
 		m.billing_start_when_online
 	];
@@ -203,6 +233,23 @@
 			problem = started ? m.billing_plans_load_failed() : m.billing_trial_failed();
 		});
 
+	/** Changes the running plan, and shows how it stands then. Also after a failure, to be sure. */
+	const change = (request: () => Promise<unknown>) =>
+		run(async () => {
+			const failed = await request().then(
+				() => false,
+				() => true
+			);
+			await load();
+			if (failed) problem = m.billing_change_failed();
+		});
+	const cancelPlan = (cancel: boolean) =>
+		change(() => setPlanCancellation(database, profileId, householdId, cancel));
+	const choose = (priceId: string) => {
+		if (switches) void change(() => switchPlan(database, profileId, householdId, priceId));
+		else void (plan.trialAvailable ? trial : checkout)(priceId);
+	};
+
 	const transfer = () =>
 		run(async () => {
 			try {
@@ -222,9 +269,15 @@
 	<BillingPlanPicker
 		{pricing}
 		trialAvailable={plan.trialAvailable}
+		running={switches && capability
+			? {
+					priceId: capability.stripePriceId,
+					nextPriceId: capability.scheduledPriceId,
+					ends: capability.cancelAtPeriodEnd
+				}
+			: null}
 		disabled={busy || !online}
-		onselect={(priceId) => void checkout(priceId)}
-		ontrial={(priceId) => void trial(priceId)}
+		onchoose={choose}
 	/>
 {/snippet}
 
@@ -261,23 +314,27 @@
 		</h2>
 		{#if plan.localOnly}
 			<OnlyOnDevice {householdName} {signInHref} />
-		{:else if showsPrices}
+		{:else if offersPlan}
 			<p class="max-w-prose text-base text-pretty">{m.billing_what_you_get()}</p>
 		{:else}
 			<p role="status" class="text-base font-semibold">{planStatus(plan)}</p>
-			{#if capability?.state === 'grace'}
-				<p class="max-w-prose text-base text-pretty">{m.billing_grace_notice()}</p>
+			{#if switches}
+				<!-- As tall as the longest of what it can say, so a switch or an answer moves nothing. -->
+				<div class="grid max-w-prose text-base text-pretty *:[grid-area:1/1]">
+					{#each [m.billing_grace_notice(), afterTrial] as text (text)}
+						<p class="invisible" aria-hidden="true">{text}</p>
+					{/each}
+					<p>{outlook}</p>
+				</div>
+			{:else if outlook}
+				<p class="max-w-prose text-base text-pretty">{outlook}</p>
 			{:else if !plan.hasPlan && !plan.canManage}
 				<p class="max-w-prose text-base text-pretty wrap-anywhere">{whoCanStart(plan)}</p>
-			{:else if trialMayGoOn}
-				<p class="max-w-prose text-base text-pretty">
-					{m.billing_after_trial({ button: m.billing_manage_subscriptions() })}
-				</p>
 			{/if}
 		{/if}
 	</div>
 
-	{#if showsPrices}
+	{#if offersPlan || switches}
 		{#if online && signInHref}
 			{@render insteadOfPrices(m.billing_sign_in_to_choose(), 'signIn')}
 		{:else if online && awaitsPayment}
@@ -295,12 +352,26 @@
 	{/if}
 
 	{#if ownsBilling}
-		<Button
-			variant="secondary"
-			class="justify-self-start"
-			disabled={busy}
-			onclick={() => void run(openPortal)}>{m.billing_manage_subscriptions()}</Button
-		>
+		<div class="flex flex-wrap gap-2">
+			<Button variant="secondary" disabled={busy} onclick={() => void run(openPortal)}
+				>{m.billing_payment_and_invoices()}</Button
+			>
+			<Button
+				variant="secondary"
+				class={[!canCancel && 'invisible']}
+				disabled={busy || !online || !canCancel}
+				onclick={() => {
+					// Without a paid period left there is nothing to undo it in, so it asks first.
+					if (switches) void cancelPlan(!canKeep);
+					else endsNowOpen = true;
+				}}
+			>
+				<span class="grid *:[grid-area:1/1]">
+					<span class={{ invisible: canKeep }}>{m.billing_cancel_plan()}</span>
+					<span class={{ invisible: !canKeep }}>{m.billing_keep_plan()}</span>
+				</span>
+			</Button>
+		</div>
 		<!-- Its room is kept when there is nobody to take over, or a new device doesn't know them yet. -->
 		<div
 			class={['flex flex-wrap items-end gap-2', transferCandidates.length === 0 && 'invisible']}
@@ -334,16 +405,45 @@
 			{#each possibleProblems as text (text)}
 				<p class="invisible" aria-hidden="true">{text()}</p>
 			{/each}
-			{#if showsPrices}
+			{#if offersPlan}
 				<p class="invisible text-base" aria-hidden="true">{trialTerms}</p>
 			{/if}
 			{#if problem}
 				<p class="text-destructive" role="alert" {@attach intoView}>{problem}</p>
-			{:else if !online && pricing.length > 0}
+			{:else if offersPlan && !online && pricing.length > 0}
 				<p class="text-muted-foreground" role="status">{m.billing_start_when_online()}</p>
-			{:else if pricing.length > 0 && plan.trialAvailable && !signInHref && !awaitsPayment}
+			{:else if offersPlan && pricing.length > 0 && plan.trialAvailable && !signInHref && !awaitsPayment}
 				<p class="text-base">{trialTerms}</p>
 			{/if}
 		</div>
 	{/if}
+
+	<!-- Last, so nothing moves when the server says that the time for it is over. -->
+	{#if capability && (ownsBilling || withdrew)}
+		<PlanWithdrawal
+			{database}
+			{profileId}
+			{householdId}
+			{householdName}
+			{person}
+			{capability}
+			disabled={busy || !online}
+			onwithdrawn={() => {
+				withdrew = true;
+				return load();
+			}}
+		/>
+	{/if}
 </section>
+
+<DeleteConfirmDialog
+	bind:open={endsNowOpen}
+	title={m.billing_cancel_plan()}
+	description={m.billing_cancel_now()}
+	confirmLabel={m.billing_cancel_plan()}
+	cancelLabel={m.billing_keep_plan()}
+	onconfirm={async () => {
+		await cancelPlan(true);
+		endsNowOpen = false;
+	}}
+/>

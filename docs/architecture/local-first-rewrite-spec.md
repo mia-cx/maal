@@ -206,9 +206,10 @@ units, whatever their role there. Without a plan or grant, nothing syncs.
   following in the frozen copy when the recipe is the removed person's own, and is left out otherwise. The same
   happens to a snapshot from before, once a member signs in on the device. When the person becomes a member
   again, their frozen copy is deleted and they see the live household.
-- **Delete household:** cancel and refund billing first, then enter 30-day recoverable deletion. Remote access
-  stops immediately. Recovery does not recreate a subscription. Final purge removes household content and
-  the WorkOS organization while retaining only required financial/idempotency audit identifiers. Recipes,
+- **Delete household:** end every open plan of its Stripe customer first, then enter 30-day recoverable
+  deletion. Unused time is not paid back, unless the payer could still withdraw (§7.3). A checkout that
+  completes after that is ended and paid back when its webhook arrives. Remote access stops immediately.
+  Recovery does not recreate a subscription. Final purge removes household content and the WorkOS organization while retaining only required financial/idempotency audit identifiers. Recipes,
   other households' meals, and preferences that name its foods or units stay as they are (§5.5), and so does
   one that a device changed or made before. A recipe that was saved from the household forgets that with an
   ordinary server change, so its devices hear of it. When that can't be written, only its row forgets it. A
@@ -230,6 +231,9 @@ units, whatever their role there. Without a plan or grant, nothing syncs.
   record or a remaining household uses them. Rows that stay lose their submitter. Afterwards only
   `billing_trial_claims`, `billing_audit_events`, and `household_deletion_requests` with a canceled
   subscription still hold the user ID, as the privacy policy says.
+  A cancelled plan that other members still use runs until its paid period ends. Until then its Stripe
+  customer stays, without the name, email, address, phone, payment methods or user ID. The nightly maintenance
+  deletes it once Stripe ended the plan. No checkout uses that customer again.
 
 ## 5. Domain aggregate schemas
 
@@ -633,15 +637,32 @@ It remains because WorkOS membership mutations and D1 invite-use compensation mu
 ### 7.3 Billing and deletion
 
 - `billing_subscriptions`: household PK, Stripe customer/subscription/price IDs, nullable subscriber, Stripe
-  status, current period end, cancel-at-period-end, `interruption_started_at`, nullable `grace_until`, timestamps.
+  status, current period end, cancel-at-period-end, nullable `scheduled_price_id` and `withdrawal_until`,
+  `interruption_started_at`, nullable `grace_until`, timestamps.
 - `billing_trial_claims`: `id`, unique `workos_user_id`, unique `household_id`, state
   (`reserved|started|rollback_pending`), Stripe customer/subscription IDs, reserved/started/updated timestamps.
 - `stripe_events`: Stripe event ID PK, type, state, attempts, received/processed timestamps, safe error code.
-- `household_deletion_requests`: household PK, requester, state, Stripe cancellation/refund IDs, previewed and
-  refunded minor-unit amounts/currency, requested/recoverable-until/purged timestamps, safe error code.
+- `household_deletion_requests`: household PK, requester, state, Stripe cancellation ID, refunded minor-unit
+  amount/currency, requested/recoverable-until/purged timestamps, safe error code.
 - `account_deletion_requests`: user PK without a foreign key, state (`recoverable|purging`), requested and
   recoverable-until timestamps. The row exists only while the account is being deleted (§4.3).
-- `billing_audit_events`: immutable idempotency/legal facts only; never recipe or meal content.
+- `billing_audit_events`: immutable idempotency/legal facts only; never recipe or meal content. A withdrawal is
+  one row when it is submitted and one when it is settled.
+
+The billing owner changes the plan on the plan page, and the Worker stores Stripe's answer in D1 at once:
+
+- **Switch in a trial:** the new price counts at once. `trial_end` is sent along unchanged, so the trial never
+  gets longer.
+- **Switch after the trial:** a Stripe subscription schedule starts the new price when the paid period ends,
+  with a new billing date and no proration. Choosing the running plan releases the schedule.
+- **Cancel:** the plan runs until the paid period ends, and until then it can be undone. Cancelling releases a
+  planned switch for good. A plan whose payment failed ends at once.
+- **Withdraw:** the billing owner can withdraw until 20 days after a subscription's first payment for a price
+  (`src/lib/domain/billing/withdrawal.ts`). A renewal doesn't start a new period, a switch does. Before the
+  first payment there is no end. Withdrawing ends the plan and refunds in full every payment for that
+  subscription since the period started, never one for another subscription of the same customer.
+  The statement is stored first, the nightly maintenance finishes what stopped halfway, and a payment that
+  lands later is refunded too. There is no other refund.
 
 One Stripe Product is named `Maal`; weekly, monthly, and yearly Prices all grant the same plan. Direct Stripe
 webhooks and the D1 projection are canonical. A WorkOS entitlement named `maal` may mirror this state if the
@@ -1142,8 +1163,9 @@ These are implementation proofs, not unresolved product decisions:
 1. WorkOS staging: retain Alice and Bob independently; targeted refresh/revocation; Hosted AuthKit add-profile
    or custom-UI fallback; sealed cookies below 4,096 bytes on Chrome, Firefox, Safari, iOS, and Android.
 2. Stripe test mode plus WorkOS staging: one Product/multiple Prices, weekly/monthly/yearly checkout, one trial
-   per user and household, webhook disorder/idempotency, billing transfer, 30-day grace, immediate cancellation,
-   real prorated cash-refund sequence, and deletion recovery.
+   per user and household, webhook disorder/idempotency, billing transfer, 30-day grace, a switch in a trial and
+   one that starts after a paid period, cancellation, withdrawal with a full cash refund, deletion without a
+   refund after that, and deletion recovery.
 3. Sync model tests: live D1 ordering, staleness-threshold backfill window, month-old stale upload, edit revival
    within and rejection beyond the threshold, visible rejection feedback, idempotent retries,
    lapse/resubscription, expired cursor bootstrap, tombstone expiry, revoked membership, two-profile device,
@@ -1168,7 +1190,7 @@ Implement vertical slices in this dependency order:
 3. recipes/taxonomy, then meals/check-ins and the real dashboard entirely offline;
 4. WorkOS auth slots, organizations, cached permissions, and custom D1 invite administration;
 5. normalized D1 mappings and push/pull/bootstrap/backfill protocol;
-6. Stripe billing, trials, grace, transfer, refund, and deletion saga;
+6. Stripe billing, trials, grace, transfer, switching, withdrawal, and deletion saga;
 7. stateless MCP over the same server domain commands;
 8. PWA update/offline hardening, import/export, full browser matrices, and cutover gates.
 

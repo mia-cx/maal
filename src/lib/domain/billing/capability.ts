@@ -26,7 +26,18 @@ export interface BillingProjectionInput {
 	readonly cancelAtPeriodEnd: boolean;
 	readonly interruptionStartedAt: string | null;
 	readonly graceUntil: string | null;
+	readonly scheduledPriceId?: string | null;
+	readonly withdrawalUntil?: string | null;
 }
+
+/** Stripe never bills or revives a subscription in these statuses. */
+const TERMINAL_SUBSCRIPTION_STATUSES: ReadonlySet<StripeSubscriptionStatus> = new Set([
+	'canceled',
+	'incomplete_expired'
+]);
+
+export const subscriptionIsOpen = (status: StripeSubscriptionStatus): boolean =>
+	!TERMINAL_SUBSCRIPTION_STATUSES.has(status);
 
 export const billingCapabilityWasPreviouslyPaid = (capability: BillingCapability): boolean =>
 	capability.stripeStatus !== null ||
@@ -116,6 +127,8 @@ export const projectBillingCapability = (
 				? (input.graceUntil as `${string}Z`)
 				: null,
 		cancelAtPeriodEnd: input.cancelAtPeriodEnd,
+		...(input.scheduledPriceId ? { scheduledPriceId: input.scheduledPriceId } : {}),
+		...(input.withdrawalUntil ? { withdrawalUntil: input.withdrawalUntil as `${string}Z` } : {}),
 		stale,
 		source: 'stripe-d1'
 	};

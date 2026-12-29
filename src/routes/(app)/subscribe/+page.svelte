@@ -82,6 +82,7 @@
 							householdId={household.householdId}
 							householdName={household.name}
 							workosUserId={profile.workosUserId}
+							person={{ name: profile.displayName, email: profile.email }}
 							{plan}
 							signInHref={signInAgainHref(
 								profile,

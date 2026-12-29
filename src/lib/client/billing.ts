@@ -7,8 +7,10 @@ import { claimPlanTurn, takePlanTurn } from '$lib/client/plan-turns.js';
 import { billingCapabilityWasPreviouslyPaid } from '$lib/domain/billing/capability.js';
 import {
 	BillingProjectionEnvelopeSchema,
+	WithdrawalReceiptSchema,
 	type BillingCapability,
-	type BillingProjectionEnvelope
+	type BillingProjectionEnvelope,
+	type WithdrawalReceipt
 } from '$lib/domain/billing/contracts.js';
 import type { PlanPlace } from '$lib/domain/billing/plan-places.js';
 
@@ -288,28 +290,56 @@ export const transferBillingOwner = (
 ): Promise<{ transferred: true }> =>
 	post(database, profileId, 'transfer', { householdId, newSubscriberUserId }, 'POST', fetcher);
 
+/** Chooses how often to pay. Choosing the plan that runs now undoes a planned switch. */
+export const switchPlan = (
+	database: MaalDatabase,
+	profileId: string,
+	householdId: string,
+	priceId: string,
+	fetcher?: Fetch
+): Promise<{ switched: true }> =>
+	post(database, profileId, 'plan', { householdId, priceId }, 'POST', fetcher);
+
+/** Cancels the plan, or takes that back while it still runs. */
+export const setPlanCancellation = (
+	database: MaalDatabase,
+	profileId: string,
+	householdId: string,
+	cancel: boolean,
+	fetcher?: Fetch
+): Promise<{ cancelled: boolean }> =>
+	post(database, profileId, 'cancellation', { householdId, cancel }, 'POST', fetcher);
+
+/** Withdraws from the contract within the legal period, which ends the plan and pays it back. */
+export const withdrawFromPlan = async (
+	database: MaalDatabase,
+	profileId: string,
+	householdId: string,
+	fetcher?: Fetch
+): Promise<WithdrawalReceipt> =>
+	Schema.decodeUnknownSync(WithdrawalReceiptSchema)(
+		await post(database, profileId, 'withdrawal', { householdId }, 'POST', fetcher)
+	);
+
+/** Deletes the household and ends its plan. Returns what is paid back, if anything. */
 export const requestHouseholdDeletion = async (
 	database: MaalDatabase,
 	profileId: string,
 	householdId: string,
 	fetcher?: Fetch
-): Promise<'recoverable' | 'pending'> => {
-	const deletion = await post<{ state: string }>(
-		database,
-		profileId,
-		'household-deletion',
-		{ householdId },
-		'POST',
-		fetcher
-	);
-	const state = deletion.state === 'recoverable' ? 'recoverable' : 'pending';
+): Promise<WithdrawalReceipt['refund']> => {
+	const deletion = await post<{
+		state: string;
+		refundedAmountMinor?: number | null;
+		currency?: string | null;
+	}>(database, profileId, 'household-deletion', { householdId }, 'POST', fetcher);
 	await database.transaction(
 		'rw',
 		[database.households, database.billingCapabilities, database.authSlots],
 		async () => {
 			claimPlanTurn(database, householdId, takePlanTurn());
 			await database.households.update(householdId, {
-				deletionState: state === 'recoverable' ? 'recoverable' : 'deletionPending'
+				deletionState: deletion.state === 'recoverable' ? 'recoverable' : 'deletionPending'
 			});
 			await setPlanGrant(database.authSlots.toCollection(), householdId, undefined);
 			const capability = await database.billingCapabilities.get(householdId);
@@ -317,13 +347,15 @@ export const requestHouseholdDeletion = async (
 				await database.billingCapabilities.put({
 					...capability,
 					state: 'disabled',
+					stripeStatus: capability.stripeStatus && 'canceled',
 					validUntil: null,
 					stale: false
 				});
 			}
 		}
 	);
-	return state;
+	const { refundedAmountMinor: amountMinor, currency } = deletion;
+	return amountMinor && currency ? { amountMinor, currency } : null;
 };
 
 export const recoverHousehold = async (
