@@ -42,6 +42,23 @@ test('the tray only says that it is empty once the meals were read', async () =>
 	await expect.element(hint).toBeVisible();
 });
 
+test('on a phone, the tray keeps its height when the meals arrive', async () => {
+	await page.viewport(360, 780);
+	const { rerender } = await renderPlan({ meals: [], mealsRead: false });
+	const tray = page.getByRole('region', { name: 'No day yet' });
+	const height = () => tray.element().getBoundingClientRect().height;
+	await expect.element(tray).toBeVisible();
+	const reserved = height();
+
+	await rerender({ mealsRead: true });
+	await expect.element(page.getByText('not on a set day, wait here')).toBeVisible();
+	expect(height()).toBe(reserved);
+
+	await rerender({ meals: [{ id: 'undated', title: 'Tomato pasta', status: 'planned' }] });
+	await expect.element(page.getByRole('button', { name: 'Open Tomato pasta' })).toBeVisible();
+	expect(height()).toBe(reserved);
+});
+
 test('the date picker starts its weeks on the day the household chose', async () => {
 	const { rerender } = await renderPlan({ weekStartsOn: 'monday' });
 	await page.getByRole('button', { name: 'Open Tomato pasta' }).click();
