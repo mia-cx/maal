@@ -2,11 +2,10 @@
 // for information about these interfaces
 declare global {
 	namespace App {
+		/** `hooks.server.ts` fills it. */
 		interface Platform {
 			env: Env;
-			ctx: ExecutionContext;
-			caches: CacheStorage;
-			cf?: IncomingRequestCfProperties;
+			ctx: Pick<ExecutionContext, 'waitUntil'>;
 		}
 
 		// interface Error {}

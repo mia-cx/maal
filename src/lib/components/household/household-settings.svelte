@@ -160,7 +160,7 @@
 			profile,
 			authSlot,
 			// This household can't have a plan, so the way to one is a new household.
-			plan?.localOnly ? '/onboarding?new=1' : planPlaceAddress('sync')
+			plan?.localOnly ? '/onboarding?new=1' : `/${planPlaceAddress('sync')}`
 		)
 	);
 	const isDetached = $derived(membership?.status === 'detached');

@@ -71,7 +71,7 @@ Non-secret deployed values can go in the matching environment's `vars` in `wrang
 | `STRIPE_SECRET_KEY` | Stripe API access for billing. |
 | `STRIPE_WEBHOOK_SECRET` | Verifies Stripe events at `/api/billing/webhook`. |
 | `STRIPE_PRODUCT_ID` | Stripe product for the household subscription. |
-| `BILLING_MAINTENANCE_SECRET` | Bearer secret for `POST /api/billing/purge`. |
+| `BILLING_MAINTENANCE_SECRET` | Bearer secret for `POST /api/billing/purge`. Send `Content-Type: application/json` too. |
 
 WorkOS and Stripe configuration readers also accept process environment variables.
 Every trial lasts 30 days, whatever a Stripe price says. Stripe coupons and promotion codes apply discounts at Checkout.

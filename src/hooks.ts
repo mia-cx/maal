@@ -1,4 +1,4 @@
-import type { Reroute } from '@sveltejs/kit';
+import type { Reroute } from '@sveltejs/kit/hooks';
 import { untranslatedAddress } from '$lib/language';
 import { deLocalizeUrl } from '$lib/paraglide/runtime';
 

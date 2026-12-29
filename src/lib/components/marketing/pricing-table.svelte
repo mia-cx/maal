@@ -8,7 +8,7 @@
 	let { pricing, signedIn = false }: { pricing: readonly BillingPrice[]; signedIn?: boolean } =
 		$props();
 
-	const planHref = resolve('/subscribe');
+	const planHref = resolve('subscribe');
 	// Not `planHref`: on the server that is a relative path, which sign-in does not accept.
 	const loginHref = resolve('/auth/login?returnTo=%2Fsubscribe');
 </script>

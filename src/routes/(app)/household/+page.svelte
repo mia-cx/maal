@@ -72,7 +72,7 @@
 						{database}
 						profileId={activeProfileId}
 						{inviteCode}
-						oncomplete={() => goto(resolve('/household'))}
+						oncomplete={() => goto(resolve('household'))}
 					/>
 				{/key}
 			</div>
