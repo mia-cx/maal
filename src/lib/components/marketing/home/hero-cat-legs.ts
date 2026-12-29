@@ -106,10 +106,9 @@ function bentLeg(chest: number, paw: Point, flank: Flank) {
 		y: (shoulder.y + paw.y) / 2 - (paw.x - shoulder.x) * bend
 	};
 	// Folded up to her chin, the elbow still shows below the jaw, beside the paw.
-	if (paw.x < shoulder.x) {
-		elbow.x = Math.max(elbow.x, Math.min(shoulder.x, paw.x + 24));
-		elbow.y = Math.max(elbow.y, table - 6);
-	}
+	const tucked = fraction((shoulder.x + 6 - paw.x) / 16);
+	elbow.x += Math.max(0, Math.min(shoulder.x, paw.x + 24) - elbow.x) * tucked;
+	elbow.y += Math.max(0, table - 6 - elbow.y) * tucked;
 	const upper = Math.atan2(elbow.y - shoulder.y, elbow.x - shoulder.x);
 	// Positive when the forearm folds in, also past straight left where the angle itself jumps.
 	const across = Math.atan2(paw.y - elbow.y, paw.x - elbow.x) - upper;
