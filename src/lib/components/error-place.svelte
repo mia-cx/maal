@@ -20,5 +20,5 @@
 			{m.menu_try_again()}
 		</Button>
 	{/if}
-	<Button href={resolve('/plan')}>{m.household_back_to_meal_plan()}</Button>
+	<Button href={resolve('plan')}>{m.household_back_to_meal_plan()}</Button>
 </EmptyPlace>

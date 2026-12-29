@@ -26,5 +26,5 @@ export const loadFeaturePreview =
 	async ({ depends }) => {
 		depends(featurePreviewsDependency);
 		const flags = await readActiveFeatureFlags(await getBrowserDatabase());
-		if (!flags.includes(flag)) error(404, { message: 'Feature not available.' });
+		if (!flags.includes(flag)) error(404, 'Feature not available.');
 	};

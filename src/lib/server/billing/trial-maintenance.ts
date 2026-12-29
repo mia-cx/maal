@@ -1,7 +1,11 @@
 import type Stripe from 'stripe';
 
 import type { BillingRepository } from './repository.js';
-import { effectiveStripeStatus, projectionFromStripeSubscription } from './subscriptions.js';
+import {
+	effectiveStripeStatus,
+	PROJECTED_SUBSCRIPTION,
+	projectionFromStripeSubscription
+} from './subscriptions.js';
 
 export const TRIAL_RESERVATION_TIMEOUT_MS = 60 * 60 * 1_000;
 
@@ -33,9 +37,7 @@ const retrieveSubscription = async (
 	subscriptionId: string
 ): Promise<Stripe.Subscription | null> => {
 	try {
-		return await stripe.subscriptions.retrieve(subscriptionId, {
-			expand: ['items.data.price']
-		});
+		return await stripe.subscriptions.retrieve(subscriptionId, PROJECTED_SUBSCRIPTION);
 	} catch (cause) {
 		if (missingStripeResource(cause)) return null;
 		throw cause;

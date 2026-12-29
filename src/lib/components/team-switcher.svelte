@@ -92,9 +92,10 @@
 						>
 							<HomeIcon class="size-4" />
 						</span>
-						<div class="grid flex-1 text-start text-sm leading-tight wrap-anywhere">
-							<span class="font-medium">{householdName}</span>
-							<span class="text-xs">{householdMeta}</span>
+						<!-- One line each, so nothing moves when the name arrives. The menu shows all of it. -->
+						<div class="grid min-w-0 flex-1 text-start text-sm leading-tight">
+							<span class="truncate font-medium">{householdName}</span>
+							<span class="truncate text-xs">{householdMeta}</span>
 						</div>
 						<ChevronsUpDownIcon class="ms-auto" />
 					</Sidebar.MenuButton>
@@ -133,7 +134,7 @@
 					</DropdownMenu.Item>
 				{/each}
 				{#if households.length > 0}<DropdownMenu.Separator />{/if}
-				<DropdownMenu.Item onclick={() => goto(resolve('/household?create=1'))}>
+				<DropdownMenu.Item onclick={() => goto(resolve('household?create=1'))}>
 					<PlusIcon />
 					{m.app_new_household()}
 				</DropdownMenu.Item>

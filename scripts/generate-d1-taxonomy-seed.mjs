@@ -8,6 +8,7 @@
  */
 import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
+import { fileURLToPath } from 'node:url';
 
 import { createServer } from 'vite';
 
@@ -100,7 +101,13 @@ const changedRows = (database, table, seed) => {
 	});
 };
 
-const vite = await createServer({ appType: 'custom', server: { middlewareMode: true } });
+const vite = await createServer({
+	appType: 'custom',
+	// Without the app's plugins, because SvelteKit's adapter starts a Worker that never stops.
+	configFile: false,
+	resolve: { alias: { $lib: fileURLToPath(new URL('../src/lib', import.meta.url)) } },
+	server: { middlewareMode: true, ws: false }
+});
 try {
 	const seed = await vite.ssrLoadModule('/src/lib/domain/taxonomy/global-seed.ts');
 	const { validateGlobalTaxonomySeed } = await vite.ssrLoadModule(

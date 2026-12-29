@@ -187,7 +187,7 @@
 			<p class="text-center text-sm text-destructive" role="alert" {@attach intoView}>{error}</p>
 		{/if}
 		{#if hasHouseholds}
-			<Button href={resolve('/plan')} variant="ghost" class="justify-self-center">
+			<Button href={resolve('plan')} variant="ghost" class="justify-self-center">
 				{m.household_back_to_meal_plan()}
 			</Button>
 		{/if}

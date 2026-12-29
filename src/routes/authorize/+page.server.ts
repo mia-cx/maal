@@ -30,5 +30,5 @@ export const load: PageServerLoad = async (event) => {
 		}
 		throw cause;
 	}
-	redirect(303, location);
+	redirect(303, location, { external: true });
 };

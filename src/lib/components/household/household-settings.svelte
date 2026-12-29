@@ -20,7 +20,9 @@
 	} from '$lib/client/local/households.js';
 	import type { AuthSlotRecord, HouseholdInviteRecord } from '$lib/client/local/records.js';
 	import { readSyncStatus, type SyncStatus } from '$lib/client/sync/status.js';
+	import { subscriptionIsOpen } from '$lib/domain/billing/capability.js';
 	import { planPlaceAddress } from '$lib/domain/billing/plan-places.js';
+	import { canWithdraw } from '$lib/domain/billing/withdrawal.js';
 	import {
 		applianceValues,
 		type Appliance,
@@ -30,6 +32,7 @@
 	} from '$lib/domain/household/contracts.js';
 	import { hasCachedPermission } from '$lib/domain/household/permissions.js';
 	import { DEFAULT_STALENESS_THRESHOLD_MINUTES } from '$lib/domain/household/staleness.js';
+	import { longDate, moneyText } from '$lib/components/billing/price-text.js';
 	import DeleteConfirmDialog from '$lib/components/delete-confirm-dialog.svelte';
 	import { intoView } from '$lib/components/into-view.js';
 	import EmptyPlace from '$lib/components/empty-place.svelte';
@@ -157,7 +160,7 @@
 			profile,
 			authSlot,
 			// This household can't have a plan, so the way to one is a new household.
-			plan?.localOnly ? '/onboarding?new=1' : planPlaceAddress('sync')
+			plan?.localOnly ? '/onboarding?new=1' : `/${planPlaceAddress('sync')}`
 		)
 	);
 	const isDetached = $derived(membership?.status === 'detached');
@@ -445,14 +448,25 @@
 			: run(
 					'leaving',
 					async () => {
-						const state = await requestHouseholdDeletion(database, profileId, householdId);
+						const refund = await requestHouseholdDeletion(database, profileId, householdId);
 						deleteHouseholdOpen = false;
-						return state === 'recoverable'
-							? m.household_deleted_and_refunded()
-							: m.household_deleted_refund_pending();
+						return refund
+							? `${m.household_deleted()} ${m.billing_refund_coming({ amount: moneyText(refund) })}`
+							: m.household_deleted();
 					},
 					m.household_deletion_unfinished()
 				);
+
+	/** What deleting does to a plan that runs: it ends, and the money only goes back within the period. */
+	const planEnds = $derived.by(() => {
+		const capability = plan?.capability;
+		if (!capability?.stripeStatus || !subscriptionIsOpen(capability.stripeStatus)) return null;
+		if (!capability.withdrawalUntil) return m.household_delete_ends_plan();
+		if (canWithdraw(capability, Date.now())) return m.billing_withdraw_explained();
+		return capability.currentPeriodEnd
+			? m.household_delete_not_paid_back({ date: longDate(capability.currentPeriodEnd) })
+			: m.household_delete_ends_plan();
+	});
 
 	const recoverDeletion = () =>
 		run(
@@ -497,9 +511,9 @@
 	title={m.household_delete_household_2()}
 	description={household?.localOnly
 		? m.household_delete_here_explained()
-		: m.household_delete_explained()}
+		: [planEnds, m.household_delete_explained()].filter(Boolean).join(' ')}
 	confirmLabel={m.household_delete_household()}
-	confirmingLabel={household?.localOnly ? undefined : m.household_cancelling()}
+	confirmingLabel={household?.localOnly ? undefined : m.household_deleting()}
 	busy={pending}
 	error={failureIn('leaving')}
 	onconfirm={deleteHousehold}

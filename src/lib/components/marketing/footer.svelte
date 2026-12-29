@@ -6,7 +6,8 @@
 	import GithubIcon from '@lucide/svelte/icons/github';
 
 	const year = new Date().getFullYear();
-	const landingHref = (fragment: string) => `${resolve(localizeHref('/') as '/')}${fragment}`;
+	const landingHref = (fragment: string) =>
+		`${resolve(localizeHref('/') as '/(public)')}${fragment}`;
 </script>
 
 <footer class="border-t border-border py-14 md:py-16">
@@ -67,9 +68,9 @@
 
 		<div class="flex flex-wrap gap-x-4 gap-y-2 text-sm text-muted-foreground md:col-span-4">
 			<span>© {year} Maal</span>
-			<Anchor href={resolve('/legal/privacy')} showIcon={false}>Privacy Policy</Anchor>
-			<Anchor href={resolve('/legal/terms')} showIcon={false}>Terms of Use</Anchor>
-			<Anchor href={resolve('/legal/cookies')} showIcon={false}>Cookie Policy</Anchor>
+			<Anchor href={resolve('legal/privacy')} showIcon={false}>Privacy Policy</Anchor>
+			<Anchor href={resolve('legal/terms')} showIcon={false}>Terms of Use</Anchor>
+			<Anchor href={resolve('legal/cookies')} showIcon={false}>Cookie Policy</Anchor>
 		</div>
 	</div>
 </footer>

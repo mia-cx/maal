@@ -187,7 +187,7 @@ opens only after that.
 Create a coupon and promotion code in the Stripe Dashboard for special offers. For a free first year
 on the yearly plan, create a 100%-off coupon with duration **Once**, then share its promotion code
 with instructions to select the yearly plan in Checkout. Codes apply to new Checkout subscriptions, so
-a new household uses one after its trial; existing subscriptions are managed in Stripe.
+a new household uses one after its trial. A discount stays on a subscription when someone switches plans.
 
 D1's Stripe webhook projection is canonical; do not make a WorkOS entitlement a v1 correctness dependency.
 Stripe documents multiple prices and stable lookup keys in
@@ -214,13 +214,35 @@ customer.subscription.deleted
 invoice.paid
 invoice.payment_succeeded
 invoice.payment_failed
-refund.created
-refund.updated
 refund.failed
 ```
 
-Household deletion waits on the refund events. Without them, a refund that settles later stays `refunding`
-until the nightly maintenance.
+`refund.failed` means that a refund did not reach the customer and Stripe gave the money back to Maal. It
+sends a `RefundFailedError` report. Pay that person another way, because the same refund fails again. See
+[Failed refunds](https://docs.stripe.com/refunds#failed-refunds).
+
+### Stripe customer portal
+
+People switch, cancel and withdraw in Maal. The portal is only for payment methods and invoices, so it must
+not offer changes that follow other rules. Set this on the default configuration, in the sandbox and in live
+mode, under **Settings → Billing → Customer portal**:
+
+| Setting                              | API field                       | Value |
+| ------------------------------------ | ------------------------------- | ----- |
+| Payment methods                      | `payment_method_update.enabled` | on    |
+| Invoice history                      | `invoice_history.enabled`       | on    |
+| Cancel subscriptions                 | `subscription_cancel.enabled`   | off   |
+| Switch plans, quantities, promotions | `subscription_update.enabled`   | off   |
+| Pause subscriptions                  | `subscription_pause.enabled`    | off   |
+
+The fields are those of the
+[portal configuration](https://docs.stripe.com/api/customer_portal/configurations/object).
+
+### Stripe emails
+
+Under **Settings → Billing → Subscriptions and emails** and **Settings → Customer emails**, turn on the emails
+for successful payments, refunds and canceled subscriptions. Maal sends no email itself, and someone who
+withdraws has a right to a confirmation they can keep. The app lets them save one, and these emails come on top.
 
 Retain the staging endpoint's test `whsec_` secret. Stripe can duplicate events and does not guarantee
 delivery order; the D1 projection uses event IDs for idempotency and event creation time to reject stale
@@ -365,6 +387,7 @@ The gates prove:
 - direct WorkOS, hosted AuthKit, and deployed retained-slot behavior using existing auth proofs;
 - one Product/three Prices, trial, cash refund, WorkOS organization metadata, and provider cleanup using the
   existing billing-service proof;
+- switching plans in a trial and after it, cancelling and undoing that, and a withdrawal that pays everything back;
 - deployed duplicate/out-of-order webhooks, the trial of a new household, paid sync/D1 convergence, lapse
   denial, a plan granted from WorkOS and its end, resubscribe recovery, read-only MCP denial, stateless MCP
   discovery/write, key revocation on the next request, household deletion/recovery, retention purge, and

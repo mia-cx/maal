@@ -94,8 +94,9 @@ function canReach(x: number, y: number, height: number) {
 
 function wristAngle(goal: Target) {
 	if (goal.catch === 'eyes') return -195;
-	if (goal.catch !== 'single') return 0;
-	return goal.over ? Math.atan2(-goal.x, goal.y) * 42 : -180 + Math.atan2(goal.x, -goal.y) * 35;
+	// On the table a paw lies flat, however far she reaches.
+	if (goal.over || goal.catch !== 'single') return 0;
+	return -180 + Math.atan2(goal.x, -goal.y) * 35;
 }
 
 /** The nearer paw pins the mouse first. The far paw lands across it a beat later. */
@@ -271,7 +272,7 @@ function createPaw(paw: number) {
 				const targetX = peek ? -25 : goal.x;
 				const targetY = peek ? 51 - table : goal.y;
 				const y =
-					from.y + (targetY - from.y) * t - (again ? 28 : goal.over && !crossing ? 15 : 2) * hop;
+					from.y + (targetY - from.y) * t - (again ? 12 : goal.over && !crossing ? 15 : 2) * hop;
 				pose = {
 					...pose,
 					catch: goal.catch,

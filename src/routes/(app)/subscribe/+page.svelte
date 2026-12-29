@@ -44,7 +44,7 @@
 		screen !== null && screen.open.canOnboard && !screen.open.householdId
 	);
 	$effect(() => {
-		if (needsHousehold) void goto(resolve('/onboarding'), { replaceState: true });
+		if (needsHousehold) void goto(resolve('/onboarding'), { replace: true });
 	});
 
 	onMount(() => {
@@ -82,6 +82,7 @@
 							householdId={household.householdId}
 							householdName={household.name}
 							workosUserId={profile.workosUserId}
+							person={{ name: profile.displayName, email: profile.email }}
 							{plan}
 							signInHref={signInAgainHref(
 								profile,
@@ -94,7 +95,7 @@
 								.map(({ workosUserId, name }) => ({ workosUserId, name: name ?? workosUserId }))}
 							{from}
 							paid={page.url.searchParams.get('billing') === 'checkout-success'}
-							onstarted={() => void goto(resolve(planPlaceAddress(from)), { replaceState: true })}
+							onstarted={() => void goto(resolve(planPlaceAddress(from)), { replace: true })}
 						/>
 					{/key}
 				</div>

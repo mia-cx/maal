@@ -29,6 +29,6 @@
 {:else if hasProfile}
 	<EmptyPlace title={m.household_set_up_your_household()}>
 		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- the route path is resolved before its query string is appended -->
-		<Button href={`${resolve('/household')}?create=1`}>{m.household_create()}</Button>
+		<Button href={`${resolve('household')}?create=1`}>{m.household_create()}</Button>
 	</EmptyPlace>
 {/if}

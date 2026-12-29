@@ -22,6 +22,7 @@
 		error = null,
 		status = null,
 		onconfirm,
+		details,
 		extra
 	}: {
 		open?: boolean;
@@ -35,6 +36,8 @@
 		/** How the `extra` action went. */
 		status?: string | null;
 		onconfirm: () => void | Promise<void>;
+		/** What exactly is confirmed, under the description. */
+		details?: Snippet;
 		/** Another way out, such as exporting first. It stands before the other buttons. */
 		extra?: Snippet;
 	} = $props();
@@ -88,6 +91,7 @@
 			<Dialog.Title class="pr-0">{title}</Dialog.Title>
 			{#if description}<Dialog.Description>{description}</Dialog.Description>{/if}
 		</Dialog.Header>
+		{@render details?.()}
 
 		{#if displayError}
 			<p role="alert" class="text-sm text-destructive" {@attach intoView}>{displayError}</p>

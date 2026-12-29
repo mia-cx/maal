@@ -68,7 +68,7 @@
 		</div>
 		<div
 			data-drag-secondary-scroll
-			class="flex h-[4.5rem] min-w-0 flex-1 [scrollbar-width:none] items-stretch gap-2 overflow-x-auto px-4 @min-[40rem]/tray:pl-0 [&::-webkit-scrollbar]:hidden"
+			class="flex h-[4.5rem] min-w-0 [scrollbar-width:none] @min-[40rem]/tray:flex-1 items-stretch gap-2 overflow-x-auto px-4 @min-[40rem]/tray:pl-0 [&::-webkit-scrollbar]:hidden"
 		>
 			{#each previewMeals as meal, index (meal.id)}
 				{#if previewIndex === index}

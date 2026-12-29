@@ -3,6 +3,7 @@ import type Stripe from 'stripe';
 import { planPlace } from '$lib/domain/billing/plan-places.js';
 
 import { BillingConflictError } from './errors.js';
+import { requireOwnSubscription } from './plan-changes.js';
 import { requireMaalPrice } from './pricing.js';
 import type { BillingRepository } from './repository.js';
 import { openStripeSubscriptions, trialAvailability } from './subscriptions.js';
@@ -33,9 +34,11 @@ export const createMaalCheckout = async (input: {
 	// The customer goes with the account of the person it belonged to, and a late webhook can still
 	// write it back. Its ID in the key keeps Stripe from answering with that same customer again.
 	const customer = existing && (await input.stripe.customers.retrieve(existing.stripeCustomerId));
+	const known = customer && !customer.deleted ? customer.id : null;
+	// Without a payer, the customer is only there until their cancelled plan is over.
 	const customerId =
-		customer && !customer.deleted
-			? customer.id
+		known && existing?.subscriberUserId
+			? known
 			: (
 					await input.stripe.customers.create(
 						{
@@ -49,8 +52,10 @@ export const createMaalCheckout = async (input: {
 				).id;
 	// Stripe, not the projection, decides: a lapsed subscription that Stripe still retries, or a
 	// completed checkout whose webhook has not landed, must be paid or cancelled, never doubled.
-	if ((await openStripeSubscriptions(input.stripe, customerId)).length > 0) {
-		throw new BillingConflictError('already_subscribed');
+	for (const id of new Set([customerId, known ?? customerId])) {
+		if ((await openStripeSubscriptions(input.stripe, id)).length > 0) {
+			throw new BillingConflictError('already_subscribed');
+		}
 	}
 	// The device may not know yet that a trial is possible. This runs after the Stripe check, so a
 	// paid checkout whose webhook has not landed is never sent to a second plan.
@@ -81,6 +86,10 @@ export const createMaalCheckout = async (input: {
 	return { url: session.url };
 };
 
+/**
+ * Opens Stripe's portal for payment methods and invoices. Its settings in Stripe must leave out
+ * cancelling and switching, which have Maal's own rules (`docs/operations/staging-cutover.md`).
+ */
 export const createMaalPortal = async (input: {
 	stripe: Stripe;
 	repository: BillingRepository;
@@ -88,11 +97,11 @@ export const createMaalPortal = async (input: {
 	workosUserId: string;
 	origin: string;
 }): Promise<{ url: string }> => {
-	const subscription = await input.repository.subscription(input.householdId);
-	if (!subscription?.stripeCustomerId) throw new BillingConflictError('customer_missing');
-	if (subscription.subscriberUserId !== input.workosUserId) {
-		throw new BillingConflictError('billing_owner_required');
-	}
+	const subscription = await requireOwnSubscription(
+		input.repository,
+		input.householdId,
+		input.workosUserId
+	);
 	const portal = await input.stripe.billingPortal.sessions.create({
 		customer: subscription.stripeCustomerId,
 		return_url: `${input.origin}/subscribe?billing=returned`

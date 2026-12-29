@@ -7,7 +7,7 @@ motion she keeps both paws on the table and watches the dish.
 	import { quadInOut } from 'svelte/easing';
 	import { prefersReducedMotion, Spring } from 'svelte/motion';
 	import { trackCursorScale } from './cursors';
-	import { foreleg, fraction } from './hero-cat-legs';
+	import { flank, foreleg, fraction } from './hero-cat-legs';
 	import { createPlay, pawOffset, paws, stance, table, upReach } from './hero-cat-motion';
 
 	const eyes = { x: 119, y: 73 };
@@ -36,7 +36,7 @@ motion she keeps both paws on the table and watches the dish.
 	);
 	const head = $derived(`translate(${headX} ${headY}) rotate(${angle} 119 113)`);
 	const jaw = 'Q191 98 174 106Q119 128 59 105Q43 96 48 73';
-	const body = $derived(`M54 140Q54 ${94 - lift} 82 ${90 - lift}H156Q185 ${93 - lift} 184 140Z`);
+	const body = $derived(`M54 140Q53 ${93 - lift} 82 ${90 - lift}H156Q185 ${93 - lift} 184 140Z`);
 	const lean = $derived(`translate(${shift} 0) rotate(${turn} 119 113)`);
 	const left = $derived(strike.paw === paws[0] ? strike : other);
 	const right = $derived(strike.paw === paws[1] ? strike : other);
@@ -67,6 +67,8 @@ motion she keeps both paws on the table and watches the dish.
 	);
 	const tilt = $derived(awake ? whiskers.current.tilt - angle : 0);
 	const legs = $derived((left.catch === 'top' ? [right, left] : [left, right]).map(pose));
+	// Her pads show, so a paw is up. The pointer is in front of it then, and under it on the table.
+	const raised = $derived([left, right].some((paw) => paw.extension && paw.wrist < -80));
 	const squash = $derived(Math.max(left.squash, right.squash));
 	const mirror = 'translate(238 0) scale(-1 1)';
 
@@ -128,7 +130,12 @@ motion she keeps both paws on the table and watches the dish.
 		const y = table + strike.y + dy;
 		const side = strike.paw === paws[0] ? -1 : 1;
 		return {
-			...foreleg(paws[1] + side * shift, { x, y }),
+			...foreleg(
+				paws[1] + side * shift,
+				{ x, y },
+				flank(lift, side * shift, side * turn),
+				strike.extension
+			),
 			x,
 			y,
 			over,
@@ -251,11 +258,12 @@ motion she keeps both paws on the table and watches the dish.
 				<path d="M184 75{jaw}V0H184Z" transform="translate(0 2) {head}" />
 				<rect x="-140" y={table} width="520" height="160" />
 			</clipPath>
-			<!-- A bent leg stays under her head and its outline. -->
+			<!-- A bent leg stays under her head and its outline. As a raised one comes down, her head slides
+			     over it from the middle, so nothing on her cheek vanishes at once. -->
 			<clipPath id="{clip}-under-{leg.pawId}" transform={leg.side < 0 ? mirror : undefined}>
 				<path
 					d="M-200 -180V300H500V-180ZM184 75{jaw}V0H184Z"
-					transform="{head} translate(-3.1 1.8) scale(1.025 1)"
+					transform="{head} translate({-3.1 - leg.side * 90 * (1 - leg.behind)} 1.8) scale(1.025 1)"
 				/>
 			</clipPath>
 		{/each}
@@ -330,12 +338,12 @@ motion she keeps both paws on the table and watches the dish.
 	</clipPath>
 	<mask id="{clip}-pointer" class="occlusion" style="mask-type: alpha">
 		<g clip-path="url(#{clip}-below-header)">
-			<use href="#{clip}-legs" />
+			<use href="#{clip}-legs" display={raised ? 'none' : undefined} />
 		</g>
 	</mask>
 </svg>
 <svg
-	class="forelegs"
+	class={['forelegs', { raised }]}
 	viewBox="0 0 240 140"
 	fill="none"
 	stroke="var(--ink)"
@@ -359,7 +367,7 @@ motion she keeps both paws on the table and watches the dish.
 							opacity={0.2 * leg.pressure}
 						/>
 					{/if}
-					<g clip-path={leg.bent ? `url(#${clip}-under-${leg.pawId})` : undefined}>
+					<g clip-path={leg.behind ? `url(#${clip}-under-${leg.pawId})` : undefined}>
 						<path
 							d={leg.outline}
 							fill="var(--fur)"
@@ -367,7 +375,12 @@ motion she keeps both paws on the table and watches the dish.
 							stroke-dasharray="{leg.trace} {1 - leg.trace}"
 							stroke-dashoffset={leg.trace / 2}
 						/>
-						<path d={leg.outline} clip-path="url(#{clip}-seam-{leg.pawId})" />
+						<path d={leg.inked ?? leg.outline} clip-path="url(#{clip}-seam-{leg.pawId})" />
+						<!-- The thin line of its own colour closes the seam with the fur around it. -->
+						<g fill="var(--fur)" stroke="var(--fur)" stroke-width="1">
+							<path d={leg.underside?.filled} />
+						</g>
+						<path d={leg.underside?.stroke} />
 						{#if leg.stripes}
 							<path
 								transform={leg.stripes}

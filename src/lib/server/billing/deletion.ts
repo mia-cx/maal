@@ -1,334 +1,142 @@
 import type Stripe from 'stripe';
 
+import type { WithdrawalReceipt } from '$lib/domain/billing/contracts.js';
+
 import { BillingConflictError } from './errors.js';
+import { endSubscriptionNow } from './plan-changes.js';
 import {
 	HOUSEHOLD_PURGE_CLAIM_CODE,
 	type BillingRepository,
+	type BillingSubscriptionRow,
 	type HouseholdDeletionRow
 } from './repository.js';
 import { openStripeSubscriptions } from './subscriptions.js';
+import { endPlanForDeletion } from './withdrawal.js';
 
 const RECOVERY_MILLISECONDS = 30 * 24 * 60 * 60 * 1_000;
-
-const expandedId = (value: string | { id: string } | null): string | null =>
-	value === null ? null : typeof value === 'string' ? value : value.id;
 
 const safeCode = (cause: unknown): string =>
 	cause instanceof Error && '_tag' in cause && typeof cause._tag === 'string'
 		? cause._tag.slice(0, 80)
 		: 'household_deletion_failed';
 
-const recoveryDeadline = (now: string): string =>
-	new Date(Date.parse(now) + RECOVERY_MILLISECONDS).toISOString();
-
-export const reconcileHouseholdDeletionRefund = async (input: {
-	repository: BillingRepository;
-	refund: Stripe.Refund;
-	now: string;
-}): Promise<HouseholdDeletionRow | null> => {
-	const request = await input.repository.deletionRequestByRefundId(input.refund.id);
-	if (
-		!request ||
-		request.state === 'recoverable' ||
-		request.state === 'purged' ||
-		request.state === 'recovered'
-	) {
-		return request;
-	}
-	const requiredAmount = request.previewedAmountMinor ?? 0;
-	const refundMatches =
-		input.refund.amount >= requiredAmount &&
-		(request.currency === null || input.refund.currency === request.currency);
-	const succeeded = input.refund.status === 'succeeded' && refundMatches;
-	const recoverableUntil = succeeded ? recoveryDeadline(input.now) : null;
-	const state = succeeded
-		? 'recoverable'
-		: input.refund.status === 'failed' || input.refund.status === 'canceled'
-			? 'failed'
-			: 'refunding';
-	const safeErrorCode = succeeded
-		? null
-		: !refundMatches
-			? 'refund_mismatch'
-			: `refund_${input.refund.status ?? 'pending'}`;
-	await input.repository.upsertDeletionRequest({
-		...request,
-		state,
-		refundedAmountMinor: input.refund.amount,
-		recoverableUntil,
-		safeErrorCode,
-		updatedAt: input.now
-	});
-	if (succeeded) {
-		await input.repository.audit({
-			idempotencyKey: `household:${request.householdId}:deletion-requested`,
-			householdId: request.householdId,
-			actorUserId: request.requesterUserId,
-			eventType: 'household_deletion_recoverable',
-			occurredAt: input.now,
-			safeDetails: {
-				refundedAmountMinor: input.refund.amount,
-				currency: input.refund.currency,
-				recoverableUntil
-			}
-		});
-	}
-	return input.repository.deletionRequest(request.householdId);
-};
-
-export const reconcileOutstandingHouseholdDeletionRefunds = async (input: {
-	repository: BillingRepository;
+/** Ends the plan D1 knows and the `open` ones. Returns everything that is paid back. */
+const endHouseholdPlans = async (input: {
 	stripe: Stripe;
+	repository: BillingRepository;
+	billing: BillingSubscriptionRow;
+	open: readonly Stripe.Subscription[];
+	workosUserId: string;
 	now: string;
-	limit?: number;
-}): Promise<{ reconciled: number; pending: number }> => {
-	const requests = await input.repository.outstandingDeletionRefunds(input.limit);
-	let reconciled = 0;
-	let pending = 0;
-	for (const request of requests) {
-		try {
-			const refund = await input.stripe.refunds.retrieve(request.stripeRefundId!);
-			const next = await reconcileHouseholdDeletionRefund({
-				repository: input.repository,
-				refund,
-				now: input.now
-			});
-			if (next?.state === 'recoverable') reconciled += 1;
-			else pending += 1;
-		} catch {
-			pending += 1;
-		}
+}): Promise<WithdrawalReceipt['refund']> => {
+	const { billing, open, ...rest } = input;
+	let amountMinor = 0;
+	let currency: string | null = null;
+	for (const subscriptionId of new Set([
+		billing.stripeSubscriptionId,
+		...open.map(({ id }) => id)
+	])) {
+		const part = await endPlanForDeletion({
+			...rest,
+			subscriptionId,
+			householdId: billing.householdId
+		});
+		amountMinor += part?.amountMinor ?? 0;
+		currency ??= part?.currency ?? null;
 	}
-	return { reconciled, pending };
+	return currency === null ? null : { amountMinor, currency };
 };
 
-export const proratedRefundMinor = (input: {
-	amountPaidMinor: number;
-	refundableMinor: number;
-	periodStartSeconds: number;
-	periodEndSeconds: number;
-	nowSeconds: number;
-}): number => {
-	const periodLength = Math.max(1, input.periodEndSeconds - input.periodStartSeconds);
-	const remaining = Math.max(0, input.periodEndSeconds - input.nowSeconds);
-	const prorated = Math.floor(input.amountPaidMinor * Math.min(1, remaining / periodLength));
-	return Math.max(0, Math.min(prorated, input.refundableMinor));
-};
-
-const refundableCharge = async (
-	stripe: Stripe,
-	subscription: Stripe.Subscription,
-	now: string
-): Promise<{ chargeId: string; amountMinor: number; currency: string } | null> => {
-	const invoiceId = expandedId(subscription.latest_invoice);
-	const item = subscription.items.data[0];
-	if (!invoiceId || !item) return null;
-	const invoice = await stripe.invoices.retrieve(invoiceId);
-	if (invoice.amount_paid <= 0) return null;
-	const payments = await stripe.invoicePayments.list({
-		invoice: invoiceId,
-		status: 'paid',
-		limit: 100
-	});
-	const payment = payments.data.find(({ amount_paid }) => (amount_paid ?? 0) > 0);
-	if (!payment) return null;
-	let chargeId = expandedId(payment.payment.charge ?? null);
-	if (!chargeId && payment.payment.payment_intent) {
-		const paymentIntentId = expandedId(payment.payment.payment_intent);
-		if (paymentIntentId) {
-			const paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId);
-			chargeId = expandedId(paymentIntent.latest_charge);
-		}
-	}
-	if (!chargeId) return null;
-	const charge = await stripe.charges.retrieve(chargeId);
-	const refundable = Math.max(0, charge.amount - charge.amount_refunded);
-	return {
-		chargeId,
-		amountMinor: proratedRefundMinor({
-			amountPaidMinor: invoice.amount_paid,
-			refundableMinor: refundable,
-			periodStartSeconds: item.current_period_start,
-			periodEndSeconds: item.current_period_end,
-			nowSeconds: Math.floor(Date.parse(now) / 1_000)
-		}),
-		currency: invoice.currency
-	};
-};
-
-export const deleteHouseholdAfterRefund = async (input: {
+/**
+ * Ends the household's plan and starts the 30 days in which it can be recovered. Unused time is not
+ * paid back, unless the payer could still withdraw. When a step fails, asking again goes on from there.
+ */
+export const deleteHousehold = async (input: {
 	stripe: Stripe;
 	repository: BillingRepository;
 	householdId: string;
 	requesterUserId: string;
 	now: string;
 }): Promise<HouseholdDeletionRow> => {
-	const existingRequest = await input.repository.deletionRequest(input.householdId);
+	const { stripe, repository, householdId, requesterUserId, now } = input;
+	const existing = await repository.deletionRequest(householdId);
 	if (
-		existingRequest?.state === 'recoverable' ||
-		existingRequest?.state === 'purged' ||
-		(existingRequest?.state === 'requested' &&
-			existingRequest.safeErrorCode === HOUSEHOLD_PURGE_CLAIM_CODE)
+		existing?.state === 'recoverable' ||
+		existing?.state === 'purged' ||
+		(existing?.state === 'requested' && existing.safeErrorCode === HOUSEHOLD_PURGE_CLAIM_CODE)
 	) {
-		return existingRequest;
+		return existing;
 	}
-	const billing = await input.repository.subscription(input.householdId);
-	if (billing?.subscriberUserId && billing.subscriberUserId !== input.requesterUserId) {
+	const billing = await repository.subscription(householdId);
+	if (billing?.subscriberUserId && billing.subscriberUserId !== requesterUserId) {
 		throw new BillingConflictError('billing_owner_required');
 	}
-	let request = existingRequest;
+	// A checkout can have completed while its webhook is on its way, so Stripe knows every plan of
+	// this customer. One that someone else pays for is theirs to end.
+	const openPlans = async () =>
+		billing ? await openStripeSubscriptions(stripe, billing.stripeCustomerId) : [];
+	if (
+		(await openPlans()).some(
+			({ metadata }) => metadata.workosUserId && metadata.workosUserId !== requesterUserId
+		)
+	) {
+		throw new BillingConflictError('billing_owner_required');
+	}
+	const request = {
+		householdId,
+		requesterUserId,
+		stripeCancellationId: billing?.stripeSubscriptionId ?? null,
+		refundedAmountMinor: null,
+		currency: null,
+		// Trying again goes on with the same request. After a recovery it is a new one.
+		requestedAt: existing && existing.state !== 'recovered' ? existing.requestedAt : now,
+		recoverableUntil: null,
+		purgedAt: null,
+		safeErrorCode: null,
+		updatedAt: now
+	};
+	await repository.upsertDeletionRequest({ ...request, state: 'cancelling' });
 	try {
-		let refundPreview = request?.stripeChargeId
-			? {
-					chargeId: request.stripeChargeId,
-					amountMinor: request.previewedAmountMinor ?? 0,
-					currency: request.currency ?? 'eur'
-				}
-			: null;
-		let subscription: Stripe.Subscription | null = null;
-		if (billing?.stripeSubscriptionId) {
-			subscription = await input.stripe.subscriptions.retrieve(billing.stripeSubscriptionId, {
-				expand: ['latest_invoice', 'items.data.price']
-			});
-			refundPreview ??= await refundableCharge(input.stripe, subscription, input.now);
-		}
-		await input.repository.upsertDeletionRequest({
-			householdId: input.householdId,
-			requesterUserId: input.requesterUserId,
-			state: 'cancelling',
-			stripeCancellationId: request?.stripeCancellationId ?? null,
-			stripeChargeId: refundPreview?.chargeId ?? null,
-			stripeRefundId: request?.stripeRefundId ?? null,
-			previewedAmountMinor: refundPreview?.amountMinor ?? 0,
-			refundedAmountMinor: request?.refundedAmountMinor ?? null,
-			currency: refundPreview?.currency ?? null,
-			requestedAt: request?.requestedAt ?? input.now,
-			recoverableUntil: null,
-			purgedAt: null,
-			safeErrorCode: null,
-			updatedAt: input.now
+		const refund =
+			billing &&
+			(await endHouseholdPlans({
+				stripe,
+				repository,
+				billing,
+				// Asked again now that the request is stored. The webhook of a checkout that completes
+				// after this finds the request, and ends that plan itself.
+				open: await openPlans(),
+				workosUserId: requesterUserId,
+				now
+			}));
+		const recoverableUntil = new Date(Date.parse(now) + RECOVERY_MILLISECONDS).toISOString();
+		const refunded = {
+			refundedAmountMinor: refund?.amountMinor ?? 0,
+			currency: refund?.currency ?? null
+		};
+		await repository.upsertDeletionRequest({
+			...request,
+			...refunded,
+			state: 'recoverable',
+			recoverableUntil
 		});
-		if (subscription && subscription.status !== 'canceled' && !request?.stripeCancellationId) {
-			await input.stripe.subscriptions.cancel(
-				subscription.id,
-				{
-					invoice_now: false,
-					prorate: false,
-					cancellation_details: { comment: 'Household deletion with direct cash refund' }
-				},
-				{ idempotencyKey: `maal-delete-cancel:${input.householdId}` }
-			);
-		}
-		const cancellationId = subscription?.id ?? request?.stripeCancellationId ?? null;
-		await input.repository.upsertDeletionRequest({
-			householdId: input.householdId,
-			requesterUserId: input.requesterUserId,
-			state: 'refunding',
-			stripeCancellationId: cancellationId,
-			stripeChargeId: refundPreview?.chargeId ?? null,
-			stripeRefundId: request?.stripeRefundId ?? null,
-			previewedAmountMinor: refundPreview?.amountMinor ?? 0,
-			refundedAmountMinor: request?.refundedAmountMinor ?? null,
-			currency: refundPreview?.currency ?? null,
-			requestedAt: request?.requestedAt ?? input.now,
-			recoverableUntil: null,
-			purgedAt: null,
-			safeErrorCode: null,
-			updatedAt: input.now
-		});
-
-		let refundId = request?.stripeRefundId ?? null;
-		let refundedAmountMinor = request?.refundedAmountMinor ?? 0;
-		let refund: Stripe.Refund | null = null;
-		if (refundPreview && refundPreview.amountMinor > 0 && !refundId) {
-			refund = await input.stripe.refunds.create(
-				{
-					charge: refundPreview.chargeId,
-					amount: refundPreview.amountMinor,
-					metadata: { householdId: input.householdId, reason: 'prorated_household_deletion' }
-				},
-				{ idempotencyKey: `maal-delete-refund:${input.householdId}` }
-			);
-			refundId = refund.id;
-			refundedAmountMinor = refund.amount;
-		} else if (refundId) {
-			refund = await input.stripe.refunds.retrieve(refundId);
-			if (refundPreview && (refund.status === 'failed' || refund.status === 'canceled')) {
-				const failedRefundId = refund.id;
-				refund = await input.stripe.refunds.create(
-					{
-						charge: refundPreview.chargeId,
-						amount: refundPreview.amountMinor,
-						metadata: {
-							householdId: input.householdId,
-							reason: 'prorated_household_deletion_retry'
-						}
-					},
-					{ idempotencyKey: `maal-delete-refund:${input.householdId}:after:${failedRefundId}` }
-				);
-				refundId = refund.id;
-				refundedAmountMinor = refund.amount;
-			}
-		}
-		await input.repository.upsertDeletionRequest({
-			householdId: input.householdId,
-			requesterUserId: input.requesterUserId,
-			state: refund ? 'refunding' : 'recoverable',
-			stripeCancellationId: cancellationId,
-			stripeChargeId: refundPreview?.chargeId ?? null,
-			stripeRefundId: refundId,
-			previewedAmountMinor: refundPreview?.amountMinor ?? 0,
-			refundedAmountMinor,
-			currency: refundPreview?.currency ?? null,
-			requestedAt: request?.requestedAt ?? input.now,
-			recoverableUntil: refund ? null : recoveryDeadline(input.now),
-			purgedAt: null,
-			safeErrorCode: null,
-			updatedAt: input.now
-		});
-		if (refund) {
-			return (
-				(await reconcileHouseholdDeletionRefund({
-					repository: input.repository,
-					refund,
-					now: input.now
-				})) ?? (await input.repository.deletionRequest(input.householdId))!
-			);
-		}
-		const recoverableUntil = recoveryDeadline(input.now);
-		await input.repository.audit({
-			idempotencyKey: `household:${input.householdId}:deletion-requested`,
-			householdId: input.householdId,
-			actorUserId: input.requesterUserId,
+		await repository.audit({
+			idempotencyKey: `household:${householdId}:deletion-requested`,
+			householdId,
+			actorUserId: requesterUserId,
 			eventType: 'household_deletion_recoverable',
-			occurredAt: input.now,
-			safeDetails: {
-				refundedAmountMinor,
-				currency: refundPreview?.currency ?? null,
-				recoverableUntil
-			}
+			occurredAt: now,
+			safeDetails: { ...refunded, recoverableUntil }
 		});
-		return (await input.repository.deletionRequest(input.householdId))!;
 	} catch (cause) {
-		request = await input.repository.deletionRequest(input.householdId);
-		await input.repository.upsertDeletionRequest({
-			householdId: input.householdId,
-			requesterUserId: input.requesterUserId,
+		await repository.upsertDeletionRequest({
+			...request,
 			state: 'failed',
-			stripeCancellationId: request?.stripeCancellationId ?? null,
-			stripeChargeId: request?.stripeChargeId ?? null,
-			stripeRefundId: request?.stripeRefundId ?? null,
-			previewedAmountMinor: request?.previewedAmountMinor ?? null,
-			refundedAmountMinor: request?.refundedAmountMinor ?? null,
-			currency: request?.currency ?? null,
-			requestedAt: request?.requestedAt ?? input.now,
-			recoverableUntil: request?.recoverableUntil ?? null,
-			purgedAt: null,
-			safeErrorCode: safeCode(cause),
-			updatedAt: input.now
+			safeErrorCode: safeCode(cause)
 		});
 		throw cause;
 	}
+	return (await repository.deletionRequest(householdId))!;
 };
 
 export const recoverDeletedHousehold = async (input: {
@@ -357,15 +165,7 @@ const cancelOpenSubscriptions = async (
 	const billing = await repository.subscription(householdId);
 	if (!billing) return;
 	for (const subscription of await openStripeSubscriptions(stripe, billing.stripeCustomerId)) {
-		await stripe.subscriptions.cancel(
-			subscription.id,
-			{
-				invoice_now: false,
-				prorate: false,
-				cancellation_details: { comment: 'Household purged after the recovery window' }
-			},
-			{ idempotencyKey: `maal-purge-cancel:${subscription.id}` }
-		);
+		await endSubscriptionNow(stripe, subscription.id, 'Household purged after the recovery window');
 	}
 };
 

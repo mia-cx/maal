@@ -135,6 +135,27 @@ try {
 	created.subscriptionIds.push(subscription.id);
 	await updatePrivateFixtureLedger();
 
+	stage = 'plan switch in the trial';
+	const changePlan = (route, change) =>
+		slotJson(slotId, session, `billing/${route}`, {
+			method: 'POST',
+			body: { householdId: created.householdId, ...change }
+		});
+	const livePlan = () => stripe.subscriptions.retrieve(subscription.id, { expand: ['schedule'] });
+	for (const priceId of [catalog.yearlyPriceId, catalog.monthlyPriceId]) {
+		await changePlan('plan', { priceId });
+		const switched = await livePlan();
+		assert(
+			switched.status === 'trialing' && switched.items.data[0]?.price.id === priceId,
+			'A switch in the trial did not count at once.'
+		);
+		assert(
+			switched.trial_end === subscription.trial_end,
+			'A switch in the trial moved the end of the trial.'
+		);
+	}
+	checks.trialSwitchKeptItsEnd = true;
+
 	stage = 'webhook disorder and idempotency';
 	// A validly signed event whose body claims past due while Stripe still says trialing. The
 	// webhook projects the live Stripe subscription, so the body must not change the plan.
@@ -226,6 +247,25 @@ try {
 		'Active event was not processed.'
 	);
 	checks.paidSubscriptionActivated = true;
+
+	stage = 'planned switch and cancellation';
+	await changePlan('plan', { priceId: catalog.yearlyPriceId });
+	const planned = await livePlan();
+	assert(
+		planned.items.data[0]?.price.id === catalog.monthlyPriceId &&
+			planned.schedule?.phases?.length === 2 &&
+			objectId(planned.schedule.phases[1].items[0]?.price) === catalog.yearlyPriceId,
+		'A paid plan did not plan its switch for the end of the period.'
+	);
+	await changePlan('cancellation', { cancel: true });
+	const ending = await livePlan();
+	assert(
+		ending.status === 'active' && ending.cancel_at_period_end && ending.schedule === null,
+		'A cancelled plan did not run on to the end of the period without the planned switch.'
+	);
+	await changePlan('cancellation', { cancel: false });
+	assert(!(await livePlan()).cancel_at_period_end, 'A cancellation could not be undone.');
+	checks.plannedSwitchAndCancellation = true;
 
 	stage = 'stateless MCP and paid sync convergence';
 	await setBillingState(created.householdId, 'active', null, null);
@@ -403,31 +443,30 @@ try {
 	checks.resubscriptionRestoredRemoteUse = true;
 
 	stage = 'deletion recovery and purge';
-	const expectedRefund = await computedProratedRefund(
-		await stripe.subscriptions.retrieve(paidSubscription.id, {
-			expand: ['latest_invoice', 'items.data.price']
-		})
-	);
-	assert(expectedRefund.amountMinor > 0, 'The paid subscription had no prorated cash refund.');
+	// The first payment was just now, so deleting the household still counts as withdrawing.
+	const paidMinor = (await stripe.invoices.retrieve(objectId(paidSubscription.latest_invoice)))
+		.amount_paid;
+	assert(paidMinor > 0, 'The paid subscription has no paid invoice.');
 	const deletion = await slotJson(slotId, session, 'billing/household-deletion', {
 		method: 'POST',
 		body: { householdId: created.householdId }
 	});
 	assert(deletion.state === 'recoverable', 'Deletion did not enter recovery.');
 	assert(
-		deletion.previewedAmountMinor === expectedRefund.amountMinor &&
-			deletion.refundedAmountMinor === expectedRefund.amountMinor,
-		'Deletion did not issue the computed prorated cash refund.'
+		deletion.refundedAmountMinor === paidMinor,
+		'Deletion within the time to withdraw did not pay everything back.'
 	);
-	assertSafeId(deletion.stripeRefundId, 'prorated refund');
-	created.refundIds.push(deletion.stripeRefundId);
+	const charges = await stripe.charges.list({ customer: created.customerIds[0], limit: 10 });
+	for (const charge of charges.data) {
+		const refunds = await stripe.refunds.list({ charge: charge.id, limit: 10 });
+		created.refundIds.push(...refunds.data.map(({ id }) => id));
+	}
 	await updatePrivateFixtureLedger();
-	const providerRefund = await stripe.refunds.retrieve(deletion.stripeRefundId);
 	assert(
-		providerRefund.amount === expectedRefund.amountMinor && providerRefund.status === 'succeeded',
-		'Stripe did not confirm the computed prorated cash refund.'
+		charges.data.reduce((sum, { amount_refunded }) => sum + amount_refunded, 0) === paidMinor,
+		'Stripe did not confirm that everything was paid back once.'
 	);
-	checks.computedProratedCashRefund = true;
+	checks.withdrawalPaidBackInFull = true;
 	await slotJson(slotId, session, 'billing/household-deletion', {
 		method: 'PATCH',
 		body: { householdId: created.householdId }
@@ -446,7 +485,11 @@ try {
 	for (let call = 0; call < 5 && !purged; call += 1) {
 		const purge = await platformJson('/api/billing/purge', {
 			method: 'POST',
-			headers: { authorization: `Bearer ${process.env.BILLING_MAINTENANCE_SECRET}` }
+			headers: {
+				authorization: `Bearer ${process.env.BILLING_MAINTENANCE_SECRET}`,
+				// Without it, SvelteKit takes the request for a form from another site.
+				'content-type': 'application/json'
+			}
 		});
 		purged = purge.purged?.includes(created.householdId) === true;
 	}
@@ -688,43 +731,8 @@ async function configuredMaalCatalog() {
 		expected.delete(price.lookup_key);
 	}
 	assert(expected.size === 0, 'Configured Maal price lookup keys are incomplete.');
-	return {
-		monthlyPriceId: page.data.find(({ lookup_key }) => lookup_key === 'maal_monthly_v1').id
-	};
-}
-
-async function computedProratedRefund(subscription) {
-	const item = subscription.items.data[0];
-	const invoiceId = objectId(subscription.latest_invoice);
-	assert(item && invoiceId, 'Paid subscription lacks a current item or invoice.');
-	const invoice = await stripe.invoices.retrieve(invoiceId);
-	const payments = await stripe.invoicePayments.list({
-		invoice: invoiceId,
-		status: 'paid',
-		limit: 10
-	});
-	const payment = payments.data.find(({ amount_paid }) => (amount_paid ?? 0) > 0);
-	assert(payment && invoice.amount_paid > 0, 'Paid invoice has no settled payment.');
-	let chargeId = objectId(payment.payment.charge ?? null);
-	if (!chargeId) {
-		const paymentIntentId = objectId(payment.payment.payment_intent);
-		assert(paymentIntentId, 'Paid invoice has no payment intent or charge.');
-		chargeId = objectId((await stripe.paymentIntents.retrieve(paymentIntentId)).latest_charge);
-	}
-	assert(chargeId, 'Paid invoice has no refundable charge.');
-	const charge = await stripe.charges.retrieve(chargeId);
-	const refundableMinor = Math.max(0, charge.amount - charge.amount_refunded);
-	const periodLength = Math.max(1, item.current_period_end - item.current_period_start);
-	const remaining = Math.max(0, item.current_period_end - Math.floor(Date.now() / 1_000));
-	return {
-		amountMinor: Math.max(
-			0,
-			Math.min(
-				Math.floor(invoice.amount_paid * Math.min(1, remaining / periodLength)),
-				refundableMinor
-			)
-		)
-	};
+	const priceId = (key) => page.data.find(({ lookup_key }) => lookup_key === key).id;
+	return { monthlyPriceId: priceId('maal_monthly_v1'), yearlyPriceId: priceId('maal_yearly_v1') };
 }
 
 function objectId(value) {

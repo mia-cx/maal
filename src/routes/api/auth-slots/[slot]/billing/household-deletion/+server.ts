@@ -5,7 +5,7 @@ import {
 	BillingRepository,
 	billingErrorResponse,
 	createStripeClient,
-	deleteHouseholdAfterRefund,
+	deleteHousehold,
 	readBillingRequest,
 	recoverDeletedHousehold,
 	requireBillingActor
@@ -17,7 +17,7 @@ export const POST: RequestHandler = async (event) => {
 		const input = await readBillingRequest(event.request, BillingHouseholdRequestSchema);
 		const actor = await requireBillingActor(event, input.householdId);
 		return json(
-			await deleteHouseholdAfterRefund({
+			await deleteHousehold({
 				stripe: createStripeClient(event.platform?.env),
 				repository: new BillingRepository(event.platform!.env.DB),
 				householdId: input.householdId,

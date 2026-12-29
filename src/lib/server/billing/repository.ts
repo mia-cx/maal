@@ -28,12 +28,40 @@ export interface SubscriptionProjectionWrite {
 	readonly status: StripeSubscriptionStatus;
 	readonly currentPeriodEnd: string;
 	readonly cancelAtPeriodEnd: boolean;
+	readonly scheduledPriceId: string | null;
 	readonly interruptionStartedAt: string | null;
 	readonly graceUntil: string | null;
 	readonly lastSuccessfulPaymentAt: string | null;
 	readonly eventId: string;
 	readonly eventCreatedAt: string;
 }
+
+/** Someone's statement that they withdraw from a plan, kept as a `billing_audit_events` row. */
+export interface Withdrawal {
+	readonly subscriptionId: string;
+	readonly householdId: string;
+	readonly submittedAt: string;
+	/** When the first payment that goes back was made, in seconds; `null` when nothing was paid yet. */
+	readonly refundFrom: number | null;
+}
+
+const WITHDRAWAL_PREFIX = 'withdrawal:';
+const WITHDRAWAL_SETTLED_PREFIX = 'withdrawal-settled:';
+const CUSTOMER_DELETION_PREFIX = 'customer-deletion:';
+
+interface AuditRow {
+	readonly idempotencyKey: string;
+	readonly householdId: string | null;
+	readonly safeDetails: string;
+	readonly occurredAt: string;
+}
+
+const withdrawalFrom = (row: AuditRow): Withdrawal => ({
+	subscriptionId: row.idempotencyKey.slice(WITHDRAWAL_PREFIX.length),
+	householdId: row.householdId!,
+	submittedAt: row.occurredAt,
+	refundFrom: (JSON.parse(row.safeDetails) as Pick<Withdrawal, 'refundFrom'>).refundFrom
+});
 
 /** The code of a request that the nightly purge has taken up. */
 export const HOUSEHOLD_PURGE_CLAIM_CODE = 'purge_claimed';
@@ -408,9 +436,92 @@ export class BillingRepository {
 		]);
 	}
 
+	/** Stores what Stripe answered to a change that Maal itself made. */
+	async commitLiveSubscription(
+		projection: SubscriptionProjectionWrite,
+		readAt: string
+	): Promise<void> {
+		await this.subscriptionUpsertStatement(
+			projection,
+			readAt,
+			projection.stripeSubscriptionId
+		).run();
+	}
+
+	/** Keeps the first statement when two arrive together, and returns the one that counts. */
+	async recordWithdrawal(withdrawal: Withdrawal, actorUserId: string | null): Promise<Withdrawal> {
+		await this.audit({
+			idempotencyKey: `${WITHDRAWAL_PREFIX}${withdrawal.subscriptionId}`,
+			householdId: withdrawal.householdId,
+			actorUserId,
+			eventType: 'withdrawal_submitted',
+			occurredAt: withdrawal.submittedAt,
+			safeDetails: { refundFrom: withdrawal.refundFrom }
+		});
+		return (await this.withdrawal(withdrawal.subscriptionId))!;
+	}
+
+	async withdrawal(subscriptionId: string): Promise<Withdrawal | null> {
+		const row = await this.auditRow(`${WITHDRAWAL_PREFIX}${subscriptionId}`);
+		return row && withdrawalFrom(row);
+	}
+
+	async withdrawalIsSettled(subscriptionId: string): Promise<boolean> {
+		return (await this.auditRow(`${WITHDRAWAL_SETTLED_PREFIX}${subscriptionId}`)) !== null;
+	}
+
+	private auditRow(idempotencyKey: string): Promise<AuditRow | null> {
+		return this.database
+			.prepare(
+				`SELECT idempotency_key AS idempotencyKey, household_id AS householdId,
+					safe_details AS safeDetails, occurred_at AS occurredAt
+				 FROM billing_audit_events WHERE idempotency_key = ?`
+			)
+			.bind(idempotencyKey)
+			.first<AuditRow>();
+	}
+
+	async pendingWithdrawals(limit = 10): Promise<readonly Withdrawal[]> {
+		const rows = await this.unfinishedAudits(
+			'withdrawal_submitted',
+			WITHDRAWAL_PREFIX,
+			WITHDRAWAL_SETTLED_PREFIX,
+			limit
+		);
+		return rows.map(withdrawalFrom);
+	}
+
+	/** Records that the plan ended and the refunds were made, and closes the way to withdraw. */
+	async finishWithdrawal(input: {
+		withdrawal: Withdrawal;
+		refund: { readonly amountMinor: number; readonly currency: string } | null;
+		settledAt: string;
+	}): Promise<void> {
+		const { subscriptionId, householdId, submittedAt } = input.withdrawal;
+		await this.database.batch([
+			this.database
+				.prepare(
+					'UPDATE billing_subscriptions SET withdrawal_until = ? WHERE stripe_subscription_id = ?'
+				)
+				.bind(submittedAt, subscriptionId),
+			this.auditStatement({
+				idempotencyKey: `${WITHDRAWAL_SETTLED_PREFIX}${subscriptionId}`,
+				householdId,
+				actorUserId: null,
+				eventType: 'withdrawal_settled',
+				occurredAt: input.settledAt,
+				safeDetails: {
+					refundedAmountMinor: input.refund?.amountMinor ?? 0,
+					currency: input.refund?.currency ?? null
+				}
+			})
+		]);
+	}
+
 	/**
 	 * Applies one Stripe event. Pass `paidAt` (the paid event's Stripe creation time) for a
 	 * successful invoice payment: it resets grace even when a newer event was projected first.
+	 * `withdrawalUntil` is what that payment makes the last moment to withdraw. It only moves later.
 	 */
 	async commitStripeProjection(
 		eventId: string,
@@ -418,7 +529,8 @@ export class BillingRepository {
 		processedAt: string,
 		paidAt: string | null = null,
 		replacesEndedSubscriptionId?: string,
-		eventStatus: StripeSubscriptionStatus | null = null
+		eventStatus: StripeSubscriptionStatus | null = null,
+		withdrawalUntil: string | null = null
 	): Promise<void> {
 		await this.database.batch([
 			this.subscriptionUpsertStatement(
@@ -427,6 +539,17 @@ export class BillingRepository {
 				replacesEndedSubscriptionId ?? projection.stripeSubscriptionId
 			),
 			...(paidAt ? [this.paymentResetStatement(projection, paidAt)] : []),
+			...(withdrawalUntil
+				? [
+						this.database
+							.prepare(
+								`UPDATE billing_subscriptions
+								 SET withdrawal_until = MAX(COALESCE(withdrawal_until, ?1), ?1)
+								 WHERE stripe_subscription_id = ?2`
+							)
+							.bind(withdrawalUntil, projection.stripeSubscriptionId)
+					]
+				: []),
 			this.database
 				.prepare(
 					`UPDATE stripe_events SET state = 'processed', processed_at = ?, safe_error_code = NULL,
@@ -508,29 +631,6 @@ export class BillingRepository {
 					.limit(1)
 			)[0] ?? null
 		);
-	}
-
-	async deletionRequestByRefundId(refundId: string): Promise<HouseholdDeletionRow | null> {
-		return (
-			(
-				await getDb(this.database)
-					.select()
-					.from(householdDeletionRequests)
-					.where(eq(householdDeletionRequests.stripeRefundId, refundId))
-					.limit(1)
-			)[0] ?? null
-		);
-	}
-
-	async outstandingDeletionRefunds(limit = 10): Promise<readonly HouseholdDeletionRow[]> {
-		const size = boundedSize(limit);
-		return (
-			await getDb(this.database)
-				.select()
-				.from(householdDeletionRequests)
-				.where(eq(householdDeletionRequests.state, 'refunding'))
-				.limit(size)
-		).filter(({ stripeRefundId }) => stripeRefundId !== null);
 	}
 
 	async upsertDeletionRequest(input: typeof householdDeletionRequests.$inferInsert): Promise<void> {
@@ -657,37 +757,106 @@ export class BillingRepository {
 	 * Payer cleanups recorded by a billing-owner transfer whose detach never completed. The
 	 * pending record's safe_details carry the Stripe customer and the original cutoff.
 	 */
-	async pendingPayerCleanups(limit = 10): Promise<
-		readonly {
-			idempotencyKey: string;
-			householdId: string | null;
-			safeDetails: string;
-			occurredAt: string;
-		}[]
-	> {
-		const size = boundedSize(limit);
-		return (
-			await this.database
+	pendingPayerCleanups(limit = 10): Promise<readonly AuditRow[]> {
+		return this.unfinishedAudits(
+			'billing_payer_cleanup_pending',
+			'payer-cleanup:',
+			'payer-cleanup-completed:',
+			limit
+		);
+	}
+
+	/** Remembers to delete a Stripe customer once its last period ends, at `dueAt`. */
+	async planCustomerDeletion(input: {
+		customerId: string;
+		householdId: string;
+		dueAt: string;
+		now: string;
+	}): Promise<void> {
+		await this.audit({
+			idempotencyKey: `${CUSTOMER_DELETION_PREFIX}${input.customerId}`,
+			householdId: input.householdId,
+			actorUserId: null,
+			eventType: 'billing_customer_deletion_planned',
+			occurredAt: input.now,
+			safeDetails: { dueAt: input.dueAt }
+		});
+	}
+
+	/** Takes the payer off the plan of a Stripe customer. */
+	async clearPayer(customerId: string): Promise<void> {
+		await this.database
+			.prepare(
+				'UPDATE billing_subscriptions SET subscriber_user_id = NULL WHERE stripe_customer_id = ?'
+			)
+			.bind(customerId)
+			.run();
+	}
+
+	/** The Stripe customers whose last period is over. */
+	async dueCustomerDeletions(now: string, limit = 10): Promise<readonly string[]> {
+		const rows = await this.unfinishedAudits(
+			'billing_customer_deletion_planned',
+			CUSTOMER_DELETION_PREFIX,
+			'customer-deleted:',
+			limit,
+			now
+		);
+		return rows.map(({ idempotencyKey }) => idempotencyKey.slice(CUSTOMER_DELETION_PREFIX.length));
+	}
+
+	/**
+	 * Its ended plan stays in D1: the next checkout names its new customer after the old one, so a
+	 * second checkout finds what the first one paid for, before the webhook is here.
+	 */
+	async finishCustomerDeletion(customerId: string, now: string): Promise<void> {
+		await this.database.batch([
+			this.database
 				.prepare(
-					`SELECT pending.idempotency_key AS idempotencyKey, pending.household_id AS householdId,
+					`UPDATE billing_subscriptions SET status = 'canceled' WHERE stripe_customer_id = ?`
+				)
+				.bind(customerId),
+			this.auditStatement({
+				idempotencyKey: `customer-deleted:${customerId}`,
+				householdId: null,
+				actorUserId: null,
+				eventType: 'billing_customer_deleted',
+				occurredAt: now
+			})
+		]);
+	}
+
+	/**
+	 * Rows of one type that no row with the same key under `donePrefix` finishes, oldest first. A row
+	 * with a `dueAt` in its details waits until `now` reaches it.
+	 */
+	private async unfinishedAudits(
+		eventType: string,
+		pendingPrefix: string,
+		donePrefix: string,
+		limit: number,
+		now = ''
+	): Promise<readonly AuditRow[]> {
+		return (
+			(
+				await this.database
+					.prepare(
+						`SELECT pending.idempotency_key AS idempotencyKey, pending.household_id AS householdId,
 						pending.safe_details AS safeDetails, pending.occurred_at AS occurredAt
 					 FROM billing_audit_events pending
-					 WHERE pending.event_type = 'billing_payer_cleanup_pending'
+					 WHERE pending.event_type = ?1
+					 AND COALESCE(json_extract(pending.safe_details, '$.dueAt'), '') <= ?5
 					 AND NOT EXISTS (
 						SELECT 1 FROM billing_audit_events done
-						WHERE done.idempotency_key =
-							'payer-cleanup-completed:' || substr(pending.idempotency_key, 15)
+						WHERE done.idempotency_key = ?2 || substr(pending.idempotency_key, ?3)
 					 )
-					 ORDER BY pending.occurred_at, pending.idempotency_key LIMIT ?`
-				)
-				.bind(size)
-				.all<{
-					idempotencyKey: string;
-					householdId: string | null;
-					safeDetails: string;
-					occurredAt: string;
-				}>()
-		).results;
+					 ORDER BY pending.occurred_at, pending.idempotency_key LIMIT ?4`
+					)
+					// SQLite counts from 1, so the rest of the key starts one past the prefix.
+					.bind(eventType, donePrefix, pendingPrefix.length + 1, boundedSize(limit), now)
+					.all<AuditRow>()
+			).results
+		);
 	}
 
 	async audit(input: {
@@ -784,9 +953,9 @@ export class BillingRepository {
 				`INSERT INTO billing_subscriptions (
 					household_id, stripe_customer_id, stripe_subscription_id, stripe_price_id,
 					subscriber_user_id, status, current_period_end, cancel_at_period_end,
-					interruption_started_at, grace_until, last_successful_payment_at,
+					scheduled_price_id, interruption_started_at, grace_until, last_successful_payment_at,
 					last_stripe_event_created_at, last_stripe_event_id, updated_at
-				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 				ON CONFLICT(household_id) DO UPDATE SET
 					stripe_customer_id = excluded.stripe_customer_id,
 					stripe_subscription_id = excluded.stripe_subscription_id,
@@ -795,6 +964,12 @@ export class BillingRepository {
 					status = excluded.status,
 					current_period_end = excluded.current_period_end,
 					cancel_at_period_end = excluded.cancel_at_period_end,
+					scheduled_price_id = excluded.scheduled_price_id,
+					-- Only a payment sets this one, and a new subscription starts without any.
+					withdrawal_until = CASE
+						WHEN billing_subscriptions.stripe_subscription_id = excluded.stripe_subscription_id
+							THEN billing_subscriptions.withdrawal_until
+						ELSE NULL END,
 					interruption_started_at = excluded.interruption_started_at,
 					grace_until = excluded.grace_until,
 					-- A payment is a monotonic fact: a projection built from a pre-payment read
@@ -846,6 +1021,7 @@ export class BillingRepository {
 				projection.status,
 				projection.currentPeriodEnd,
 				projection.cancelAtPeriodEnd ? 1 : 0,
+				projection.scheduledPriceId,
 				projection.interruptionStartedAt,
 				projection.graceUntil,
 				projection.lastSuccessfulPaymentAt,
