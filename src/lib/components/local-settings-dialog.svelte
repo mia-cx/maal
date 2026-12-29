@@ -32,7 +32,7 @@
 	import SettingsCategoryNav from '$lib/components/settings/settings-category-nav.svelte';
 	import DeleteConfirmDialog from '$lib/components/delete-confirm-dialog.svelte';
 	import { useActivePlan } from '$lib/components/billing/plan-context.js';
-	import PlanOffer from '$lib/components/billing/plan-offer.svelte';
+	import LockedSetting from '$lib/components/billing/locked-setting.svelte';
 	import SignInPlace from '$lib/components/sign-in-place.svelte';
 	import * as Dialog from '$lib/components/ui/dialog/index.js';
 	import { householdHasPlan } from '$lib/domain/billing/capability.js';
@@ -542,11 +542,17 @@
 						onremovepin={removePin}
 						onlock={lockActiveProfile}
 					/>
-				{:else if activeCategory === 'mcp'}
-					{#if view.activeProfile && view.mcpPaidAccess}
+				{:else if activeCategory === 'mcp' && view.activeProfile}
+					<LockedSetting
+						label={m.settings_mcp_keys()}
+						locked={!view.mcpPaidAccess}
+						plan={activePlan()}
+						from="mcp"
+					>
 						<McpSettingsSection
 							{database}
 							profileId={view.activeProfile.profileId}
+							locked={!view.mcpPaidAccess}
 							{mcpServerUrl}
 							{mcpKeys}
 							{mcpKeysBusy}
@@ -577,9 +583,7 @@
 							{toggleMcpHousehold}
 							{createMcpAccessKey}
 						/>
-					{:else}
-						<PlanOffer text={m.settings_mcp_needs_a_plan()} plan={activePlan()} variant="default" />
-					{/if}
+					</LockedSetting>
 				{/if}
 			</div>
 		</section>

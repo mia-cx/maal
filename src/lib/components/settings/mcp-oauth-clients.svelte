@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount, tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
 
 	import {
 		createMcpOAuthClient,
@@ -28,11 +28,14 @@
 	let {
 		database,
 		profileId,
+		locked = false,
 		formOpen = $bindable(false),
 		onconnectionsended
 	}: {
 		database: MaalDatabase;
 		profileId: string;
+		/** There is no plan, so there is nothing to ask the server for yet. */
+		locked?: boolean;
 		/** The form takes the place of the other groups, so there is one thing to do. */
 		formOpen: boolean;
 		/** Deleting a client disconnects the agents that signed in with it. */
@@ -75,13 +78,16 @@
 		...new Map([...first, ...second].map((client) => [client.id, client])).values()
 	];
 
-	onMount(async () => {
+	const load = async () => {
 		try {
 			const listed = await listMcpOAuthClients(database, profileId);
 			clients = joined(clients, listed);
 		} catch (cause) {
 			loadError = mcpKeyErrorMessage(cause, m.settings_oauth_clients_could_not_load);
 		}
+	};
+	$effect(() => {
+		if (!locked) untrack(() => void load());
 	});
 
 	const chooseAddress = (address: string, chosen: boolean) => {

@@ -45,6 +45,7 @@ There are two corners. `rounded-control` is half a control's height, so a one-li
 
 - `PageHeader` opens every screen with the sidebar button, one large heading and the screen's actions.
 - `SettingsGroup` holds one subject. Space separates groups, not lines or boxes. With enough room the heading stands beside its fields.
+- `LockedSetting` wraps what needs a plan. It stays in its usual place, greyed out, under "Requires a paid plan" and one button to the plan page. Prices show only there.
 - `EmptyPlace` is a laid place with one sentence and one thing to do. `SignInPlace` is the same for a screen that needs to know who is there.
 - `FloatingBar` holds a few buttons about the ticked recipes, or Undo after archiving. What can be undone happens at once and offers Undo. A dialog asks first only when something would be lost for good.
 - `NoticeStrip` says something about the screen, in the screen. `NoticeCard` says something about the app, in the corner.

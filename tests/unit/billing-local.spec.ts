@@ -261,7 +261,7 @@ describe('local billing projection', () => {
 
 		await refreshBillingOnLoad(
 			database,
-			new URL('https://maal.test/household?billing=checkout-success'),
+			new URL('https://maal.test/subscribe?billing=checkout-success'),
 			fetcher,
 			wait
 		);
@@ -302,7 +302,7 @@ describe('local billing projection', () => {
 			await refreshBillingOnLoad(
 				database,
 				new URL(
-					`https://maal.test/household?billing=${initial === 'portal' ? 'returned' : 'checkout-success'}`
+					`https://maal.test/subscribe?billing=${initial === 'portal' ? 'returned' : 'checkout-success'}`
 				),
 				fetcher,
 				wait
@@ -328,7 +328,7 @@ describe('local billing projection', () => {
 			change: (database: MaalDatabase) =>
 				refreshBillingOnLoad(
 					database,
-					new URL('https://maal.test/household?billing=checkout-success'),
+					new URL('https://maal.test/subscribe?billing=checkout-success'),
 					async () => Response.json(projection())
 				)
 		},

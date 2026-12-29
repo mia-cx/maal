@@ -5,7 +5,6 @@
 	import { afterFirstScreen } from '$lib/first-screen';
 	import * as m from '$lib/paraglide/messages';
 	import CalendarDaysIcon from '@lucide/svelte/icons/calendar-days';
-	import CreditCardIcon from '@lucide/svelte/icons/credit-card';
 	import HomeIcon from '@lucide/svelte/icons/house';
 	import ListIcon from '@lucide/svelte/icons/list';
 	import ShoppingCartIcon from '@lucide/svelte/icons/shopping-cart';
@@ -13,7 +12,6 @@
 
 	import { featurePreviewFlags } from '$lib/client/feature-previews.js';
 	import type { MaalDatabase } from '$lib/client/local/database.js';
-	import { planHref, planLinkLabel, useActivePlan } from '$lib/components/billing/plan-context.js';
 	import ProfileSwitcher from '$lib/components/profile-switcher.svelte';
 	import TeamSwitcher from '$lib/components/team-switcher.svelte';
 	import * as Sidebar from '$lib/components/ui/sidebar/index.js';
@@ -31,7 +29,6 @@
 	} = $props();
 
 	const sidebar = Sidebar.useSidebar();
-	const activePlan = useActivePlan();
 	let wentSomewhere = false;
 
 	// On a phone the drawer lies over the page someone just chose.
@@ -74,7 +71,6 @@
 
 	const menuButtonClass =
 		'h-auto min-h-11 gap-3 rounded-control px-4 text-[0.9375rem] leading-tight font-medium group-data-[collapsible=icon]:size-9! group-data-[collapsible=icon]:p-2! data-active:font-semibold [&_svg]:size-[1.125rem] data-active:[&_svg]:text-[var(--brand-salmon)]';
-	const planLabel = $derived(activePlan()?.canStart ? planLinkLabel(activePlan()) : null);
 
 	// The other screens open at once, and getting them ready doesn't hold up this one.
 	onMount(() => {
@@ -120,20 +116,6 @@
 							</Sidebar.MenuButton>
 						</Sidebar.MenuItem>
 					{/each}
-					<!-- Last, so nothing moves when it goes. -->
-					{#if planLabel}
-						<Sidebar.MenuItem>
-							<Sidebar.MenuButton
-								aria-label={planLabel}
-								tooltipContent={planLabel}
-								class={[menuButtonClass, 'text-muted-foreground']}
-							>
-								{#snippet child({ props })}
-									<a href={planHref()} {...props}><CreditCardIcon /><span>{planLabel}</span></a>
-								{/snippet}
-							</Sidebar.MenuButton>
-						</Sidebar.MenuItem>
-					{/if}
 				</Sidebar.Menu>
 			</Sidebar.GroupContent>
 		</Sidebar.Group>

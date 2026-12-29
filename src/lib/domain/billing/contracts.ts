@@ -70,6 +70,8 @@ export const BillingHouseholdRequestSchema = Schema.Struct({
 export const BillingCheckoutRequestSchema = Schema.Struct({
 	...BillingHouseholdRequestSchema.fields,
 	priceId: Schema.String.pipe(Schema.minLength(1)),
+	/** The name of the place that needed the plan. See `plan-places.ts`. */
+	from: Schema.optional(Schema.String),
 	idempotencyKey: Schema.String.pipe(Schema.minLength(8), Schema.maxLength(200))
 });
 export const BillingTrialRequestSchema = Schema.Struct({

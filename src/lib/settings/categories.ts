@@ -22,7 +22,7 @@ export const settingsCategories: SettingsCategory[] = [
 
 /**
  * An address for a category that doesn't exist, or has nothing in it yet, opens the account. The app
- * sends the one for billing to the household, so that opens nothing here.
+ * sends the one for billing to the plan page, so that opens nothing here.
  */
 export const settingsCategoryFromParam = (value: string | null): SettingsCategoryId | null => {
 	if (!value || value === 'billing') return null;

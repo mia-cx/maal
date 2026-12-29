@@ -27,9 +27,9 @@
 		});
 	};
 
-	const planHref = resolve('/household#plan');
+	const planHref = resolve('/subscribe');
 	// Not `planHref`: on the server that is a relative path, which sign-in does not accept.
-	const loginHref = resolve('/auth/login?returnTo=%2Fhousehold%23plan');
+	const loginHref = resolve('/auth/login?returnTo=%2Fsubscribe');
 </script>
 
 {#if pricing.length}

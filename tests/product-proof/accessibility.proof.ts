@@ -41,8 +41,9 @@ const productViews: ProductView[] = [
 	{
 		name: 'billing',
 		open: async (page) => {
-			await page.goto('/household#plan');
-			await expect(page.getByRole('region', { name: 'Plan' })).toBeVisible();
+			await page.goto('/subscribe');
+			await expect(page.getByRole('heading', { name: 'Plan', exact: true })).toBeVisible();
+			await expect(page.getByRole('button', { name: 'Start trial' }).first()).toBeEnabled();
 		}
 	},
 	{

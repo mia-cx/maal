@@ -19,6 +19,8 @@
 		updateHouseholdSettings
 	} from '$lib/client/local/households.js';
 	import type { AuthSlotRecord, HouseholdInviteRecord } from '$lib/client/local/records.js';
+	import { readSyncStatus, type SyncStatus } from '$lib/client/sync/status.js';
+	import { planPlaceAddress } from '$lib/domain/billing/plan-places.js';
 	import {
 		applianceValues,
 		type Appliance,
@@ -35,12 +37,12 @@
 	import HouseholdMembers, {
 		type MemberView
 	} from '$lib/components/household/household-members.svelte';
-	import HouseholdPlanSection from '$lib/components/household/household-plan-section.svelte';
+	import HouseholdSync from '$lib/components/household/household-sync.svelte';
 	import HouseholdTaxonomyPreferences from '$lib/components/household/household-taxonomy-preferences.svelte';
 	import PageHeader from '$lib/components/page-header.svelte';
 	import SettingsFacts from '$lib/components/settings-facts.svelte';
 	import SettingsGroup from '$lib/components/settings-group.svelte';
-	import { signInHref } from '$lib/components/sign-in-href.js';
+	import { signInAgainHref } from '$lib/components/sign-in-href.js';
 	import { Button } from '$lib/components/ui/button/index.js';
 	import * as Dialog from '$lib/components/ui/dialog/index.js';
 	import { Input } from '$lib/components/ui/input/index.js';
@@ -125,6 +127,8 @@
 	let invites = $state<HouseholdInviteRecord[]>([]);
 	let profile = $state<Profile | null>(null);
 	let plan = $state.raw<HouseholdPlan | null>(null);
+	/** `undefined` until it is read. */
+	let sync = $state.raw<SyncStatus | null>();
 	let authSlot = $state<AuthSlotRecord | null>(null);
 	let originDeviceId = $state<string | null>(null);
 	let appliances = $state<ApplianceView[]>([]);
@@ -148,20 +152,13 @@
 	const canManage = $derived(
 		household?.localOnly || hasCachedPermission(membership ?? undefined, 'households:write')
 	);
-	/** A session the server could not check just now is `stale`, and may still be fine. */
-	const mayBeSignedIn = $derived(
-		(profile?.authState === 'authenticated' || profile?.authState === 'stale') &&
-			authSlot !== null &&
-			authSlot.sessionState !== 'revoked'
-	);
-	const planSignInHref = $derived(
-		mayBeSignedIn
-			? null
-			: signInHref(
-					authSlot?.sessionState === 'revoked' ? null : authSlot?.authSlotId,
-					// This household can't have a plan, so the way to one is a new household.
-					plan?.localOnly ? '/onboarding?new=1' : '/household#plan'
-				)
+	const syncSignInHref = $derived(
+		signInAgainHref(
+			profile,
+			authSlot,
+			// This household can't have a plan, so the way to one is a new household.
+			plan?.localOnly ? '/onboarding?new=1' : planPlaceAddress('sync')
+		)
 	);
 	const isDetached = $derived(membership?.status === 'detached');
 	const readOnly = $derived(isDetached || !canManage);
@@ -350,7 +347,15 @@
 				stalenessThresholdMinutes = String(value.household.stalenessThresholdMinutes);
 			}
 		});
-		return () => subscription.unsubscribe();
+		// Apart from the rest, because it changes with every sync.
+		const syncSubscription = liveQuery(async () => {
+			const owner = await database.profiles.get(profileId);
+			return owner ? readSyncStatus(database, householdId, owner.workosUserId) : null;
+		}).subscribe((status) => (sync = status));
+		return () => {
+			subscription.unsubscribe();
+			syncSubscription.unsubscribe();
+		};
 	});
 
 	/** Runs one action and says how it went in its own group. `action` returns the text for success. */
@@ -523,7 +528,7 @@
 	</Dialog.Content>
 </Dialog.Root>
 
-{#if household && profile && membership}
+{#if household && profile && membership && sync}
 	<PageHeader
 		title={household.name}
 		detail={readOnly ? m.household_read_only() : m.household_household_settings()}
@@ -549,22 +554,6 @@
 						>
 					</div>
 				</SettingsGroup>
-			{/if}
-
-			{#if plan && !isDetached}
-				<HouseholdPlanSection
-					{database}
-					{profileId}
-					{householdId}
-					householdName={household.name}
-					workosUserId={profile.workosUserId}
-					{plan}
-					signInHref={planSignInHref}
-					transferCandidates={members.filter(
-						({ roleSlug, workosUserId }) =>
-							roleSlug === 'admin' && workosUserId !== profile?.workosUserId
-					)}
-				/>
 			{/if}
 
 			<HouseholdMembers
@@ -680,6 +669,10 @@
 				{/if}
 			</SettingsGroup>
 
+			{#if plan && !isDetached}
+				<HouseholdSync householdName={household.name} {plan} {sync} signInHref={syncSignInHref} />
+			{/if}
+
 			<SettingsGroup title={m.household_appliances()}>
 				{#if readOnly}
 					<p class="text-base font-medium">
@@ -764,7 +757,7 @@
 			{/if}
 		</div>
 	</div>
-{:else if loaded}
+{:else if loaded && sync !== undefined}
 	<PageHeader title={m.app_household()} />
 	<div class="grid min-h-0 flex-1 place-items-center overflow-y-auto pb-20">
 		<EmptyPlace title={m.household_no_household_found()} />

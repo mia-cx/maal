@@ -1,32 +1,33 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
 
-	import { resolve } from '$app/paths';
 	import {
 		beginCheckout,
 		beginTrial,
+		CHECKOUT_WEBHOOK_WAIT_MS,
 		LocalBillingRequestFailed,
 		openBillingPortal,
 		refreshBillingProjection,
 		transferBillingOwner
 	} from '$lib/client/billing.js';
+	import { refreshRemoteHousehold } from '$lib/client/household-administration.js';
 	import type { HouseholdPlan } from '$lib/client/household-plan.js';
 	import type { MaalDatabase } from '$lib/client/local/database.js';
 	import BillingPlanPicker from '$lib/components/billing/billing-plan-picker.svelte';
-	import { whoCanStart } from '$lib/components/billing/plan-context.js';
+	import OnlyOnDevice from '$lib/components/billing/only-on-device.svelte';
+	import { planStatus, whoCanStart } from '$lib/components/billing/plan-context.js';
 	import { intoView } from '$lib/components/into-view.js';
 	import { keepsHeight } from '$lib/components/keeps-height.js';
-	import SettingsGroup from '$lib/components/settings-group.svelte';
 	import { Button } from '$lib/components/ui/button/index.js';
 	import * as Select from '$lib/components/ui/select/index.js';
 	import { billingCapabilityIsEnabledAt, MAAL_TRIAL_DAYS } from '$lib/domain/billing/capability.js';
+	import type { PlanPlace } from '$lib/domain/billing/plan-places.js';
 	import * as m from '$lib/paraglide/messages.js';
-	import { getLocale } from '$lib/paraglide/runtime.js';
 
 	/**
-	 * The household's plan: what it has, and for a manager the way to start, manage or hand it over.
-	 * It asks the server each time it opens, and shows what this device knows until the answer is here.
-	 * Its height never shrinks and leaves room for prices and errors, so the page below stays put.
+	 * The household's plan: the prices without one, and with one its status and the way to manage it or
+	 * hand it over. It asks the server each time it opens, and shows what this device knows until the
+	 * answer is here. Its height never shrinks and leaves room for prices and errors, so nothing moves.
 	 */
 	let {
 		database,
@@ -36,7 +37,10 @@
 		workosUserId,
 		plan,
 		signInHref,
-		transferCandidates
+		transferCandidates,
+		from,
+		paid,
+		onstarted
 	}: {
 		database: MaalDatabase;
 		profileId: string;
@@ -47,6 +51,12 @@
 		/** Where to sign in first, for someone whose session ended. It comes back to the next step. */
 		signInHref: string | null;
 		transferCandidates: readonly { workosUserId: string; name: string }[];
+		/** The place that needed a plan. Stripe brings it back here with someone who paid. */
+		from: PlanPlace;
+		/** Someone just paid at Stripe. The plan follows once Stripe told the Worker. */
+		paid: boolean;
+		/** The plan that this person started here runs now. */
+		onstarted: () => void;
 	} = $props();
 
 	let online = $state(navigator.onLine);
@@ -56,26 +66,10 @@
 	let busy = $state(false);
 	let problem = $state<string | null>(null);
 	let selectedTransferUserId = $state('');
-	let status = $state<HTMLElement | null>(null);
+	let heading = $state<HTMLElement | null>(null);
+	let awaitsPayment = $state(untrack(() => paid));
 
 	const capability = $derived(plan.capability);
-	const longDate = (date: string): string =>
-		new Date(date).toLocaleDateString(getLocale(), { dateStyle: 'long' });
-	const statusLabel = $derived.by(() => {
-		if (capability?.state === 'enabled') {
-			const label =
-				capability.stripeStatus === 'trialing' && capability.currentPeriodEnd
-					? m.billing_trial_until({ date: longDate(capability.currentPeriodEnd) })
-					: m.billing_active();
-			return capability.cancelAtPeriodEnd
-				? `${label} · ${m.billing_cancels_at_period_end()}`
-				: label;
-		}
-		if (capability?.state === 'grace' && capability.graceUntil) {
-			return m.billing_grace_through({ date: longDate(capability.graceUntil) });
-		}
-		return plan.planGrant ? m.billing_active() : m.billing_no_active_plan();
-	});
 	// The Worker opens the portal only for the billing owner, and only while they can manage.
 	const ownsBilling = $derived(plan.canManage && capability?.subscriberUserId === workosUserId);
 	/** The stored plan ran out, so the prices probably come next. Their place is kept meanwhile. */
@@ -88,6 +82,7 @@
 			!signInHref &&
 			!(capability && billingCapabilityIsEnabledAt(capability, Date.now()))
 	);
+	const showsPrices = $derived(plan.canStart || mayHaveEnded);
 	const pricing = $derived(plan.canStart ? plan.prices : []);
 	/** Nobody stores whether there is a payment method yet, so the words are true either way. */
 	const trialMayGoOn = $derived(
@@ -97,13 +92,14 @@
 			!capability.cancelAtPeriodEnd
 	);
 	const trialTerms = m.billing_trial_terms({ days: MAAL_TRIAL_DAYS });
-	/** Everything `problem` can say. The section keeps room for the longest. */
+	/** Everything `problem` can say. The page keeps room for the longest. */
 	const possibleProblems = [
 		m.billing_trial_failed,
 		m.billing_checkout_failed,
 		m.billing_checkout_already_subscribed,
 		m.billing_portal_failed,
 		m.billing_transfer_failed,
+		m.billing_plans_load_failed,
 		m.billing_start_when_online
 	];
 
@@ -124,9 +120,31 @@
 		untrack(() => void load().finally(() => (opening = false)));
 	});
 
+	// Signing in on a new device brings nobody else in the household, and one of them may take over the
+	// billing. Without an answer, the ones this device knows stay. Untracked, because the answer changes
+	// what the page reads, which must not ask again.
+	const needsMembers = $derived(canAsk && ownsBilling);
+	$effect(() => {
+		if (!needsMembers) return;
+		untrack(
+			() => void refreshRemoteHousehold(database, profileId, householdId).catch(() => undefined)
+		);
+	});
+
+	// Someone who paid waits for the plan, not for the prices they just chose from. If Stripe takes too
+	// long, the prices are back, and pressing one says that there is a subscription.
+	$effect(() => {
+		if (!awaitsPayment) return;
+		const timer = setTimeout(() => (awaitsPayment = false), CHECKOUT_WEBHOOK_WAIT_MS);
+		return () => clearTimeout(timer);
+	});
+	$effect(() => {
+		if (paid && plan.hasPlan) untrack(onstarted);
+	});
+
 	/**
-	 * Runs what a button does. The buttons stay off when it leaves for Stripe. Otherwise the focus stays
-	 * on the button, or goes to the status when the button is gone.
+	 * Runs what a button does. The buttons stay off when it leaves the page. Otherwise the focus stays
+	 * on the button, or goes to the heading when the button is gone.
 	 */
 	const run = async (action: () => Promise<'leaves' | void>) => {
 		const pressed = document.activeElement;
@@ -136,7 +154,7 @@
 		busy = false;
 		await tick();
 		if (document.activeElement === document.body) {
-			(pressed instanceof HTMLElement && pressed.isConnected ? pressed : status)?.focus();
+			(pressed instanceof HTMLElement && pressed.isConnected ? pressed : heading)?.focus();
 		}
 	};
 
@@ -153,7 +171,7 @@
 	const checkout = (priceId: string) =>
 		run(async () => {
 			try {
-				const { url } = await beginCheckout(database, profileId, householdId, priceId);
+				const { url } = await beginCheckout(database, profileId, householdId, priceId, from);
 				if (!url) return;
 				window.location.assign(url);
 				return 'leaves';
@@ -178,8 +196,11 @@
 			);
 			// Also after a failure: the trial may run already, or someone else's just started.
 			const projection = await load();
-			if (!started && projection?.capability.state !== 'enabled')
-				problem = m.billing_trial_failed();
+			if (projection?.capability.state === 'enabled') {
+				onstarted();
+				return 'leaves';
+			}
+			problem = started ? m.billing_plans_load_failed() : m.billing_trial_failed();
 		});
 
 	const transfer = () =>
@@ -229,108 +250,100 @@
 	</div>
 {/snippet}
 
-<SettingsGroup id="plan" title={m.billing_plan()}>
-	<div class="grid content-start gap-5" {@attach keepsHeight}>
+<section class="grid grid-cols-1 content-start gap-8" {@attach keepsHeight}>
+	<div class="grid gap-2">
+		<h2
+			bind:this={heading}
+			tabindex="-1"
+			class="text-2xl leading-tight tracking-tight text-pretty wrap-anywhere"
+		>
+			{householdName}
+		</h2>
 		{#if plan.localOnly}
-			<p class="max-w-prose text-base text-pretty wrap-anywhere">
-				{m.billing_only_on_device({ householdName })}
-			</p>
-			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- the route path is resolved before its query string is appended -->
-			<Button
-				variant="secondary"
-				class="justify-self-start"
-				href={signInHref ?? `${resolve('/onboarding')}?new=1`}
-			>
-				{m.app_new_household()}
-			</Button>
+			<OnlyOnDevice {householdName} {signInHref} />
+		{:else if showsPrices}
+			<p class="max-w-prose text-base text-pretty">{m.billing_what_you_get()}</p>
 		{:else}
-			<div class="grid gap-1">
-				<p
-					bind:this={status}
-					role="status"
-					tabindex="-1"
-					class="font-display text-2xl leading-tight font-bold tracking-tight"
-				>
-					{statusLabel}
+			<p role="status" class="text-base font-semibold">{planStatus(plan)}</p>
+			{#if capability?.state === 'grace'}
+				<p class="max-w-prose text-base text-pretty">{m.billing_grace_notice()}</p>
+			{:else if !plan.hasPlan && !plan.canManage}
+				<p class="max-w-prose text-base text-pretty wrap-anywhere">{whoCanStart(plan)}</p>
+			{:else if trialMayGoOn}
+				<p class="max-w-prose text-base text-pretty">
+					{m.billing_after_trial({ button: m.billing_manage_subscriptions() })}
 				</p>
-				{#if capability?.state === 'grace'}
-					<p class="mt-1 max-w-prose text-pretty">{m.billing_grace_notice()}</p>
-				{:else if plan.canStart || mayHaveEnded}
-					<p class="mt-1 max-w-prose text-pretty">{m.billing_what_you_get()}</p>
-				{:else if !plan.hasPlan && !plan.canManage}
-					<p class="mt-1 max-w-prose text-pretty wrap-anywhere">{whoCanStart(plan)}</p>
-				{:else if trialMayGoOn}
-					<p class="mt-1 max-w-prose text-pretty">
-						{m.billing_after_trial({ button: m.billing_manage_subscriptions() })}
-					</p>
-				{/if}
-			</div>
-
-			{#if plan.canStart || mayHaveEnded}
-				{#if online && signInHref}
-					{@render insteadOfPrices(m.billing_sign_in_to_choose(), 'signIn')}
-				{:else if pricing.length > 0}
-					{@render picker()}
-				{:else if !online}
-					{@render insteadOfPrices(m.billing_start_when_online())}
-				{:else if answer === 'failed'}
-					{@render insteadOfPrices(m.billing_plans_load_failed(), 'tryAgain')}
-				{:else}
-					<div inert aria-hidden="true">{@render picker()}</div>
-					<p class="sr-only" role="status">{m.settings_loading_billing()}</p>
-				{/if}
-			{/if}
-
-			{#if ownsBilling}
-				<Button
-					variant="secondary"
-					class="justify-self-start"
-					disabled={busy}
-					onclick={() => void run(openPortal)}>{m.billing_manage_subscriptions()}</Button
-				>
-				{#if transferCandidates.length > 0}
-					<div class="flex flex-wrap items-end gap-2">
-						<label class="grid min-w-0 flex-[1_1_12rem] gap-1.5 text-sm font-semibold">
-							{m.billing_transfer_ownership()}
-							<Select.Root type="single" bind:value={selectedTransferUserId}>
-								<Select.Trigger>
-									{transferCandidates.find(({ workosUserId: id }) => id === selectedTransferUserId)
-										?.name ?? m.billing_choose_household_manager()}
-								</Select.Trigger>
-								<Select.Content aria-label={m.billing_transfer_ownership()}>
-									{#each transferCandidates as candidate (candidate.workosUserId)}
-										<Select.Item value={candidate.workosUserId}>{candidate.name}</Select.Item>
-									{/each}
-								</Select.Content>
-							</Select.Root>
-						</label>
-						<Button
-							variant="secondary"
-							disabled={busy || !selectedTransferUserId}
-							onclick={() => void transfer()}>{m.billing_transfer()}</Button
-						>
-					</div>
-				{/if}
-			{/if}
-
-			{#if plan.canManage}
-				<!-- Room for the terms of the trial, or for what went wrong. -->
-				<div class="grid text-sm *:[grid-area:1/1]">
-					{#each possibleProblems as text (text)}
-						<p class="invisible" aria-hidden="true">{text()}</p>
-					{/each}
-					{#if plan.canStart}
-						<p class="invisible text-base" aria-hidden="true">{trialTerms}</p>
-					{/if}
-					{#if problem}
-						<p class="text-destructive" role="alert" {@attach intoView}>{problem}</p>
-					{:else if !online && pricing.length > 0}
-						<p class="text-muted-foreground" role="status">{m.billing_start_when_online()}</p>
-					{:else if pricing.length > 0 && plan.trialAvailable && !signInHref}
-						<p class="text-base">{trialTerms}</p>
-					{/if}
-				</div>
 			{/if}
 		{/if}
 	</div>
-</SettingsGroup>
+
+	{#if showsPrices}
+		{#if online && signInHref}
+			{@render insteadOfPrices(m.billing_sign_in_to_choose(), 'signIn')}
+		{:else if online && awaitsPayment}
+			{@render insteadOfPrices(m.billing_opening())}
+		{:else if pricing.length > 0}
+			{@render picker()}
+		{:else if !online}
+			{@render insteadOfPrices(m.billing_start_when_online())}
+		{:else if answer === 'failed'}
+			{@render insteadOfPrices(m.billing_plans_load_failed(), 'tryAgain')}
+		{:else}
+			<div inert aria-hidden="true">{@render picker()}</div>
+			<p class="sr-only" role="status">{m.settings_loading_billing()}</p>
+		{/if}
+	{/if}
+
+	{#if ownsBilling}
+		<Button
+			variant="secondary"
+			class="justify-self-start"
+			disabled={busy}
+			onclick={() => void run(openPortal)}>{m.billing_manage_subscriptions()}</Button
+		>
+		<!-- Its room is kept when there is nobody to take over, or a new device doesn't know them yet. -->
+		<div
+			class={['flex flex-wrap items-end gap-2', transferCandidates.length === 0 && 'invisible']}
+			inert={transferCandidates.length === 0}
+		>
+			<label class="grid min-w-0 flex-[1_1_12rem] gap-1.5 text-sm font-semibold">
+				{m.billing_transfer_ownership()}
+				<Select.Root type="single" bind:value={selectedTransferUserId}>
+					<Select.Trigger>
+						{transferCandidates.find(({ workosUserId: id }) => id === selectedTransferUserId)
+							?.name ?? m.billing_choose_household_manager()}
+					</Select.Trigger>
+					<Select.Content aria-label={m.billing_transfer_ownership()}>
+						{#each transferCandidates as candidate (candidate.workosUserId)}
+							<Select.Item value={candidate.workosUserId}>{candidate.name}</Select.Item>
+						{/each}
+					</Select.Content>
+				</Select.Root>
+			</label>
+			<Button
+				variant="secondary"
+				disabled={busy || !selectedTransferUserId}
+				onclick={() => void transfer()}>{m.billing_transfer()}</Button
+			>
+		</div>
+	{/if}
+
+	{#if plan.canManage}
+		<!-- Room for the terms of the trial, or for what went wrong. -->
+		<div class="grid text-sm *:[grid-area:1/1]">
+			{#each possibleProblems as text (text)}
+				<p class="invisible" aria-hidden="true">{text()}</p>
+			{/each}
+			{#if showsPrices}
+				<p class="invisible text-base" aria-hidden="true">{trialTerms}</p>
+			{/if}
+			{#if problem}
+				<p class="text-destructive" role="alert" {@attach intoView}>{problem}</p>
+			{:else if !online && pricing.length > 0}
+				<p class="text-muted-foreground" role="status">{m.billing_start_when_online()}</p>
+			{:else if pricing.length > 0 && plan.trialAvailable && !signInHref && !awaitsPayment}
+				<p class="text-base">{trialTerms}</p>
+			{/if}
+		</div>
+	{/if}
+</section>

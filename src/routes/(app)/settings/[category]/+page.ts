@@ -11,8 +11,8 @@ export const entries: EntryGenerator = () =>
 	[...settingsRouteCategories, 'billing'].map((category) => ({ category }));
 
 export const load: PageLoad = ({ params }) => {
-	// The household's own screen has the plan now.
-	if (params.category === 'billing') redirect(307, '/household#plan');
+	// The plan has a page of its own.
+	if (params.category === 'billing') redirect(307, '/subscribe');
 	throw redirect(
 		307,
 		settingsRedirectPath(isSettingsCategory(params.category) ? params.category : undefined)

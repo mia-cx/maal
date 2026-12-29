@@ -4,7 +4,9 @@ const routeNavItems: readonly { prefix: string; item: DashboardNavItem }[] = [
 	{ prefix: '/menu', item: 'my-menu' },
 	{ prefix: '/pantry', item: 'pantry' },
 	{ prefix: '/groceries', item: 'grocery-rollup' },
-	{ prefix: '/household', item: 'household' }
+	{ prefix: '/household', item: 'household' },
+	// The household's plan.
+	{ prefix: '/subscribe', item: 'household' }
 ];
 
 const matchesRoutePrefix = (pathname: string, prefix: string): boolean =>

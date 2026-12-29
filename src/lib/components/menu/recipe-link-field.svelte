@@ -1,20 +1,23 @@
 <script lang="ts">
 	import * as m from '$lib/paraglide/messages';
-	import { useActivePlan } from '$lib/components/billing/plan-context.js';
-	import PlanOffer from '$lib/components/billing/plan-offer.svelte';
+	import LockedSetting from '$lib/components/billing/locked-setting.svelte';
+	import { needsPlan, useActivePlan } from '$lib/components/billing/plan-context.js';
 	import { intoView } from '$lib/components/into-view.js';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
-	import * as Popover from '$lib/components/ui/popover';
 
-	/** The web page a recipe comes from. Importing fills the rest of the sheet from it. */
+	/**
+	 * The web page a recipe comes from, which anyone can note. Importing fills the rest of the sheet from
+	 * it, and only that needs a plan.
+	 */
 	let {
 		sourceUrl = $bindable(''),
 		canImport,
 		ready,
 		busy,
 		error,
-		onimport
+		onimport,
+		onleave
 	}: {
 		sourceUrl: string;
 		canImport: boolean;
@@ -23,42 +26,46 @@
 		busy: boolean;
 		error: string | null;
 		onimport: () => void;
+		/** Keeps the recipe while someone looks at the plans. See `LockedSetting`. */
+		onleave?: () => Promise<boolean>;
 	} = $props();
 
 	const errorId = $props.id();
 	const activePlan = useActivePlan();
+	const plan = $derived(activePlan());
 </script>
 
 <div class="grid gap-1.5">
-	<div class="flex flex-wrap items-end gap-2">
-		<label class="grid min-w-0 flex-[1_1_9rem] gap-1.5 text-sm font-semibold">
-			{m.menu_link()}
-			<Input
-				bind:value={sourceUrl}
-				inputmode="url"
-				placeholder="https://"
-				aria-describedby={error ? errorId : undefined}
-				aria-invalid={error ? true : undefined}
-			/>
-		</label>
-		{#if canImport && activePlan()?.coversMember === false}
-			<!-- Opens at the button, so the recipe below stays where it is. -->
-			<Popover.Root>
-				<Popover.Trigger disabled={!ready}>
-					{#snippet child({ props })}
-						<Button {...props} variant="secondary" disabled={!ready}>{m.menu_import()}</Button>
-					{/snippet}
-				</Popover.Trigger>
-				<Popover.Content align="end" aria-label={m.menu_import()}>
-					<PlanOffer text={m.menu_url_import_requires_plan()} plan={activePlan()} />
-				</Popover.Content>
-			</Popover.Root>
-		{:else if canImport}
-			<Button variant="secondary" disabled={!ready || busy} onclick={onimport}>
-				{busy ? m.menu_importing() : m.menu_import()}
-			</Button>
-		{/if}
-	</div>
+	<label class="grid gap-1.5 text-sm font-semibold">
+		{m.menu_link()}
+		<Input
+			bind:value={sourceUrl}
+			inputmode="url"
+			placeholder="https://"
+			aria-describedby={error ? errorId : undefined}
+			aria-invalid={error ? true : undefined}
+		/>
+	</label>
+	{#if canImport}
+		<!-- A row of its own, so the words about the plan have room without standing on the field. -->
+		<div class="mt-0.5">
+			<LockedSetting
+				label={m.menu_import()}
+				locked={needsPlan(plan)}
+				{plan}
+				from="recipe"
+				small
+				{onleave}
+			>
+				<!-- Someone who can't manage the household reads who can, which takes more room. -->
+				<div class={[plan && !plan.canManage && !plan.localOnly && 'min-h-15']}>
+					<Button variant="secondary" disabled={!ready || busy} onclick={onimport}>
+						{busy ? m.menu_importing() : m.menu_import()}
+					</Button>
+				</div>
+			</LockedSetting>
+		</div>
+	{/if}
 	{#if error}
 		<p id={errorId} role="alert" class="text-sm text-destructive" {@attach intoView}>{error}</p>
 	{/if}
