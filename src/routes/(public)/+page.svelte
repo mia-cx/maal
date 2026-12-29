@@ -199,7 +199,7 @@
 		}
 	}
 
-	/* Above the header (50) and carried plate (80). Only the paws can cover it. */
+	/* Above the header (50) and carried plate (80). Only a paw on the table covers it. */
 	[data-cat-pointer] {
 		display: none;
 		position: fixed;
@@ -251,7 +251,7 @@
 			mask-image: linear-gradient(black, black), var(--paws);
 			mask-composite: exclude;
 		}
-		.home:global([data-drawn]:not([data-veiled])) :global(.forelegs) {
+		.home:global([data-drawn]:not([data-veiled])) :global(.forelegs:not(.raised)) {
 			z-index: 82;
 		}
 		.home:global([data-drawn]),
