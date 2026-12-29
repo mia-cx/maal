@@ -75,7 +75,7 @@
 	// The other screens open at once, and getting them ready doesn't hold up this one.
 	onMount(() => {
 		void afterFirstScreen().then(async () => {
-			for (const { href } of links) await preloadCode(href);
+			for (const { href } of links) await preloadCode(`/(app)${href}`);
 		});
 	});
 </script>

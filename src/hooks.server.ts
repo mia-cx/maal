@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
-import type { Handle, HandleServerError } from '@sveltejs/kit';
+import type { Handle, HandleServerError } from '@sveltejs/kit/hooks';
+import { env, waitUntil } from 'cloudflare:workers';
 import {
 	followsPerson,
 	languageFor,
@@ -24,7 +25,10 @@ import { reportError } from '$lib/server/observability/report-error.js';
 const languages = new AsyncLocalStorage<{ locale?: Locale; origin?: string }>();
 overwriteServerAsyncLocalStorage(languages);
 
-export const handleError: HandleServerError = ({ error, event, status }) => {
+export const handleError: HandleServerError = ({ kind, error, event }) => {
+	// Thrown on purpose by our own code, which already chose what to say.
+	if (kind === 'app') return;
+	const status = kind === 'unknown' ? 500 : error.status;
 	const request = `[${status}] ${event.request.method} ${event.url.pathname}`;
 	if (status < 500) {
 		console.error(request);
@@ -50,6 +54,9 @@ const connectPageHeaders = {
 const firstFonts = /\/(?:lexend-latin-[57]00-normal|inter-latin-wght-normal)\.[^/]+\.woff2$/;
 
 export const handle: Handle = async ({ event, resolve }) => {
+	// The routes read the Worker's environment here, and the tests give them their own.
+	if (!event.platform) Object.assign(event, { platform: { env, ctx: { waitUntil } } });
+
 	const untranslated = event.request.method === 'GET' && untranslatedAddress(event.url);
 	if (untranslated) {
 		return new Response(null, { status: 307, headers: { location: untranslated.href } });
@@ -57,7 +64,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 
 	const indexable = event.url.origin === canonicalOrigin && isPublicRoute(event.route.id);
 	const response = await paraglideMiddleware(event.request, ({ request, locale: ofAddress }) => {
-		event.request = request;
+		Object.assign(event, { request });
 		// The server can't read a choice made on the device, so its pages follow the browser's languages.
 		const locale =
 			(followsPerson(deLocalizeUrl(event.url).pathname) &&

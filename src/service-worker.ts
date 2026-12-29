@@ -1,6 +1,7 @@
 /// <reference lib="webworker" />
 
-import { build, files, prerendered, version } from '$service-worker';
+import { version } from '$app/env';
+import { assets, immutable, prerendered } from '$app/manifest';
 
 import { untranslatedAddress } from '$lib/language.js';
 import { isServiceWorkerCommand } from '$lib/pwa/messages.js';
@@ -11,10 +12,12 @@ const SHELL_CACHE = `maal-shell-${version}`;
 const ASSET_CACHE = `maal-assets-${version}`;
 const OWNED_CACHE_PREFIXES = ['maal-shell-', 'maal-assets-'] as const;
 const SHELL_URL = '/plan';
-const immutableAssets = new Set(build);
+/** SvelteKit lists its files without the slash that an address starts with. */
+const addresses = (files: ReadonlyArray<{ path: string }>) => files.map(({ path }) => `/${path}`);
+const immutableAssets = new Set(addresses(immutable));
 /** Unhashed precached files (manifest, icons, prerendered pages): network-first, cache when offline. */
-const shellFiles = new Set([...files, ...prerendered]);
-const installAssets = [...new Set([...build, ...shellFiles])];
+const shellFiles = new Set([...addresses(assets), ...addresses(prerendered)]);
+const installAssets = [...new Set([...immutableAssets, ...shellFiles])];
 /**
  * Marks this build as a critical update: open tabs drain local commits and reload without a prompt.
  * Set `VITE_MAAL_CRITICAL_UPDATE=true` in the environment of the `pnpm build` that ships the fix.

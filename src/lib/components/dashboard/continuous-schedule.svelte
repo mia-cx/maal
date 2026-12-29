@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { browser } from '$app/environment';
+	import { browser } from '$app/env';
 	import { onMount, tick } from 'svelte';
 	import { addDays, dailyScrollDays, dateFromKey, dateKey } from './schedule-date';
 	import DailyScheduleDay from './daily-schedule-day.svelte';

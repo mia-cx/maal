@@ -14,7 +14,7 @@
 	<PageHeader {title} />
 	<div class="grid min-h-0 flex-1 place-items-center overflow-y-auto pb-20">
 		<EmptyPlace title={message}>
-			<Button href={resolve('/plan')}>{m.household_back_to_meal_plan()}</Button>
+			<Button href={resolve('plan')}>{m.household_back_to_meal_plan()}</Button>
 		</EmptyPlace>
 	</div>
 </section>

@@ -135,7 +135,7 @@ const run = async () => {
 		collectStaticJavaScriptFiles(clientManifest, [
 			'entry/start',
 			'entry/app',
-			...findPageNodeIds(serverManifest._.routes, path).map((id) => `nodes/${id}`)
+			...findPageNodeIds(serverManifest.routes, path).map((id) => `nodes/${id}`)
 		]);
 	assertCatalogLoadsLater(clientManifest, firstFiles('/plan'));
 	const initialPath = budgets.initialSpaPath ?? '/';
