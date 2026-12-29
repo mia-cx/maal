@@ -41,9 +41,7 @@
 			return sync.waiting > 0 ? `${m.sync_offline()} · ${waiting}` : m.sync_offline();
 		}
 		if (sync.waiting > 0) return waiting;
-		return sync.lastSyncedAt && sync.firstUploadDone
-			? m.sync_all_synced()
-			: m.sync_not_all_synced();
+		return sync.lastSyncedAt && sync.allUploaded ? m.sync_all_synced() : m.sync_not_all_synced();
 	});
 </script>
 

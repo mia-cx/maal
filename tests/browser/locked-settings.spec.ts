@@ -253,7 +253,7 @@ test('Cloud sync says what still waits, and only then that everything is synced'
 	}
 	await expect.element(page.getByText('Everything is synced')).toBeVisible();
 
-	await database.outbox.put({
+	const change = {
 		mutationId: 'mutation',
 		authSlotId: 'b'.repeat(32),
 		scopeKind: 'user',
@@ -268,6 +268,22 @@ test('Cloud sync says what still waits, and only then that everything is synced'
 		payload: null,
 		nextAttemptAt: '2026-12-29T09:31:00.000Z',
 		attempts: 0
-	});
+	} as const;
+	await database.outbox.put(change);
 	await expect.element(page.getByText('1 change waiting')).toBeVisible();
+
+	// Too large for the server, so this device alone has it, until a smaller version arrives there.
+	await database.outbox.put({
+		...change,
+		status: 'rejected',
+		rejectionCode: 'backfill_payload_too_large'
+	});
+	await expect.element(page.getByText('Not everything is synced yet')).toBeVisible();
+	await database.outbox.put({
+		...change,
+		mutationId: 'smaller',
+		status: 'acknowledged',
+		occurredAt: '2026-12-29T09:32:00.000Z'
+	});
+	await expect.element(page.getByText('Everything is synced')).toBeVisible();
 });
