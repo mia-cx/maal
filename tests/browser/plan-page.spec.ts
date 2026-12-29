@@ -263,6 +263,60 @@ test('with a plan it shows how that stands, and lets its owner hand over the bil
 	expect(app.goto).not.toHaveBeenCalled();
 });
 
+test('on a new device it fetches who can take over the billing, and nothing moves', async () => {
+	const { promise: members, resolve: membersNow } = Promise.withResolvers<Response>();
+	const askForMembers = vi.fn(async () => (await members).clone());
+	stubBilling({ status: status(trialing, false), household: askForMembers });
+	const database = await getBrowserDatabase();
+	const user = (workosUserId: string, displayName: string) => ({
+		workosUserId,
+		displayName,
+		email: 'someone@example.test',
+		profilePictureUrl: null
+	});
+	let answer: object = {};
+	const screen = await open(
+		{ capability: trialing },
+		{
+			seed: async () => {
+				const [alice, bob, household] = await Promise.all([
+					database.memberships.get('membership_user_alice'),
+					database.memberships.get('membership_user_bob'),
+					database.households.get(householdId)
+				]);
+				answer = {
+					household,
+					membership: bob,
+					members: [
+						{ membership: bob, user: user('user_bob', 'Bob') },
+						{ membership: alice, user: user('user_alice', 'Alice') }
+					],
+					invites: []
+				};
+				// Signing in only brings someone's own membership.
+				await database.memberships.delete('membership_user_alice');
+				await database.userAttributions.clear();
+			}
+		}
+	);
+	const manage = screen.getByRole('button', { name: 'Manage subscriptions' });
+	await expect.element(manage).toBeVisible();
+	const height = () =>
+		screen.container.querySelector('section section')!.getBoundingClientRect().height;
+	const before = height();
+	const choose = screen.getByText('Choose a household manager');
+	await expect.element(choose).not.toBeVisible();
+
+	membersNow(Response.json({ schemaVersion: 1, payload: answer }));
+
+	await expect.element(choose).toBeVisible();
+	expect(height()).toBe(before);
+	await choose.click();
+	await expect.element(page.getByRole('option', { name: 'Alice' })).toBeVisible();
+	// Storing the answer must not ask for the next one.
+	expect(askForMembers).toHaveBeenCalledOnce();
+});
+
 test('without a connection it shows the stored prices, and asks again when it is back', async () => {
 	const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
 	const asked = stubBilling({ status: status(paidPlan, false) });

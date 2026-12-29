@@ -440,6 +440,168 @@ for (const { place, open, back } of [
 	});
 }
 
+/** A household without a plan, where paying at Stripe or starting a trial works. */
+const withoutPlan = async (page: Page, { trialAvailable }: { trialAvailable: boolean }) => {
+	const plan = { runs: false, stripeSendsBackTo: '' };
+	await page.route('**/api/auth-slots/*/households/*', (route) => route.fulfill({ status: 503 }));
+	await page.route('**/api/auth-slots/*/billing/status?*', (route) =>
+		route.fulfill({
+			json: { ...planAnswer(plan.runs), trialAvailable: trialAvailable && !plan.runs }
+		})
+	);
+	await page.route('**/api/auth-slots/*/billing/trial', (route) => {
+		plan.runs = true;
+		return route.fulfill({ json: { started: true } });
+	});
+	// Stripe's page is another site, so the app closes there. Here it sends people back at once.
+	await page.route('**/api/auth-slots/*/billing/checkout', (route) => {
+		plan.runs = plan.stripeSendsBackTo.includes('checkout-success');
+		return route.fulfill({ json: { url: plan.stripeSendsBackTo } });
+	});
+	await seed(page);
+	return plan;
+};
+const seePlans = async (page: Page) => {
+	await page.getByRole('link', { name: 'See plans' }).click();
+	await expect(page.getByRole('heading', { name: 'Plan', exact: true })).toBeVisible();
+};
+
+for (const { way, trialAvailable, goBack } of [
+	{
+		way: 'starting a trial',
+		trialAvailable: true,
+		goBack: (page: Page) => page.getByRole('button', { name: 'Start trial' }).first().click()
+	},
+	{
+		way: 'paying at Stripe',
+		trialAvailable: false,
+		goBack: async (page: Page, plan: Awaited<ReturnType<typeof withoutPlan>>) => {
+			plan.stripeSendsBackTo = '/subscribe?from=recipe&billing=checkout-success';
+			await page.getByRole('button', { name: 'Start subscription' }).first().click();
+		}
+	},
+	{
+		way: 'cancelling at Stripe',
+		trialAvailable: false,
+		goBack: async (page: Page, plan: Awaited<ReturnType<typeof withoutPlan>>) => {
+			plan.stripeSendsBackTo = '/subscribe?from=recipe&cancelled';
+			await page.getByRole('button', { name: 'Start subscription' }).first().click();
+			await page.waitForURL(/cancelled/);
+			await page.getByRole('link', { name: 'My Menu' }).click();
+		}
+	},
+	{
+		way: 'pressing Back',
+		trialAvailable: true,
+		goBack: async (page: Page) => {
+			await page.goBack();
+		}
+	}
+]) {
+	test(`a half-written recipe is back after ${way}`, async ({ page }) => {
+		const plan = await withoutPlan(page, { trialAvailable });
+		await page.goto('/menu');
+		await page.getByRole('button', { name: 'Add recipe' }).first().click();
+		await page.getByLabel('Title', { exact: true }).fill('Leek pie');
+		await page.getByRole('textbox', { name: 'Link' }).fill('https://example.test/leek-pie');
+		await page.getByLabel('Description').fill('From grandma');
+		await page.getByLabel('Ingredient 1 amount').fill('400');
+		await page.getByRole('button', { name: 'Change picture' }).click();
+		await page.getByRole('button', { name: 'Pasta', exact: true }).click();
+
+		await seePlans(page);
+		await goBack(page, plan);
+
+		await expect(page).toHaveURL(/\/menu$/);
+		await expect(page.getByLabel('Title', { exact: true })).toHaveValue('Leek pie');
+		await expect(page.getByRole('textbox', { name: 'Link' })).toHaveValue(
+			'https://example.test/leek-pie'
+		);
+		await expect(page.getByLabel('Description')).toHaveValue('From grandma');
+		await expect(page.getByLabel('Ingredient 1 amount')).toHaveValue('400');
+		await page.getByRole('button', { name: 'Change picture' }).click();
+		await expect(page.getByRole('button', { name: 'Pasta', exact: true })).toHaveAttribute(
+			'aria-pressed',
+			'true'
+		);
+
+		// Thrown away now, so it doesn't come back a second time.
+		await page.keyboard.press('Escape');
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+		await page.getByRole('link', { name: 'Household', exact: true }).click();
+		await page.getByRole('link', { name: 'My Menu' }).click();
+		await expect(page.getByRole('heading', { name: 'My Menu' })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Add recipe' }).first()).toBeVisible();
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+	});
+}
+
+test('a photo that was still being prepared comes back too, and is stored once', async ({
+	page
+}) => {
+	await withoutPlan(page, { trialAvailable: true });
+	await page.goto('/menu');
+	await page.getByRole('button', { name: 'Add recipe' }).first().click();
+	await page.getByLabel('Title', { exact: true }).fill('Leek pie');
+	await page.locator('input[type=file][accept="image/*"]').setInputFiles('static/icon-512.png');
+	await seePlans(page);
+	await page.goBack();
+	await expect(page.getByLabel('Title', { exact: true })).toHaveValue('Leek pie');
+	await page.getByRole('button', { name: 'Save recipe' }).click();
+
+	const photo = page.getByRole('button', { name: 'Open Leek pie' }).locator('img');
+	await expect
+		.poll(() => photo.evaluate((image: HTMLImageElement) => image.naturalWidth))
+		.toBeGreaterThan(0);
+	const stored = await page.evaluate(async () => {
+		const database = await new Promise<IDBDatabase>((resolve, reject) => {
+			const request = indexedDB.open('maal-v2:production');
+			request.onerror = () => reject(request.error);
+			request.onsuccess = () => resolve(request.result);
+		});
+		const pictures = await new Promise<number>((resolve, reject) => {
+			const request = database.transaction('pictures').objectStore('pictures').count();
+			request.onerror = () => reject(request.error);
+			request.onsuccess = () => resolve(request.result);
+		});
+		database.close();
+		return pictures;
+	});
+	expect(stored).toBe(1);
+});
+
+test('a meal comes back from the plans with its day and link', async ({ page }) => {
+	await withoutPlan(page, { trialAvailable: true });
+	await page.goto('/plan');
+	const day = page.getByRole('group', { name: /^Add meal on / }).nth(1);
+	const date = (await day.getAttribute('aria-label'))!.slice('Add meal on '.length);
+	await day.getByRole('button').click();
+	await page.getByRole('combobox').fill('https://example.test/leek-pie');
+	await seePlans(page);
+	await page.getByRole('button', { name: 'Start trial' }).first().click();
+
+	await expect(page.getByRole('combobox')).toHaveValue('https://example.test/leek-pie');
+	await page.getByRole('combobox').fill('Leek pie');
+	await page.getByRole('option', { name: 'New recipe: Leek pie' }).click();
+	await page.getByRole('button', { name: 'Save recipe' }).click();
+	await expect(page.getByLabel('Title', { exact: true })).toHaveCount(0);
+	const dates = await page.evaluate(async () => {
+		const database = await new Promise<IDBDatabase>((resolve, reject) => {
+			const request = indexedDB.open('maal-v2:production');
+			request.onerror = () => reject(request.error);
+			request.onsuccess = () => resolve(request.result);
+		});
+		const meals = await new Promise<{ date: string | null }[]>((resolve, reject) => {
+			const request = database.transaction('meals').objectStore('meals').getAll();
+			request.onerror = () => reject(request.error);
+			request.onsuccess = () => resolve(request.result);
+		});
+		database.close();
+		return meals.map(({ date }) => date);
+	});
+	expect(dates).toEqual([date]);
+});
+
 test('keeps the approved settings and plan page composition at desktop and phone widths', async ({
 	page
 }) => {

@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { page } from '$app/state';
 	import { liveQuery } from 'dexie';
 	import { Schema } from 'effect';
 	import { onMount } from 'svelte';
@@ -22,6 +21,14 @@
 	} from '$lib/client/recipes/statistics.js';
 	import { confirmUrlImport, fetchRecipeUrlCandidate } from '$lib/client/recipes/url-import.js';
 	import { getBrowserDatabase } from '$lib/client/local/browser.js';
+	import { asLocalCommitError } from '$lib/client/local/commands.js';
+	import { readOpenHousehold } from '$lib/client/local/open-household.js';
+	import {
+		forgetUnfinished,
+		keepUnfinished,
+		readUnfinished,
+		type UnfinishedRecipe
+	} from '$lib/client/local/unfinished.js';
 	import { lostPhotoMessage, savePicture } from '$lib/client/pictures/store.js';
 	import { saveWithPicture } from '$lib/client/recipes/save-with-picture.js';
 	import { dismissReinstatement, readReinstatedIds } from '$lib/client/sync/reinstatements.js';
@@ -41,7 +48,6 @@
 	import type { PictureChoice } from '$lib/menu/menu-types.js';
 	import { bindIngredientCatalog } from '$lib/stores/ingredient-catalog.js';
 
-	let sheetOpen = $state(page.state.opens === 'recipe');
 	let database = $state<MaalDatabase | null>(null);
 	$effect(() => (database ? bindIngredientCatalog(database) : undefined));
 	let library = $state.raw<{
@@ -68,6 +74,37 @@
 	let statisticsError = $state<string | null>(null);
 	const visibleError = $derived(loadError ?? statisticsError);
 	let pictureError = $state<string | null>(null);
+	/** A recipe someone left open to look at the plans. `undefined` until this device is asked. */
+	let unfinished = $state.raw<UnfinishedRecipe | null>();
+	const showsMenu = $derived(
+		libraryWasRead && activeOwnerUserId !== null && statistics !== null && unfinished !== undefined
+	);
+
+	/** Whose menu this is. A recipe that is left open comes back for them only. */
+	const unfinishedOwner = async (opened: MaalDatabase) => {
+		const { profileId, householdId } = await readOpenHousehold(opened);
+		return profileId && householdId ? { profileId, householdId } : null;
+	};
+
+	const keepRecipe = async (recipe: UnfinishedRecipe) => {
+		const owner = database && (await unfinishedOwner(database));
+		if (!database || !owner) throw new Error('Choose a local household first.');
+		try {
+			await keepUnfinished(database, owner, 'recipe', recipe);
+		} catch (cause) {
+			throw asLocalCommitError(cause, 'keep unfinished recipe');
+		}
+	};
+
+	// Forgotten once the menu shows it, so it comes back only once.
+	$effect(() => {
+		if (!database || !showsMenu || !unfinished) return;
+		const opened = database;
+		unfinished = null;
+		void unfinishedOwner(opened).then((owner) => {
+			if (owner) return forgetUnfinished(opened, owner, 'recipe');
+		});
+	});
 
 	const toMenuItem = (recipe: RecipeAggregate) => ({
 		...recipeAggregateToMenuItem(recipe, statistics?.byRecipeId.get(recipe.id)),
@@ -179,6 +216,10 @@
 					return;
 				}
 				database = opened;
+				void unfinishedOwner(opened)
+					.then((owner) => owner && readUnfinished(opened, owner, 'recipe'))
+					.catch(() => null)
+					.then((left) => (unfinished = left));
 				// Starts along with the recipes, so they don't wait for it.
 				let recalled = recallRecipeStatistics(opened).catch(() => null);
 				subscription = liveQuery(async () => {
@@ -244,7 +285,7 @@
 
 <svelte:head><title>{m.menu_my_menu_maal()}</title></svelte:head>
 
-{#if !libraryWasRead || (activeOwnerUserId && !statistics)}
+{#if !showsMenu && (!libraryWasRead || activeOwnerUserId)}
 	<OpeningPlace error={visibleError} />
 {:else if !activeOwnerUserId}
 	<section class="flex h-full flex-col">
@@ -255,7 +296,8 @@
 	</section>
 {:else}
 	<MyMenuDashboard
-		bind:sheetOpen
+		{unfinished}
+		onkeep={keepRecipe}
 		error={visibleError}
 		{pictureError}
 		{recipes}

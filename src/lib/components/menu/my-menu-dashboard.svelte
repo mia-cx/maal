@@ -3,6 +3,7 @@
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import SearchIcon from '@lucide/svelte/icons/search';
 
+	import type { UnfinishedRecipe } from '$lib/client/local/unfinished.js';
 	import * as m from '$lib/paraglide/messages';
 	import { afterPaint } from '$lib/after-paint';
 	import { errorText, ReadableError } from '$lib/readable-error';
@@ -39,7 +40,8 @@
 			throw new ReadableError(m.menu_url_import_requires_plan());
 		},
 		onupload,
-		sheetOpen = $bindable(false)
+		unfinished = null,
+		onkeep
 	}: {
 		recipes?: RecipeMenuItem[];
 		archivedRecipes?: RecipeMenuItem[];
@@ -56,12 +58,20 @@
 		onpermanentdelete?: (recipes: RecipeMenuItem[]) => void | Promise<void>;
 		onimporturl?: (url: string) => Promise<RecipeMenuItem>;
 		onupload?: (file: File) => Promise<string>;
-		/** Whether a recipe is open. From the start, that is a new one. */
-		sheetOpen?: boolean;
+		/** A recipe someone left open to look at the plans. The menu starts with it open again. */
+		unfinished?: UnfinishedRecipe | null;
+		/** Stores an open recipe for that. */
+		onkeep?: (unfinished: UnfinishedRecipe) => Promise<void>;
 	} = $props();
 
-	const newDraft = () => createDraftRecipe(() => crypto.randomUUID());
-	let draftRecipe = $state<RecipeMenuItem | null>(untrack(() => sheetOpen) ? newDraft() : null);
+	const openAtStart = untrack(() => unfinished?.recipe);
+	const isNewAtStart = openAtStart?.id.startsWith('draft-recipe-') ?? false;
+	let draftRecipe = $state<RecipeMenuItem | null>(isNewAtStart ? openAtStart! : null);
+	let selectedRecipeId = $state<string | null>(isNewAtStart ? null : (openAtStart?.id ?? null));
+	// A saved recipe can be gone by now, from another device.
+	let sheetOpen = $state(
+		isNewAtStart || untrack(() => recipes.some(({ id }) => id === openAtStart?.id))
+	);
 	let archiveBusy = $state(false);
 	let archiveError = $state<string | null>(null);
 	/** Shows every checkbox, for people without a pointer to hover with. */
@@ -69,7 +79,6 @@
 	let selectedRecipeIds = $state<string[]>([]);
 	let lastSelectedRecipeId = $state<string | null>(null);
 	let recipeSearchQuery = $state('');
-	let selectedRecipeId = $state<string | null>(null);
 	/**
 	 * Initial card window and the step each scroll adds. A bigger screen gets the next step right
 	 * after the first, so this only bounds how many cards one search or scroll draws in one go.
@@ -166,7 +175,7 @@
 
 	const openAddRecipe = () => {
 		selectedRecipeId = null;
-		draftRecipe = newDraft();
+		draftRecipe = createDraftRecipe(() => crypto.randomUUID());
 		sheetOpen = true;
 	};
 
@@ -368,6 +377,8 @@
 <MyMenuRecipeSheet
 	bind:open={sheetOpen}
 	recipe={selectedRecipe}
+	{unfinished}
+	{onkeep}
 	onsaved={saveRecipeFromSheet}
 	onarchive={ondelete && ((recipe) => void archiveRecipes([recipe]))}
 	{onimporturl}

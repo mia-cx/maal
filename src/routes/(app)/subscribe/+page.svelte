@@ -51,7 +51,8 @@
 		let unsubscribe: (() => void) | null = null;
 		void getBrowserDatabase()
 			.then((database) => {
-				const subscription = liveQuery(() => readScreen(database)).subscribe({
+				// Dexie only follows every read of a query that is `async` itself.
+				const subscription = liveQuery(async () => readScreen(database)).subscribe({
 					next: (next) => (screen = next),
 					error: () => (error = m.billing_local_data_unavailable())
 				});
@@ -88,17 +89,12 @@
 								// This household can't have a plan, so the way to one is a new household.
 								plan.localOnly ? '/onboarding?new=1' : `/subscribe?from=${from}`
 							)}
-							transferCandidates={current.managers.map(({ workosUserId, name }) => ({
-								workosUserId,
-								name: name ?? workosUserId
-							}))}
+							transferCandidates={current.managers
+								.filter(({ roleSlug }) => roleSlug === 'admin')
+								.map(({ workosUserId, name }) => ({ workosUserId, name: name ?? workosUserId }))}
 							{from}
 							paid={page.url.searchParams.get('billing') === 'checkout-success'}
-							onstarted={() =>
-								void goto(resolve(planPlaceAddress(from)), {
-									replaceState: true,
-									state: { opens: from }
-								})}
+							onstarted={() => void goto(resolve(planPlaceAddress(from)), { replaceState: true })}
 						/>
 					{/key}
 				</div>

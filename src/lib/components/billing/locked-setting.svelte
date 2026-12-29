@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 
+	import { goto } from '$app/navigation';
 	import type { HouseholdPlan } from '$lib/client/household-plan.js';
 	import { Button } from '$lib/components/ui/button/index.js';
 	import type { PlanPlace } from '$lib/domain/billing/plan-places.js';
@@ -20,6 +21,7 @@
 		from,
 		small = false,
 		instead,
+		onleave,
 		children
 	}: {
 		/** What is locked, for a screen reader, which skips the controls. */
@@ -32,11 +34,21 @@
 		small?: boolean;
 		/** Other words, for a household that can't have a plan. */
 		instead?: Snippet;
+		/** Keeps what is open here. When it answers `false`, that failed, and nobody leaves. */
+		onleave?: () => Promise<boolean>;
 		children: Snippet;
 	} = $props();
 
 	const id = $props.id();
 	const asksSomeoneElse = $derived(plan !== null && !plan.localOnly && !plan.canManage);
+
+	/** A new tab leaves this one as it is, so there is nothing to keep. */
+	const leave = async (event: MouseEvent) => {
+		if (!onleave || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+		event.preventDefault();
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- `planHref` resolves it
+		if (await onleave()) await goto(planHref(from));
+	};
 </script>
 
 <!-- Both boxes pass on the gap around them, so the controls are as far apart as without a lock. -->
@@ -59,7 +71,7 @@
 			class={[
 				'flex max-w-full flex-wrap items-center justify-center bg-popover text-center text-popover-foreground shadow-float dark:ring-1 dark:ring-border',
 				small
-					? 'relative min-h-11 gap-x-2 gap-y-1 self-end justify-self-center rounded-control py-1 pr-1 pl-3 text-sm leading-tight'
+					? 'relative min-h-11 gap-x-2 gap-y-1 self-end justify-self-end rounded-control sm:justify-self-center py-1 pr-1 pl-3 text-sm leading-tight'
 					: 'sticky inset-y-6 max-w-sm flex-col gap-3 place-self-center rounded-surface px-6 py-5'
 			]}
 		>
@@ -75,7 +87,8 @@
 						href={planHref(from)}
 						variant={small ? 'secondary' : 'default'}
 						size={small ? 'sm' : 'default'}
-						aria-describedby={id}>{m.billing_see_plans()}</Button
+						aria-describedby={id}
+						onclick={leave}>{m.billing_see_plans()}</Button
 					>
 				{/if}
 			{/if}

@@ -10,6 +10,7 @@
 		refreshBillingProjection,
 		transferBillingOwner
 	} from '$lib/client/billing.js';
+	import { refreshRemoteHousehold } from '$lib/client/household-administration.js';
 	import type { HouseholdPlan } from '$lib/client/household-plan.js';
 	import type { MaalDatabase } from '$lib/client/local/database.js';
 	import BillingPlanPicker from '$lib/components/billing/billing-plan-picker.svelte';
@@ -117,6 +118,17 @@
 		if (!canAsk || opening) return;
 		opening = true;
 		untrack(() => void load().finally(() => (opening = false)));
+	});
+
+	// Signing in on a new device brings nobody else in the household, and one of them may take over the
+	// billing. Without an answer, the ones this device knows stay. Untracked, because the answer changes
+	// what the page reads, which must not ask again.
+	const needsMembers = $derived(canAsk && ownsBilling);
+	$effect(() => {
+		if (!needsMembers) return;
+		untrack(
+			() => void refreshRemoteHousehold(database, profileId, householdId).catch(() => undefined)
+		);
 	});
 
 	// Someone who paid waits for the plan, not for the prices they just chose from. If Stripe takes too
@@ -289,29 +301,31 @@
 			disabled={busy}
 			onclick={() => void run(openPortal)}>{m.billing_manage_subscriptions()}</Button
 		>
-		{#if transferCandidates.length > 0}
-			<div class="flex flex-wrap items-end gap-2">
-				<label class="grid min-w-0 flex-[1_1_12rem] gap-1.5 text-sm font-semibold">
-					{m.billing_transfer_ownership()}
-					<Select.Root type="single" bind:value={selectedTransferUserId}>
-						<Select.Trigger>
-							{transferCandidates.find(({ workosUserId: id }) => id === selectedTransferUserId)
-								?.name ?? m.billing_choose_household_manager()}
-						</Select.Trigger>
-						<Select.Content aria-label={m.billing_transfer_ownership()}>
-							{#each transferCandidates as candidate (candidate.workosUserId)}
-								<Select.Item value={candidate.workosUserId}>{candidate.name}</Select.Item>
-							{/each}
-						</Select.Content>
-					</Select.Root>
-				</label>
-				<Button
-					variant="secondary"
-					disabled={busy || !selectedTransferUserId}
-					onclick={() => void transfer()}>{m.billing_transfer()}</Button
-				>
-			</div>
-		{/if}
+		<!-- Its room is kept when there is nobody to take over, or a new device doesn't know them yet. -->
+		<div
+			class={['flex flex-wrap items-end gap-2', transferCandidates.length === 0 && 'invisible']}
+			inert={transferCandidates.length === 0}
+		>
+			<label class="grid min-w-0 flex-[1_1_12rem] gap-1.5 text-sm font-semibold">
+				{m.billing_transfer_ownership()}
+				<Select.Root type="single" bind:value={selectedTransferUserId}>
+					<Select.Trigger>
+						{transferCandidates.find(({ workosUserId: id }) => id === selectedTransferUserId)
+							?.name ?? m.billing_choose_household_manager()}
+					</Select.Trigger>
+					<Select.Content aria-label={m.billing_transfer_ownership()}>
+						{#each transferCandidates as candidate (candidate.workosUserId)}
+							<Select.Item value={candidate.workosUserId}>{candidate.name}</Select.Item>
+						{/each}
+					</Select.Content>
+				</Select.Root>
+			</label>
+			<Button
+				variant="secondary"
+				disabled={busy || !selectedTransferUserId}
+				onclick={() => void transfer()}>{m.billing_transfer()}</Button
+			>
+		</div>
 	{/if}
 
 	{#if plan.canManage}

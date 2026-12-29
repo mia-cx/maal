@@ -14,6 +14,7 @@
 </script>
 
 <script lang="ts">
+	import type { UnfinishedMeal } from '$lib/client/local/unfinished.js';
 	import * as m from '$lib/paraglide/messages';
 	import { afterPaint } from '$lib/after-paint';
 	import { errorText } from '$lib/readable-error';
@@ -89,7 +90,8 @@
 		onupload,
 		onloadedrangechange,
 		onuistatechange,
-		addMealOpen = $bindable(false)
+		unfinishedMeal = null,
+		onkeepmeal
 	}: {
 		meals?: Meal[];
 		/** False while the route still reads the first `meals`. */
@@ -129,11 +131,14 @@
 		onupload?: (file: File) => Promise<string>;
 		onloadedrangechange?: (range: MealRange) => void;
 		onuistatechange?: (state: ScheduleUiSnapshot) => void | Promise<void>;
-		/** Whether someone is choosing a meal to add. */
-		addMealOpen?: boolean;
+		/** A search for a meal to add that someone left to look at the plans. It opens again at the start. */
+		unfinishedMeal?: UnfinishedMeal | null;
+		/** Stores an open search for that. */
+		onkeepmeal?: (meal: UnfinishedMeal) => Promise<void>;
 	} = $props();
 
 	const startingUiState = untrack(() => initialUiState);
+	const mealAtStart = untrack(() => unfinishedMeal);
 	// The stored meals, overwritten optimistically by drags and sheet edits until the next emission.
 	let scheduleMeals = $derived<Meal[]>([...incomingMeals]);
 	let selectedMealId = $state<string | null>(null);
@@ -148,7 +153,9 @@
 	let previewOpen = $state(false);
 	let checkInOpen = $state(false);
 	let checkInMeal = $state<Meal | null>(null);
-	let addMealDate = $state<string | undefined>();
+	let addMealOpen = $state(mealAtStart !== null);
+	let addMealDate = $state<string | undefined>(mealAtStart?.date);
+	let addMealQuery = $state(mealAtStart?.query ?? '');
 	let addMealBusy = $state(false);
 	let addMealError = $state<string | null>(null);
 	let recipeEditorOpen = $state(false);
@@ -344,6 +351,17 @@
 		addMealDate = date;
 		addMealError = null;
 		addMealOpen = true;
+	};
+	/** Keeps the day and the search for when someone comes back from the plans. */
+	const keepMeal = async (): Promise<boolean> => {
+		addMealError = null;
+		try {
+			await onkeepmeal?.({ date: addMealDate, query: addMealQuery });
+			return true;
+		} catch (error) {
+			addMealError = errorText(error, m.plan_meal_not_saved());
+			return false;
+		}
 	};
 	const createRecipeFromTitle = (title: string) => {
 		draftRecipe = createDraftRecipe(() => crypto.randomUUID(), title);
@@ -574,6 +592,8 @@
 	{#if dialogs}
 		<dialogs.AddMeal
 			bind:open={addMealOpen}
+			bind:query={addMealQuery}
+			onleave={keepMeal}
 			{recipes}
 			busy={addMealBusy}
 			error={addMealError}

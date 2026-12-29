@@ -1,6 +1,7 @@
 import { asLocalCommitError } from '$lib/client/local/commands.js';
 import { runTrackedLocalCommit } from '$lib/client/local/commit-activity.js';
 import type { MaalDatabase } from '$lib/client/local/database.js';
+import { unfinishedImages } from '$lib/client/local/unfinished.js';
 import type { UtcInstant } from '$lib/domain/contracts/primitives.js';
 import {
 	PICTURE_SCHEME,
@@ -77,9 +78,14 @@ export const removeUnusedPictures = async (
 	database: MaalDatabase,
 	before = new Date(Date.now() - UNSAVED_PICTURE_MS).toISOString()
 ): Promise<void> => {
-	const { pictures, recipes, recipeVersions, meals, outbox } = database;
-	await database.transaction('rw', pictures, recipes, recipeVersions, meals, outbox, async () => {
+	const { pictures, recipes, recipeVersions, meals, outbox, uiState } = database;
+	const tables = [pictures, recipes, recipeVersions, meals, outbox, uiState];
+	await database.transaction('rw', tables, async () => {
 		const used = await picturesInUse(database);
+		for (const image of await unfinishedImages(database)) {
+			const id = uploadedPictureId(image);
+			if (id) used.add(id);
+		}
 		const unused = new Set(
 			(
 				await pictures.filter(({ id, createdAt }) => !used.has(id) && createdAt < before).toArray()

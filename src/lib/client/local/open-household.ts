@@ -11,7 +11,10 @@ export interface OpenHousehold {
 	readonly reauthSlotId: string | null;
 }
 
-/** The open household, or the first one of the active profile when none was chosen yet. */
+/**
+ * The open household, or the first one of the active profile when none was chosen yet. A live query
+ * calls it from an `async` function, or Dexie misses some of what it reads.
+ */
 export const readOpenHousehold = async (database: MaalDatabase): Promise<OpenHousehold> => {
 	const profileState = await database.uiState.get('activeProfileId');
 	const profileId = typeof profileState?.value === 'string' ? profileState.value : null;

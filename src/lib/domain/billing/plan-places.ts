@@ -3,9 +3,9 @@ const addresses = {
 	sync: '/household#sync',
 	invites: '/household#invites',
 	mcp: '/plan?settings=mcp',
-	/** The link field of a new recipe, which the menu opens again. */
+	/** A recipe in the editor. The menu opens it again, with what was typed (`unfinished.ts`). */
 	recipe: '/menu',
-	/** The search for a meal to add, which the meal plan opens again. */
+	/** The search for a meal to add, which the meal plan opens again the same way. */
 	meal: '/plan'
 } as const;
 

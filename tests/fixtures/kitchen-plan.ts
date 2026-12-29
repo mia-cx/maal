@@ -158,7 +158,10 @@ export const status = (capability: BillingCapability, trialAvailable: boolean) =
 		refreshedAt: timestamp
 	});
 
-/** Answers `/billing/<action>` and fails everything else. Returns the billing actions asked for. */
+/**
+ * Answers `/billing/<action>`, and the household's members with `household`. Everything else fails.
+ * Returns the billing actions asked for.
+ */
 export const stubBilling = (answers: Record<string, Answer>) => {
 	const asked: string[] = [];
 	vi.stubGlobal(
@@ -166,8 +169,9 @@ export const stubBilling = (answers: Record<string, Answer>) => {
 		vi.fn<typeof fetch>(async (input) => {
 			const action = /\/billing\/([a-z-]+)/.exec(String(input))?.[1];
 			if (action) asked.push(action);
+			const household = String(input).endsWith(`/households/${householdId}`) && 'household';
 			return (
-				(await answers[action ?? '']?.()) ??
+				(await answers[action ?? (household || '')]?.()) ??
 				Response.json({ error: { _tag: 'Unavailable' } }, { status: 503 })
 			);
 		})

@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { page } from '$app/state';
 	import { liveQuery } from 'dexie';
 	import { Schema } from 'effect';
 	import { onMount, untrack } from 'svelte';
@@ -27,8 +26,18 @@
 	} from '$lib/client/meals/index.js';
 	import { getBrowserDatabase } from '$lib/client/local/browser.js';
 	import { dismissReinstatement, readReinstatedIds } from '$lib/client/sync/reinstatements.js';
-	import { executeLocalCommands, type LocalCommand } from '$lib/client/local/commands.js';
+	import {
+		asLocalCommitError,
+		executeLocalCommands,
+		type LocalCommand
+	} from '$lib/client/local/commands.js';
 	import { activeHouseholdKey } from '$lib/client/local/profiles.js';
+	import {
+		forgetUnfinished,
+		keepUnfinished,
+		readUnfinished,
+		type UnfinishedMeal
+	} from '$lib/client/local/unfinished.js';
 	import { lostPhotoMessage, savePicture } from '$lib/client/pictures/store.js';
 	import { saveWithPicture } from '$lib/client/recipes/save-with-picture.js';
 	import type { MaalDatabase } from '$lib/client/local/database.js';
@@ -91,7 +100,11 @@
 	let view = $state<PlanView | null>(null);
 	/** Set by the first read, so nobody is asked to sign in while their plan still opens. */
 	let viewWasRead = $state(false);
-	let uiState = $state<{ scope: string; state: ScheduleUiState } | null>(null);
+	let uiState = $state<{
+		scope: string;
+		state: ScheduleUiState;
+		unfinishedMeal: UnfinishedMeal | null;
+	} | null>(null);
 	let rangeMeals = $state.raw(noMeals);
 	let poolMeals = $state.raw(noMeals);
 	/** Null until read, so nobody hears that a recipe they have doesn't exist. */
@@ -102,7 +115,6 @@
 	let renderedMealRange = $state<MealCalendarRange | null>(null);
 	let error = $state<string | null>(null);
 	let pictureError = $state<string | null>(null);
-	let addMealOpen = $state(page.state.opens === 'meal');
 	let pendingUiStateWrite: (() => Promise<void>) | null = null;
 	let uiStateWriteTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -180,6 +192,16 @@
 			reporterUserId: view.userId,
 			originDeviceId: Schema.decodeUnknownSync(DomainIdSchema)(device?.value)
 		};
+	};
+
+	const keepMeal = async (meal: UnfinishedMeal): Promise<void> => {
+		if (!database || !view) throw new Error('Choose a local household first.');
+		const { profileId, householdId } = view;
+		try {
+			await keepUnfinished(database, { profileId, householdId }, 'meal', meal);
+		} catch (cause) {
+			throw asLocalCommitError(cause, 'keep unfinished meal');
+		}
 	};
 
 	const planRecipe = async (recipe: RecipeMenuItem, date?: string): Promise<Meal> => {
@@ -395,16 +417,24 @@
 		const readScope = scope;
 		if (!opened || !readScope) return;
 		const { profileId, householdId, householdTimeZone } = untrack(() => view!);
+		const owner = { profileId, householdId };
 		let current = true;
-		readScheduleUiState(opened, profileId, householdId, householdTimeZone).then(
-			(state) => {
-				if (current) uiState = { scope: readScope, state };
+		Promise.all([
+			readScheduleUiState(opened, profileId, householdId, householdTimeZone),
+			readUnfinished(opened, owner, 'meal')
+		]).then(
+			([state, unfinishedMeal]) => {
+				if (!current) return;
+				uiState = { scope: readScope, state, unfinishedMeal };
+				// Forgotten now that it is on screen, so it comes back only once.
+				if (unfinishedMeal) void forgetUnfinished(opened, owner, 'meal');
 			},
 			() => {
 				if (!current) return;
 				error = readError;
 				// Render the first-visit state anyway; the failed read may succeed next scope change.
-				uiState = { scope: readScope, state: defaultScheduleUiState(householdTimeZone) };
+				const state = defaultScheduleUiState(householdTimeZone);
+				uiState = { scope: readScope, state, unfinishedMeal: null };
 			}
 		);
 		return () => {
@@ -515,7 +545,8 @@
 		{#if uiState?.scope === scope}
 			{#key scope}
 				<ScheduleDashboard
-					bind:addMealOpen
+					unfinishedMeal={uiState.unfinishedMeal}
+					onkeepmeal={keepMeal}
 					meals={dashboardMeals}
 					mealsRead={weekRead}
 					recipes={recipesToPlan}

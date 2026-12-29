@@ -36,19 +36,20 @@ export const readOtherManagers = async (
 	database: MaalDatabase,
 	householdId: string,
 	exceptUserId: string
-): Promise<{ workosUserId: string; name: string | null }[]> => {
+): Promise<{ workosUserId: string; roleSlug: string; name: string | null }[]> => {
 	const members = await database.memberships.where('householdId').equals(householdId).toArray();
 	const managers = members.filter(
 		(member) =>
 			member.workosUserId !== exceptUserId && hasCachedPermission(member, 'households:write')
 	);
 	return Promise.all(
-		managers.map(async ({ workosUserId }) => {
+		managers.map(async ({ workosUserId, roleSlug }) => {
 			const [profile, attribution] = await Promise.all([
 				database.profiles.where('workosUserId').equals(workosUserId).first(),
 				database.userAttributions.get(workosUserId)
 			]);
-			return { workosUserId, name: profile?.displayName ?? attribution?.displayName ?? null };
+			const name = profile?.displayName ?? attribution?.displayName ?? null;
+			return { workosUserId, roleSlug, name };
 		})
 	);
 };

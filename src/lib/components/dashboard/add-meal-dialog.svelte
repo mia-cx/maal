@@ -25,7 +25,9 @@
 		error,
 		onexisting,
 		onnewrecipe,
-		onurl
+		onurl,
+		query = $bindable(''),
+		onleave
 	}: {
 		open?: boolean;
 		/** Null until they are read. The list then stays empty, and says nothing about them. */
@@ -37,11 +39,14 @@
 		onexisting?: (recipe: RecipeMenuItem) => void;
 		onnewrecipe?: (title: string) => void;
 		onurl?: (url: string) => void;
+		/** What is typed. It empties when the dialog closes. */
+		query?: string;
+		/** Keeps the search while someone looks at the plans. See `LockedSetting`. */
+		onleave?: () => Promise<boolean>;
 	} = $props();
 
 	const listId = $props.id();
 	const optionId = (index: number) => `${listId}-${index}`;
-	let query = $state('');
 	let activeIndex = $state(0);
 	let activeQuery = $state('');
 
@@ -239,6 +244,7 @@
 								plan={activePlan()}
 								from="meal"
 								small
+								{onleave}
 							>
 								<!-- The option as it is with a plan, and room for the words below it. -->
 								<div class="flex min-h-16 items-center gap-3 py-1.5 pb-11">

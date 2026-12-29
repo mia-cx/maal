@@ -9,6 +9,7 @@ import {
 	openMaalDatabase,
 	type MaalDatabase
 } from '$lib/client/local/database.js';
+import { keepUnfinished } from '$lib/client/local/unfinished.js';
 import { removeUnusedPictures } from '$lib/client/pictures/store.js';
 import { startPictureSync } from '$lib/client/pictures/sync.js';
 import {
@@ -26,6 +27,7 @@ import {
 	uploadedPictureId,
 	withoutJpegMetadata
 } from '$lib/domain/pictures.js';
+import { createDraftRecipe } from '$lib/menu/recipe-draft.js';
 import { recipeImageSrc } from '$lib/menu/recipe-image.js';
 
 const at = '2026-08-21T10:00:00.000Z' as const;
@@ -274,9 +276,17 @@ test('a picture leaves the device once no recipe uses it', async () => {
 	const { database } = await openDevice('user_alice');
 	const used = await addPicture(database, 'user_alice');
 	const unused = await addPicture(database, 'user_alice');
+	const unfinished = await addPicture(database, 'user_alice');
 	await addRecipe(database, 'user_alice', pictureAddress(used));
+	// Someone left this recipe open to look at the plans.
+	await keepUnfinished(database, { profileId: 'profile', householdId: 'household' }, 'recipe', {
+		recipe: { ...createDraftRecipe(uuidv7, 'Leek pie'), image: pictureAddress(unfinished) },
+		picture: 'chosen'
+	});
 	await removeUnusedPictures(database);
-	expect(await database.pictures.toCollection().primaryKeys()).toEqual([used]);
+	expect((await database.pictures.toCollection().primaryKeys()).toSorted()).toEqual(
+		[used, unfinished].toSorted()
+	);
 	expect(await database.pictures.get(unused)).toBeUndefined();
 });
 

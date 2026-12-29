@@ -12,10 +12,7 @@ declare global {
 		// interface Error {}
 		// interface Locals {}
 		// interface PageData {}
-		interface PageState {
-			/** The place someone comes back to with a new plan. The menu and the plan open theirs again. */
-			opens?: import('$lib/domain/billing/plan-places.js').PlanPlace;
-		}
+		// interface PageState {}
 	}
 }
 

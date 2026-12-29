@@ -35,7 +35,7 @@
 		let unsubscribe: (() => void) | null = null;
 		void getBrowserDatabase()
 			.then((local) => {
-				const subscription = liveQuery(() => readOpenHousehold(local)).subscribe((value) => {
+				const subscription = liveQuery(async () => readOpenHousehold(local)).subscribe((value) => {
 					activeProfileId = value.profileId;
 					activeHouseholdId = value.householdId;
 					canOnboard = value.canOnboard;

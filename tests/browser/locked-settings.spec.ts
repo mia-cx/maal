@@ -61,7 +61,14 @@ const show = async (
 		given: { database, ...ids, ...props }
 	});
 
-const linkField = { sourceUrl: '', saved: false, canImport: true, ready: true, busy: false };
+const linkField = {
+	sourceUrl: '',
+	canImport: true,
+	ready: true,
+	busy: false,
+	error: null,
+	onimport: () => {}
+};
 
 /** Each place: how it opens, what is locked, and the control that is out of reach until there is a plan. */
 const places = {
@@ -84,9 +91,9 @@ const places = {
 	},
 	recipe: {
 		open: async (seeded: Awaited<ReturnType<typeof seed>>) =>
-			show(RecipeLinkField, seeded, { ...linkField, error: null, onimport: () => {} }),
+			show(RecipeLinkField, seeded, linkField),
 		label: 'Import',
-		control: { role: 'textbox', name: 'Link' }
+		control: { role: 'button', name: 'Import' }
 	},
 	meal: {
 		open: async (seeded: Awaited<ReturnType<typeof seed>>) => {
@@ -168,19 +175,29 @@ test('a member who can’t manage reads who can start a plan, and gets no button
 	expect(page.getByRole('link').elements()).toHaveLength(0);
 });
 
-test('a saved recipe keeps its link in reach without a plan', async () => {
-	await show(RecipeLinkField, await seed(), {
-		...linkField,
-		sourceUrl: 'https://example.test/soup',
-		saved: true,
-		error: null,
-		onimport: () => {}
-	});
-	await expect
-		.element(page.getByRole('textbox', { name: 'Link' }))
-		.toHaveValue('https://example.test/soup');
-	expect(page.getByRole('button', { name: 'Import' }).elements()).toHaveLength(0);
-});
+test.each(
+	[360, 1280].flatMap((width) =>
+		[manager, member].map((permissions) => ({
+			width,
+			permissions,
+			who: permissions === manager ? 'manager' : 'member'
+		}))
+	)
+)(
+	'at $width wide, a $who can type a link without a plan, and nothing stands on the field',
+	async ({ width, permissions }) => {
+		await page.viewport(width, 800);
+		await show(RecipeLinkField, await seed({ permissions }), linkField);
+		const words = page.getByText('Requires a paid plan');
+		await expect.element(words).toBeVisible();
+
+		const field = page.getByRole('textbox', { name: 'Link' });
+		await field.fill('https://example.test/soup');
+		await expect.element(field).toHaveValue('https://example.test/soup');
+		const overlay = words.element().parentElement!.getBoundingClientRect();
+		expect(overlay.top).toBeGreaterThanOrEqual(field.element().getBoundingClientRect().bottom);
+	}
+);
 
 test.each([360, 1280])(
 	'at %i wide, nothing on the household page moves when a trial starts',
