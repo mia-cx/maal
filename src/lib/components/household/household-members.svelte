@@ -19,7 +19,8 @@
 	import type { HouseholdPlan } from '$lib/client/household-plan.js';
 	import type { MaalDatabase } from '$lib/client/local/database.js';
 	import type { HouseholdInviteRecord } from '$lib/client/local/records.js';
-	import PlanOffer from '$lib/components/billing/plan-offer.svelte';
+	import { arriveHere } from '$lib/components/arrive-here.js';
+	import LockedSetting from '$lib/components/billing/locked-setting.svelte';
 	import DeleteConfirmDialog from '$lib/components/delete-confirm-dialog.svelte';
 	import { intoView } from '$lib/components/into-view.js';
 	import { keepsHeight } from '$lib/components/keeps-height.js';
@@ -295,21 +296,28 @@
 		{/each}
 	</ul>
 	{#if canInvite}
-		<div {@attach keepsHeight}>
-			{#if plan?.canStart}
-				<!-- Without a plan nothing syncs, so whoever joined would see an empty household. -->
-				<PlanOffer text={m.household_sharing_needs_plan()} {plan} />
-			{:else}
-				<Button
-					variant="secondary"
-					onclick={() => {
-						error = null;
-						createdInvite = null;
-						inviteCopied = false;
-						inviteOpen = true;
-					}}>{m.household_invite_people()}</Button
-				>
-			{/if}
+		<div id="invites" {@attach keepsHeight} {@attach arriveHere}>
+			<!-- A plan for this person alone is not enough: whoever joined would see an empty household. -->
+			<LockedSetting
+				label={m.household_invite_people()}
+				locked={plan !== null && !plan.hasPlan}
+				{plan}
+				from="invites"
+				small
+			>
+				<!-- With less room, the words about the plan stand below the button instead of on it. -->
+				<div class="min-h-24 @min-[36rem]/group:min-h-11">
+					<Button
+						variant="secondary"
+						onclick={() => {
+							error = null;
+							createdInvite = null;
+							inviteCopied = false;
+							inviteOpen = true;
+						}}>{m.household_invite_people()}</Button
+					>
+				</div>
+			</LockedSetting>
 		</div>
 	{/if}
 </SettingsGroup>

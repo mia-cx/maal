@@ -12,7 +12,7 @@ describe('activeNavItemForPath', () => {
 		['/groceries', 'grocery-rollup'],
 		['/household', 'household'],
 		['/household-old', 'meal-plan'],
-		['/subscribe', 'meal-plan']
+		['/subscribe', 'household']
 	] as const)('maps %s to %s', (pathname, navItem) => {
 		expect(activeNavItemForPath(pathname)).toBe(navItem);
 	});

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { liveQuery } from 'dexie';
 	import { Schema } from 'effect';
 	import { onMount } from 'svelte';
@@ -40,6 +41,7 @@
 	import type { PictureChoice } from '$lib/menu/menu-types.js';
 	import { bindIngredientCatalog } from '$lib/stores/ingredient-catalog.js';
 
+	let sheetOpen = $state(page.state.opens === 'recipe');
 	let database = $state<MaalDatabase | null>(null);
 	$effect(() => (database ? bindIngredientCatalog(database) : undefined));
 	let library = $state.raw<{
@@ -253,6 +255,7 @@
 	</section>
 {:else}
 	<MyMenuDashboard
+		bind:sheetOpen
 		error={visibleError}
 		{pictureError}
 		{recipes}

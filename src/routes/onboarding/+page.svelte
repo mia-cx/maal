@@ -96,7 +96,7 @@
 							? '/plan'
 							: trialStarted
 								? '/plan?trial=started'
-								: '/household#plan'
+								: '/subscribe'
 					)
 				)}
 		/>

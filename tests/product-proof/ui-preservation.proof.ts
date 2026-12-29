@@ -132,12 +132,12 @@ for (const viewport of viewports) {
 		await capture(page, `${viewport.name}-settings-security`);
 
 		await openSettings(page, 'mcp');
-		await expect(page.getByText(/With a Maal plan/)).toBeVisible();
+		await expect(page.getByText('Requires a paid plan')).toBeVisible();
 		await capture(page, `${viewport.name}-settings-mcp`);
 
-		await page.goto('/household#plan');
+		await page.goto('/subscribe');
 		await expect(page.getByRole('button', { name: 'Start trial' }).first()).toBeEnabled();
-		await capture(page, `${viewport.name}-household-plan`);
+		await capture(page, `${viewport.name}-subscribe`);
 
 		await page.goto('/recovery');
 		await expect(

@@ -31,23 +31,26 @@ interface StoredPlans {
 	readonly trialAvailable?: boolean;
 }
 
-const readManagerName = async (
+/** Everyone else who manages the household. The name is `null` when this device doesn't know it. */
+export const readOtherManagers = async (
 	database: MaalDatabase,
 	householdId: string,
 	exceptUserId: string
-): Promise<string | null> => {
+): Promise<{ workosUserId: string; name: string | null }[]> => {
 	const members = await database.memberships.where('householdId').equals(householdId).toArray();
-	for (const member of members) {
-		const { workosUserId } = member;
-		if (workosUserId === exceptUserId || !hasCachedPermission(member, 'households:write')) continue;
-		const [profile, attribution] = await Promise.all([
-			database.profiles.where('workosUserId').equals(workosUserId).first(),
-			database.userAttributions.get(workosUserId)
-		]);
-		const name = profile?.displayName ?? attribution?.displayName;
-		if (name) return name;
-	}
-	return null;
+	const managers = members.filter(
+		(member) =>
+			member.workosUserId !== exceptUserId && hasCachedPermission(member, 'households:write')
+	);
+	return Promise.all(
+		managers.map(async ({ workosUserId }) => {
+			const [profile, attribution] = await Promise.all([
+				database.profiles.where('workosUserId').equals(workosUserId).first(),
+				database.userAttributions.get(workosUserId)
+			]);
+			return { workosUserId, name: profile?.displayName ?? attribution?.displayName ?? null };
+		})
+	);
 };
 
 /** Reads only this device, so an offer of a plan never needs the network. */
@@ -72,6 +75,7 @@ export const readHouseholdPlan = async (
 	const hasPlan = householdHasPlan(capability, planGrant);
 	const { localOnly } = household;
 	const canManage = !localOnly && hasCachedPermission(membership, 'households:write');
+	const managers = canManage ? [] : await readOtherManagers(database, householdId, workosUserId);
 	return {
 		capability: capability ?? null,
 		planGrant,
@@ -84,7 +88,7 @@ export const readHouseholdPlan = async (
 		localOnly,
 		canManage,
 		canStart: canManage && !hasPlan && household.deletionState === 'active',
-		managerName: canManage ? null : await readManagerName(database, householdId, workosUserId)
+		managerName: managers.find(({ name }) => name)?.name ?? null
 	};
 };
 

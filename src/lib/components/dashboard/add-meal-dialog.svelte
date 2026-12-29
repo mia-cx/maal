@@ -3,8 +3,8 @@
 	import * as m from '$lib/paraglide/messages';
 	import LinkIcon from '@lucide/svelte/icons/link';
 	import PlusIcon from '@lucide/svelte/icons/plus';
-	import { useActivePlan } from '$lib/components/billing/plan-context.js';
-	import PlanOffer from '$lib/components/billing/plan-offer.svelte';
+	import LockedSetting from '$lib/components/billing/locked-setting.svelte';
+	import { needsPlan, useActivePlan } from '$lib/components/billing/plan-context.js';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { Input } from '$lib/components/ui/input';
 	import type { RecipeMenuItem } from '$lib/components/menu';
@@ -48,7 +48,7 @@
 	const normalizedQuery = $derived(query.trim());
 	const isUrl = $derived(/^https?:\/\//i.test(normalizedQuery));
 	const activePlan = useActivePlan();
-	const linkNeedsPlan = $derived(isUrl && activePlan()?.coversMember === false);
+	const linkNeedsPlan = $derived(isUrl && needsPlan(activePlan()));
 	const normalizedSearch = $derived(normalizedQuery.toLowerCase());
 	const showExistingRecipeOptions = $derived(showExistingRecipes ?? true);
 
@@ -232,12 +232,22 @@
 					</button>
 				{:else}
 					{#if linkNeedsPlan}
-						<div class="px-3 py-2">
-							<PlanOffer
-								text={m.menu_url_import_requires_plan()}
+						<div class="px-3">
+							<LockedSetting
+								label={m.app_import_recipe_from_url()}
+								locked
 								plan={activePlan()}
-								variant="default"
-							/>
+								from="meal"
+								small
+							>
+								<!-- The option as it is with a plan, and room for the words below it. -->
+								<div class="flex min-h-16 items-center gap-3 py-1.5 pb-11">
+									<span class="grid size-12 shrink-0 place-items-center">
+										<LinkIcon class="size-5" />
+									</span>
+									<span class="min-w-0 font-medium">{m.app_import_recipe_from_url()}</span>
+								</div>
+							</LockedSetting>
 						</div>
 					{:else if recipes}
 						<p class="px-3 py-2 text-muted-foreground">{m.app_no_saved_recipes_match()}</p>

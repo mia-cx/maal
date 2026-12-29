@@ -36,7 +36,7 @@ test('shows a signed-out visitor the same prices as search engines, with a way t
 	await expect.element(screen.getByText('€45 per year')).toBeVisible();
 	await expect
 		.element(screen.getByRole('link', { name: 'Start subscription' }))
-		.toHaveAttribute('href', '/auth/login?returnTo=%2Fhousehold%23plan');
+		.toHaveAttribute('href', '/auth/login?returnTo=%2Fsubscribe');
 
 	const jsonLd = document.head.querySelector('script[type="application/ld+json"]')!.textContent!;
 	const app = JSON.parse(jsonLd)['@graph'].find(
@@ -64,7 +64,7 @@ test('someone who is signed in on this device subscribes without signing in agai
 		const screen = await render(LandingPage, { data: { prices: [] } });
 		await expect
 			.element(screen.getByRole('link', { name: 'Start subscription' }))
-			.toHaveAttribute('href', '/household#plan');
+			.toHaveAttribute('href', '/subscribe');
 	} finally {
 		await database.delete();
 	}

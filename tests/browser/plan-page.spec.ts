@@ -1,0 +1,278 @@
+import { afterEach, expect, test, vi } from 'vitest';
+import { page } from 'vitest/browser';
+import { render } from 'vitest-browser-svelte';
+
+import { refreshBillingOnLoad } from '$lib/client/billing.js';
+import { clearBrowserDatabasePromises, getBrowserDatabase } from '$lib/client/local/browser.js';
+import type { MaalDatabase } from '$lib/client/local/database.js';
+import type { BillingCapability } from '$lib/domain/billing/contracts.js';
+import PlanPage from '../../src/routes/(app)/subscribe/+page.svelte';
+import {
+	householdId,
+	manager,
+	member,
+	noPlan,
+	paidPlan,
+	seedKitchen,
+	status,
+	storedPrices,
+	stubBilling,
+	trialing,
+	type Answer
+} from '../fixtures/kitchen-plan.js';
+import '../../src/routes/layout.css';
+
+const app = vi.hoisted(() => ({
+	page: { url: new URL('https://maal.test/subscribe'), state: {} },
+	goto: vi.fn(async () => {})
+}));
+vi.mock('$app/state', () => ({ page: app.page }));
+vi.mock('$app/navigation', () => ({ goto: app.goto }));
+
+afterEach(async () => {
+	vi.unstubAllGlobals();
+	vi.restoreAllMocks();
+	app.goto.mockClear();
+	await (await getBrowserDatabase()).delete();
+	clearBrowserDatabasePromises();
+});
+
+/** Stripe still retries this one, so the Worker refuses a second checkout. */
+const lapsedPlan = (subscriberUserId: string): BillingCapability => ({
+	...noPlan,
+	stripeStatus: 'past_due',
+	subscriberUserId
+});
+const refused = (reason: string) => () =>
+	Response.json({ error: { _tag: 'BillingConflictError', reason } }, { status: 409 });
+
+/** Opens the plan page for Bob. */
+const open = async (
+	who: Parameters<typeof seedKitchen>[1] = {},
+	{
+		query = '',
+		seed = async () => {}
+	}: { query?: string; seed?: (database: MaalDatabase) => Promise<unknown> } = {}
+) => {
+	const database = await getBrowserDatabase();
+	await seedKitchen(database, who);
+	await seed(database);
+	app.page.url = new URL(`https://maal.test/subscribe${query}`);
+	return render(PlanPage);
+};
+const withPrices = (trialAvailable: boolean) => ({
+	seed: (database: MaalDatabase) => database.remoteProjectionMeta.put(storedPrices(trialAvailable))
+});
+
+test.each([
+	{ trialAvailable: true, action: 'Start trial', endpoint: 'trial' },
+	{ trialAvailable: false, action: 'Start subscription', endpoint: 'checkout' }
+])(
+	'opening the page brings the prices, and all three say $action',
+	async ({ trialAvailable, action, endpoint }) => {
+		const asked = stubBilling({ status: status(noPlan, trialAvailable) });
+		const screen = await open();
+
+		await expect.element(screen.getByRole('heading', { name: 'Kitchen' })).toBeVisible();
+		const buttons = screen.getByRole('button', { name: action });
+		await expect.poll(() => buttons.elements().length).toBe(3);
+		// Storing the answer must not ask for the next one.
+		await new Promise((resolve) => setTimeout(resolve, 200));
+		expect(asked).toEqual(['status']);
+		await buttons.nth(2).click();
+		await expect.poll(() => asked).toContain(endpoint);
+	}
+);
+
+test.each([360, 1280])(
+	'at %i wide, nothing moves when prices arrive or fail, or a trial does not start',
+	async (width) => {
+		await page.viewport(width, 900);
+		const { promise: answer, resolve: answerNow } = Promise.withResolvers<Response>();
+		const answers: Record<string, Answer> = { status: () => answer };
+		stubBilling(answers);
+		const screen = await open();
+		await expect.element(screen.getByText(/^Share your meal plan/)).toBeVisible();
+		const section = screen.container.querySelector('section section')!;
+		const height = section.getBoundingClientRect().height;
+		const week = () => screen.getByText('per week').last().element().getBoundingClientRect().top;
+		const place = week();
+		const expectSamePlaces = () => {
+			expect(section.getBoundingClientRect().height).toBeCloseTo(height, 0);
+			expect(week()).toBeCloseTo(place, 0);
+		};
+
+		answerNow(Response.json({}, { status: 503 }));
+		await expect.element(screen.getByText('The plans didn’t load.').first()).toBeVisible();
+		expectSamePlaces();
+
+		answers.status = status(noPlan, true);
+		await screen.getByRole('button', { name: 'Try again' }).click();
+		const start = screen.getByRole('button', { name: 'Start trial' });
+		await expect.poll(() => start.elements().length).toBe(3);
+		await expect.element(screen.getByText('30 days free, no card needed.').last()).toBeVisible();
+		expectSamePlaces();
+
+		await start.first().click();
+		await expect.element(screen.getByText(/already used a trial/).last()).toBeVisible();
+		expectSamePlaces();
+	}
+);
+
+test.each([
+	{ query: '?from=mcp', address: '/plan?settings=mcp' },
+	{ query: '?from=invites', address: '/household#invites' },
+	{ query: '?from=recipe', address: '/menu' },
+	{ query: '', address: '/household#sync' },
+	{ query: '?from=https://evil.test', address: '/household#sync' },
+	{ query: '?from=constructor', address: '/household#sync' }
+])('a trial started at "$query" goes on at $address', async ({ query, address }) => {
+	const answers: Record<string, Answer> = {
+		status: status(noPlan, true),
+		trial: () => Response.json({ started: true })
+	};
+	stubBilling(answers);
+	const screen = await open({}, { query });
+	const start = screen.getByRole('button', { name: 'Start trial' }).first();
+	await expect.element(start).toBeEnabled();
+
+	answers.status = status(trialing, false);
+	await start.click();
+
+	await expect
+		.poll(() => app.goto.mock.calls)
+		.toEqual([
+			[expect.stringMatching(new RegExp(`${RegExp.escape(address)}$`)), expect.anything()]
+		]);
+});
+
+test('someone who paid waits for the plan without seeing prices, and then goes on', async () => {
+	const answers: Record<string, Answer> = { status: status(noPlan, false) };
+	stubBilling(answers);
+	const screen = await open(
+		{},
+		{ query: '?from=mcp&billing=checkout-success', ...withPrices(false) }
+	);
+	await expect.element(screen.getByText('Opening…')).toBeVisible();
+	expect(screen.getByRole('button', { name: 'Start subscription' }).elements()).toHaveLength(0);
+	expect(app.goto).not.toHaveBeenCalled();
+
+	// Stripe told the Worker, so the next time the app asks, the plan is there.
+	answers.status = status(paidPlan, false);
+	const database = await getBrowserDatabase();
+	await refreshBillingOnLoad(database, app.page.url, fetch, async () => {});
+
+	await expect
+		.poll(() => app.goto.mock.calls)
+		.toEqual([[expect.stringMatching(/\/plan\?settings=mcp$/), expect.anything()]]);
+});
+
+test('without a household, it goes to onboarding, which starts the trial', async () => {
+	stubBilling({});
+	await open(
+		{},
+		{
+			seed: (database) =>
+				Promise.all([
+					database.households.clear(),
+					database.memberships.clear(),
+					database.uiState.where('key').startsWith('activeHouseholdId').delete()
+				])
+		}
+	);
+	await expect
+		.poll(() => app.goto.mock.calls)
+		.toEqual([[expect.stringMatching(/\/onboarding$/), expect.anything()]]);
+});
+
+test('a trial started from stored prices stays, when the answer from before it comes last', async () => {
+	const { promise: opening, resolve: answerLate } = Promise.withResolvers<Response>();
+	const answers: Record<string, Answer> = {
+		status: () => opening,
+		trial: () => Response.json({ started: true })
+	};
+	const asked = stubBilling(answers);
+	const screen = await open({}, withPrices(true));
+	const start = screen.getByRole('button', { name: 'Start trial' }).first();
+	await expect.element(start).toBeEnabled();
+	await expect.poll(() => asked).toEqual(['status']);
+
+	answers.status = status(trialing, false);
+	await start.click();
+	const trial = screen.getByText(/^Trial until/);
+	await expect.element(trial).toBeVisible();
+	answerLate(status(noPlan, true)());
+	await new Promise((resolve) => setTimeout(resolve, 200));
+
+	await expect.element(trial).toBeVisible();
+	const database = await getBrowserDatabase();
+	expect((await database.billingCapabilities.get(householdId))?.state).toBe('enabled');
+});
+
+test('offers the trial when the Worker refuses paid checkout because one is possible', async () => {
+	const answers: Record<string, Answer> = { checkout: refused('trial_available') };
+	stubBilling(answers);
+	const screen = await open({}, withPrices(false));
+	const subscribe = screen.getByRole('button', { name: 'Start subscription' }).first();
+	await expect.element(subscribe).toBeEnabled();
+
+	answers.status = status(noPlan, true);
+	await subscribe.click();
+
+	await expect.element(screen.getByRole('button', { name: 'Start trial' }).first()).toBeEnabled();
+});
+
+test('sends a billing owner to the portal when Stripe still holds their subscription', async () => {
+	const asked = stubBilling({ checkout: refused('already_subscribed') });
+	const screen = await open({ capability: lapsedPlan('user_bob') }, withPrices(false));
+	await expect.element(screen.getByRole('button', { name: /Manage subscription/ })).toBeVisible();
+
+	await screen.getByRole('button', { name: 'Start subscription' }).first().click();
+
+	await expect.poll(() => asked).toEqual(['status', 'checkout', 'portal']);
+});
+
+test('tells a manager who does not own billing why checkout is refused', async () => {
+	stubBilling({ checkout: refused('already_subscribed') });
+	const screen = await open({ capability: lapsedPlan('user_alice') }, withPrices(false));
+
+	await screen.getByRole('button', { name: 'Start subscription' }).first().click();
+
+	await expect.element(screen.getByRole('alert')).toHaveTextContent(/already has a subscription/);
+});
+
+test('a member who can’t manage sees who can start a plan, and no prices', async () => {
+	stubBilling({ status: status(noPlan, true) });
+	const screen = await open({ permissions: member }, withPrices(true));
+
+	await expect.element(screen.getByText('No active plan')).toBeVisible();
+	await expect
+		.element(screen.getByText('Alice can start a plan for this household.'))
+		.toBeVisible();
+	expect(screen.getByRole('button', { name: /Start/ }).elements()).toHaveLength(0);
+});
+
+test('with a plan it shows how that stands, and lets its owner hand over the billing', async () => {
+	stubBilling({ status: status(trialing, false) });
+	const screen = await open({ permissions: manager, capability: trialing });
+
+	await expect.element(screen.getByText('Trial until January 27, 2099')).toBeVisible();
+	await expect.element(screen.getByRole('button', { name: 'Manage subscriptions' })).toBeVisible();
+	await screen.getByText('Choose a household manager').click();
+	await expect.element(page.getByRole('option', { name: 'Alice' })).toBeVisible();
+	expect(app.goto).not.toHaveBeenCalled();
+});
+
+test('without a connection it shows the stored prices, and asks again when it is back', async () => {
+	const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+	const asked = stubBilling({ status: status(paidPlan, false) });
+	const screen = await open({}, withPrices(true));
+	await expect.element(screen.getByText('€30')).toBeVisible();
+	await expect.element(screen.getByRole('button', { name: 'Start trial' }).first()).toBeDisabled();
+	expect(asked).toEqual([]);
+
+	online.mockReturnValue(true);
+	window.dispatchEvent(new Event('online'));
+
+	await expect.element(screen.getByText('Active', { exact: true })).toBeVisible();
+});

@@ -47,7 +47,7 @@
 	// `undefined` until the first check, so a locked profile's data never flashes on load.
 	let lockedProfile = $state<Profile | null | undefined>(undefined);
 	let featureFlags = $state<readonly string[]>([]);
-	// Read before the first paint, so an offer of a plan never pops in or out of a screen.
+	// Read before the first paint, so nothing on a screen locks or unlocks after it shows.
 	let plan = $state.raw<HouseholdPlan | null>(null);
 	provideActivePlan(() => plan);
 
@@ -55,9 +55,9 @@
 	const navigatingWithinApp = $derived(Boolean(navigating.to?.url.pathname.startsWith('/')));
 
 	$effect(() => {
-		// The household's own screen has the plan now.
+		// The plan has a page of its own.
 		if (page.url.searchParams.get('settings') === 'billing') {
-			void goto(resolve('/household#plan'), { replaceState: true });
+			void goto(resolve('/subscribe'), { replaceState: true });
 			return;
 		}
 		if (

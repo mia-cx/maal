@@ -205,7 +205,7 @@ test('opens local account and MCP settings in the shared shell without charging 
 	await expect(page.getByTestId('shared-app-shell')).toHaveCount(1);
 
 	await page.getByRole('button', { name: 'MCP keys' }).click();
-	await expect(page.getByText(/With a Maal plan/)).toBeVisible();
+	await expect(page.getByText('Requires a paid plan')).toBeVisible();
 	expect(apiRequests).toEqual([]);
 });
 
@@ -320,91 +320,132 @@ test('a new household from one that is only on this device starts with signing i
 	await expect(page.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', signIn);
 });
 
-test('every way to the plan leads to the household, until there is one', async ({ page }) => {
+const price = (interval: 'week' | 'month' | 'year', amountMinor: number) => ({
+	id: `price_${interval}`,
+	lookupKey: `maal_${interval}ly_v1`,
+	amountMinor,
+	currency: 'eur',
+	interval,
+	intervalCount: 1
+});
+/** What the Worker says about the household's plan, before and during a trial. */
+const planAnswer = (trialing: boolean) => ({
+	schemaVersion: 1,
+	capability: {
+		householdId,
+		state: trialing ? 'enabled' : 'disabled',
+		stripeStatus: trialing ? 'trialing' : null,
+		subscriberUserId: trialing ? 'user_alice' : null,
+		stripePriceId: trialing ? 'price_month' : null,
+		currentPeriodEnd: trialing ? '2099-01-27T12:00:00.000Z' : null,
+		interruptionStartedAt: null,
+		graceUntil: null,
+		validUntil: trialing ? '2099-01-27T12:00:00.000Z' : null,
+		cancelAtPeriodEnd: false,
+		stale: false,
+		source: 'stripe-d1'
+	},
+	prices: [price('week', 200), price('month', 500), price('year', 5000)],
+	trialAvailable: !trialing,
+	trialUnavailableReason: null,
+	refreshedAt: '2026-08-22T12:00:00.000Z'
+});
+
+test('every old way to the plan leads to its page, and the sidebar has none', async ({ page }) => {
 	await page.route('**/api/auth-slots/*/billing/status?*', (route) =>
 		route.fulfill({ status: 503 })
 	);
 	await seed(page);
-	const plan = page.getByRole('region', { name: 'Plan', exact: true });
 	for (const address of ['/subscribe', '/settings/billing', '/plan?settings=billing']) {
 		await page.goto(address);
-		await expect(page).toHaveURL(/\/household#plan$/);
-		await expect(plan).toBeInViewport();
+		await expect(page).toHaveURL(/\/subscribe$/);
+		await expect(page.getByRole('heading', { name: 'Plan', exact: true })).toBeVisible();
 		await expect(page.getByRole('dialog')).toHaveCount(0);
 	}
-
-	await page.goto('/plan');
-	const sidebarLink = page.getByTestId('app-sidebar').getByRole('link', { name: 'See plans' });
-	await sidebarLink.click();
-	await expect(plan).toBeInViewport();
-
-	await page.goto('/plan');
-	await page.getByRole('button', { name: 'Add meal' }).first().click();
-	await page.getByRole('combobox').fill('https://example.test/soup');
-	const offer = page.getByRole('dialog').getByRole('link', { name: 'See plans' });
-	await expect(offer).toBeVisible();
-	await offer.click();
-	await expect(page).toHaveURL(/\/household#plan$/);
-	await expect(page.getByRole('dialog')).toHaveCount(0);
-
-	await seed(page, true);
-	await expect(page.getByRole('link', { name: 'Household' })).toBeVisible();
-	await expect(sidebarLink).toHaveCount(0);
+	await expect(page.getByTestId('app-sidebar').getByRole('link')).toHaveText([
+		'Meal Plan',
+		'My Menu',
+		'Household'
+	]);
 });
 
-test('keeps the approved settings and household plan composition at desktop and phone widths', async ({
+for (const { place, open, back } of [
+	{
+		place: 'Cloud sync',
+		open: (page: Page) => page.goto('/household'),
+		back: async (page: Page) => {
+			await expect(page).toHaveURL(/\/household#sync$/);
+			const sync = page.getByRole('region', { name: 'Cloud sync' });
+			await expect(sync).toBeInViewport();
+			await expect(sync).toBeFocused();
+			await expect(sync.getByText('Trial until January 27, 2099')).toBeVisible();
+		}
+	},
+	{
+		place: 'Import recipe from a link',
+		open: async (page: Page) => {
+			await page.goto('/plan');
+			await page.getByRole('button', { name: 'Add meal' }).first().click();
+			await page.getByRole('combobox').fill('https://example.test/soup');
+		},
+		back: async (page: Page) => {
+			await expect(page).toHaveURL(/\/plan$/);
+			await page.getByRole('combobox').fill('https://example.test/soup');
+			await expect(page.getByRole('option', { name: 'Import recipe from a link' })).toBeVisible();
+		}
+	},
+	{
+		place: 'Import',
+		open: async (page: Page) => {
+			await page.goto('/menu');
+			await page.getByRole('button', { name: 'Add recipe' }).first().click();
+		},
+		back: async (page: Page) => {
+			await expect(page).toHaveURL(/\/menu$/);
+			await expect(page.getByRole('textbox', { name: 'Link' })).toBeEditable();
+		}
+	},
+	{
+		place: 'MCP keys',
+		open: (page: Page) => page.goto('/settings/mcp'),
+		back: async (page: Page) => {
+			await expect(page).toHaveURL(/\/plan\?settings=mcp$/);
+			await expect(page.getByRole('button', { name: 'Create MCP key' })).toBeEnabled();
+		}
+	}
+]) {
+	test(`a trial that starts from ${place} comes back there, now open`, async ({ page }) => {
+		let trialing = false;
+		await page.route('**/api/auth-slots/*/billing/status?*', (route) =>
+			route.fulfill({ json: planAnswer(trialing) })
+		);
+		await page.route('**/api/auth-slots/*/billing/trial', (route) => {
+			trialing = true;
+			return route.fulfill({ json: { started: true } });
+		});
+		// Without a session the Worker refuses this read, and the plan then asks to sign in.
+		await page.route('**/api/auth-slots/*/households/*', (route) => route.fulfill({ status: 503 }));
+		await seed(page);
+
+		await open(page);
+		const lock = page.getByRole('group', { name: place, exact: true });
+		await expect(lock.getByText('Requires a paid plan')).toBeVisible();
+		await lock.getByRole('link', { name: 'See plans' }).click();
+		await expect(page).toHaveURL(/\/subscribe\?from=/);
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+		await page.getByRole('button', { name: 'Start trial' }).nth(1).click();
+
+		await back(page);
+		await expect(page.getByText('Requires a paid plan')).toHaveCount(0);
+	});
+}
+
+test('keeps the approved settings and plan page composition at desktop and phone widths', async ({
 	page
 }) => {
-	await page.route('**/api/auth-slots/*/billing/status?*', async (route) => {
-		await route.fulfill({
-			json: {
-				schemaVersion: 1,
-				capability: {
-					householdId,
-					state: 'disabled',
-					stripeStatus: null,
-					subscriberUserId: null,
-					stripePriceId: null,
-					currentPeriodEnd: null,
-					interruptionStartedAt: null,
-					graceUntil: null,
-					validUntil: null,
-					cancelAtPeriodEnd: false,
-					stale: false,
-					source: 'stripe-d1'
-				},
-				prices: [
-					{
-						id: 'price_weekly',
-						lookupKey: 'maal_weekly_v1',
-						amountMinor: 200,
-						currency: 'eur',
-						interval: 'week',
-						intervalCount: 1
-					},
-					{
-						id: 'price_monthly',
-						lookupKey: 'maal_monthly_v1',
-						amountMinor: 500,
-						currency: 'eur',
-						interval: 'month',
-						intervalCount: 1
-					},
-					{
-						id: 'price_yearly',
-						lookupKey: 'maal_yearly_v1',
-						amountMinor: 5000,
-						currency: 'eur',
-						interval: 'year',
-						intervalCount: 1
-					}
-				],
-				trialAvailable: true,
-				trialUnavailableReason: null,
-				refreshedAt: '2026-08-22T12:00:00.000Z'
-			}
-		});
-	});
+	await page.route('**/api/auth-slots/*/billing/status?*', (route) =>
+		route.fulfill({ json: planAnswer(false) })
+	);
 	// Without a session the Worker refuses this read, and the plan then asks to sign in.
 	await page.route('**/api/auth-slots/*/households/*', (route) => route.fulfill({ status: 503 }));
 	// The meal plan behind the settings shows the current week.
@@ -418,10 +459,10 @@ test('keeps the approved settings and household plan composition at desktop and 
 		maxDiffPixelRatio: 0.01
 	});
 
-	await page.goto('/household');
+	await page.goto('/subscribe');
 	await expect(page.getByRole('button', { name: 'Start trial' })).toHaveCount(3);
 	await expect(page.getByTestId('shared-app-shell')).toHaveCount(1);
-	await expect(page).toHaveScreenshot('household-plan-desktop.png', {
+	await expect(page).toHaveScreenshot('plan-page-desktop.png', {
 		animations: 'disabled',
 		maxDiffPixelRatio: 0.01
 	});

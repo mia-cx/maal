@@ -159,7 +159,7 @@ organization (every member of that household) or on the user (that person only):
 
 `free`, `lifetime`, `employee`, and `reward` work like `beta`. A grant has no end date: remove the metadata to end
 it, and the next request to the Worker stops remote service. A new grant reaches a device the next time the
-profile opens there, or when the household page opens. A grant does not cancel or change a Stripe
+profile opens there, or when the plan page (`/subscribe`) opens. A grant does not cancel or change a Stripe
 subscription.
 
 WorkOS staging and production have separate keys, users, organizations, redirects, webhooks, and branding;

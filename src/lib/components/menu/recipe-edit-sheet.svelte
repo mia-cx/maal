@@ -488,6 +488,7 @@
 {#snippet linkField()}
 	<RecipeLinkField
 		bind:sourceUrl
+		saved={!isDraftRecipe}
 		canImport={Boolean(onimporturl)}
 		ready={sourceUrlCanImport}
 		busy={importBusy}

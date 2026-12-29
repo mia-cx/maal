@@ -10,6 +10,7 @@ import {
 	type BillingCapability,
 	type BillingProjectionEnvelope
 } from '$lib/domain/billing/contracts.js';
+import type { PlanPlace } from '$lib/domain/billing/plan-places.js';
 
 type Fetch = typeof globalThis.fetch;
 
@@ -174,6 +175,10 @@ export const refreshBillingProjectionsOnLaunch = async (
 /** Waits between status reads while Stripe's Checkout webhook reaches the Worker (about 30 s). */
 const CHECKOUT_WEBHOOK_RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 16_000] as const;
 
+/** How long someone who just paid waits for their plan: every retry, and some time for the answers. */
+export const CHECKOUT_WEBHOOK_WAIT_MS =
+	CHECKOUT_WEBHOOK_RETRY_DELAYS_MS.reduce((total, pause) => total + pause, 0) + 5_000;
+
 const delay = (milliseconds: number): Promise<void> =>
 	new Promise((resolve) => setTimeout(resolve, milliseconds));
 
@@ -220,15 +225,16 @@ export const refreshBillingOnLoad = async (
 };
 
 /**
- * Opens paid Checkout. When the Worker finds the household can start a trial instead,
- * the cached plans were out of date: they are read again, so the picker offers the trial, and `url`
- * is null.
+ * Opens paid Checkout, which comes back with the name of the place that needed the plan. When the
+ * Worker finds the household can start a trial instead, the cached plans were out of date: they are
+ * read again, so the picker offers the trial, and `url` is null.
  */
 export const beginCheckout = async (
 	database: MaalDatabase,
 	profileId: string,
 	householdId: string,
 	priceId: string,
+	from: PlanPlace,
 	fetcher?: Fetch
 ): Promise<{ url: string | null }> => {
 	try {
@@ -236,7 +242,7 @@ export const beginCheckout = async (
 			database,
 			profileId,
 			'checkout',
-			{ householdId, priceId, idempotencyKey: crypto.randomUUID() },
+			{ householdId, priceId, from, idempotencyKey: crypto.randomUUID() },
 			'POST',
 			fetcher
 		);

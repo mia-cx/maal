@@ -941,6 +941,28 @@ describe('trials and promotion codes', () => {
 	});
 
 	test.each([
+		{ from: 'mcp', name: 'mcp' },
+		{ from: 'https://evil.test', name: 'sync' },
+		{ from: undefined, name: 'sync' }
+	])('Checkout for "$from" comes back to the plan page with "$name"', async ({ from, name }) => {
+		await useUpTrial();
+		const { stripe, calls } = fakeStripe();
+		await createMaalCheckout({
+			stripe,
+			repository: new BillingRepository(database),
+			...billingActor,
+			priceId: 'price_monthly',
+			origin: 'https://maal.test',
+			from,
+			idempotencyKey: 'checkout-return'
+		});
+		expect(calls.find(({ method }) => method === 'checkout.create')?.args[0]).toMatchObject({
+			success_url: `https://maal.test/subscribe?from=${name}&billing=checkout-success`,
+			cancel_url: `https://maal.test/subscribe?from=${name}`
+		});
+	});
+
+	test.each([
 		{
 			household: 'can start the trial',
 			projected: null,

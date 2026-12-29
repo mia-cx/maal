@@ -88,7 +88,8 @@
 		onimporturl,
 		onupload,
 		onloadedrangechange,
-		onuistatechange
+		onuistatechange,
+		addMealOpen = $bindable(false)
 	}: {
 		meals?: Meal[];
 		/** False while the route still reads the first `meals`. */
@@ -128,6 +129,8 @@
 		onupload?: (file: File) => Promise<string>;
 		onloadedrangechange?: (range: MealRange) => void;
 		onuistatechange?: (state: ScheduleUiSnapshot) => void | Promise<void>;
+		/** Whether someone is choosing a meal to add. */
+		addMealOpen?: boolean;
 	} = $props();
 
 	const startingUiState = untrack(() => initialUiState);
@@ -145,7 +148,6 @@
 	let previewOpen = $state(false);
 	let checkInOpen = $state(false);
 	let checkInMeal = $state<Meal | null>(null);
-	let addMealOpen = $state(false);
 	let addMealDate = $state<string | undefined>();
 	let addMealBusy = $state(false);
 	let addMealError = $state<string | null>(null);

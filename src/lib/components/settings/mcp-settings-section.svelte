@@ -20,6 +20,7 @@
 	let {
 		database,
 		profileId,
+		locked,
 		mcpServerUrl,
 		mcpKeys,
 		mcpKeysBusy,
@@ -52,6 +53,8 @@
 	}: {
 		database: MaalDatabase;
 		profileId: string;
+		/** There is no plan. These settings show, and ask the server for nothing. */
+		locked: boolean;
 		mcpServerUrl: string;
 		mcpKeys: McpKey[];
 		mcpKeysBusy: boolean;
@@ -154,6 +157,7 @@
 		<McpOAuthClients
 			{database}
 			{profileId}
+			{locked}
 			bind:formOpen={oauthClientFormOpen}
 			onconnectionsended={() => loadMcpKeys(true)}
 		/>

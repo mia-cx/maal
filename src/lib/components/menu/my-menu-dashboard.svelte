@@ -38,7 +38,8 @@
 		onimporturl = async () => {
 			throw new ReadableError(m.menu_url_import_requires_plan());
 		},
-		onupload
+		onupload,
+		sheetOpen = $bindable(false)
 	}: {
 		recipes?: RecipeMenuItem[];
 		archivedRecipes?: RecipeMenuItem[];
@@ -55,10 +56,12 @@
 		onpermanentdelete?: (recipes: RecipeMenuItem[]) => void | Promise<void>;
 		onimporturl?: (url: string) => Promise<RecipeMenuItem>;
 		onupload?: (file: File) => Promise<string>;
+		/** Whether a recipe is open. From the start, that is a new one. */
+		sheetOpen?: boolean;
 	} = $props();
 
-	let sheetOpen = $state(false);
-	let draftRecipe = $state<RecipeMenuItem | null>(null);
+	const newDraft = () => createDraftRecipe(() => crypto.randomUUID());
+	let draftRecipe = $state<RecipeMenuItem | null>(untrack(() => sheetOpen) ? newDraft() : null);
 	let archiveBusy = $state(false);
 	let archiveError = $state<string | null>(null);
 	/** Shows every checkbox, for people without a pointer to hover with. */
@@ -163,7 +166,7 @@
 
 	const openAddRecipe = () => {
 		selectedRecipeId = null;
-		draftRecipe = createDraftRecipe(() => crypto.randomUUID());
+		draftRecipe = newDraft();
 		sheetOpen = true;
 	};
 

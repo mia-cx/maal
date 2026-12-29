@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { liveQuery } from 'dexie';
 	import { Schema } from 'effect';
 	import { onMount, untrack } from 'svelte';
@@ -101,6 +102,7 @@
 	let renderedMealRange = $state<MealCalendarRange | null>(null);
 	let error = $state<string | null>(null);
 	let pictureError = $state<string | null>(null);
+	let addMealOpen = $state(page.state.opens === 'meal');
 	let pendingUiStateWrite: (() => Promise<void>) | null = null;
 	let uiStateWriteTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -513,6 +515,7 @@
 		{#if uiState?.scope === scope}
 			{#key scope}
 				<ScheduleDashboard
+					bind:addMealOpen
 					meals={dashboardMeals}
 					mealsRead={weekRead}
 					recipes={recipesToPlan}
