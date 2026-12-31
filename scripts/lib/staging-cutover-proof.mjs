@@ -10,6 +10,18 @@ export const STAGING_CONFIRMATION = 'create-and-remove-disposable-staging-fixtur
 /** The committed config that deploy, migrations, and the runtime proof's D1 commands all use. */
 export const STAGING_WRANGLER_CONFIG = 'wrangler.jsonc';
 
+/** Holds the uploaded pictures of staging. */
+export const STAGING_PICTURE_BUCKET = 'maal-staging-ugc';
+
+/** A check of the proof itself that failed. Its message holds no secrets, IDs, or provider data. */
+export class ProofFailure extends Error {
+	name = 'ProofFailure';
+}
+
+export const assert = (condition, message) => {
+	if (!condition) throw new ProofFailure(message);
+};
+
 const requiredLiveSettings = [
 	'MAAL_STAGING_BASE_URL',
 	'MAAL_STAGING_DEPLOYMENT_LABEL',
@@ -29,14 +41,19 @@ const requiredLiveSettings = [
 
 export const contractProofFiles = [
 	'tests/unit/staging-cutover-proof.spec.ts',
+	'tests/unit/staging-fixture-rows-d1.spec.ts',
 	'tests/unit/d1-reset-generator.spec.ts',
 	'tests/unit/d1-reset-rehearsal-d1.spec.ts',
 	'tests/unit/auth-slots.spec.ts',
 	'tests/unit/auth-slot-proof-evidence.spec.ts',
 	'tests/unit/billing-capability.spec.ts',
+	'tests/unit/billing-grants.spec.ts',
+	'tests/unit/billing-onboarding-d1.spec.ts',
 	'tests/unit/billing-services.spec.ts',
 	'tests/unit/billing-local.spec.ts',
 	'tests/unit/household-retention.spec.ts',
+	'tests/unit/account-deletion-d1.spec.ts',
+	'tests/unit/pictures-d1.spec.ts',
 	'tests/unit/user-sync.spec.ts',
 	'tests/unit/user-sync-d1.spec.ts',
 	'tests/unit/household-sync.spec.ts',
@@ -45,8 +62,16 @@ export const contractProofFiles = [
 	'tests/unit/mcp-authorization.spec.ts',
 	'tests/unit/mcp-contract.spec.ts',
 	'tests/unit/mcp-domain-d1.spec.ts',
+	'tests/unit/mcp-oauth-d1.spec.ts',
 	'tests/unit/mcp-protocol.spec.ts',
 	'tests/unit/mcp-tools.spec.ts'
+];
+
+/** Requests per minute. The assistant step stays within the limit on connecting. */
+const stagingRateLimits = [
+	['RECIPE_URL_RATE_LIMIT', 10],
+	['MCP_CONNECT_RATE_LIMIT', 20],
+	['MCP_TOKEN_RATE_LIMIT', 300]
 ];
 
 const productionHostnames = new Set(['maal.mia.cx', 'maal.is', 'www.maal.is']);
@@ -180,16 +205,27 @@ const validateWranglerStagingConfig = async (path, stagingHostname) => {
 	) {
 		throw new Error('Wrangler staging DB binding must name the existing maal-staging D1 database.');
 	}
-	const rateLimit = Array.isArray(staging.ratelimits)
-		? staging.ratelimits.find(({ name }) => name === 'RECIPE_URL_RATE_LIMIT')
-		: null;
+	for (const [binding, limit] of stagingRateLimits) {
+		const rateLimit = Array.isArray(staging.ratelimits)
+			? staging.ratelimits.find(({ name }) => name === binding)
+			: null;
+		if (
+			!rateLimit ||
+			!/^\d*[1-9]\d*$/.test(rateLimit.namespace_id) ||
+			rateLimit.simple?.limit !== limit ||
+			rateLimit.simple?.period !== 60
+		) {
+			throw new Error(`Wrangler staging rate-limit binding ${binding} is invalid.`);
+		}
+	}
+	const buckets = staging.r2_buckets;
 	if (
-		!rateLimit ||
-		!/^\d*[1-9]\d*$/.test(rateLimit.namespace_id) ||
-		rateLimit.simple?.limit !== 10 ||
-		rateLimit.simple?.period !== 60
+		!Array.isArray(buckets) ||
+		buckets.length !== 1 ||
+		buckets[0]?.binding !== 'UGC' ||
+		buckets[0].bucket_name !== STAGING_PICTURE_BUCKET
 	) {
-		throw new Error('Wrangler staging rate-limit binding is invalid.');
+		throw new Error(`Wrangler staging must keep pictures in ${STAGING_PICTURE_BUCKET}.`);
 	}
 	if (
 		!Array.isArray(staging.triggers?.crons) ||
@@ -382,7 +418,7 @@ export const mergeStripeEventDeliveries = (current, discovered) => {
 export const disposableWorkOSUsers = (users, marker) =>
 	(users ?? []).filter(
 		(user) =>
-			user?.email === marker.email &&
+			[marker.email, marker.memberEmail].includes(user?.email) &&
 			user.metadata?.proof === 'staging-cutover' &&
 			user.metadata?.nonce === marker.nonce
 	);

@@ -6,11 +6,17 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import { chromium } from '@playwright/test';
 import { NotFoundException, WorkOS } from '@workos-inc/node';
 import Stripe from 'stripe';
 import { uuidv7 } from 'uuidv7';
 
+import { enrollProofAuthenticator } from './lib/proof-authenticator.ts';
+import { proveAssistants } from './lib/staging-assistant-proof.mjs';
 import {
+	ProofFailure,
+	STAGING_PICTURE_BUCKET,
+	assert,
 	disposableStripeCustomers,
 	disposableStripeSubscriptions,
 	disposableWorkOSOrganizations,
@@ -21,6 +27,8 @@ import {
 	requireCleanupQuiescence,
 	validateLiveEnvironment
 } from './lib/staging-cutover-proof.mjs';
+import { countFixtureRowsSql, deleteFixtureRowsSql } from './lib/staging-fixture-rows.mjs';
+import { proveSync } from './lib/staging-sync-proof.mjs';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const config = await validateLiveEnvironment(process.env, root);
@@ -29,6 +37,7 @@ const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
 let nonce = randomUUID();
 const password = `Maal-staging-${randomBytes(18).toString('base64url')}!9`;
 let email = `maal-cutover+${nonce}@example.test`;
+let memberEmail = `maal-cutover-member+${nonce}@example.test`;
 let organizationName = `Disposable Maal proof ${nonce}`;
 let householdIdempotencyMarker = `staging-proof-${nonce}`;
 const slotId = randomBytes(16).toString('hex');
@@ -42,14 +51,17 @@ const created = {
 	stripeEventDeliveries: [],
 	customerIds: [],
 	subscriptionIds: [],
-	refundIds: []
+	refundIds: [],
+	connectRequestIds: [],
+	pictureIds: []
 };
 const checks = {};
 const cleanup = {
 	workosUserDeleted: false,
 	workosOrganizationDeleted: false,
 	stripeObjectsDeleted: false,
-	d1RowsRemaining: null
+	d1RowsRemaining: null,
+	r2PicturesRemaining: null
 };
 let stage = 'initialization';
 let failed = null;
@@ -73,32 +85,19 @@ try {
 	checks.configuredMaalProductAndPrices = true;
 
 	stage = 'WorkOS fixture creation';
-	created.user = await workos.userManagement.createUser({
-		email,
-		password,
-		emailVerified: true,
-		firstName: 'Disposable',
-		lastName: 'Maal staging proof',
-		metadata: { proof: 'staging-cutover', issue: '81', nonce }
-	});
-	created.userIds = mergeFixtureIds(created.userIds, [created.user.id]);
-	await updatePrivateFixtureLedger();
-	const authentication = await workos.userManagement.authenticateWithPassword({
-		email,
-		password,
-		session: { sealSession: true, cookiePassword: process.env.WORKOS_COOKIE_PASSWORD }
-	});
-	assert(authentication.sealedSession, 'WorkOS did not return a sealed staging session.');
-	const session = authentication.sealedSession;
+	created.user = await createFixtureUser(email, 'Disposable');
+	const member = await createFixtureUser(memberEmail, 'Disposable member');
+	const session = await signIn(created.user);
 
-	stage = 'household projection';
+	stage = 'household projection and trial';
 	const householdResponse = await slotJson(slotId, session, 'households', {
 		method: 'POST',
 		headers: { 'idempotency-key': householdIdempotencyMarker },
 		body: {
 			name: organizationName,
 			locale: 'en-US',
-			timezone: 'Europe/Amsterdam'
+			timezone: 'Europe/Amsterdam',
+			startTrial: true
 		}
 	});
 	created.householdId = householdResponse.payload?.household?.householdId;
@@ -106,13 +105,14 @@ try {
 	created.householdIds = mergeFixtureIds(created.householdIds, [created.householdId]);
 	await updatePrivateFixtureLedger();
 	checks.householdProjected = true;
-
-	stage = 'trial and Stripe fixture projection';
-	await slotJson(slotId, session, 'billing/trial', {
-		method: 'POST',
-		body: { householdId: created.householdId }
-	});
+	assert(
+		householdResponse.payload.trialStarted === true &&
+			householdResponse.payload.trialCapability?.state === 'enabled',
+		'A new household did not start its trial.'
+	);
 	checks.trialStarted = true;
+
+	stage = 'Stripe fixture projection';
 	const duplicateTrial = await slotFetch(slotId, session, 'billing/trial', {
 		method: 'POST',
 		body: { householdId: created.householdId }
@@ -134,6 +134,27 @@ try {
 	assert(subscription, 'The trial did not create a Stripe subscription.');
 	created.subscriptionIds.push(subscription.id);
 	await updatePrivateFixtureLedger();
+
+	stage = 'plan switch in the trial';
+	const changePlan = (route, change) =>
+		slotJson(slotId, session, `billing/${route}`, {
+			method: 'POST',
+			body: { householdId: created.householdId, ...change }
+		});
+	const livePlan = () => stripe.subscriptions.retrieve(subscription.id, { expand: ['schedule'] });
+	for (const priceId of [catalog.yearlyPriceId, catalog.monthlyPriceId]) {
+		await changePlan('plan', { priceId });
+		const switched = await livePlan();
+		assert(
+			switched.status === 'trialing' && switched.items.data[0]?.price.id === priceId,
+			'A switch in the trial did not count at once.'
+		);
+		assert(
+			switched.trial_end === subscription.trial_end,
+			'A switch in the trial moved the end of the trial.'
+		);
+	}
+	checks.trialSwitchKeptItsEnd = true;
 
 	stage = 'webhook disorder and idempotency';
 	// A validly signed event whose body claims past due while Stripe still says trialing. The
@@ -227,6 +248,25 @@ try {
 	);
 	checks.paidSubscriptionActivated = true;
 
+	stage = 'planned switch and cancellation';
+	await changePlan('plan', { priceId: catalog.yearlyPriceId });
+	const planned = await livePlan();
+	assert(
+		planned.items.data[0]?.price.id === catalog.monthlyPriceId &&
+			planned.schedule?.phases?.length === 2 &&
+			objectId(planned.schedule.phases[1].items[0]?.price) === catalog.yearlyPriceId,
+		'A paid plan did not plan its switch for the end of the period.'
+	);
+	await changePlan('cancellation', { cancel: true });
+	const ending = await livePlan();
+	assert(
+		ending.status === 'active' && ending.cancel_at_period_end && ending.schedule === null,
+		'A cancelled plan did not run on to the end of the period without the planned switch.'
+	);
+	await changePlan('cancellation', { cancel: false });
+	assert(!(await livePlan()).cancel_at_period_end, 'A cancellation could not be undone.');
+	checks.plannedSwitchAndCancellation = true;
+
 	stage = 'stateless MCP and paid sync convergence';
 	await setBillingState(created.householdId, 'active', null, null);
 	const readOnlyKey = await createMcpKey(slotId, session, created.householdId, 'read-only', {
@@ -254,7 +294,7 @@ try {
 	});
 	checks.mcpReadOnlyScopeDeniedWrite = true;
 	const key = await createFullAccessKey(slotId, session, created.householdId, 'convergence');
-	const toolCount = await useMcpKey(key.key, async (client) => {
+	const { toolCount, inviteCode } = await useMcpKey(key.key, async (client) => {
 		const listed = await client.listTools();
 		assert(listed.tools.length > 0, 'MCP returned no tools.');
 		const meal = await client.callTool({
@@ -270,7 +310,12 @@ try {
 			}
 		});
 		assert(!meal.isError, 'MCP could not write the disposable meal.');
-		return listed.tools.length;
+		const invite = await client.callTool({
+			name: 'create_household_invite',
+			arguments: { householdId: created.householdId, roleSlug: 'member', expiresInDays: 1 }
+		});
+		assert(!invite.isError, 'MCP could not invite the second member.');
+		return { toolCount: listed.tools.length, inviteCode: invite.structuredContent.code };
 	});
 	checks.statelessMcpDiscoveryAndWrite = toolCount > 0;
 	const sync = await slotJson(slotId, session, 'sync/pull', {
@@ -289,6 +334,104 @@ try {
 	);
 	checks.paidSyncConverged = true;
 
+	stage = 'second household member';
+	const memberSession = { slotId: randomSlotId(), session: await signIn(member) };
+	const joined = await slotJson(memberSession.slotId, memberSession.session, 'households/join', {
+		method: 'POST',
+		body: { code: inviteCode }
+	});
+	assert(
+		joined.payload?.membership?.workosUserId === member.id,
+		'The second member could not join with the invite.'
+	);
+	checks.memberJoinedWithInvite = true;
+
+	stage = 'an assistant that only knows names';
+	await useMcpKey(key.key, async (client) => {
+		const call = async (name, input = {}) => {
+			const result = await client.callTool({
+				name,
+				arguments: { householdId: created.householdId, ...input }
+			});
+			assert(!result.isError, `MCP tool ${name} failed.`);
+			return result.structuredContent;
+		};
+		const households = (await client.callTool({ name: 'list_user_households', arguments: {} }))
+			.structuredContent.households;
+		const members = households.find(({ id }) => id === created.householdId)?.members ?? [];
+		assert(
+			members.length === 2 &&
+				members.every(({ name }) => name) &&
+				members.some(({ userId }) => userId === member.id),
+			'An assistant does not see both members by name.'
+		);
+		assert(!JSON.stringify(households).includes('@'), 'An assistant sees an email address.');
+		const { foods } = await call('search_foods', { query: 'Zwiebel' });
+		assert(foods[0]?.foodId === 'onion', 'An assistant does not find a food by its German name.');
+		await call('set_food_preference', { foodId: 'onion', preference: 'dislike' });
+		await call('create_household_meal', {
+			customMeal: { title: 'Cooked by the second member' },
+			date: new Date(Date.now() + 86_400_000).toISOString().slice(0, 10),
+			plannedCookUserId: member.id
+		});
+		const { meals } = await call('list_household_plan');
+		assert(
+			meals.some(({ plannedCookUserId }) => plannedCookUserId === member.id),
+			'An assistant could not let the second member cook.'
+		);
+	});
+	checks.assistantKnowsMembersAndFoods = true;
+
+	stage = 'sync between devices and members';
+	const synced = await proveSync({
+		slotJson,
+		slotFetch,
+		phoneSession: { slotId, session },
+		laptopSession: { slotId: randomSlotId(), session: await signIn(created.user) },
+		memberSession,
+		userId: created.user.id,
+		householdId: created.householdId,
+		date: daysFromNow(2),
+		laterDate: daysFromNow(3),
+		onPicture: async (pictureId) => {
+			created.pictureIds = mergeFixtureIds(created.pictureIds, [pictureId]);
+			await updatePrivateFixtureLedger();
+		}
+	});
+	Object.assign(checks, synced.checks);
+
+	stage = 'assistants that sign in';
+	const browser = await chromium.launch();
+	try {
+		const assistants = await proveAssistants({
+			baseUrl: config.baseUrl,
+			browser,
+			person: { email, password, authenticator: created.user.authenticator },
+			nonce,
+			householdId: created.householdId,
+			mealTitle: 'Disposable assistant soup',
+			date: daysFromNow(4),
+			onConnectRequest: async (requestId) => {
+				created.connectRequestIds = mergeFixtureIds(created.connectRequestIds, [requestId]);
+				await updatePrivateFixtureLedger();
+			},
+			listConnections: async () => (await slotJson(slotId, session, 'mcp-keys')).keys,
+			disconnect: (keyId) =>
+				slotJson(slotId, session, 'mcp-keys', { method: 'DELETE', body: { keyId } })
+		});
+		Object.assign(checks, assistants.checks);
+	} finally {
+		await browser.close();
+	}
+	const afterAssistant = await pullHousehold(slotId, session, created.householdId, 100);
+	assert(
+		(await afterAssistant.json()).changes?.some(
+			({ aggregate }) => aggregate?.title === 'Disposable assistant soup'
+		),
+		'The meal of an assistant did not reach a synced device.'
+	);
+	checks.assistantMealReachedDevice = true;
+
 	stage = 'MCP key revocation';
 	await slotJson(slotId, session, 'mcp-keys', {
 		method: 'DELETE',
@@ -297,7 +440,7 @@ try {
 	await expectMcpDenied(key.key, 401);
 	checks.mcpRevocationAppliedNextRequest = true;
 
-	stage = 'plan lapse and resubscription';
+	stage = 'plan lapse';
 	const lapseKey = await createFullAccessKey(slotId, session, created.householdId, 'lapse');
 	await setBillingState(
 		created.householdId,
@@ -309,37 +452,57 @@ try {
 	assert(deniedSync.status === 403, 'Expired grace allowed paid sync.');
 	await expectMcpDenied(lapseKey.key, 403);
 	checks.lapseDeniedRemoteUse = true;
+
+	stage = 'plan granted from WorkOS';
+	const setGrant = (grant) =>
+		workos.organizations.updateOrganization({
+			organization: created.householdId,
+			metadata: { maal_grant: grant }
+		});
+	await setGrant('beta');
+	assert(
+		(await pullHousehold(slotId, session, created.householdId, 1)).ok,
+		'A plan granted from WorkOS did not enable sync.'
+	);
+	// Not a word that grants a plan.
+	await setGrant('none');
+	assert(
+		(await pullHousehold(slotId, session, created.householdId, 1)).status === 403,
+		'Sync went on after the plan granted from WorkOS was taken away.'
+	);
+	checks.workosGrantGaveAndEndedPlan = true;
+
+	stage = 'resubscription';
 	await setBillingState(created.householdId, 'active', null, null);
 	await useMcpKey(lapseKey.key, (client) => client.listTools());
 	assert((await pullHousehold(slotId, session, created.householdId, 1)).ok, 'Sync did not resume.');
 	checks.resubscriptionRestoredRemoteUse = true;
 
 	stage = 'deletion recovery and purge';
-	const expectedRefund = await computedProratedRefund(
-		await stripe.subscriptions.retrieve(paidSubscription.id, {
-			expand: ['latest_invoice', 'items.data.price']
-		})
-	);
-	assert(expectedRefund.amountMinor > 0, 'The paid subscription had no prorated cash refund.');
+	// The first payment was just now, so deleting the household still counts as withdrawing.
+	const paidMinor = (await stripe.invoices.retrieve(objectId(paidSubscription.latest_invoice)))
+		.amount_paid;
+	assert(paidMinor > 0, 'The paid subscription has no paid invoice.');
 	const deletion = await slotJson(slotId, session, 'billing/household-deletion', {
 		method: 'POST',
 		body: { householdId: created.householdId }
 	});
 	assert(deletion.state === 'recoverable', 'Deletion did not enter recovery.');
 	assert(
-		deletion.previewedAmountMinor === expectedRefund.amountMinor &&
-			deletion.refundedAmountMinor === expectedRefund.amountMinor,
-		'Deletion did not issue the computed prorated cash refund.'
+		deletion.refundedAmountMinor === paidMinor,
+		'Deletion within the time to withdraw did not pay everything back.'
 	);
-	assertSafeId(deletion.stripeRefundId, 'prorated refund');
-	created.refundIds.push(deletion.stripeRefundId);
+	const charges = await stripe.charges.list({ customer: created.customerIds[0], limit: 10 });
+	for (const charge of charges.data) {
+		const refunds = await stripe.refunds.list({ charge: charge.id, limit: 10 });
+		created.refundIds.push(...refunds.data.map(({ id }) => id));
+	}
 	await updatePrivateFixtureLedger();
-	const providerRefund = await stripe.refunds.retrieve(deletion.stripeRefundId);
 	assert(
-		providerRefund.amount === expectedRefund.amountMinor && providerRefund.status === 'succeeded',
-		'Stripe did not confirm the computed prorated cash refund.'
+		charges.data.reduce((sum, { amount_refunded }) => sum + amount_refunded, 0) === paidMinor,
+		'Stripe did not confirm that everything was paid back once.'
 	);
-	checks.computedProratedCashRefund = true;
+	checks.withdrawalPaidBackInFull = true;
 	await slotJson(slotId, session, 'billing/household-deletion', {
 		method: 'PATCH',
 		body: { householdId: created.householdId }
@@ -353,35 +516,46 @@ try {
 	await d1Execute(
 		`UPDATE household_deletion_requests SET recoverable_until = '2020-01-01T00:00:00.000Z' WHERE household_id = ${sql(created.householdId)}`
 	);
-	const purge = await platformJson('/api/billing/purge', {
-		method: 'POST',
-		headers: {
-			authorization: `Bearer ${process.env.BILLING_MAINTENANCE_SECRET}`,
-			// Without it, SvelteKit takes the request for a form from another site.
-			'content-type': 'application/json'
-		}
-	});
-	assert(purge.purged?.includes(created.householdId), 'The expired household was not purged.');
+	// One call deletes a limited number of rows, and says the household is still pending until it is done.
+	let purged = false;
+	for (let call = 0; call < 5 && !purged; call += 1) {
+		const purge = await platformJson('/api/billing/purge', {
+			method: 'POST',
+			headers: {
+				authorization: `Bearer ${process.env.BILLING_MAINTENANCE_SECRET}`,
+				// Without it, SvelteKit takes the request for a form from another site.
+				'content-type': 'application/json'
+			}
+		});
+		purged = purge.purged?.includes(created.householdId) === true;
+	}
+	assert(purged, 'The expired household was not purged.');
 	checks.retentionPurgeCompleted = true;
 } catch (cause) {
-	failed = cause instanceof Error ? cause.name : 'UnknownError';
+	// Only the proof's own messages are known to hold no provider data.
+	if (cause instanceof ProofFailure) failed = cause.message;
+	else failed = cause instanceof Error ? cause.name : 'UnknownError';
 	failedStage = stage;
 } finally {
 	await runCleanup();
 }
 
-if (failed) {
-	throw new Error(
-		`Staging runtime proof failed during ${failedStage}: ${failed}.` +
-			(cleanupFailures.length > 0
-				? ' Private fixture cleanup must be retried with pnpm proof:staging:cleanup.'
-				: '')
-	);
+if (failed || !cleanupComplete()) {
+	const unfinished = Object.entries(cleanup)
+		.filter(([, value]) => value !== true && value !== 0)
+		.map(([name]) => name);
+	const failures = [
+		...(failed ? [`${failedStage}: ${failed}`] : []),
+		...(cleanupComplete()
+			? []
+			: [
+					`Clean-up is incomplete (${unfinished.join(', ') || 'not yet stable'}).`,
+					'Keep the fixture ledger and run pnpm proof:staging:cleanup.'
+				])
+	];
+	process.stdout.write(`${JSON.stringify({ result: 'failed', failure: failures.join(' ') })}\n`);
+	process.exit(1);
 }
-assert(
-	Object.values(cleanup).every((value) => value === true || value === 0),
-	'Disposable fixture cleanup was incomplete.'
-);
 process.stdout.write(
 	`${JSON.stringify(
 		{
@@ -393,7 +567,8 @@ process.stdout.write(
 				workosUsersRemaining: 0,
 				workosOrganizationsRemaining: 0,
 				stripeCustomersRemaining: 0,
-				d1RowsRemaining: 0
+				d1RowsRemaining: 0,
+				r2PicturesRemaining: 0
 			},
 			secretsPrinted: false,
 			infrastructureIdsPrinted: false,
@@ -403,6 +578,38 @@ process.stdout.write(
 		2
 	)}\n`
 );
+
+async function createFixtureUser(address, firstName) {
+	const user = await workos.userManagement.createUser({
+		email: address,
+		password,
+		emailVerified: true,
+		firstName,
+		lastName: 'Maal staging proof',
+		metadata: { proof: 'staging-cutover', issue: '81', nonce }
+	});
+	created.userIds = mergeFixtureIds(created.userIds, [user.id]);
+	await updatePrivateFixtureLedger();
+	return { ...user, authenticator: await enrollProofAuthenticator(workos, user.id) };
+}
+
+async function signIn(user) {
+	const { sealedSession } = await user.authenticator.signIn({
+		email: user.email,
+		password,
+		cookiePassword: process.env.WORKOS_COOKIE_PASSWORD
+	});
+	assert(sealedSession, 'WorkOS did not return a sealed staging session.');
+	return sealedSession;
+}
+
+function randomSlotId() {
+	return randomBytes(16).toString('hex');
+}
+
+function daysFromNow(days) {
+	return new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+}
 
 async function createFullAccessKey(authSlotId, session, householdId, suffix) {
 	return createMcpKey(authSlotId, session, householdId, suffix, {
@@ -560,43 +767,8 @@ async function configuredMaalCatalog() {
 		expected.delete(price.lookup_key);
 	}
 	assert(expected.size === 0, 'Configured Maal price lookup keys are incomplete.');
-	return {
-		monthlyPriceId: page.data.find(({ lookup_key }) => lookup_key === 'maal_monthly_v1').id
-	};
-}
-
-async function computedProratedRefund(subscription) {
-	const item = subscription.items.data[0];
-	const invoiceId = objectId(subscription.latest_invoice);
-	assert(item && invoiceId, 'Paid subscription lacks a current item or invoice.');
-	const invoice = await stripe.invoices.retrieve(invoiceId);
-	const payments = await stripe.invoicePayments.list({
-		invoice: invoiceId,
-		status: 'paid',
-		limit: 10
-	});
-	const payment = payments.data.find(({ amount_paid }) => (amount_paid ?? 0) > 0);
-	assert(payment && invoice.amount_paid > 0, 'Paid invoice has no settled payment.');
-	let chargeId = objectId(payment.payment.charge ?? null);
-	if (!chargeId) {
-		const paymentIntentId = objectId(payment.payment.payment_intent);
-		assert(paymentIntentId, 'Paid invoice has no payment intent or charge.');
-		chargeId = objectId((await stripe.paymentIntents.retrieve(paymentIntentId)).latest_charge);
-	}
-	assert(chargeId, 'Paid invoice has no refundable charge.');
-	const charge = await stripe.charges.retrieve(chargeId);
-	const refundableMinor = Math.max(0, charge.amount - charge.amount_refunded);
-	const periodLength = Math.max(1, item.current_period_end - item.current_period_start);
-	const remaining = Math.max(0, item.current_period_end - Math.floor(Date.now() / 1_000));
-	return {
-		amountMinor: Math.max(
-			0,
-			Math.min(
-				Math.floor(invoice.amount_paid * Math.min(1, remaining / periodLength)),
-				refundableMinor
-			)
-		)
-	};
+	const priceId = (key) => page.data.find(({ lookup_key }) => lookup_key === key).id;
+	return { monthlyPriceId: priceId('maal_monthly_v1'), yearlyPriceId: priceId('maal_yearly_v1') };
 }
 
 function objectId(value) {
@@ -606,7 +778,7 @@ function objectId(value) {
 async function slotJson(authSlotId, sealedSession, route, options = {}) {
 	const response = await slotFetch(authSlotId, sealedSession, route, options);
 	const value = await response.json().catch(() => null);
-	if (!response.ok) throw new Error(`Staging slot route returned HTTP ${response.status}.`);
+	assert(response.ok, `Slot route ${route.split('?')[0]} returned HTTP ${response.status}.`);
 	return value;
 }
 
@@ -623,7 +795,7 @@ function slotFetch(authSlotId, sealedSession, route, options = {}) {
 async function platformJson(path, options = {}) {
 	const response = await platformFetch(path, options);
 	const value = await response.json().catch(() => null);
-	if (!response.ok) throw new Error(`Staging platform route returned HTTP ${response.status}.`);
+	assert(response.ok, `Platform route ${path} returned HTTP ${response.status}.`);
 	return value;
 }
 
@@ -642,161 +814,64 @@ function platformFetch(path, options = {}) {
 }
 
 async function d1Execute(command) {
+	const { code, stdout } = await runWrangler([
+		'd1',
+		'execute',
+		config.databaseName,
+		'--remote',
+		'--command',
+		command,
+		'--json'
+	]);
+	assert(code === 0, 'Remote D1 proof command failed.');
+	try {
+		return JSON.parse(stdout);
+	} catch {
+		throw new ProofFailure('Wrangler returned invalid JSON.');
+	}
+}
+
+/** Runs Wrangler against staging. What it prints stays here, because it can hold account details. */
+function runWrangler(args) {
 	return new Promise((resolvePromise, rejectPromise) => {
 		const child = spawn(
 			'pnpm',
-			[
-				'exec',
-				'wrangler',
-				'd1',
-				'execute',
-				config.databaseName,
-				'--remote',
-				'--config',
-				config.wranglerConfigPath,
-				'--env',
-				'staging',
-				'--command',
-				command,
-				'--json'
-			],
-			{ cwd: root, env: process.env, stdio: ['ignore', 'pipe', 'ignore'] }
+			['exec', 'wrangler', ...args, '--config', config.wranglerConfigPath, '--env', 'staging'],
+			{ cwd: root, env: process.env, stdio: ['ignore', 'pipe', 'pipe'] }
 		);
 		let stdout = '';
+		let stderr = '';
 		child.stdout.on('data', (chunk) => {
 			stdout += chunk.toString();
 			if (stdout.length > 1_000_000) child.kill();
 		});
-		child.once('error', rejectPromise);
-		child.once('exit', (code) => {
-			if (code !== 0) rejectPromise(new Error('Remote D1 proof command failed.'));
-			else {
-				try {
-					resolvePromise(JSON.parse(stdout));
-				} catch {
-					rejectPromise(new Error('Wrangler returned invalid JSON.'));
-				}
-			}
+		child.stderr.on('data', (chunk) => {
+			stderr = (stderr + chunk.toString()).slice(-10_000);
 		});
+		child.once('error', rejectPromise);
+		child.once('close', (code) => resolvePromise({ code, stdout, stderr }));
 	});
 }
 
 async function cleanupD1() {
-	const userCondition = (column) => inCondition(column, created.userIds);
-	const householdCondition = (column) => inCondition(column, created.householdIds);
-	const audienceCondition =
-		[
-			created.userIds.length
-				? `(audience_kind = 'user' AND ${userCondition('audience_id')})`
-				: null,
-			created.householdIds.length
-				? `(audience_kind = 'household' AND ${householdCondition('audience_id')})`
-				: null
-		]
-			.filter(Boolean)
-			.join(' OR ') || '0';
-	const eventCondition = inCondition('stripe_event_id', created.stripeEventIds);
-	const customerCondition = inCondition('stripe_customer_id', created.customerIds);
-	const subscriptionCondition = inCondition('stripe_subscription_id', created.subscriptionIds);
-	const scopedTables = [
-		['stripe_events', eventCondition],
-		['sync_mutation_receipts', audienceCondition],
-		['sync_tombstones', audienceCondition],
-		['sync_entity_versions', audienceCondition],
-		['sync_scope_state', audienceCondition],
-		[
-			'sync_changes',
-			`${audienceCondition}${created.userIds.length ? ` OR ${userCondition('actor_user_id')}` : ''}`
-		],
-		['sync_devices', userCondition('workos_user_id')],
-		[
-			'billing_trial_claims',
-			[
-				created.userIds.length ? userCondition('workos_user_id') : null,
-				created.householdIds.length ? householdCondition('household_id') : null,
-				customerCondition,
-				subscriptionCondition
-			]
-				.filter((condition) => condition && condition !== '0')
-				.join(' OR ') || '0'
-		],
-		[
-			'billing_audit_events',
-			[
-				created.userIds.length ? userCondition('actor_user_id') : null,
-				created.householdIds.length ? householdCondition('household_id') : null
-			]
-				.filter(Boolean)
-				.join(' OR ') || '0'
-		],
-		[
-			'billing_subscriptions',
-			[
-				created.householdIds.length ? householdCondition('household_id') : null,
-				customerCondition,
-				subscriptionCondition
-			]
-				.filter((condition) => condition && condition !== '0')
-				.join(' OR ') || '0'
-		],
-		['household_deletion_requests', householdCondition('household_id')],
-		['mcp_key_households', householdCondition('household_id')],
-		['mcp_keys', userCondition('owner_user_id')],
-		['meal_check_ins', userCondition('reporter_user_id')],
-		['meals', householdCondition('household_id')],
-		[
-			'recipes',
-			[
-				created.userIds.length ? userCondition('owner_user_id') : null,
-				created.householdIds.length ? householdCondition('saved_from_household_id') : null
-			]
-				.filter(Boolean)
-				.join(' OR ') || '0'
-		],
-		['household_appliances', householdCondition('household_id')],
-		[
-			'household_invites',
-			[
-				created.householdIds.length ? householdCondition('household_id') : null,
-				created.userIds.length ? userCondition('created_by_user_id') : null
-			]
-				.filter(Boolean)
-				.join(' OR ') || '0'
-		],
-		['household_membership_mutation_locks', householdCondition('household_id')],
-		[
-			'household_memberships',
-			[
-				created.householdIds.length ? householdCondition('household_id') : null,
-				created.userIds.length ? userCondition('workos_user_id') : null
-			]
-				.filter(Boolean)
-				.join(' OR ') || '0'
-		],
-		['household_food_display_overrides', householdCondition('household_id')],
-		['household_unit_display_overrides', householdCondition('household_id')],
-		['user_food_display_overrides', userCondition('workos_user_id')],
-		['user_food_preferences', userCondition('workos_user_id')],
-		['user_unit_display_overrides', userCondition('workos_user_id')],
-		['food_weights', userCondition('submitted_by_user_id')],
-		['food_aliases', userCondition('submitted_by_user_id')],
-		['unit_aliases', userCondition('submitted_by_user_id')],
-		['foods', userCondition('submitted_by_user_id')],
-		['units', userCondition('submitted_by_user_id')],
-		['households', householdCondition('household_id')],
-		['users', userCondition('workos_user_id')]
-	];
-
-	await d1Execute(
-		scopedTables.map(([table, condition]) => `DELETE FROM ${table} WHERE ${condition}`).join('; ')
-	);
-	// Scalar subqueries, not UNION ALL: remote D1 rejects a compound SELECT with this many terms.
-	const result = await d1Execute(
-		`SELECT ${scopedTables
-			.map(([table, condition]) => `(SELECT COUNT(*) FROM ${table} WHERE ${condition})`)
-			.join(' + ')} AS count`
-	);
+	const fixtures = { ...created, nonce };
+	await d1Execute(deleteFixtureRowsSql(fixtures));
+	const result = await d1Execute(countFixtureRowsSql(fixtures));
 	cleanup.d1RowsRemaining = result?.[0]?.results?.[0]?.count ?? null;
+}
+
+async function cleanupR2() {
+	let remaining = 0;
+	for (const pictureId of created.pictureIds) {
+		const path = `${STAGING_PICTURE_BUCKET}/pictures/${pictureId}`;
+		const deletion = await runWrangler(['r2', 'object', 'delete', path, '--remote']);
+		assert(deletion.code === 0, 'Remote R2 proof command failed.');
+		const read = await runWrangler(['r2', 'object', 'get', path, '--remote', '--pipe']);
+		// Any other failure, such as an expired login, says nothing about the file.
+		const isGone = read.code !== 0 && `${read.stdout}${read.stderr}`.includes('does not exist');
+		if (!isGone) remaining += 1;
+	}
+	cleanup.r2PicturesRemaining = remaining;
 }
 
 async function cleanupStripe() {
@@ -876,10 +951,7 @@ async function cleanupWorkOS() {
 			if (!(cause instanceof NotFoundException)) throw cause;
 		}
 	}
-	const remainingUsers = disposableWorkOSUsers(
-		await (await workos.userManagement.listUsers({ email })).autoPagination(),
-		fixtureMarker()
-	);
+	const remainingUsers = await listFixtureUsers();
 	const userFacts = await Promise.all(
 		created.userIds.map(async (userId) => {
 			try {
@@ -894,11 +966,17 @@ async function cleanupWorkOS() {
 	cleanup.workosUserDeleted = userFacts.every(Boolean) && remainingUsers.length === 0;
 }
 
-async function discoverWorkOSFixtures() {
-	const users = disposableWorkOSUsers(
-		await (await workos.userManagement.listUsers({ email })).autoPagination(),
-		fixtureMarker()
+async function listFixtureUsers() {
+	const found = await Promise.all(
+		[email, memberEmail].map(async (address) =>
+			(await workos.userManagement.listUsers({ email: address })).autoPagination()
+		)
 	);
+	return disposableWorkOSUsers(found.flat(), fixtureMarker());
+}
+
+async function discoverWorkOSFixtures() {
+	const users = await listFixtureUsers();
 	created.userIds = mergeFixtureIds(
 		created.userIds,
 		users.map(({ id }) => id)
@@ -1009,7 +1087,8 @@ async function cleanupObservation() {
 		workosUserDeleted: false,
 		workosOrganizationDeleted: false,
 		stripeObjectsDeleted: false,
-		d1RowsRemaining: null
+		d1RowsRemaining: null,
+		r2PicturesRemaining: null
 	});
 	const observationFailures = [];
 	await cleanupStripe().catch(() => observationFailures.push('stripe'));
@@ -1024,6 +1103,7 @@ async function cleanupObservation() {
 	if (providerDeliveriesComplete) {
 		await cleanupD1().catch(() => observationFailures.push('d1'));
 	}
+	await cleanupR2().catch(() => observationFailures.push('r2'));
 	return {
 		complete: fixtureCleanupComplete(cleanup, observationFailures),
 		fingerprint: JSON.stringify({
@@ -1032,6 +1112,8 @@ async function cleanupObservation() {
 			customerIds: created.customerIds,
 			subscriptionIds: created.subscriptionIds,
 			refundIds: created.refundIds,
+			connectRequestIds: created.connectRequestIds,
+			pictureIds: created.pictureIds,
 			stripeEventIds: created.stripeEventIds,
 			stripeEventDeliveries: created.stripeEventDeliveries,
 			cleanup
@@ -1048,14 +1130,11 @@ function sql(value) {
 	return `'${String(value).replaceAll("'", "''")}'`;
 }
 
-function inCondition(column, values) {
-	return values.length ? `${column} IN (${values.map(sql).join(', ')})` : '0';
-}
-
 function fixtureMarker() {
 	return {
 		nonce,
 		email,
+		memberEmail,
 		organizationName,
 		householdIdempotencyMarker,
 		userIds: created.userIds,
@@ -1066,10 +1145,6 @@ function fixtureMarker() {
 
 function assertSafeId(value, label) {
 	assert(typeof value === 'string' && /^[A-Za-z0-9_-]{3,200}$/.test(value), `${label} is invalid.`);
-}
-
-function assert(condition, message) {
-	if (!condition) throw new Error(message);
 }
 
 async function createPrivateFixtureLedger() {
@@ -1089,11 +1164,12 @@ function updatePrivateFixtureLedger() {
 
 function privateFixtureLedger() {
 	return {
-		schemaVersion: 4,
+		schemaVersion: 5,
 		environment: 'staging',
 		startedAtSeconds: created.startedAtSeconds,
 		nonce,
 		email,
+		memberEmail,
 		organizationName,
 		householdIdempotencyMarker,
 		userId: created.user?.id ?? null,
@@ -1104,14 +1180,16 @@ function privateFixtureLedger() {
 		stripeEventDeliveries: created.stripeEventDeliveries,
 		customerIds: created.customerIds,
 		subscriptionIds: created.subscriptionIds,
-		refundIds: created.refundIds
+		refundIds: created.refundIds,
+		connectRequestIds: created.connectRequestIds,
+		pictureIds: created.pictureIds
 	};
 }
 
 async function loadPrivateFixtureLedger() {
 	const value = JSON.parse(await readFile(config.fixturePath, 'utf8'));
 	assert(
-		[1, 2, 3, 4].includes(value?.schemaVersion) && value.environment === 'staging',
+		[1, 2, 3, 4, 5].includes(value?.schemaVersion) && value.environment === 'staging',
 		'Fixture ledger is invalid.'
 	);
 	assert(
@@ -1120,6 +1198,7 @@ async function loadPrivateFixtureLedger() {
 	);
 	nonce = value.nonce;
 	email = value.email;
+	memberEmail = value.memberEmail ?? `maal-cutover-member+${nonce}@example.test`;
 	organizationName = value.organizationName ?? `Disposable Maal proof ${nonce}`;
 	householdIdempotencyMarker = value.householdIdempotencyMarker ?? `staging-proof-${nonce}`;
 	created.userIds = mergeFixtureIds(value.userIds, value.userId ? [value.userId] : []);
@@ -1139,6 +1218,8 @@ async function loadPrivateFixtureLedger() {
 	created.customerIds = Array.isArray(value.customerIds) ? value.customerIds : [];
 	created.subscriptionIds = Array.isArray(value.subscriptionIds) ? value.subscriptionIds : [];
 	created.refundIds = Array.isArray(value.refundIds) ? value.refundIds : [];
+	created.connectRequestIds = Array.isArray(value.connectRequestIds) ? value.connectRequestIds : [];
+	created.pictureIds = Array.isArray(value.pictureIds) ? value.pictureIds : [];
 	for (const id of [
 		...created.userIds,
 		...created.householdIds,
@@ -1146,7 +1227,9 @@ async function loadPrivateFixtureLedger() {
 		...created.stripeEventDeliveries.map(({ id }) => id),
 		...created.customerIds,
 		...created.subscriptionIds,
-		...created.refundIds
+		...created.refundIds,
+		...created.connectRequestIds,
+		...created.pictureIds
 	].filter(Boolean)) {
 		assertSafeId(id, 'private fixture identifier');
 	}

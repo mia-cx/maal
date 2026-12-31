@@ -45,6 +45,11 @@ You are responsible for recipes, notes, meal plans, invite links, MCP keys, and 
 
 Maal may change, pause, or discontinue features. We try to keep the service reliable, but we do not guarantee uninterrupted availability or that every recipe/import/export will work for every source or use case.
 
-## Contact
+## Who we are, and how to reach us
 
-Questions about these terms can be sent to [support@maal.is](mailto:support@maal.is).
+Maal is a trade name of mia.cx, a sole proprietorship (eenmanszaak) in the Netherlands. When you pay for a plan, you buy it from mia.cx.
+
+- **Address:** Carel Beukerhof 22I, 6866 DJ Heelsum, the Netherlands
+- **Chamber of Commerce (KvK) number:** 83419233
+- **VAT number:** NL003816158B23
+- **Email:** [support@maal.is](mailto:support@maal.is), also for questions about these terms

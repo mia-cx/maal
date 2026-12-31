@@ -145,8 +145,11 @@ In the WorkOS **staging** environment:
    register per-slot callbacks.
 4. Confirm the `admin`, `member`, and `child` organization roles exist. The staging proof creator uses `admin`,
    which must have all ten Maal permissions: `households`, `recipes`, `meals`, `check_ins`, and `food_profile`,
-   each with `read` and `write`. Verify the intended member/child mapping against the product role policy.
+   each with `read` and `write`. The proof's second person uses `member`, which must have `recipes` and `meals`,
+   each with `read` and `write`. Verify the rest of the member/child mapping against the product role policy.
 5. Confirm hosted AuthKit password login is enabled. Passkeys are not a v1 gate.
+6. Confirm multi-factor authentication is required. The proof gives each disposable person an authenticator, and
+   fails when a password alone signs them in.
 
 To give someone the Maal plan without a subscription, add metadata in the WorkOS dashboard, on the
 organization (every member of that household) or on the user (that person only):
@@ -350,7 +353,25 @@ pnpm proof:staging live
 ```
 
 The live command asserts the exact stable callback before creating fixtures and fails closed while attempting
-provider cleanup. Do not waive or hand-edit the result.
+provider cleanup. Do not waive or hand-edit the result. When a check fails, the command names the step and the
+check. Errors from WorkOS, Stripe, and Cloudflare show only their type.
+
+The runtime step creates two people in one household and deletes both again. It needs, besides the settings
+above:
+
+- a Wrangler login, or a `CLOUDFLARE_API_TOKEN`, that may change D1 and R2. The proof uploads one picture, and
+  clean-up deletes its file;
+- Chromium, for the sign-in of the assistants;
+- the public descriptions of Claude on `claude.ai`, which the Worker reads.
+
+It connects two assistants that sign in, on the official MCP client. One registers itself, as ChatGPT can, gets
+read-only access, is refused a write, and disconnects itself. The other uses Claude Code's own description,
+gets full access, writes a meal, renews its access, and is disconnected in Settings. For the Claude apps it only
+checks that the Worker accepts their description, because they return to `claude.ai`. This takes 4 of the 20
+connection requests a minute that one network gets.
+
+The purge step calls the same maintenance route as the nightly job. It also purges any other household on
+staging whose 30 days are over, as the next night would.
 
 The free-use step tags its requests with a fresh run label, then queries the Workers Observability telemetry
 API ([Run a query](https://developers.cloudflare.com/api/resources/workers/subresources/observability/subresources/telemetry/methods/query/))
@@ -372,9 +393,15 @@ The gates prove:
 - direct WorkOS, hosted AuthKit, and deployed retained-slot behavior using existing auth proofs;
 - one Product/three Prices, trial, cash refund, WorkOS organization metadata, and provider cleanup using the
   existing billing-service proof;
-- deployed duplicate/out-of-order webhooks, 30-day grace, paid sync/D1 convergence, lapse denial, resubscribe
-  recovery, read-only MCP denial, stateless MCP discovery/write, key revocation on the next request, household
-  deletion/recovery, retention purge, and zero-remnant cleanup;
+- switching plans in a trial and after it, cancelling and undoing that, and a withdrawal that pays everything back;
+- deployed duplicate/out-of-order webhooks, the trial of a new household, paid sync/D1 convergence, lapse
+  denial, a plan granted from WorkOS and its end, resubscribe recovery, read-only MCP denial, stateless MCP
+  discovery/write, key revocation on the next request, household deletion/recovery, retention purge, and
+  zero-remnant cleanup;
+- sync between two devices of one person and between two members of a household: a change each way, two edits at
+  once, a deletion, and a picture that a member sees only once the household plans its recipe;
+- assistants that sign in: discovery, both ways to identify a client, sign-in, consent, tokens, a read and a
+  write, a refused write, renewal, and an end from either side;
 - a local-only recipe created offline and reopened online while every same-origin API/MCP call is checked
   against an explicit auth/billing/admin allowlist, and Workers Logs shows no D1 open on any auth or content
   route for that run;
@@ -388,15 +415,15 @@ sessions and makes each HTTP request self-contained. See the
 
 Successful proof output must report all booleans true and all remnant counts zero. Confirm separately:
 
-- the disposable WorkOS user and organization no longer resolve;
+- the disposable WorkOS users and organization no longer resolve;
 - the disposable Stripe customer is deleted, its subscriptions are canceled, Checkout sessions are expired,
   disposable catalog objects are inactive/detached, and the immutable successful test refund remains only as
   the provider's financial audit artifact;
-- D1 has no proof user, trial claim, household, billing/audit/deletion row, asynchronous or forged Stripe event,
-  MCP key, sync change/scope/version/tombstone/receipt/device row, or domain aggregate tied to the private
-  fixture IDs.
+- D1 has no row tied to the private fixture IDs, in any table;
+- R2 has no file of a proof picture.
 
-The harness performs and verifies those checks. If it reports an interrupted cleanup, keep the private ledger
+The harness performs and verifies those checks. `scripts/lib/staging-fixture-rows.mjs` lists the rows it deletes,
+each by an ID or name the run made. A test fails when a new table is missing there. If it reports an interrupted cleanup, keep the private ledger
 and rerun:
 
 ```sh
