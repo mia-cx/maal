@@ -21,7 +21,8 @@ const expectedMigrations = [
 	'0009_catalog_ids_without_keys.sql',
 	'0010_public_prices.sql',
 	'0011_mcp_client_owner.sql',
-	'0012_plan_switch_and_withdrawal.sql'
+	'0012_plan_switch_and_withdrawal.sql',
+	'0013_one_payment_page.sql'
 ];
 
 const run = (persistenceDirectory, args, expectedSuccess = true) => {

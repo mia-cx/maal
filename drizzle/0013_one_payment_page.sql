@@ -1,0 +1,1 @@
+ALTER TABLE `households` ADD `checkout_session_id` text;

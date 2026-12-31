@@ -13,6 +13,7 @@ import {
 	purgeExpiredHouseholds,
 	reconcilePendingPayerCleanups,
 	reconcileStaleTrialClaims,
+	settlePendingDoublePayments,
 	settlePendingWithdrawals
 } from '$lib/server/billing/index.js';
 import { purgeEndedMcpSignIns } from '$lib/server/mcp/oauth/tokens.js';
@@ -43,6 +44,8 @@ export interface ScheduledMaintenanceResult {
 	readonly trialRollbacksPending: number;
 	readonly withdrawalsSettled: number;
 	readonly withdrawalsPending: number;
+	readonly doublePaymentsSettled: number;
+	readonly doublePaymentsPending: number;
 	readonly payerCleanupsCompleted: number;
 	readonly payerCleanupsPending: number;
 	readonly picturesDeleted: number;
@@ -107,6 +110,11 @@ export const runScheduledMaintenance = async (
 		stripe,
 		now: serverNow
 	});
+	const doublePaymentResult = await settlePendingDoublePayments({
+		repository: new BillingRepository(database),
+		stripe,
+		now: serverNow
+	});
 	// Before the households, because an account hands those it leaves empty to the household purge.
 	const accountResult = await purgeDeletedAccounts({
 		database,
@@ -153,6 +161,8 @@ export const runScheduledMaintenance = async (
 		trialRollbacksPending: trialResult.pending,
 		withdrawalsSettled: withdrawalResult.settled,
 		withdrawalsPending: withdrawalResult.pending,
+		doublePaymentsSettled: doublePaymentResult.settled,
+		doublePaymentsPending: doublePaymentResult.pending,
 		payerCleanupsCompleted: payerCleanupResult.completed,
 		payerCleanupsPending: payerCleanupResult.pending,
 		picturesDeleted

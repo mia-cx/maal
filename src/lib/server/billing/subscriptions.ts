@@ -170,6 +170,13 @@ export const loadBillingProjection = async (input: {
 	const alreadySubscribed =
 		capability.state !== 'disabled' || householdHasOpenSubscription(subscription, deletion);
 	const newPlanRefused = !alreadySubscribed && (await input.repository.refusesNewPlan(input));
+	const paidBack =
+		subscription &&
+		(await input.repository.paidBackForPlan({
+			householdId: input.householdId,
+			workosUserId: input.workosUserId,
+			planSubscriptionId: subscription.stripeSubscriptionId
+		}));
 	return {
 		schemaVersion: 1,
 		capability,
@@ -182,6 +189,7 @@ export const loadBillingProjection = async (input: {
 				? null
 				: availability,
 		...(newPlanRefused ? { newPlanRefused } : {}),
+		...(paidBack ? { paidBack } : {}),
 		refreshedAt: input.now as `${string}Z`
 	};
 };

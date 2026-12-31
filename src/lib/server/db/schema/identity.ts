@@ -24,6 +24,8 @@ export const households = sqliteTable(
 		createdByUserId: text('created_by_user_id').references(() => users.workosUserId, {
 			onDelete: 'set null'
 		}),
+		/** Stripe's newest payment page for this household, the only one that can still be paid. */
+		checkoutSessionId: text('checkout_session_id'),
 		...mutableColumns()
 	},
 	(table) => [

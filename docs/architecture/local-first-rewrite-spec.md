@@ -648,6 +648,7 @@ It remains because WorkOS membership mutations and D1 invite-use compensation mu
   recoverable-until timestamps. The row exists only while the account is being deleted (§4.3).
 - `billing_audit_events`: immutable idempotency/legal facts only; never recipe or meal content. A withdrawal is
   one row when it is submitted, one when it is settled, and one when a payment that was on its way went back.
+  A double payment is one row when it is found, one when its plan ended, and one with what went back.
 
 The billing owner changes the plan on the plan page, and the Worker stores Stripe's answer in D1 at once:
 
@@ -662,7 +663,7 @@ The billing owner changes the plan on the plan page, and the Worker stores Strip
   first payment there is no end. Withdrawing ends the plan and refunds in full every payment for that
   subscription since the period started, never one for another subscription of the same customer.
   The statement is stored first, the nightly maintenance finishes what stopped halfway, and a payment that
-  lands later is refunded too. There is no other refund.
+  lands later is refunded too. The only other refund is for a double payment, below.
 - **After two refunds:** checkout and trials refuse a new plan with `refunded_twice`, for the person in any
   household and for the household whoever pays. Withdrawals that paid money back count from when they are
   submitted, also those from deleting a household, and also for someone who paid and then handed the plan
@@ -671,6 +672,34 @@ The billing owner changes the plan on the plan page, and the Worker stores Strip
   checkout page from before the second refund can still be paid, which gives a normal plan. Support forgives
   refunds up to a day with `maal_refunds_forgiven` on the WorkOS user. The Worker reads it live, like a plan
   grant.
+
+A household is paid for once:
+
+- **One payment page:** `households.checkout_session_id` names Stripe's newest payment page (a Checkout
+  Session) for the household. The same person with the same price gets that page again while it is open.
+  Anyone else, or another price, ends it first (`checkout.sessions.expire`) and gets a new one. The Worker
+  gives out an address only after D1 names its page, with a compare-and-swap on the page from before. So of
+  two requests at the same moment, one page stays. If someone already paid on the page, checkout refuses with
+  `already_subscribed`, also before the webhook. Starting a trial and deleting the household end the page too.
+  Stripe ends a page by itself [after 24 hours](https://docs.stripe.com/api/checkout/sessions/create), and only
+  [an open one can be ended](https://docs.stripe.com/api/checkout/sessions/expire), which also
+  [ends the subscription of a payment that isn't finished](https://docs.stripe.com/billing/subscriptions/overview).
+  Stripe doesn't say what happens to a payment that is being made at that moment, hence the next rule.
+- **One customer per person:** Stripe's page shows the email and card of its customer, so another person never
+  gets the customer of whoever paid before.
+- **Double payment:** when an event names a subscription that runs, while the household's plan in D1 is another
+  one that also runs in Stripe, the new one ends at once and everything paid for it goes back. The plan in D1
+  stays as it is. The decision is stored first (`double-payment:<subscription>` in `billing_audit_events`) and
+  is final. Every later event about that subscription ends and refunds it again, which changes nothing the
+  second time, and the nightly maintenance finishes what stopped halfway. It isn't a withdrawal and never
+  counts towards the two refunds.
+- **Not a double payment:** a switch, a trial that is paid, and a transfer keep the same subscription. A plan
+  that Stripe ended gives way to a new one, also when D1 hasn't heard of that end. So does one that is
+  `incomplete`, which is a first payment that nobody finished. Stripe is asked each time, never only D1.
+- **What the payer sees:** the status answer has `paidBack` for the person whose payment goes back, while the
+  household still has the plan it had then. Coming back from Stripe, they stay on the plan page and read it.
+
+This needs no Stripe events besides the ones in `docs/operations/staging-cutover.md`.
 
 One Stripe Product is named `Maal`; weekly, monthly, and yearly Prices all grant the same plan. Direct Stripe
 webhooks and the D1 projection are canonical. A WorkOS entitlement named `maal` may mirror this state if the

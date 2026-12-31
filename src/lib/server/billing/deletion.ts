@@ -2,6 +2,8 @@ import type Stripe from 'stripe';
 
 import type { WithdrawalReceipt } from '$lib/domain/billing/contracts.js';
 
+import { endCheckoutPage } from './checkout-page.js';
+import { settleDoublePayment } from './double-payment.js';
 import { BillingConflictError } from './errors.js';
 import { endSubscriptionNow } from './plan-changes.js';
 import {
@@ -36,11 +38,15 @@ const endHouseholdPlans = async (input: {
 		billing.stripeSubscriptionId,
 		...open.map(({ id }) => id)
 	])) {
-		const part = await endPlanForDeletion({
-			...rest,
-			subscriptionId,
-			householdId: billing.householdId
-		});
+		// A second payment that was already found isn't a withdrawal, also when this finishes it.
+		const payment = await rest.repository.doublePayment(subscriptionId);
+		const part = payment
+			? await settleDoublePayment({ ...rest, payment })
+			: await endPlanForDeletion({
+					...rest,
+					subscriptionId,
+					householdId: billing.householdId
+				});
 		amountMinor += part?.amountMinor ?? 0;
 		currency ??= part?.currency ?? null;
 	}
@@ -71,10 +77,14 @@ export const deleteHousehold = async (input: {
 	if (billing?.subscriberUserId && billing.subscriberUserId !== requesterUserId) {
 		throw new BillingConflictError('billing_owner_required');
 	}
-	// A checkout can have completed while its webhook is on its way, so Stripe knows every plan of
-	// this customer. One that someone else pays for is theirs to end.
-	const openPlans = async () =>
-		billing ? await openStripeSubscriptions(stripe, billing.stripeCustomerId) : [];
+	// A checkout can have completed while its webhook is on its way, so Stripe knows every plan of this
+	// customer, and the plan bought on the last payment page. One that someone else pays for is theirs
+	// to end. Nobody can pay on that page after this.
+	const openPlans = async () => {
+		const bought = await endCheckoutPage({ stripe, repository, householdId });
+		const known = billing ? await openStripeSubscriptions(stripe, billing.stripeCustomerId) : [];
+		return bought ? [bought, ...known] : known;
+	};
 	if (
 		(await openPlans()).some(
 			({ metadata }) => metadata.workosUserId && metadata.workosUserId !== requesterUserId

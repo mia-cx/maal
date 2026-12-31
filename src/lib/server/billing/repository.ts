@@ -45,6 +45,18 @@ export interface Withdrawal {
 	readonly refundFrom: number | null;
 }
 
+/** A payment for a household that already had a plan, kept as a `billing_audit_events` row. */
+export interface DoublePayment {
+	readonly subscriptionId: string;
+	readonly householdId: string;
+	/** The plan the household had, and keeps. */
+	readonly planSubscriptionId: string;
+	readonly foundAt: string;
+}
+
+const DOUBLE_PAYMENT_PREFIX = 'double-payment:';
+const DOUBLE_PAYMENT_SETTLED_PREFIX = 'double-payment-settled:';
+const DOUBLE_PAYMENT_REFUND_PREFIX = 'double-payment-refund:';
 const WITHDRAWAL_PREFIX = 'withdrawal:';
 const WITHDRAWAL_SETTLED_PREFIX = 'withdrawal-settled:';
 const WITHDRAWAL_LATE_REFUND_PREFIX = 'withdrawal-late-refund:';
@@ -74,6 +86,14 @@ const withdrawalFrom = (row: AuditRow): Withdrawal => ({
 	householdId: row.householdId!,
 	submittedAt: row.occurredAt,
 	refundFrom: (JSON.parse(row.safeDetails) as Pick<Withdrawal, 'refundFrom'>).refundFrom
+});
+
+const doublePaymentFrom = (row: AuditRow): DoublePayment => ({
+	subscriptionId: row.idempotencyKey.slice(DOUBLE_PAYMENT_PREFIX.length),
+	householdId: row.householdId!,
+	planSubscriptionId: (JSON.parse(row.safeDetails) as Pick<DoublePayment, 'planSubscriptionId'>)
+		.planSubscriptionId,
+	foundAt: row.occurredAt
 });
 
 /** The code of a request that the nightly purge has taken up. */
@@ -595,6 +615,113 @@ export class BillingRepository {
 		]);
 	}
 
+	/** Stripe's newest payment page for the household, whatever became of it. */
+	async checkoutPage(householdId: string): Promise<string | null> {
+		return (
+			(
+				await getDb(this.database)
+					.select({ id: households.checkoutSessionId })
+					.from(households)
+					.where(eq(households.householdId, householdId))
+					.limit(1)
+			)[0]?.id ?? null
+		);
+	}
+
+	/** Makes `next` the household's payment page, unless another request replaced `current` first. */
+	async replaceCheckoutPage(
+		householdId: string,
+		current: string | null,
+		next: string
+	): Promise<boolean> {
+		const result = await this.database
+			.prepare(
+				'UPDATE households SET checkout_session_id = ?1 WHERE household_id = ?2 AND checkout_session_id IS ?3'
+			)
+			.bind(next, householdId, current)
+			.run();
+		return result.meta.changes > 0;
+	}
+
+	/** Keeps the first decision when two events arrive together, and returns the one that counts. */
+	async recordDoublePayment(
+		payment: DoublePayment,
+		payerUserId: string | null
+	): Promise<DoublePayment> {
+		await this.audit({
+			idempotencyKey: `${DOUBLE_PAYMENT_PREFIX}${payment.subscriptionId}`,
+			householdId: payment.householdId,
+			actorUserId: payerUserId,
+			eventType: 'double_payment_found',
+			occurredAt: payment.foundAt,
+			safeDetails: { planSubscriptionId: payment.planSubscriptionId }
+		});
+		return (await this.doublePayment(payment.subscriptionId))!;
+	}
+
+	async doublePayment(subscriptionId: string): Promise<DoublePayment | null> {
+		const row = await this.auditRow(`${DOUBLE_PAYMENT_PREFIX}${subscriptionId}`);
+		return row && doublePaymentFrom(row);
+	}
+
+	async pendingDoublePayments(limit = 10): Promise<readonly DoublePayment[]> {
+		const rows = await this.unfinishedAudits(
+			'double_payment_found',
+			DOUBLE_PAYMENT_PREFIX,
+			DOUBLE_PAYMENT_SETTLED_PREFIX,
+			limit
+		);
+		return rows.map(doublePaymentFrom);
+	}
+
+	/** Records that the second plan ended, and what went back, which can be known later. */
+	async finishDoublePayment(input: {
+		payment: DoublePayment;
+		refund: { readonly amountMinor: number; readonly currency: string } | null;
+		settledAt: string;
+	}): Promise<void> {
+		const { subscriptionId, householdId } = input.payment;
+		const row = { householdId, actorUserId: null, occurredAt: input.settledAt };
+		await this.database.batch([
+			this.auditStatement({
+				...row,
+				idempotencyKey: `${DOUBLE_PAYMENT_SETTLED_PREFIX}${subscriptionId}`,
+				eventType: 'double_payment_settled'
+			}),
+			...(input.refund
+				? [
+						this.auditStatement({
+							...row,
+							idempotencyKey: `${DOUBLE_PAYMENT_REFUND_PREFIX}${subscriptionId}`,
+							eventType: 'double_payment_refunded',
+							safeDetails: { ...input.refund }
+						})
+					]
+				: [])
+		]);
+	}
+
+	/** What this person got back because the household already had the plan it has now. */
+	async paidBackForPlan(input: {
+		householdId: string;
+		workosUserId: string;
+		planSubscriptionId: string;
+	}): Promise<{ amountMinor: number; currency: string } | null> {
+		const row = await this.database
+			.prepare(
+				`SELECT refund.safe_details AS details FROM billing_audit_events found
+				 JOIN billing_audit_events refund ON refund.idempotency_key =
+					'${DOUBLE_PAYMENT_REFUND_PREFIX}' || substr(found.idempotency_key, ${DOUBLE_PAYMENT_PREFIX.length + 1})
+				 WHERE found.household_id = ?1 AND found.event_type = 'double_payment_found'
+				 AND found.actor_user_id = ?2
+				 AND json_extract(found.safe_details, '$.planSubscriptionId') = ?3
+				 ORDER BY found.occurred_at DESC LIMIT 1`
+			)
+			.bind(input.householdId, input.workosUserId, input.planSubscriptionId)
+			.first<{ details: string }>();
+		return row && JSON.parse(row.details);
+	}
+
 	/**
 	 * Applies one Stripe event. Pass `paidAt` (the paid event's Stripe creation time) for a
 	 * successful invoice payment: it resets grace even when a newer event was projected first.
@@ -1063,7 +1190,11 @@ export class BillingRepository {
 				WHERE (billing_subscriptions.stripe_subscription_id = excluded.stripe_subscription_id
 					OR billing_subscriptions.status IN ('canceled', 'incomplete_expired')
 					OR billing_subscriptions.stripe_subscription_id = ?)
+				-- The times only put the events of one subscription in order. A plan that runs replaces one
+				-- that ended, also when it was paid just before that end and Stripe says so later.
 				AND (billing_subscriptions.last_stripe_event_created_at IS NULL
+					OR (excluded.stripe_subscription_id <> billing_subscriptions.stripe_subscription_id
+						AND excluded.status NOT IN ('canceled', 'incomplete_expired', 'incomplete'))
 					OR excluded.last_stripe_event_created_at > billing_subscriptions.last_stripe_event_created_at
 					OR (excluded.last_stripe_event_created_at = billing_subscriptions.last_stripe_event_created_at
 						AND excluded.updated_at > billing_subscriptions.updated_at)

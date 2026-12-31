@@ -2,7 +2,7 @@ import type { MaalDatabase } from '$lib/client/local/database.js';
 import { activeHouseholdKey, readActiveProfile } from '$lib/client/local/profiles.js';
 import { readPlanGrants } from '$lib/client/plan-grants.js';
 import { billingCapabilityIsEnabledAt, householdHasPlan } from '$lib/domain/billing/capability.js';
-import type { BillingCapability, BillingPrice } from '$lib/domain/billing/contracts.js';
+import type { BillingCapability, BillingPrice, Refund } from '$lib/domain/billing/contracts.js';
 import type { PlanGrant } from '$lib/domain/billing/grants.js';
 import { hasCachedPermission } from '$lib/domain/household/permissions.js';
 
@@ -15,6 +15,8 @@ export interface HouseholdPlan {
 	readonly trialAvailable: boolean;
 	/** They or this household got their money back twice, so only support can let a new plan start. */
 	readonly newPlanRefused: boolean;
+	/** What they paid while the household already had this plan. It is on its way back to them. */
+	readonly paidBack: Refund | null;
 	/** The household as a whole has a plan, so nobody is offered one. */
 	readonly hasPlan: boolean;
 	/** This person can use what needs a plan now, also through a grant of their own. */
@@ -32,6 +34,7 @@ interface StoredPlans {
 	readonly prices?: readonly BillingPrice[];
 	readonly trialAvailable?: boolean;
 	readonly newPlanRefused?: boolean;
+	readonly paidBack?: Refund | null;
 }
 
 /** Everyone else who manages the household. The name is `null` when this device doesn't know it. */
@@ -77,7 +80,8 @@ export const readHouseholdPlan = async (
 	const {
 		prices = [],
 		trialAvailable = false,
-		newPlanRefused = false
+		newPlanRefused = false,
+		paidBack = null
 	} = (meta?.value ?? {}) as StoredPlans;
 	const planGrant = grants[householdId];
 	const hasPlan = householdHasPlan(capability, planGrant);
@@ -90,6 +94,7 @@ export const readHouseholdPlan = async (
 		prices,
 		trialAvailable,
 		newPlanRefused,
+		paidBack,
 		hasPlan,
 		coversMember:
 			planGrant !== undefined ||

@@ -12,6 +12,7 @@ import {
 	processStripeWebhook,
 	recoverDeletedHousehold,
 	setPlanCancellation,
+	settlePendingDoublePayments,
 	settlePendingWithdrawals,
 	startMaalTrial,
 	switchPlan,
@@ -47,6 +48,18 @@ interface Phase {
 	items: { price: string }[];
 	billing_cycle_anchor?: string;
 	proration_behavior?: string;
+}
+
+/** Stripe's payment page. */
+interface Page {
+	id: string;
+	key: string;
+	status: 'open' | 'complete' | 'expired';
+	subscription: string | null;
+	customer: string;
+	price: string;
+	success_url: string;
+	metadata: Record<string, string>;
 }
 
 let miniflare: Miniflare;
@@ -109,6 +122,7 @@ const openHousehold = async (
 	const subscriptions = new Map([[id, subscription]]);
 	const invoices: { id: string; of: string; price: string; paidAt: number; amount: number }[] = [];
 	const refunded: string[] = [];
+	const pages: Page[] = [];
 	const failing = new Set<string>();
 	const step = async (name: string) => {
 		await new Promise((resolve) => setImmediate(resolve));
@@ -121,14 +135,64 @@ const openHousehold = async (
 		},
 		customers: {
 			retrieve: async (key: string) => ({ id: key }),
-			create: async () => ({ id: customer }),
+			create: async (_: unknown, { idempotencyKey }: Stripe.RequestOptions) => ({
+				id: `cus:${idempotencyKey}`
+			}),
 			update: async () => {},
 			listPaymentMethods: async () => ({ data: [] })
 		},
-		checkout: { sessions: { create: async () => ({ url: 'https://checkout.test' }) } },
+		checkout: {
+			sessions: {
+				create: async (
+					request: Stripe.Checkout.SessionCreateParams,
+					{ idempotencyKey }: Stripe.RequestOptions
+				) => {
+					await step('page');
+					// As in Stripe, the same key brings the same answer, whatever became of the page.
+					const known = pages.find(({ key }) => key === idempotencyKey);
+					if (known) return { ...known, status: 'open', url: `https://checkout.test/${known.id}` };
+					const page: Page = {
+						id: `cs_${suffix}_${pages.length + 1}`,
+						key: idempotencyKey!,
+						status: 'open',
+						subscription: null,
+						customer: request.customer!,
+						price: request.line_items![0]!.price!,
+						success_url: request.success_url!,
+						metadata: request.metadata as Record<string, string>
+					};
+					pages.push(page);
+					return { ...page, url: `https://checkout.test/${page.id}` };
+				},
+				retrieve: async (key: string) => {
+					const page = pages.find((candidate) => candidate.id === key)!;
+					return { ...page, url: page.status === 'open' ? `https://checkout.test/${key}` : null };
+				},
+				expire: async (key: string) => {
+					await step('expire');
+					const page = pages.find((candidate) => candidate.id === key)!;
+					if (page.status !== 'open') throw new Error('Only open sessions can be expired.');
+					page.status = 'expired';
+					// Stripe ends the subscription of a payment that was started and never made.
+					const started = subscriptions.get(page.subscription ?? '');
+					if (started) started.status = 'incomplete_expired';
+					return { ...page, url: null };
+				}
+			}
+		},
 		subscriptions: {
 			retrieve: async (key: string) => structuredClone(subscriptions.get(key)),
-			list: async () => ({ data: structuredClone([...subscriptions.values()]) }),
+			list: async (asked: Stripe.SubscriptionListParams) => ({
+				data: structuredClone(
+					[...subscriptions.values()].filter((row) => row.customer === asked.customer)
+				)
+			}),
+			create: async (request: Stripe.SubscriptionCreateParams) => {
+				const { workosUserId } = request.metadata as Record<string, string>;
+				const trial = subscribe('month', workosUserId!, request.customer);
+				trial.status = 'trialing';
+				return structuredClone(trial);
+			},
 			update: async (key: string, change: Stripe.SubscriptionUpdateParams) => {
 				await step('update');
 				if (change.metadata) Object.assign(subscriptions.get(key)!.metadata, change.metadata);
@@ -252,13 +316,14 @@ const openHousehold = async (
 		subscription.status = 'canceled';
 		await deliver('customer.subscription.deleted');
 	};
-	/** Someone finishes a new checkout with the same customer. */
-	const subscribe = (to: Interval, workosUserId: string) => {
+	/** Someone finishes a new checkout, with the same customer unless it names another. */
+	const subscribe = (to: Interval, workosUserId: string, customerId = customer) => {
 		const next = {
 			...structuredClone(subscription),
 			id: `${id}_${subscriptions.size + 1}`,
+			customer: customerId,
 			created: nowSeconds(),
-			status: 'active' as const,
+			status: 'active' as Stripe.Subscription.Status,
 			metadata: { householdId, workosUserId },
 			cancel_at_period_end: false,
 			items: {
@@ -274,6 +339,16 @@ const openHousehold = async (
 		};
 		subscriptions.set(next.id, next);
 		return next;
+	};
+	/** Someone pays on the page at `url`. Stripe refuses that once the page ended. */
+	const payOn = async ({ url }: { url: string }, options: { late?: boolean } = {}) => {
+		const page = pages.find((candidate) => url.endsWith(`/${candidate.id}`))!;
+		if (page.status !== 'open') throw new Error('This page has expired.');
+		const interval = page.price.slice(6) as Interval;
+		const bought = subscribe(interval, page.metadata.workosUserId!, page.customer);
+		Object.assign(page, { status: 'complete', subscription: bought.id });
+		await pay(bought, options);
+		return bought;
 	};
 	/** Goes to the end of the period, where Stripe starts the next one and a planned switch. */
 	const renew = () => {
@@ -316,6 +391,15 @@ const openHousehold = async (
 		runOut,
 		subscribe,
 		subscriptions,
+		pages,
+		payOn,
+		startTrial: (workosUserId: string) =>
+			startMaalTrial({
+				...who(workosUserId),
+				productId: 'prod_maal',
+				email: 'someone@example.test',
+				now: new Date().toISOString()
+			}),
 		row: () => repository.subscription(householdId),
 		switchTo: (to: Interval, by?: string) => {
 			passMoment();
@@ -359,7 +443,7 @@ const openHousehold = async (
 			});
 		},
 		/** Asks for the payment page of a new plan. Nobody here has a trial left. */
-		checkout: async (by?: string, refundsForgivenOn?: string) => {
+		checkout: async (by?: string, refundsForgivenOn?: string, to: Interval = 'month') => {
 			await repository.database
 				.prepare(
 					`INSERT OR IGNORE INTO billing_trial_claims
@@ -372,7 +456,7 @@ const openHousehold = async (
 				...who(by),
 				productId: 'prod_maal',
 				email: 'someone@example.test',
-				priceId: 'price_month',
+				priceId: `price_${to}`,
 				origin: 'https://maal.test',
 				idempotencyKey: crypto.randomUUID(),
 				refundsForgivenOn,
@@ -762,7 +846,7 @@ describe('deleting the household', () => {
 describe('a new plan after two refunds', () => {
 	type Plan = Awaited<ReturnType<typeof openHousehold>>;
 	const refused = { reason: 'refunded_twice' };
-	const page = { url: 'https://checkout.test' };
+	const page = { url: expect.stringContaining('https://checkout.test/') };
 	const refundOnce = async (payer: string) => {
 		const plan = await openHousehold('week', 'active', payer);
 		await plan.pay();
@@ -907,6 +991,360 @@ describe('a new plan after two refunds', () => {
 		await expect(plan.checkout(undefined, today)).resolves.toEqual(page);
 		await refundOnce('user_forgiven');
 		await expect(plan.checkout(undefined, today)).rejects.toMatchObject(refused);
+	});
+});
+
+/** A household whose plan is over, so its managers can start a new one. Anna paid for that plan. */
+const withoutPlan = async () => {
+	const plan = await openHousehold('week', 'active', 'user_anna');
+	setTime(start + 7 * DAY);
+	await plan.runOut();
+	setTime(start + 8 * DAY);
+	return plan;
+};
+const open = (plan: { pages: Page[] }) => plan.pages.filter(({ status }) => status === 'open');
+
+describe('one payment page per household', () => {
+	test('the same person comes back to their page, and another price or person ends it', async () => {
+		const plan = await withoutPlan();
+		const first = await plan.checkout();
+		expect(await plan.checkout()).toEqual(first);
+
+		const yearly = await plan.checkout(undefined, undefined, 'year');
+		expect(open(plan)).toEqual([expect.objectContaining({ price: 'price_year' })]);
+		await expect(plan.payOn(first)).rejects.toThrow('expired');
+
+		await plan.checkout('user_bob');
+		await expect(plan.payOn(yearly)).rejects.toThrow('expired');
+		expect(open(plan)).toEqual([
+			expect.objectContaining({ metadata: expect.objectContaining({ workosUserId: 'user_bob' }) })
+		]);
+		// Stripe shows the email and card of the customer, so Bob never gets the one of Anna.
+		expect(open(plan)[0]!.customer).not.toBe(plan.subscription.customer);
+	});
+
+	test('a page that Stripe ended by itself gives way to a new one', async () => {
+		const plan = await withoutPlan();
+		const first = await plan.checkout();
+		plan.pages[0]!.status = 'expired';
+
+		const second = await plan.checkout();
+
+		expect(second).not.toEqual(first);
+		await expect(plan.payOn(second)).resolves.toMatchObject({ status: 'active' });
+	});
+
+	test.each([
+		['two people', 'user_anna', 'user_bob'],
+		['two tabs', 'user_anna', 'user_anna']
+	])('%s at the same moment leave one page', async (_, ...people) => {
+		const plan = await withoutPlan();
+
+		const given = await Promise.all(people.map((person) => plan.checkout(person)));
+
+		expect(open(plan)).toHaveLength(1);
+		expect(given.map(({ url }) => url)).toContain(`https://checkout.test/${open(plan)[0]!.id}`);
+	});
+
+	test.each([
+		{ paid: 'before the second is asked for', during: false },
+		{ paid: 'just before Stripe can end it', during: true }
+	])('a first page paid $paid refuses the second, before its webhook', async ({ during }) => {
+		const plan = await withoutPlan();
+		const first = await plan.checkout();
+		if (during) {
+			const { sessions } = plan.stripe.checkout;
+			const expire = sessions.expire.bind(sessions);
+			sessions.expire = (async (id: string) => {
+				await plan.payOn(first, { late: true });
+				return expire(id);
+			}) as typeof sessions.expire;
+		} else {
+			await plan.payOn(first, { late: true });
+		}
+
+		await expect(plan.checkout('user_bob')).rejects.toMatchObject({ reason: 'already_subscribed' });
+
+		expect(open(plan)).toEqual([]);
+	});
+
+	test('a page that can’t be ended stays the only one', async () => {
+		const plan = await withoutPlan();
+		await plan.checkout();
+		plan.failing.add('expire');
+
+		await expect(plan.checkout('user_bob')).rejects.toThrow('expire');
+
+		expect(plan.pages).toHaveLength(1);
+	});
+
+	test('a payment that was refused by the bank doesn’t keep anyone from trying again', async () => {
+		const plan = await withoutPlan();
+		const first = await plan.checkout();
+		// Stripe starts the subscription when someone presses the button, before the bank says yes.
+		const started = plan.subscribe('month', 'user_anna', plan.pages[0]!.customer);
+		started.status = 'incomplete';
+		plan.pages[0]!.subscription = started.id;
+		await plan.deliver('customer.subscription.created', nowSeconds(), { of: started.id });
+
+		expect(await plan.checkout()).toEqual(first);
+		const bought = await plan.payOn(await plan.checkout('user_bob'));
+
+		expect(started.status).toBe('incomplete_expired');
+		expect(await plan.row()).toMatchObject({ stripeSubscriptionId: bought.id, status: 'active' });
+		expect(plan.refunded).toEqual([]);
+	});
+
+	test('a trial or deleting the household ends the page too', async () => {
+		const trying = await withoutPlan();
+		await trying.checkout();
+		await repository.database.prepare('DELETE FROM billing_trial_claims').run();
+		await trying.startTrial('user_second');
+		expect(open(trying)).toEqual([]);
+
+		const leaving = await withoutPlan();
+		await leaving.checkout();
+		await leaving.remove();
+		expect(open(leaving)).toEqual([]);
+	});
+});
+
+describe('a second payment for the same household', () => {
+	type Plan = Awaited<ReturnType<typeof openHousehold>>;
+	/** Everything Stripe says about a new subscription. */
+	const news = [
+		'customer.subscription.created',
+		'customer.subscription.updated',
+		'checkout.session.completed',
+		'invoice.paid',
+		'invoice.payment_succeeded'
+	];
+	const hearAll = async (plan: Plan, of: string, types = news) => {
+		for (const type of types) await plan.deliver(type, nowSeconds(), { of });
+	};
+	const settle = (plan: Plan) =>
+		settlePendingDoublePayments({ stripe: plan.stripe, repository, now: new Date().toISOString() });
+
+	test.each([
+		['in order', news],
+		['in another order', news.toReversed()],
+		['twice', [...news, ...news]]
+	])('ends and is paid back once, when Stripe says so %s', async (_, types) => {
+		const plan = await openHousehold('month', 'active');
+		await plan.pay();
+		const before = [structuredClone(plan.subscription), await plan.row()];
+		setTime(start + DAY);
+		const second = plan.subscribe('year', 'user_bob', 'cus_bob');
+		await plan.pay(second, { late: true });
+
+		await hearAll(plan, second.id, types);
+		await plan.deliver('customer.subscription.deleted', nowSeconds(), { of: second.id });
+
+		expect(second.status).toBe('canceled');
+		expect(plan.refunded).toEqual(['pi_in_2']);
+		expect([plan.subscription, await plan.row()]).toEqual(before);
+		expect(await settle(plan)).toEqual({ settled: 0, pending: 0 });
+		// Only the one who paid twice hears about it.
+		expect((await plan.status('user_bob')).paidBack).toEqual({
+			amountMinor: 3_000,
+			currency: 'eur'
+		});
+		expect((await plan.status('user_alice')).paidBack).toBeUndefined();
+	});
+
+	test('of two that arrive at the same moment, one stays', async () => {
+		const plan = await withoutPlan();
+		const both = [
+			plan.subscribe('month', 'user_alice'),
+			plan.subscribe('month', 'user_bob', 'cus_bob')
+		];
+		for (const one of both) await plan.pay(one, { late: true });
+
+		await Promise.all(both.map(({ id }) => plan.deliver('invoice.paid', nowSeconds(), { of: id })));
+
+		const kept = both.filter(({ status }) => status === 'active');
+		expect(kept).toHaveLength(1);
+		expect(await plan.row()).toMatchObject({ stripeSubscriptionId: kept[0]!.id });
+		expect(plan.refunded).toEqual([kept[0] === both[0] ? 'pi_in_2' : 'pi_in_1']);
+	});
+
+	test.each(['cancel', 'refund'])(
+		'the nightly run finishes it when Stripe fails at the %s',
+		async (failure) => {
+			const plan = await openHousehold('month', 'active');
+			const second = plan.subscribe('year', 'user_bob', 'cus_bob');
+			await plan.pay(second, { late: true });
+			plan.failing.add(failure);
+			await expect(plan.deliver('invoice.paid', nowSeconds(), { of: second.id })).rejects.toThrow(
+				failure
+			);
+			expect(await settle(plan)).toEqual({ settled: 0, pending: 1 });
+			plan.failing.clear();
+			// The first plan is over by now. The second still goes back, as it was decided.
+			await plan.runOut();
+
+			expect(await settle(plan)).toEqual({ settled: 1, pending: 0 });
+			await hearAll(plan, second.id);
+
+			expect(second.status).toBe('canceled');
+			expect(plan.refunded).toEqual(['pi_in_1']);
+			expect(await plan.row()).toMatchObject({ stripeSubscriptionId: plan.subscription.id });
+		}
+	);
+
+	test('money that arrives after it ended goes back too', async () => {
+		const plan = await openHousehold('month', 'active');
+		const second = plan.subscribe('year', 'user_bob', 'cus_bob');
+		await plan.deliver('customer.subscription.created', nowSeconds(), { of: second.id });
+		expect([second.status, plan.refunded]).toEqual(['canceled', []]);
+
+		setTime(start + 3 * DAY);
+		await plan.pay(second);
+
+		expect(plan.refunded).toEqual(['pi_in_1']);
+		expect((await plan.status('user_bob')).paidBack).toMatchObject({ amountMinor: 3_000 });
+	});
+
+	test('never counts as one of the two refunds, also when the household is deleted halfway', async () => {
+		for (const round of [1, 2]) {
+			const plan = await openHousehold('month', 'active', `user_first_${round}`);
+			await plan.pay(plan.subscribe('year', 'user_twice', 'cus_twice'));
+			expect(plan.refunded).toHaveLength(1);
+		}
+		const halfway = await openHousehold('month', 'active', 'user_twice');
+		const second = halfway.subscribe('year', 'user_twice');
+		halfway.failing.add('cancel');
+		await expect(halfway.pay(second)).rejects.toThrow('cancel');
+		halfway.failing.clear();
+		await halfway.remove('user_twice');
+		expect(halfway.refunded).toHaveLength(1);
+
+		const elsewhere = await withoutPlan();
+		await expect(elsewhere.checkout('user_twice')).resolves.toBeTruthy();
+	});
+
+	/** Each has two subscriptions or two prices at some moment, and only one payment for each period. */
+	test.each<{
+		what: string;
+		status?: 'trialing';
+		/** What goes back for another reason. */
+		withdrawn?: string[];
+		go: (plan: Plan) => Promise<string>;
+	}>([
+		{
+			what: 'a switch in a trial',
+			status: 'trialing',
+			go: async (plan) => {
+				await plan.switchTo('year');
+				return plan.subscription.id;
+			}
+		},
+		{
+			what: 'a switch after a paid period',
+			go: async (plan) => {
+				await plan.switchTo('year');
+				await hearAll(plan, plan.subscription.id);
+				plan.renew();
+				await plan.pay();
+				return plan.subscription.id;
+			}
+		},
+		{
+			what: 'a trial that turns into a paid plan',
+			status: 'trialing',
+			go: async (plan) => {
+				plan.renew();
+				await plan.pay();
+				return plan.subscription.id;
+			}
+		},
+		{
+			what: 'a plan handed over to another payer, who renews it',
+			go: async (plan) => {
+				await plan.handOver('user_new_payer');
+				await hearAll(plan, plan.subscription.id);
+				plan.renew();
+				await plan.pay();
+				return plan.subscription.id;
+			}
+		},
+		{
+			what: 'a new plan after one that ended, before Maal heard of that end',
+			go: async (plan) => {
+				setTime(start + 7 * DAY);
+				plan.subscription.status = 'canceled';
+				setTime(start + 8 * DAY);
+				const next = plan.subscribe('month', 'user_bob', 'cus_bob');
+				await plan.pay(next);
+				return next.id;
+			}
+		},
+		{
+			what: 'a new plan after a trial without a card',
+			status: 'trialing',
+			go: async (plan) => {
+				setTime(start + 30 * DAY);
+				await plan.runOut();
+				const next = plan.subscribe('month', 'user_alice');
+				await plan.pay(next);
+				return next.id;
+			}
+		},
+		{
+			what: 'a new plan after a withdrawal',
+			withdrawn: ['pi_in_1'],
+			go: async (plan) => {
+				await plan.withdraw();
+				setTime(start + DAY);
+				const next = plan.subscribe('month', 'user_alice');
+				await plan.pay(next);
+				return next.id;
+			}
+		},
+		{
+			// It was a second payment when it was made, and is the only plan by the time Maal hears.
+			what: 'a payment that Maal hears of after the first plan ended',
+			go: async (plan) => {
+				setTime(start + 6 * DAY);
+				const next = plan.subscribe('month', 'user_bob', 'cus_bob');
+				await plan.pay(next, { late: true });
+				setTime(start + 7 * DAY);
+				await plan.runOut();
+				setTime(start + 7 * DAY + 60);
+				await plan.deliver('invoice.paid', start + 6 * DAY, { of: next.id });
+				return next.id;
+			}
+		},
+		{
+			what: 'a new plan while an earlier one never got its first payment',
+			go: async (plan) => {
+				plan.subscriptions.get(plan.subscription.id)!.status = 'incomplete';
+				await plan.deliver('customer.subscription.updated');
+				setTime(start + 60);
+				const next = plan.subscribe('month', 'user_bob', 'cus_bob');
+				await plan.pay(next);
+				return next.id;
+			}
+		}
+	])('is never mistaken for $what', async ({ status, withdrawn = [], go }) => {
+		const plan = await openHousehold('week', status ?? 'active');
+		if (!status) await plan.pay();
+
+		const current = await go(plan);
+		setTime(nowSeconds() + 60);
+		// Late news about every subscription changes nothing either.
+		for (const { id, status: now } of [...plan.subscriptions.values()]) {
+			await hearAll(plan, id);
+			if (now === 'canceled') {
+				await plan.deliver('customer.subscription.deleted', nowSeconds(), { of: id });
+			}
+		}
+
+		expect(plan.refunded).toEqual(withdrawn);
+		const { status: running } = plan.subscriptions.get(current)!;
+		expect(running).toMatch(/^(active|trialing)$/);
+		expect(await plan.row()).toMatchObject({ stripeSubscriptionId: current, status: running });
+		expect(await settle(plan)).toEqual({ settled: 0, pending: 0 });
 	});
 });
 

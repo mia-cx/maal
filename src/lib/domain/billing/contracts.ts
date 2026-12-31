@@ -54,6 +54,12 @@ export const BillingPriceSchema = Schema.Struct({
 });
 export type BillingPrice = typeof BillingPriceSchema.Type;
 
+const RefundSchema = Schema.Struct({
+	amountMinor: Schema.NonNegativeInt,
+	currency: Schema.String
+});
+export type Refund = typeof RefundSchema.Type;
+
 export const BillingProjectionEnvelopeSchema = Schema.Struct({
 	schemaVersion: Schema.Literal(1),
 	capability: BillingCapabilitySchema,
@@ -66,6 +72,8 @@ export const BillingProjectionEnvelopeSchema = Schema.Struct({
 	),
 	/** They or this household got their money back twice, so no new plan starts. Left out otherwise. */
 	newPlanRefused: Schema.optional(Schema.Boolean),
+	/** What they paid while the household already had the plan it has now. Left out otherwise. */
+	paidBack: Schema.optional(RefundSchema),
 	refreshedAt: UtcInstantSchema
 });
 export type BillingProjectionEnvelope = typeof BillingProjectionEnvelopeSchema.Type;
@@ -96,9 +104,7 @@ export const BillingCancellationRequestSchema = Schema.Struct({
 /** What someone who withdrew gets back, or `null` when they paid nothing. */
 export const WithdrawalReceiptSchema = Schema.Struct({
 	submittedAt: UtcInstantSchema,
-	refund: Schema.NullOr(
-		Schema.Struct({ amountMinor: Schema.NonNegativeInt, currency: Schema.String })
-	)
+	refund: Schema.NullOr(RefundSchema)
 });
 export type WithdrawalReceipt = typeof WithdrawalReceiptSchema.Type;
 export const BillingTransferRequestSchema = Schema.Struct({

@@ -30,6 +30,7 @@
 		MAAL_TRIAL_DAYS,
 		subscriptionIsOpen
 	} from '$lib/domain/billing/capability.js';
+	import type { Refund } from '$lib/domain/billing/contracts.js';
 	import type { PlanPlace } from '$lib/domain/billing/plan-places.js';
 	import * as m from '$lib/paraglide/messages.js';
 
@@ -175,8 +176,14 @@
 		const timer = setTimeout(() => (awaitsPayment = false), CHECKOUT_WEBHOOK_WAIT_MS);
 		return () => clearTimeout(timer);
 	});
+	/** Someone else's plan runs, so what this person just paid goes back, and they stay to read that. */
+	const paidTwice = $derived(
+		paid && plan.hasPlan && !!capability?.subscriberUserId && !ownsBilling
+	);
+	const paidBackText = (refund: Refund) =>
+		`${m.billing_checkout_already_subscribed()} ${m.billing_refund_coming({ amount: moneyText(refund) })}`;
 	$effect(() => {
-		if (paid && plan.hasPlan) untrack(onstarted);
+		if (paid && plan.hasPlan && !paidTwice) untrack(onstarted);
 	});
 
 	/**
@@ -219,6 +226,8 @@
 					cause instanceof LocalBillingRequestFailed &&
 					cause.safeMessage.includes('already_subscribed');
 				if (subscribed && ownsBilling) return openPortal();
+				// Someone else may have started it since this page opened, so it shows how that stands.
+				if (subscribed) await load();
 				problem = subscribed
 					? m.billing_checkout_already_subscribed()
 					: m.billing_checkout_failed();
@@ -426,8 +435,16 @@
 			{#if offersPlan}
 				<p class="invisible text-base" aria-hidden="true">{trialTerms}</p>
 			{/if}
+			{#if paid}
+				<!-- As wide as any amount, so the answer moves nothing. -->
+				<p class="invisible text-base" aria-hidden="true">
+					{paidBackText({ amountMinor: 99_999, currency: 'eur' })}
+				</p>
+			{/if}
 			{#if problem}
 				<p class="text-destructive" role="alert" {@attach intoView}>{problem}</p>
+			{:else if paidTwice && plan.paidBack}
+				<p class="text-base" role="status">{paidBackText(plan.paidBack)}</p>
 			{:else if offersPlan && !online && pricing.length > 0 && !refused}
 				<p class="text-muted-foreground" role="status">{m.billing_start_when_online()}</p>
 			{:else if offersPlan && pricing.length > 0 && plan.trialAvailable && !signInHref && !awaitsPayment}

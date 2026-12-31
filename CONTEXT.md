@@ -36,6 +36,10 @@ _Avoid_: Upgrade, downgrade
 The legal right to change your mind soon after paying. It ends the plan at once and pays everything back, unlike a cancellation, which lets the paid period run out and pays nothing back.
 _Avoid_: Refund request, cancellation
 
+**Double payment**:
+A payment for a household that already has a running plan. The second plan ends at once and all its money goes back, and the first plan stays as it is. It is not a withdrawal.
+_Avoid_: Duplicate subscription, second plan
+
 **Local snapshot**:
 The current set of sync-eligible records in a local profile when remote synchronization begins for the first time.
 _Avoid_: Backup, database dump

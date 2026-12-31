@@ -214,7 +214,10 @@ const fakeStripe = (
 			})
 		},
 		checkout: {
-			sessions: { create: record('checkout.create', () => ({ url: 'https://checkout.test/s' })) }
+			sessions: {
+				create: record('checkout.create', () => ({ id: 'cs_s', url: 'https://checkout.test/s' })),
+				retrieve: async (id: string) => ({ id, status: 'expired', subscription: null })
+			}
 		}
 	} as unknown as Stripe;
 	return { stripe, subscriptions, calls };

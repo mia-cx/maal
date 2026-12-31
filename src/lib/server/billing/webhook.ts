@@ -4,7 +4,8 @@ import { subscriptionIsOpen } from '$lib/domain/billing/capability.js';
 import type { StripeSubscriptionStatus } from '$lib/domain/billing/contracts.js';
 import { reportError } from '$lib/server/observability/report-error.js';
 
-import type { BillingRepository, HouseholdDeletionRow } from './repository.js';
+import { compareWithPlan, settleDoublePayment } from './double-payment.js';
+import type { BillingRepository, DoublePayment, HouseholdDeletionRow } from './repository.js';
 import {
 	effectiveStripeStatus,
 	PROJECTED_SUBSCRIPTION,
@@ -106,6 +107,21 @@ export const processStripeWebhook = async (input: {
 			await input.repository.finishStripeEventWithoutProjection(input.event.id, input.receivedAt);
 			return 'ignored';
 		}
+		const payBack = async (payment: DoublePayment): Promise<'processed'> => {
+			await settleDoublePayment({
+				stripe: input.stripe,
+				repository: input.repository,
+				payment,
+				now: input.receivedAt
+			});
+			await input.repository.finishStripeEventWithoutProjection(input.event.id, input.receivedAt, {
+				householdId: payment.householdId,
+				stripeSubscriptionId: subscription.id,
+				stripeCreatedAt: utcFromSeconds(input.event.created),
+				eventStatus: statusReportedByEvent(input.event)
+			});
+			return 'processed';
+		};
 		const paidPeriodSucceeded =
 			input.event.type === 'invoice.paid' || input.event.type === 'invoice.payment_succeeded';
 		// A payment that was still on its way when someone withdrew goes back too, whatever became
@@ -121,6 +137,10 @@ export const processStripeWebhook = async (input: {
 				now: input.receivedAt
 			});
 		}
+		// A second payment that was found before. Whatever Stripe says about it since, it stays ended and
+		// paid back, also when this event brings its money, and it never becomes the household's plan.
+		const doublePayment = await input.repository.doublePayment(subscription.id);
+		if (doublePayment) return await payBack(doublePayment);
 		const existing = await input.repository.subscriptionByStripeId(subscription.id);
 		const householdId = subscription.metadata.householdId || existing?.householdId;
 		if (!householdId) {
@@ -160,27 +180,29 @@ export const processStripeWebhook = async (input: {
 			);
 			return 'processed';
 		}
-		// An event for a different subscription than the projected row is normally a superseded
-		// duplicate, but a replacement subscription can legitimately arrive before the old one's
-		// cancellation event. When the row's subscription is still open in D1, ask Stripe whether
-		// it actually ended; only then may this event replace it.
-		const row = await input.repository.subscription(householdId);
-		let replacesEndedSubscriptionId: string | undefined;
-		if (
-			row !== null &&
-			row.stripeSubscriptionId !== subscription.id &&
-			subscriptionIsOpen(row.status)
-		) {
-			const displaced = await input.stripe.subscriptions.retrieve(row.stripeSubscriptionId);
-			if (displaced && subscriptionIsOpen(effectiveStripeStatus(displaced))) {
-				await input.repository.finishStripeEventWithoutProjection(
-					input.event.id,
-					input.receivedAt,
-					eventDetail
-				);
-				return 'processed';
-			}
-			replacesEndedSubscriptionId = row.stripeSubscriptionId;
+		const compare = () =>
+			compareWithPlan(input.stripe, input.repository, householdId, subscription);
+		const payBackDouble = async (planSubscriptionId: string) =>
+			payBack(
+				await input.repository.recordDoublePayment(
+					{
+						subscriptionId: subscription.id,
+						householdId,
+						planSubscriptionId,
+						foundAt: input.receivedAt
+					},
+					subscription.metadata.workosUserId || null
+				)
+			);
+		const standing = await compare();
+		if (standing.is === 'double') return await payBackDouble(standing.planSubscriptionId);
+		if (standing.is === 'over') {
+			await input.repository.finishStripeEventWithoutProjection(
+				input.event.id,
+				input.receivedAt,
+				eventDetail
+			);
+			return 'processed';
 		}
 		const eventCreatedAt = utcFromSeconds(input.event.created);
 		const withdrawalUntil =
@@ -201,10 +223,13 @@ export const processStripeWebhook = async (input: {
 			}),
 			input.receivedAt,
 			paidPeriodSucceeded ? eventCreatedAt : null,
-			replacesEndedSubscriptionId,
+			standing.is === 'replaces' ? standing.planSubscriptionId : undefined,
 			statusReportedByEvent(input.event),
 			withdrawalUntil
 		);
+		// Two payments can arrive together. Then D1 took the other one, and this one is too many.
+		const after = await compare();
+		if (after.is === 'double') return await payBackDouble(after.planSubscriptionId);
 		return 'processed';
 	} catch (cause) {
 		await input.repository.failStripeEvent(input.event.id, safeWebhookErrorCode(cause));
