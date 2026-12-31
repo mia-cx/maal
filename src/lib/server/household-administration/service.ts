@@ -206,6 +206,35 @@ export class HouseholdAdministrationService {
 		);
 	}
 
+	/**
+	 * Who is in the household now, for one of its members. It lists who WorkOS and D1 both hold as
+	 * active, so a removal counts at once wherever it happened. It only reads.
+	 */
+	async listMembers(
+		actor: HouseholdAdministrationActor,
+		householdId: string
+	): Promise<readonly { membership: IdentityMembership; user: HouseholdMemberIdentity }[]> {
+		if (!actor.activeOrganizationIds.includes(householdId)) {
+			throw new HouseholdAdministrationError({ code: 'membership_inactive' });
+		}
+		const live = await this.identityMemberships(householdId);
+		const active = new Set(
+			(await this.repository.storedMemberships(householdId)).flatMap((stored) =>
+				stored.active ? [stored.membershipId] : []
+			)
+		);
+		const members = live.filter(({ id }) => active.has(id));
+		if (!members.some(({ workosUserId }) => workosUserId === actor.workosUserId)) {
+			throw new HouseholdAdministrationError({ code: 'membership_inactive' });
+		}
+		return Promise.all(
+			members.map(async (membership) => ({
+				membership,
+				user: await this.memberIdentity(membership.workosUserId)
+			}))
+		);
+	}
+
 	async createInvite(input: {
 		actor: HouseholdAdministrationActor;
 		householdId: string;

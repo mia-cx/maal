@@ -34,7 +34,7 @@
 	"connect_use_another_account": "Bruk en annen konto",
 	"connect_access": "Tilgang",
 	"connect_read_only": "Bare lese",
-	"connect_read_only_description": "Se husstandene, oppskriftene og måltidsplanene dine, alles innsjekkinger med notater og matpreferansene dine",
+	"connect_read_only_description": "Se husstandene dine og medlemmene deres, oppskriftene og måltidsplanene dine, alles innsjekkinger med notater og matpreferansene dine",
 	"connect_full_access_description": "Også legge til, endre og slette oppskrifter og måltider, legge til innsjekkinger, endre matpreferansene dine og invitere, fjerne eller endre rollen til medlemmer av husstanden",
 	"connect_already_answered": "Du har allerede svart på denne forespørselen",
 	"connect_already_answered_help": "Er ikke agenten din koblet til? Gå tilbake til den og koble til på nytt.",

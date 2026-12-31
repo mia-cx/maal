@@ -14,7 +14,6 @@ import { Schema } from 'effect';
 
 import {
 	catalogIdsInUse,
-	catalogViewer,
 	collectCatalogIds,
 	knownFoodDisplay,
 	knownUnitDisplay,
@@ -32,6 +31,7 @@ import {
 } from '$lib/domain/pictures.js';
 import { shippedAliasLanguage } from '$lib/domain/taxonomy/seed/shipped.js';
 import { GLOBAL_TAXONOMY_SEED_VERSION } from '$lib/domain/taxonomy/seed/version.js';
+import { catalogViewer } from '$lib/domain/taxonomy/usable.js';
 import {
 	PORTABLE_ARCHIVE_FORMAT_VERSION,
 	PORTABLE_FILE_VERSION,

@@ -9,6 +9,7 @@ import {
 } from '$lib/domain/meals/schema.js';
 import type { RecipeAggregate } from '$lib/domain/recipes/schema.js';
 import type { UserFoodPreference } from '$lib/domain/taxonomy/schema.js';
+import type { FoundFood } from '$lib/server/domain/food-search.js';
 import type {
 	RemoteDomainPort,
 	RemoteFoodProfile,
@@ -71,6 +72,9 @@ class ProtocolDomain implements RemoteDomainPort {
 			userUnitDisplayPreferences: []
 		};
 	}
+	async searchFoods(): Promise<readonly FoundFood[]> {
+		return [];
+	}
 	async writeUserFoodPreference(input: {
 		aggregate: UserFoodPreference;
 	}): Promise<UserFoodPreference> {
@@ -105,6 +109,7 @@ const runClient = async (mode: 'modern' | 'legacy') => {
 		domain,
 		limiter: { limit: async () => ({ success: true }) },
 		administration: {
+			listMembers: async () => [],
 			createInvite: async () => ({ code: 'INVITECODE12', invite: {} as never }),
 			revokeInvite: async () => ({}) as never,
 			updateMemberRole: async () => ({}) as never,

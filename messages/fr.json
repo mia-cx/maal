@@ -34,7 +34,7 @@
 	"connect_use_another_account": "Utiliser un autre compte",
 	"connect_access": "Accès",
 	"connect_read_only": "Lecture seule",
-	"connect_read_only_description": "Voir vos foyers, vos recettes, vos plannings, les bilans de tout le monde avec leurs notes, et vos préférences alimentaires",
+	"connect_read_only_description": "Voir vos foyers et leurs membres, vos recettes, vos plannings, les bilans de tout le monde avec leurs notes, et vos préférences alimentaires",
 	"connect_full_access_description": "Aussi ajouter, modifier et supprimer des recettes et des repas, ajouter des bilans, modifier vos préférences alimentaires, et inviter ou retirer des membres du foyer ou changer leur rôle",
 	"connect_already_answered": "Vous avez déjà répondu à cette demande",
 	"connect_already_answered_help": "Votre agent n’est pas connecté\u00a0? Retournez-y et reconnectez-le.",

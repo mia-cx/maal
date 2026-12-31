@@ -2,12 +2,12 @@ import { showsInHousehold } from '$lib/client/local/catalog-usage.js';
 import { catalogReady, unitsReady, type MaalDatabase } from '$lib/client/local/database.js';
 import { regionalUnitsFor } from '$lib/domain/taxonomy/regional-units.js';
 import type { CatalogRow, FoodWeight, UnitAlias } from '$lib/domain/taxonomy/schema.js';
+import { usableRows } from '$lib/domain/taxonomy/usable.js';
 import type { RecipeCatalog } from '$lib/recipes/source-normalization.js';
 import { localeRank, normalizedAlias } from '$lib/taxonomy/aliases.js';
 import type { EffectiveTaxonomyPreferences, FoodMeasures } from '$lib/taxonomy/preferences.js';
 
 import { getFoodAliases, readFoodAliases, readUnitAliases } from './alias-names.js';
-import { usableRows } from './usable-catalog.js';
 
 const active = <T extends { deletedAt: string | null }>(rows: readonly T[]): T[] =>
 	rows.filter((row) => row.deletedAt === null);

@@ -46,6 +46,7 @@ import {
 	createRecipeShape,
 	decodeToolInput,
 	emptyInput,
+	foodQuery,
 	mealFields,
 	mealPatchShape,
 	mealShape,
@@ -54,6 +55,7 @@ import {
 	uncheckedMeal,
 	type ToolInputSchema
 } from './schemas.js';
+import { checkInSummary, mealSummary, recipeSummary } from './summaries.js';
 
 export interface ToolDefinition {
 	readonly name: string;
@@ -188,7 +190,7 @@ export const tools: readonly ToolDefinition[] = [
 	{
 		name: 'list_user_households',
 		description:
-			'List households this MCP key can access. Call this first when a tool asks for householdId or when the user mentions a specific household. If only one household is returned, other tools can usually omit householdId.',
+			'List households this MCP key can access, each with its id, name, locale, timezone, and members. Call this first when a tool asks for householdId, when the user mentions a specific household, or when they name a person. If only one household is returned, other tools can usually omit householdId. A member has a name, roleSlug (admin, member, or child), userId (pass it as plannedCookUserId), membershipId (for the member tools), and isKeyOwner, which is true for the person this agent works for. name is null when Maal knows no name for them: ask the user who that is. A member’s email address is never returned.',
 		inputSchema: emptyInput,
 		annotations: { readOnlyHint: true },
 		handler: async (context) => {
@@ -198,18 +200,22 @@ export const tools: readonly ToolDefinition[] = [
 			const names = new Map(
 				readable.map(({ householdId, householdName }) => [householdId, householdName])
 			);
+			const households = await context.domain.listHouseholds(ids);
 			return {
-				households: (await context.domain.listHouseholds(ids)).map((household) => ({
-					...household,
-					name: names.get(household.id) ?? household.name
-				}))
+				households: await Promise.all(
+					households.map(async (household) => ({
+						...household,
+						name: names.get(household.id) ?? household.name,
+						members: await context.administration.listMembers(household.id)
+					}))
+				)
 			};
 		}
 	},
 	{
 		name: 'list_user_recipes',
 		description:
-			'Search or page through the key owner’s saved recipes. Use query for title/source matching, limit/offset for pagination, and includeArchived only when the user asks for archived recipes. Defaults to 25 results and caps at 60.',
+			'Search or page through the key owner’s saved recipes. Use query for title/source matching, limit/offset for pagination, and includeArchived only when the user asks for archived recipes. Defaults to 25 results and caps at 60. Returns a short form of each recipe: id, title, sourceSiteName, prep, cook, and total minutes, yield, hasPicture, and archived. Use get_user_recipe for the ingredients, instructions, and everything else. nextOffset is the offset of the next page, or null on the last one.',
 		inputSchema: Schema.Struct({
 			...optionalHouseholdInput,
 			query: Schema.optional(Schema.String),
@@ -234,25 +240,25 @@ export const tools: readonly ToolDefinition[] = [
 				limit,
 				offset,
 				nextOffset: recipes.length > offset + limit ? offset + limit : null,
-				recipes: recipes.slice(offset, offset + limit)
+				recipes: recipes.slice(offset, offset + limit).map(recipeSummary)
 			};
 		}
 	},
 	{
 		name: 'get_user_recipe',
 		description:
-			'Fetch one saved recipe by recipeId, including ingredients, instructions, source metadata, times, and yield. Use after list_user_recipes when you need full details before editing or planning.',
+			'Fetch one saved recipe by recipeId, including ingredients, instructions, source metadata, times, and yield. Use after list_user_recipes when you need full details before editing or planning. An archived recipe has a deletedAt, and cannot be edited or planned.',
 		inputSchema: Schema.Struct({ ...optionalHouseholdInput, recipeId: Schema.String }),
 		annotations: { readOnlyHint: true },
 		handler: async (context, args) => {
 			resolveUserRecipeProof(context, args, 'recipes:read');
-			return {
-				recipe: await requireRecipe(
-					context.domain,
-					context.principal.ownerUserId,
-					requiredText(args.recipeId, 'recipeId')
-				)
-			};
+			// Also an archived one, because list_user_recipes can return those.
+			const recipe = await context.domain.getUserRecipe(
+				context.principal.ownerUserId,
+				requiredText(args.recipeId, 'recipeId')
+			);
+			if (!recipe) throw toolError('not_found', 'Recipe not found.');
+			return { recipe };
 		}
 	},
 	{
@@ -333,7 +339,7 @@ export const tools: readonly ToolDefinition[] = [
 	{
 		name: 'list_household_plan',
 		description:
-			'List planned meals for a household date range, plus floating meals unless includeFloating=false. Defaults to today through 14 days out, clamps ranges to 62 days, and supports limit/offset pagination capped at 100.',
+			'List planned meals for a household date range, plus floating meals unless includeFloating=false. Defaults to today through 14 days out, clamps ranges to 62 days, and supports limit/offset pagination: 60 meals unless you pass a limit, at most 100. Returns a short form of each meal: id, title, date, time, status, plannedCookUserId (a userId from list_user_households), plannedYield, and hasPicture. Use get_household_meal for the ingredients, instructions, and everything else. nextOffset is the offset of the next page, or null on the last one.',
 		inputSchema: Schema.Struct({
 			...optionalHouseholdInput,
 			startDate: Schema.optional(Schema.String),
@@ -347,7 +353,7 @@ export const tools: readonly ToolDefinition[] = [
 			const household = resolveHousehold(context, args, 'meals:read', 'meals:read');
 			const range = dateRange(args);
 			const offset = boundedInt(args.offset, 0, 0, Number.MAX_SAFE_INTEGER);
-			const limit = boundedInt(args.limit, 50, 1, 100);
+			const limit = boundedInt(args.limit, 60, 1, 100);
 			const meals = (await context.domain.listHouseholdMeals(household.householdId))
 				.filter(
 					(meal) =>
@@ -366,7 +372,7 @@ export const tools: readonly ToolDefinition[] = [
 				limit,
 				offset,
 				nextOffset: meals.length > offset + limit ? offset + limit : null,
-				meals: meals.slice(offset, offset + limit)
+				meals: meals.slice(offset, offset + limit).map(mealSummary)
 			};
 		}
 	},
@@ -569,7 +575,7 @@ export const tools: readonly ToolDefinition[] = [
 	{
 		name: 'list_meal_check_ins',
 		description:
-			'List active household meal check-ins, optionally narrowed to one meal. Returns each household member’s focused repeat verdict, cook time, and notes.',
+			'List active household meal check-ins, optionally narrowed to one meal. Returns each check-in’s id, mealId, reporterUserId (a userId from list_user_households), verdict, cookTimeMinutes, reason, and createdAt.',
 		inputSchema: Schema.Struct({
 			...optionalHouseholdInput,
 			mealId: Schema.optional(Schema.String)
@@ -579,10 +585,9 @@ export const tools: readonly ToolDefinition[] = [
 			const household = resolveHousehold(context, args, 'check_ins:read', 'meals:read');
 			const mealId = text(args.mealId);
 			return {
-				checkIns: await context.domain.listMealCheckIns(
-					household.householdId,
-					...(mealId ? [mealId] : [])
-				)
+				checkIns: (
+					await context.domain.listMealCheckIns(household.householdId, ...(mealId ? [mealId] : []))
+				).map(checkInSummary)
 			};
 		}
 	},
@@ -601,9 +606,32 @@ export const tools: readonly ToolDefinition[] = [
 		}
 	},
 	{
+		name: 'search_foods',
+		description:
+			'Find foods by name in any language Maal speaks: English, Dutch, German, Swedish, Danish, Norwegian, Spanish, French, Italian, or Portuguese. Use this to get the foodId for set_food_preference. Returns the best fits first, 10 unless you pass a limit, at most 25, and total says how many there are. Each food has a foodId, name (what the app calls it for this household), and matchedName with matchedLocale (the name that fits the query, and its language). A word can mean another food in another language, so check matchedLocale. Foods a household added are included only for households this agent can access; pass householdId to look in one household.',
+		inputSchema: Schema.Struct({
+			...optionalHouseholdInput,
+			query: foodQuery,
+			limit: Schema.optional(Schema.Number)
+		}),
+		annotations: { readOnlyHint: true },
+		handler: async (context, args) => {
+			const proof = resolveUserDataProof(context, args, 'food_profile:read', 'recipes:read');
+			const foods = await context.domain.searchFoods({
+				query: requiredText(args.query, 'query'),
+				ownerUserId: context.principal.ownerUserId,
+				householdIds: text(args.householdId)
+					? [proof.householdId]
+					: householdIdsOf(context, 'recipes:read'),
+				shownInHouseholdId: proof.householdId
+			});
+			return { total: foods.length, foods: foods.slice(0, boundedInt(args.limit, 10, 1, 25)) };
+		}
+	},
+	{
 		name: 'set_food_preference',
 		description:
-			'Create or update the key owner’s preference for one canonical or custom food. Use favourite, like, dislike, or disallowed and optionally record a short reason.',
+			'Create or update the key owner’s preference for one canonical or custom food. Get its foodId from search_foods. Use favourite, like, dislike, or disallowed and optionally record a short reason.',
 		inputSchema: Schema.Struct({
 			...optionalHouseholdInput,
 			foodId: Schema.String,

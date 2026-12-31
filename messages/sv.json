@@ -34,7 +34,7 @@
 	"connect_use_another_account": "Använd ett annat konto",
 	"connect_access": "Åtkomst",
 	"connect_read_only": "Bara läsa",
-	"connect_read_only_description": "Se dina hushåll, recept, matplaner, allas incheckningar med anteckningar och dina matpreferenser",
+	"connect_read_only_description": "Se dina hushåll och deras medlemmar, dina recept och matplaner, allas incheckningar med anteckningar och dina matpreferenser",
 	"connect_full_access_description": "Även lägga till, ändra och ta bort recept och måltider, lägga till incheckningar, ändra dina matpreferenser och bjuda in, ta bort eller byta roll på medlemmar i hushållet",
 	"connect_already_answered": "Du har redan svarat på den här förfrågan",
 	"connect_already_answered_help": "Är din agent inte ansluten? Gå tillbaka till den och anslut igen.",

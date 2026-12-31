@@ -9,6 +9,7 @@ import {
 } from '$lib/domain/meals/schema.js';
 import type { RecipeAggregate, RecipeImportedCandidate } from '$lib/domain/recipes/schema.js';
 import type { UserFoodPreference } from '$lib/domain/taxonomy/schema.js';
+import type { FoundFood } from '$lib/server/domain/food-search.js';
 import {
 	createRecipeAggregate,
 	followRecipeAsMeal,
@@ -124,6 +125,10 @@ class SpyDomain implements RemoteDomainPort {
 			userUnitDisplayPreferences: []
 		};
 	}
+	async searchFoods(): Promise<readonly FoundFood[]> {
+		this.calls.push('searchFoods');
+		return [];
+	}
 	async writeUserFoodPreference(input: {
 		aggregate: UserFoodPreference;
 	}): Promise<UserFoodPreference> {
@@ -161,6 +166,7 @@ const contextFor = (domain: SpyDomain, overrides: Partial<McpContext> = {}): Mcp
 	limiter: { limit: async () => ({ success: true }) },
 	fetchRecipeCandidate: async () => candidateFromToolRecipe({ title: 'Imported soup' }),
 	administration: {
+		listMembers: async () => [],
 		createInvite: async () => ({ code: 'INVITECODE12', invite: {} as never }),
 		revokeInvite: async () => ({}) as never,
 		updateMemberRole: async () => ({}) as never,
@@ -239,6 +245,7 @@ const adapterCases: ReadonlyArray<{
 	},
 	{ name: 'list_meal_check_ins', args: {}, expected: ['listMealCheckIns'] },
 	{ name: 'get_food_profile', args: {}, expected: ['getUserFoodProfile'] },
+	{ name: 'search_foods', args: { query: 'onion' }, expected: ['searchFoods'] },
 	{
 		name: 'set_food_preference',
 		args: { foodId: 'food_onion', preference: 'like' },
@@ -447,6 +454,7 @@ describe('MCP tool adapters', () => {
 		}));
 		const context = contextFor(domain, {
 			administration: {
+				listMembers: vi.fn(async () => []),
 				createInvite,
 				revokeInvite: vi.fn(async () => ({}) as never),
 				updateMemberRole: vi.fn(async () => ({}) as never),
@@ -490,6 +498,7 @@ describe('MCP tool adapters', () => {
 	test.each([
 		['list_meal_check_ins', {}, 'meals:read'],
 		['get_food_profile', {}, 'recipes:read'],
+		['search_foods', { query: 'onion' }, 'recipes:read'],
 		['set_food_preference', { foodId: 'food_onion', preference: 'like' }, 'recipes:write']
 	] as const)('%s checks its projected household permission', async (name, args, permission) => {
 		const domain = new SpyDomain();

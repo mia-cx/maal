@@ -34,7 +34,7 @@
 	"connect_use_another_account": "Anderes Konto benutzen",
 	"connect_access": "Zugriff",
 	"connect_read_only": "Nur lesen",
-	"connect_read_only_description": "Deine Haushalte, Rezepte, Essenspläne, alle Check-ins mit Notizen und deine Essensvorlieben ansehen",
+	"connect_read_only_description": "Deine Haushalte und ihre Mitglieder, deine Rezepte und Essenspläne, alle Check-ins mit Notizen und deine Essensvorlieben ansehen",
 	"connect_full_access_description": "Außerdem Rezepte und Mahlzeiten hinzufügen, ändern und löschen, Check-ins hinzufügen, deine Essensvorlieben ändern und Mitglieder des Haushalts einladen, entfernen oder ihre Rolle ändern",
 	"connect_already_answered": "Du hast diese Anfrage schon beantwortet",
 	"connect_already_answered_help": "Ist dein Agent nicht verbunden? Geh zu ihm zurück und verbinde ihn neu.",

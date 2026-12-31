@@ -40,6 +40,20 @@ export const byScopeAndLocale =
 		left.scopeRank - right.scopeRank ||
 		(ranks.get(left.locale) ?? 100) - (ranks.get(right.locale) ?? 100);
 
+/** The first row of each key: the lowest scope, then the closest locale. */
+export const bestByKey = <T extends { locale: string; scopeRank: number }, K>(
+	rows: readonly T[],
+	key: (row: T) => K,
+	ranks: Map<string, number>
+): Map<K, T> => {
+	const result = new Map<K, T>();
+	for (const row of [...rows].sort(byScopeAndLocale(ranks))) {
+		const rowKey = key(row);
+		if (!result.has(rowKey)) result.set(rowKey, row);
+	}
+	return result;
+};
+
 /** A catalog name and what it names: a unit or a food. */
 export interface NameRow {
 	readonly id: string;

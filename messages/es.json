@@ -34,7 +34,7 @@
 	"connect_use_another_account": "Usar otra cuenta",
 	"connect_access": "Acceso",
 	"connect_read_only": "Solo leer",
-	"connect_read_only_description": "Ver tus hogares, recetas, planes de comidas, los registros de todos con sus notas y tus preferencias de comida",
+	"connect_read_only_description": "Ver tus hogares y sus miembros, tus recetas y planes de comidas, los registros de todos con sus notas y tus preferencias de comida",
 	"connect_full_access_description": "También añadir, cambiar y eliminar recetas y comidas, añadir registros, cambiar tus preferencias de comida, e invitar, quitar o cambiar el rol de los miembros del hogar",
 	"connect_already_answered": "Ya respondiste a esta solicitud",
 	"connect_already_answered_help": "¿Tu agente no está conectado? Vuelve a él y conéctalo de nuevo.",

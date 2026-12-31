@@ -23,9 +23,14 @@ export const requireScope = (principal: McpPrincipal, scope: MaalApiScope): void
 	}
 };
 
-/** Every household this agent can access, for an answer that must not tell it of another one. */
-export const householdIdsOf = ({ principal }: McpContext): string[] =>
-	principal.effectiveHouseholds.map(({ householdId }) => householdId);
+/**
+ * Every household this agent can access, for an answer that must not tell it of another one. With a
+ * permission, only those where the person has it.
+ */
+export const householdIdsOf = ({ principal }: McpContext, permission?: string): string[] =>
+	principal.effectiveHouseholds
+		.filter(({ permissions }) => permission === undefined || permissions.includes(permission))
+		.map(({ householdId }) => householdId);
 
 const householdArgument = (args: Record<string, unknown>): string | null =>
 	typeof args.householdId === 'string' && args.householdId.trim() ? args.householdId.trim() : null;

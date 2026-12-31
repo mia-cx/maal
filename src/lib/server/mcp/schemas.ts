@@ -22,6 +22,11 @@ const servings = wholeNumber
 	.pipe(Schema.greaterThan(0))
 	.annotations(say('Use a whole number of servings, 1 or more.'));
 
+/** A search compares every food name with these words, so their number has a limit. */
+export const foodQuery = Schema.String.pipe(Schema.maxLength(100)).annotations(
+	say('Use the name of one food, at most 100 characters.')
+);
+
 export const optionalHouseholdInput = { householdId: Schema.optional(Schema.String) };
 const stringArray = Schema.Array(Schema.String);
 

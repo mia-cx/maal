@@ -757,6 +757,21 @@ Planning a meal from a link or a written recipe also saves that recipe in the pe
 with `recipes:write`. Without it the meal is a meal copy with no source recipe, and the collection stays as it
 was. A tool refuses input it can't use, including a field it doesn't have, and names each field to correct.
 
+**Lists are short.** An assistant remembers every answer, so `list_user_recipes`, `list_household_plan`, and
+`list_meal_check_ins` return only what someone needs to choose from the list. `get_user_recipe` and
+`get_household_meal` return the whole recipe or meal. A month with 60 meals fits in one answer of at most
+10,000 tokens.
+
+**Members.** `list_user_households` also returns who is in each household: name, role, user ID, membership ID,
+and whether it is the person the agent works for. It takes `households:read` and lists only who WorkOS and D1
+both hold as active, so a removal counts at once. An agent never gets an email address. The app shows one for a
+member without a name, and there the agent gets `name: null` and asks who that is.
+
+**Food search.** `search_foods` finds a food by a name in any of the 10 languages, with the matching rule of the
+app's own food list. It takes `food_profile:read` and `recipes:read`. It finds what is in production and the
+rows in review that the person may pick (§5.5), but only from households the agent can access. With a
+`householdId` it looks in that household alone.
+
 Every recipe and meal in a tool result says `hasPicture`. A tool never gets the address or the bytes of an
 upload, only `imageUrl: null`, and it can't set one. It can set and read links and drawings.
 

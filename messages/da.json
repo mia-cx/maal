@@ -34,7 +34,7 @@
 	"connect_use_another_account": "Brug en anden konto",
 	"connect_access": "Adgang",
 	"connect_read_only": "Kun læse",
-	"connect_read_only_description": "Se dine husstande, opskrifter, madplaner, alles check-ins med noter og dine madpræferencer",
+	"connect_read_only_description": "Se dine husstande og deres medlemmer, dine opskrifter og madplaner, alles check-ins med noter og dine madpræferencer",
 	"connect_full_access_description": "Også tilføje, ændre og slette opskrifter og måltider, tilføje check-ins, ændre dine madpræferencer og invitere, fjerne eller ændre rollen for medlemmer af husstanden",
 	"connect_already_answered": "Du har allerede svaret på denne anmodning",
 	"connect_already_answered_help": "Er din agent ikke tilsluttet? Gå tilbage til den, og tilslut igen.",
