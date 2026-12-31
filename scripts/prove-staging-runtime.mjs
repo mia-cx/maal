@@ -346,6 +346,42 @@ try {
 	);
 	checks.memberJoinedWithInvite = true;
 
+	stage = 'an assistant that only knows names';
+	await useMcpKey(key.key, async (client) => {
+		const call = async (name, input = {}) => {
+			const result = await client.callTool({
+				name,
+				arguments: { householdId: created.householdId, ...input }
+			});
+			assert(!result.isError, `MCP tool ${name} failed.`);
+			return result.structuredContent;
+		};
+		const households = (await client.callTool({ name: 'list_user_households', arguments: {} }))
+			.structuredContent.households;
+		const members = households.find(({ id }) => id === created.householdId)?.members ?? [];
+		assert(
+			members.length === 2 &&
+				members.every(({ name }) => name) &&
+				members.some(({ userId }) => userId === member.id),
+			'An assistant does not see both members by name.'
+		);
+		assert(!JSON.stringify(households).includes('@'), 'An assistant sees an email address.');
+		const { foods } = await call('search_foods', { query: 'Zwiebel' });
+		assert(foods[0]?.foodId === 'onion', 'An assistant does not find a food by its German name.');
+		await call('set_food_preference', { foodId: 'onion', preference: 'dislike' });
+		await call('create_household_meal', {
+			customMeal: { title: 'Cooked by the second member' },
+			date: new Date(Date.now() + 86_400_000).toISOString().slice(0, 10),
+			plannedCookUserId: member.id
+		});
+		const { meals } = await call('list_household_plan');
+		assert(
+			meals.some(({ plannedCookUserId }) => plannedCookUserId === member.id),
+			'An assistant could not let the second member cook.'
+		);
+	});
+	checks.assistantKnowsMembersAndFoods = true;
+
 	stage = 'sync between devices and members';
 	const synced = await proveSync({
 		slotJson,
