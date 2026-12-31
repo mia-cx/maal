@@ -2,46 +2,33 @@
 
 Each one is removed when it is answered.
 
-## 1. May I replace two keys on staging?
+## 1. May I set up the last two things production misses?
 
-The signed-in test needs the maintenance password and Stripe's test signing key. Nobody can read the current ones back,
-so I would make new ones and install them on staging. Everything else in that test passes already.
+- The private photo storage `maal-production-ugc` on Cloudflare, in Western Europe like staging's. Without it the release
+  fails.
+- Sentry's two settings in GitHub, so production sends error reports.
 
-Answer "yes" or "no".
-
-## 2. May I change three settings in live Stripe?
-
-Early access takes real payments, so live Stripe has to follow Maal's rules:
-
-- The webhook also sends `refund.failed`, so a refund that didn't arrive gets noticed.
-- The customer portal no longer offers canceling and switching. People do that in Maal.
-- Stripe emails people about payments, refunds and canceled plans.
-
-I change nothing else there. I need you to be signed in to Stripe in Chromium.
+Both are new. Nothing that exists changes, and nothing goes live.
 
 Answer "yes" or "no".
 
-## 3. Which business sells Maal?
+## 2. After how many days away should someone have to sign in again?
 
-Someone who pays has to be able to see who they buy from. The terms need the business name, its address, the KvK number
-and the VAT number. They become public on maal.is.
+WorkOS signs people out after 2 days without opening Maal, on staging and production. Someone who plans once a week then
+signs in every time. I recommend 90 days, on both.
 
-Answer with those four, or say where I can find them.
+Answer "90", or another number.
 
-## 4. Do you agree with these three rules for stores?
+## 3. May your phone number be in the terms?
 
-From the [store research](docs/research/store-connections.md):
+The law asks for a phone number when you sell online. The terms now have the business name, address, KvK and VAT number,
+but I left the phone number out, because you didn't mention it. It would be public.
 
-- Maal never asks for someone's store login.
-- No paid brands in a basket without the "Gesponsord door [merk]" label.
-- We pay for regular prices (about €49 a month) only once the free offers prove useful.
+Answer "yes", another number, or "no".
 
-Answer "yes", or say which one to change.
+## 4. May I make a key that can only read Cloudflare's logs?
 
-## 5. What happens when someone keeps withdrawing to use Maal for free?
+The last check of the staging test reads staging's logs, to prove that free use never touches the server. My Cloudflare
+login can't read logs. I would make the key in your account, for reading logs only.
 
-The bedenktijd gives all money back, and every new plan starts a new one. So someone can pay weekly, withdraw before the
-period ends, and start again. The smallest stop: after a second withdrawal, a new plan needs an email to support. The
-right itself stays. A lawyer has to confirm that Maal may refuse a new plan.
-
-Answer "yes, after the second", or "leave it for now".
+Answer "yes" or "no".

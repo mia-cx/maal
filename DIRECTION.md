@@ -7,8 +7,9 @@ complete. A household subscription adds sync, collaboration, and MCP access.
 
 ## Heading
 
-1. **Early access on maal.is**, the first release. Invited people get everything for free through a grant in
-   WorkOS. Plans and checkout work for everyone else. The
+1. **Early access on maal.is**, the first release. Sign-up is closed behind a waitlist, and people who are in invite
+   new people themselves. Some get everything for free through a grant in WorkOS, and plans and checkout work for
+   the others. The
    [release checklist](https://github.com/mia-cx/maal/issues/219) has what is left.
 2. **Unit conversion people can rely on.** Every amount shows in the units and names a person or household
    prefers, in their language. This is a key feature, not a convenience.
@@ -60,13 +61,17 @@ complete. A household subscription adds sync, collaboration, and MCP access.
 - **Every plan starts with the same 30-day trial**, once per person and once per household. Switching between weekly,
   monthly and yearly never makes it longer.
 - **No refunds for unused time.** A cancelled plan runs until the paid period ends, and a switch starts then. The only
-  exception is the legal 14-day right to change your mind.
+  exception is the legal 14-day right to change your mind. After getting money back twice, a new plan needs an email
+  to support.
 - **People can delete their own account in v1.**
 - **After the first release, migrations only go forward.**
 - **Sending a list to a store and comparing prices are free for everyone.** One index serves everybody, and
   brands and stores pay for reach.
 - **Albert Heijn, Jumbo, PLUS, Lidl, ALDI and Picnic come first**, for lists and for prices, then every other Dutch
   store that can be connected.
+- **Maal collects prices itself and never pays for them.** Filled baskets go through Food Influencers United
+  ([research](docs/research/store-connections.md)).
+- **Maal never asks for someone's store login.**
 - **A sponsored default works like a browser's default search engine.** It is there at the start, always
   labelled "Gesponsord door [brand]", one switch turns them all off, and any preference replaces it for good: cheapest, best value, fairtrade, vegan, gluten
   free, or one brand of peanut butter. Only deleting all preferences brings it back.
