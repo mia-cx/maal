@@ -34,3 +34,11 @@ Answer "Dutch", "all ten" or "no".
 The privacy policy has to say it. I recommend deleting them a year after a question is solved.
 
 Answer "a year", or another period.
+
+## 5. May I change the product description in Stripe?
+
+The payment page shows it to everyone, in English in every language: "Access to all Maal features, including meal
+planning, recipe management and integration with AI assistants via MCP." I would make it "Your meal plan on every device,
+shared with your household.", in live Stripe and in the test environment. Nothing else there changes.
+
+Answer "yes", your own sentence, or "no".
