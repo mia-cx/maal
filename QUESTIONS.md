@@ -4,20 +4,31 @@ Each one is removed when it is answered.
 
 ## 1. May I replace two keys on staging?
 
-The signed-in test needs the maintenance password and Stripe's test signing key. Nobody can read the current ones back.
-After a yes I make new ones, and ask you for a Cloudflare token that can read staging's logs. Everything else in that test
-passes already.
+The signed-in test needs the maintenance password and Stripe's test signing key. Nobody can read the current ones back,
+so I would make new ones and install them on staging. Everything else in that test passes already.
 
 Answer "yes" or "no".
 
-## 2. Should the grocery list and pantry be in the first release?
+## 2. May I change three settings in live Stripe?
 
-They are built ([pull request](https://github.com/mia-cx/maal/pull/354)). The direction so far puts them after the first
-release. Everything on staging goes into the release, so I keep them off staging until you choose.
+Early access takes real payments, so live Stripe has to follow Maal's rules:
 
-Answer "first release" or "after".
+- The webhook also sends `refund.failed`, so a refund that didn't arrive gets noticed.
+- The customer portal no longer offers canceling and switching. People do that in Maal.
+- Stripe emails people about payments, refunds and canceled plans.
 
-## 3. Do you agree with these three rules for stores?
+I change nothing else there. I need you to be signed in to Stripe in Chromium.
+
+Answer "yes" or "no".
+
+## 3. Which business sells Maal?
+
+Someone who pays has to be able to see who they buy from. The terms need the business name, its address, the KvK number
+and the VAT number. They become public on maal.is.
+
+Answer with those four, or say where I can find them.
+
+## 4. Do you agree with these three rules for stores?
 
 From the [store research](docs/research/store-connections.md):
 
@@ -27,7 +38,7 @@ From the [store research](docs/research/store-connections.md):
 
 Answer "yes", or say which one to change.
 
-## 4. What happens when someone keeps withdrawing to use Maal for free?
+## 5. What happens when someone keeps withdrawing to use Maal for free?
 
 The bedenktijd gives all money back, and every new plan starts a new one. So someone can pay weekly, withdraw before the
 period ends, and start again. The smallest stop: after a second withdrawal, a new plan needs an email to support. The

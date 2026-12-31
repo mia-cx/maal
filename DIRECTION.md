@@ -7,8 +7,9 @@ complete. A household subscription adds sync, collaboration, and MCP access.
 
 ## Heading
 
-1. **First release on maal.is.** The open work is the
-   [v1 milestone](https://github.com/mia-cx/maal/milestones).
+1. **Early access on maal.is**, the first release. Invited people get everything for free through a grant in
+   WorkOS. Plans and checkout work for everyone else. The
+   [release checklist](https://github.com/mia-cx/maal/issues/219) has what is left.
 2. **Unit conversion people can rely on.** Every amount shows in the units and names a person or household
    prefers, in their language. This is a key feature, not a convenience.
 3. **A look with character.** Every meal is a plate with its own picture, and the homepage shows the real
