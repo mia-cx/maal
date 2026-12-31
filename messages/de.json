@@ -559,7 +559,7 @@
 	"household_week_starts_on": "Woche beginnt am",
 	"household_servings": "Portionen pro Mahlzeit",
 	"household_dinner_time": "Essenszeit",
-	"household_undo_delete": "Zeit zum Synchronisieren einer Änderung",
+	"household_undo_delete": "Änderungen holen Gelöschtes zurück für",
 	"household_undo_delete_help": "Löscht jemand eine Mahlzeit, kommt sie zurück, wenn deine Änderung rechtzeitig synchronisiert wird.",
 	"household_leave_or_delete": "Verlassen oder löschen",
 	"household_leave_managed_elsewhere": "Deine Organisation verwaltet deine Mitgliedschaft. Du kannst den Haushalt nur dort verlassen.",

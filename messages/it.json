@@ -559,7 +559,7 @@
 	"household_week_starts_on": "La settimana inizia di",
 	"household_servings": "Porzioni per pasto",
 	"household_dinner_time": "Ora di cena",
-	"household_undo_delete": "Tempo per sincronizzare una modifica",
+	"household_undo_delete": "Una modifica può annullare un’eliminazione per",
 	"household_undo_delete_help": "Se qualcuno elimina un pasto, lo recuperi se la modifica si sincronizza in tempo.",
 	"household_leave_or_delete": "Esci o elimina",
 	"household_leave_managed_elsewhere": "La tua organizzazione gestisce il tuo accesso, quindi puoi uscire solo da lì.",

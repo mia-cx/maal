@@ -559,7 +559,7 @@
 	"household_week_starts_on": "Uken starter på",
 	"household_servings": "Porsjoner per måltid",
 	"household_dinner_time": "Middagstid",
-	"household_undo_delete": "Tid til å synkronisere en endring",
+	"household_undo_delete": "En endring kan angre en sletting i",
 	"household_undo_delete_help": "Hvis noen sletter et måltid, kommer det tilbake hvis endringen din synkroniseres i tide.",
 	"household_leave_or_delete": "Forlat eller slett",
 	"household_leave_managed_elsewhere": "Organisasjonen din administrerer medlemskapet ditt, så du kan bare melde deg ut der.",

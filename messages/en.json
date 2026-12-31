@@ -559,7 +559,7 @@
 	"household_week_starts_on": "Week starts on",
 	"household_servings": "Servings per meal",
 	"household_dinner_time": "Dinner time",
-	"household_undo_delete": "Time to sync an edit",
+	"household_undo_delete": "An edit can undo a delete for",
 	"household_undo_delete_help": "If someone deletes a meal you edited, syncing your edit within this time brings it back.",
 	"household_leave_or_delete": "Leave or delete",
 	"household_leave_managed_elsewhere": "Your organization manages your membership, so you can only leave there.",

@@ -559,7 +559,7 @@
 	"household_week_starts_on": "Veckan börjar på",
 	"household_servings": "Portioner per måltid",
 	"household_dinner_time": "Middagstid",
-	"household_undo_delete": "Tid för att synka en ändring",
+	"household_undo_delete": "En ändring kan ångra en borttagning i",
 	"household_undo_delete_help": "Om någon tar bort en måltid kommer den tillbaka om din ändring synkas i tid.",
 	"household_leave_or_delete": "Lämna eller ta bort",
 	"household_leave_managed_elsewhere": "Din organisation hanterar ditt medlemskap, så du kan bara lämna där.",

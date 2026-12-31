@@ -559,7 +559,7 @@
 	"household_week_starts_on": "La semaine commence le",
 	"household_servings": "Portions par repas",
 	"household_dinner_time": "Heure du dîner",
-	"household_undo_delete": "Délai de synchronisation d’une modification",
+	"household_undo_delete": "Une modification annule une suppression pendant",
 	"household_undo_delete_help": "Si quelqu’un supprime un repas, votre modification le rétablit si elle se synchronise à temps.",
 	"household_leave_or_delete": "Quitter ou supprimer",
 	"household_leave_managed_elsewhere": "Votre organisation gère votre accès. Vous ne pouvez partir que de là-bas.",
