@@ -67,6 +67,7 @@ export const fixtureRows = (created) => {
 		['recipes', anyOf(ofUser('owner_user_id'), ofHousehold('saved_from_household_id'))],
 		['household_appliances', anyOf(ofHousehold())],
 		['household_invites', anyOf(ofHousehold(), ofUser('created_by_user_id'))],
+		['referrals', anyOf(ofUser('inviter_user_id'), ofUser('invited_user_id'))],
 		['household_membership_mutation_locks', anyOf(ofHousehold())],
 		['household_memberships', anyOf(ofHousehold(), ofUser('workos_user_id'))],
 		['household_food_display_overrides', anyOf(ofHousehold())],
