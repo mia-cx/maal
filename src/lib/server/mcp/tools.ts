@@ -190,7 +190,7 @@ export const tools: readonly ToolDefinition[] = [
 	{
 		name: 'list_user_households',
 		description:
-			'List households this MCP key can access, each with its id, name, locale, timezone, and members. Call this first when a tool asks for householdId, when the user mentions a specific household, or when they name a person. If only one household is returned, other tools can usually omit householdId. A member has a name, roleSlug (admin, member, or child), userId (pass it as plannedCookUserId), membershipId (for the member tools), and isKeyOwner, which is true for the person this agent works for. name is null when Maal knows no name for them: ask the user who that is. Email addresses are never returned.',
+			'List households this MCP key can access, each with its id, name, locale, timezone, and members. Call this first when a tool asks for householdId, when the user mentions a specific household, or when they name a person. If only one household is returned, other tools can usually omit householdId. A member has a name, roleSlug (admin, member, or child), userId (pass it as plannedCookUserId), membershipId (for the member tools), and isKeyOwner, which is true for the person this agent works for. name is null when Maal knows no name for them: ask the user who that is. A member’s email address is never returned.',
 		inputSchema: emptyInput,
 		annotations: { readOnlyHint: true },
 		handler: async (context) => {
@@ -247,18 +247,18 @@ export const tools: readonly ToolDefinition[] = [
 	{
 		name: 'get_user_recipe',
 		description:
-			'Fetch one saved recipe by recipeId, including ingredients, instructions, source metadata, times, and yield. Use after list_user_recipes when you need full details before editing or planning.',
+			'Fetch one saved recipe by recipeId, including ingredients, instructions, source metadata, times, and yield. Use after list_user_recipes when you need full details before editing or planning. An archived recipe has a deletedAt, and cannot be edited or planned.',
 		inputSchema: Schema.Struct({ ...optionalHouseholdInput, recipeId: Schema.String }),
 		annotations: { readOnlyHint: true },
 		handler: async (context, args) => {
 			resolveUserRecipeProof(context, args, 'recipes:read');
-			return {
-				recipe: await requireRecipe(
-					context.domain,
-					context.principal.ownerUserId,
-					requiredText(args.recipeId, 'recipeId')
-				)
-			};
+			// Also an archived one, because list_user_recipes can return those.
+			const recipe = await context.domain.getUserRecipe(
+				context.principal.ownerUserId,
+				requiredText(args.recipeId, 'recipeId')
+			);
+			if (!recipe) throw toolError('not_found', 'Recipe not found.');
+			return { recipe };
 		}
 	},
 	{
@@ -620,7 +620,9 @@ export const tools: readonly ToolDefinition[] = [
 			const foods = await context.domain.searchFoods({
 				query: requiredText(args.query, 'query'),
 				ownerUserId: context.principal.ownerUserId,
-				householdIds: text(args.householdId) ? [proof.householdId] : householdIdsOf(context),
+				householdIds: text(args.householdId)
+					? [proof.householdId]
+					: householdIdsOf(context, 'recipes:read'),
 				shownInHouseholdId: proof.householdId
 			});
 			return { total: foods.length, foods: foods.slice(0, boundedInt(args.limit, 10, 1, 25)) };

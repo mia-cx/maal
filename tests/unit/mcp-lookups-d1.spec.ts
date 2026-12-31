@@ -62,10 +62,13 @@ let miniflare: Miniflare;
 let database: D1Database;
 /** Who WorkOS says is in each household. */
 let members: readonly McpTestMember[];
+/** What people may do in the cabin. */
+let cabinPermissions: readonly (typeof MCP_TEST_PERMISSIONS)[number][];
 
 beforeEach(async () => {
 	({ miniflare, database } = await createMcpTestDatabase());
 	members = [...FAMILY, ...CABIN_MEMBERS];
+	cabinPermissions = MCP_TEST_PERMISSIONS;
 	await seedMcpHousehold(database);
 	await seedMcpHousehold(database, { householdId: CABIN });
 	for (const member of members.filter(({ userId }) => userId !== MCP_TEST_USER)) {
@@ -119,7 +122,7 @@ const post = (key: string, request: Request): Promise<Response> => {
 						householdId: member.householdId,
 						householdName: member.householdId === CABIN ? 'Cabin' : 'Family',
 						roleSlug: member.roleSlug,
-						permissions: MCP_TEST_PERMISSIONS
+						permissions: member.householdId === CABIN ? cabinPermissions : MCP_TEST_PERMISSIONS
 					}))
 		},
 		identity: mcpTestIdentity(() => members)
@@ -318,6 +321,18 @@ describe('lists', () => {
 		expect(listed).not.toHaveProperty('ingredients');
 		const { recipe } = (await callTool(key, 'get_user_recipe', { recipeId: listed.id })).value;
 		expect(recipe.ingredients).toHaveLength(1);
+
+		await callTool(key, 'delete_user_recipe', { recipeId: listed.id });
+		const [archived] = (await callTool(key, 'list_user_recipes', { includeArchived: true })).value
+			.recipes;
+		expect(archived).toMatchObject({ id: listed.id, archived: true });
+		const kept = await callTool(key, 'get_user_recipe', { recipeId: archived.id });
+		expect(kept.value.recipe.ingredients).toHaveLength(1);
+		const edit = await callTool(key, 'update_user_recipe', {
+			recipeId: archived.id,
+			patch: { title: 'Stew' }
+		});
+		expect(edit.value).toMatchObject({ code: 'not_found' });
 	});
 });
 
@@ -432,6 +447,13 @@ describe('foods people added', () => {
 			.run();
 		expect(await foodIds(await createKey(), 'grandma')).toEqual(['onion']);
 		expect(await foodIds(await createKey({ households: [CABIN] }), 'grandma')).toEqual([]);
+	});
+
+	test('stay out for a household where the person may not read recipes', async () => {
+		await addFood('Zanzibar crunch', { householdId: CABIN });
+		const known = await addFood('Zanzibar cream', { householdId: MCP_TEST_HOUSEHOLD });
+		cabinPermissions = MCP_TEST_PERMISSIONS.filter((permission) => permission !== 'recipes:read');
+		expect(await foodIds(await createKey(), 'zanzibar')).toEqual([known]);
 	});
 
 	test('need the permission to read the food profile', async () => {
