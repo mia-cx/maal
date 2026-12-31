@@ -389,7 +389,7 @@ const providers = (afterEffect: (step: string) => void = () => undefined) => {
 const images = async () => (await miniflare.getR2Bucket('UGC')) as unknown as R2Bucket;
 
 const maintain = async ({ identity, stripe }: ReturnType<typeof providers>) =>
-	runScheduledMaintenance(database, identity, stripe, await images());
+	runScheduledMaintenance(database, identity, stripe, await images(), 'prod_maal');
 
 const pullShared = (after: number) =>
 	pullHouseholdSync(new D1HouseholdSyncRepository(database), shared, {

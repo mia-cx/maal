@@ -7,7 +7,6 @@ import { reportError } from '$lib/server/observability/report-error.js';
 import { compareWithPlan, confirmDoublePayment, settleDoublePayment } from './double-payment.js';
 import { isMaalSubscription } from './pricing.js';
 import type { BillingRepository, DoublePayment, HouseholdDeletionRow } from './repository.js';
-import { BillingConfigurationError } from './stripe.js';
 import {
 	effectiveStripeStatus,
 	PROJECTED_SUBSCRIPTION,
@@ -87,8 +86,7 @@ const MAX_PLACE_ATTEMPTS = 3;
 export const processStripeWebhook = async (input: {
 	stripe: Stripe;
 	repository: BillingRepository;
-	/** Stripe's product for the Maal plan. Without it, no subscription is ended. */
-	productId?: string | undefined;
+	productId: string;
 	event: Stripe.Event;
 	receivedAt: string;
 }): Promise<'processed' | 'duplicate' | 'ignored'> => {
@@ -164,7 +162,6 @@ export const processStripeWebhook = async (input: {
 		const deletion = await input.repository.deletionRequest(householdId);
 		const strayPlan = deletion !== null && belongsToDeletion(subscription, deletion);
 		if (strayPlan && subscriptionIsOpen(subscription.status)) {
-			if (!input.productId) throw new BillingConfigurationError('STRIPE_PRODUCT_ID');
 			// Read again, because a plan that ended before the household did is none of its business.
 			const latest = await input.stripe.subscriptions.retrieve(
 				subscription.id,

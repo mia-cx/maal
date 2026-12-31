@@ -206,7 +206,8 @@ units, whatever their role there. Without a plan or grant, nothing syncs.
   following in the frozen copy when the recipe is the removed person's own, and is left out otherwise. The same
   happens to a snapshot from before, once a member signs in on the device. When the person becomes a member
   again, their frozen copy is deleted and they see the live household.
-- **Delete household:** end every open plan of its Stripe customer first, then enter 30-day recoverable
+- **Delete household:** end every open Maal plan Stripe has for it first, also one that was just bought and
+  that D1 doesn't know yet, then enter 30-day recoverable
   deletion. Unused time is not paid back, unless the payer could still withdraw (§7.3). A checkout that
   completes after that is ended and paid back when its webhook arrives. Remote access stops immediately.
   Recovery does not recreate a subscription. Final purge removes household content and the WorkOS organization while retaining only required financial/idempotency audit identifiers. Recipes,

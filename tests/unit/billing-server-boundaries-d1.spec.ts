@@ -309,6 +309,7 @@ describe('Stripe grace projection', () => {
 		await processStripeWebhook({
 			stripe,
 			repository: new BillingRepository(database),
+			productId: 'prod_maal',
 			event: subscriptionEvent(
 				'evt_failed',
 				t0,
@@ -328,7 +329,7 @@ describe('Stripe grace projection', () => {
 		const repository = new BillingRepository(database);
 		const { stripe, subscriptions } = fakeStripe();
 		const deliver = (event: Stripe.Event, receivedAt: string) =>
-			processStripeWebhook({ stripe, repository, event, receivedAt });
+			processStripeWebhook({ stripe, repository, productId: 'prod_maal', event, receivedAt });
 
 		subscriptions.set('sub_a', sub('sub_a', 'past_due'));
 		await deliver(
@@ -370,7 +371,13 @@ describe('Stripe grace projection', () => {
 			const { stripe, subscriptions } = fakeStripe();
 			subscriptions.set('sub_a', sub('sub_a', 'past_due'));
 			const deliver = (event: Stripe.Event) =>
-				processStripeWebhook({ stripe, repository, event, receivedAt: iso(event.created) });
+				processStripeWebhook({
+					stripe,
+					repository,
+					productId: 'prod_maal',
+					event,
+					receivedAt: iso(event.created)
+				});
 			const paid = invoicePaidEvent('evt_paid', t0, 'sub_a');
 			const failed = subscriptionEvent(
 				'evt_failed',
@@ -398,7 +405,13 @@ describe('Stripe grace projection', () => {
 			const { stripe, subscriptions } = fakeStripe();
 			subscriptions.set('sub_a', sub('sub_a', 'past_due'));
 			const deliver = (event: Stripe.Event) =>
-				processStripeWebhook({ stripe, repository, event, receivedAt: iso(event.created) });
+				processStripeWebhook({
+					stripe,
+					repository,
+					productId: 'prod_maal',
+					event,
+					receivedAt: iso(event.created)
+				});
 			// F0 at t0, payment at t0+500, the next failure F1 at t0+600.
 			const f0 = subscriptionEvent(
 				'evt_failed_0',
@@ -445,7 +458,13 @@ describe('Stripe grace projection', () => {
 			const failedAt = paidAt + 100;
 			const now = iso(failedAt + 100);
 			const deliver = (event: Stripe.Event) =>
-				processStripeWebhook({ stripe, repository, event, receivedAt: now });
+				processStripeWebhook({
+					stripe,
+					repository,
+					productId: 'prod_maal',
+					event,
+					receivedAt: now
+				});
 
 			await deliver(
 				subscriptionEvent('evt_failed_0', t0, 'sub_a', 'customer.subscription.updated', status)
@@ -498,7 +517,7 @@ describe('Stripe grace projection', () => {
 		const staleEventAt = paidAt + 100;
 		const now = iso(staleEventAt + 100);
 		const deliver = (event: Stripe.Event) =>
-			processStripeWebhook({ stripe, repository, event, receivedAt: now });
+			processStripeWebhook({ stripe, repository, productId: 'prod_maal', event, receivedAt: now });
 
 		await deliver(
 			subscriptionEvent('evt_failed_0', t0, 'sub_a', 'customer.subscription.updated', 'past_due')
@@ -556,7 +575,13 @@ describe('Stripe grace projection', () => {
 			const { stripe, subscriptions } = fakeStripe();
 			subscriptions.set('sub_a', sub('sub_a', 'past_due'));
 			const deliver = (event: Stripe.Event) =>
-				processStripeWebhook({ stripe, repository, event, receivedAt: iso(event.created) });
+				processStripeWebhook({
+					stripe,
+					repository,
+					productId: 'prod_maal',
+					event,
+					receivedAt: iso(event.created)
+				});
 			// F0 at t0, payment at t0+500, next failure F1 at t0+600, and a much later
 			// status-preserving update U at t0+86400: the new window starts at F1, not U.
 			const f0 = subscriptionEvent(
@@ -605,7 +630,13 @@ describe('Stripe grace projection', () => {
 		const { stripe, subscriptions } = fakeStripe();
 		subscriptions.set('sub_a', sub('sub_a', 'past_due'));
 		const deliver = (event: Stripe.Event) =>
-			processStripeWebhook({ stripe, repository, event, receivedAt: iso(event.created) });
+			processStripeWebhook({
+				stripe,
+				repository,
+				productId: 'prod_maal',
+				event,
+				receivedAt: iso(event.created)
+			});
 		// F0 at t0, payment at t0+500, F1 at t0+600, and at t0+86400 an update whose payload
 		// reported the subscription active (a recovery) even though the live status is still
 		// past_due. Recorded by its live status it would masquerade as an interruption.
@@ -645,7 +676,13 @@ describe('Stripe grace projection', () => {
 		const { stripe, subscriptions } = fakeStripe();
 		subscriptions.set('sub_a', sub('sub_a', 'past_due'));
 		const deliver = (event: Stripe.Event) =>
-			processStripeWebhook({ stripe, repository, event, receivedAt: iso(event.created) });
+			processStripeWebhook({
+				stripe,
+				repository,
+				productId: 'prod_maal',
+				event,
+				receivedAt: iso(event.created)
+			});
 		// An update at t0+550 reporting active lands between F0 and F1. If its row recorded the
 		// live past_due status, the reconstruction would move grace forward to t0+550.
 		const f0 = subscriptionEvent(
@@ -685,7 +722,13 @@ describe('Stripe grace projection', () => {
 			const repository = new BillingRepository(database);
 			const { stripe, subscriptions } = fakeStripe();
 			const deliver = (event: Stripe.Event) =>
-				processStripeWebhook({ stripe, repository, event, receivedAt: iso(t0 + 86_500) });
+				processStripeWebhook({
+					stripe,
+					repository,
+					productId: 'prod_maal',
+					event,
+					receivedAt: iso(t0 + 86_500)
+				});
 			const failure = (id: string, created: number) =>
 				subscriptionEvent(id, created, 'sub_a', 'customer.subscription.updated', 'past_due');
 			const retry = {
@@ -725,7 +768,13 @@ describe('Stripe grace projection', () => {
 		const { stripe, subscriptions } = fakeStripe();
 		subscriptions.set('sub_a', sub('sub_a', 'past_due'));
 		const deliver = (event: Stripe.Event) =>
-			processStripeWebhook({ stripe, repository, event, receivedAt: iso(event.created) });
+			processStripeWebhook({
+				stripe,
+				repository,
+				productId: 'prod_maal',
+				event,
+				receivedAt: iso(event.created)
+			});
 		// F1's failure invoice at t0+600, an interrupted update U at t0+86400, the delayed
 		// recovery payment P at t0+500, then F1's subscription snapshot delivered last. The
 		// snapshot is too stale to project, but its recorded row must still anchor grace at F1.
@@ -765,7 +814,13 @@ describe('Stripe grace projection', () => {
 		const { stripe, subscriptions } = fakeStripe();
 		subscriptions.set('sub_a', sub('sub_a', 'past_due'));
 		const deliver = (event: Stripe.Event) =>
-			processStripeWebhook({ stripe, repository, event, receivedAt: iso(event.created) });
+			processStripeWebhook({
+				stripe,
+				repository,
+				productId: 'prod_maal',
+				event,
+				receivedAt: iso(event.created)
+			});
 		// F0's interruption at t0 expired long before the recovery payment P at t0+40d.
 		await deliver(
 			subscriptionEvent('evt_failed_0', t0, 'sub_a', 'customer.subscription.updated', 'past_due')
@@ -843,6 +898,7 @@ describe('Stripe grace projection', () => {
 				await processStripeWebhook({
 					stripe,
 					repository,
+					productId: 'prod_maal',
 					event,
 					receivedAt: iso(event.created)
 				});
@@ -865,6 +921,7 @@ describe('Stripe grace projection', () => {
 		await processStripeWebhook({
 			stripe,
 			repository,
+			productId: 'prod_maal',
 			event: subscriptionEvent(
 				'evt_failed',
 				t0 + 500,
@@ -877,6 +934,7 @@ describe('Stripe grace projection', () => {
 		await processStripeWebhook({
 			stripe,
 			repository,
+			productId: 'prod_maal',
 			event: invoicePaidEvent('evt_old_paid', t0, 'sub_a'),
 			receivedAt: iso(t0 + 600)
 		});
@@ -1112,6 +1170,7 @@ describe('one live subscription per household', () => {
 		await processStripeWebhook({
 			stripe,
 			repository,
+			productId: 'prod_maal',
 			event: subscriptionEvent('evt_old', t0, 'sub_old'),
 			receivedAt: iso(t0)
 		});
@@ -1137,7 +1196,13 @@ describe('one live subscription per household', () => {
 		const repository = new BillingRepository(database);
 		const { stripe, subscriptions } = fakeStripe();
 		const deliver = (event: Stripe.Event) =>
-			processStripeWebhook({ stripe, repository, event, receivedAt: iso(event.created) });
+			processStripeWebhook({
+				stripe,
+				repository,
+				productId: 'prod_maal',
+				event,
+				receivedAt: iso(event.created)
+			});
 
 		subscriptions.set('sub_old', sub('sub_old', 'canceled'));
 		await deliver(subscriptionEvent('evt_old_cancelled', t0, 'sub_old'));
@@ -1154,7 +1219,13 @@ describe('one live subscription per household', () => {
 		const repository = new BillingRepository(database);
 		const { stripe, subscriptions } = fakeStripe();
 		const deliver = (event: Stripe.Event) =>
-			processStripeWebhook({ stripe, repository, event, receivedAt: iso(event.created) });
+			processStripeWebhook({
+				stripe,
+				repository,
+				productId: 'prod_maal',
+				event,
+				receivedAt: iso(event.created)
+			});
 
 		// D1 still shows sub_old active: its cancellation event has not arrived yet.
 		await insertSubscription({
@@ -1272,6 +1343,7 @@ describe('household deletion and billing', () => {
 		const result = await processStripeWebhook({
 			stripe,
 			repository: new BillingRepository(database),
+			productId: 'prod_maal',
 			event: subscriptionEvent(
 				'evt_late_cancel',
 				t0 + 100,

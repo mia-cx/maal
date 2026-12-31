@@ -75,6 +75,7 @@ describe('what outlives a purged household whose unit it used', () => {
 			householdLimit,
 			rowBatchSize,
 			stripe: {} as never,
+			productId: 'prod_maal',
 			now: new Date().toISOString(),
 			deleteWorkOSOrganization: async () => undefined
 		});

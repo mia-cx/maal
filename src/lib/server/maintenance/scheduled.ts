@@ -92,7 +92,7 @@ export const runScheduledMaintenance = async (
 	workos: MaintenanceIdentity,
 	stripe: Stripe,
 	bucket: R2Bucket,
-	productId?: string
+	productId: string
 ): Promise<ScheduledMaintenanceResult> => {
 	const retention = await runScheduledSyncRetention(database);
 	const syncResult = retention.reduce(
