@@ -45,6 +45,25 @@ export interface Withdrawal {
 	readonly refundFrom: number | null;
 }
 
+/** A payment for a household that already had a plan, kept as a `billing_audit_events` row. */
+export interface DoublePayment {
+	readonly subscriptionId: string;
+	readonly householdId: string;
+	/** The plan the household had, and keeps. */
+	readonly planSubscriptionId: string;
+	readonly foundAt: string;
+}
+
+/** A household's plan that another subscription may replace, as D1 showed it when that was decided. */
+export interface ReplacedPlan {
+	readonly subscriptionId: string;
+	readonly status: StripeSubscriptionStatus;
+}
+
+const PLAN_PREFIX = 'plan:';
+const DOUBLE_PAYMENT_PREFIX = 'double-payment:';
+const DOUBLE_PAYMENT_SETTLED_PREFIX = 'double-payment-settled:';
+const DOUBLE_PAYMENT_REFUND_PREFIX = 'double-payment-refund:';
 const WITHDRAWAL_PREFIX = 'withdrawal:';
 const WITHDRAWAL_SETTLED_PREFIX = 'withdrawal-settled:';
 const WITHDRAWAL_LATE_REFUND_PREFIX = 'withdrawal-late-refund:';
@@ -74,6 +93,14 @@ const withdrawalFrom = (row: AuditRow): Withdrawal => ({
 	householdId: row.householdId!,
 	submittedAt: row.occurredAt,
 	refundFrom: (JSON.parse(row.safeDetails) as Pick<Withdrawal, 'refundFrom'>).refundFrom
+});
+
+const doublePaymentFrom = (row: AuditRow): DoublePayment => ({
+	subscriptionId: row.idempotencyKey.slice(DOUBLE_PAYMENT_PREFIX.length),
+	householdId: row.householdId!,
+	planSubscriptionId: (JSON.parse(row.safeDetails) as Pick<DoublePayment, 'planSubscriptionId'>)
+		.planSubscriptionId,
+	foundAt: row.occurredAt
 });
 
 /** The code of a request that the nightly purge has taken up. */
@@ -418,7 +445,7 @@ export class BillingRepository {
 					input.startedAt,
 					input.claimId
 				),
-			this.subscriptionUpsertStatement(p, input.startedAt, p.stripeSubscriptionId),
+			...this.planStatements(p, input.startedAt),
 			this.auditStatement({
 				idempotencyKey: `trial:${input.claimId}:started`,
 				householdId: p.householdId,
@@ -502,11 +529,7 @@ export class BillingRepository {
 		projection: SubscriptionProjectionWrite,
 		readAt: string
 	): Promise<void> {
-		await this.subscriptionUpsertStatement(
-			projection,
-			readAt,
-			projection.stripeSubscriptionId
-		).run();
+		await this.database.batch(this.planStatements(projection, readAt));
 	}
 
 	/** Keeps the first statement when two arrive together, and returns the one that counts. */
@@ -595,26 +618,162 @@ export class BillingRepository {
 		]);
 	}
 
+	/** Stripe's newest payment page for the household, whatever became of it. */
+	async checkoutPage(householdId: string): Promise<string | null> {
+		return (
+			(
+				await getDb(this.database)
+					.select({ id: households.checkoutSessionId })
+					.from(households)
+					.where(eq(households.householdId, householdId))
+					.limit(1)
+			)[0]?.id ?? null
+		);
+	}
+
+	/** Makes `next` the household's payment page, unless another request replaced `current` first. */
+	async replaceCheckoutPage(
+		householdId: string,
+		current: string | null,
+		next: string
+	): Promise<boolean> {
+		const result = await this.database
+			.prepare(
+				'UPDATE households SET checkout_session_id = ?1 WHERE household_id = ?2 AND checkout_session_id IS ?3'
+			)
+			.bind(next, householdId, current)
+			.run();
+		return result.meta.changes > 0;
+	}
+
+	/** Whether a household ever had this subscription as its plan. See `planStatements`. */
+	async wasPlan(subscriptionId: string): Promise<boolean> {
+		return (await this.auditRow(`${PLAN_PREFIX}${subscriptionId}`)) !== null;
+	}
+
+	/**
+	 * Stores the decision that a payment is a double one, only while D1 still shows the plan it was
+	 * compared with, that plan isn't about to end, and this subscription never was a plan. Keeps the
+	 * first decision when two events arrive together. Returns the one that counts, or `null` when there
+	 * is none.
+	 */
+	async recordDoublePayment(
+		payment: DoublePayment,
+		payerUserId: string | null
+	): Promise<DoublePayment | null> {
+		await this.database
+			.prepare(
+				`INSERT INTO billing_audit_events
+				 (id, idempotency_key, household_id, actor_user_id, event_type, safe_details, occurred_at)
+				 SELECT ?1, '${DOUBLE_PAYMENT_PREFIX}' || ?2, plan.household_id, ?3, 'double_payment_found', ?4, ?5
+				 FROM billing_subscriptions plan
+				 WHERE plan.household_id = ?6 AND plan.stripe_subscription_id = ?7
+				 AND plan.stripe_subscription_id <> ?2
+				 AND plan.status NOT IN ('canceled', 'incomplete_expired')
+				 AND NOT EXISTS (
+					SELECT 1 FROM billing_audit_events WHERE idempotency_key IN (
+						'${PLAN_PREFIX}' || ?2,
+						'${WITHDRAWAL_PREFIX}' || ?7,
+						'${DOUBLE_PAYMENT_PREFIX}' || ?7
+					)
+				 )
+				 ON CONFLICT(idempotency_key) DO NOTHING`
+			)
+			.bind(
+				crypto.randomUUID(),
+				payment.subscriptionId,
+				payerUserId,
+				JSON.stringify({ planSubscriptionId: payment.planSubscriptionId }),
+				payment.foundAt,
+				payment.householdId,
+				payment.planSubscriptionId
+			)
+			.run();
+		return this.doublePayment(payment.subscriptionId);
+	}
+
+	async doublePayment(subscriptionId: string): Promise<DoublePayment | null> {
+		const row = await this.auditRow(`${DOUBLE_PAYMENT_PREFIX}${subscriptionId}`);
+		return row && doublePaymentFrom(row);
+	}
+
+	async pendingDoublePayments(limit = 10): Promise<readonly DoublePayment[]> {
+		const rows = await this.unfinishedAudits(
+			'double_payment_found',
+			DOUBLE_PAYMENT_PREFIX,
+			DOUBLE_PAYMENT_SETTLED_PREFIX,
+			limit
+		);
+		return rows.map(doublePaymentFrom);
+	}
+
+	/** Records that the second plan ended, and what went back, which can be known later. */
+	async finishDoublePayment(input: {
+		payment: DoublePayment;
+		refund: { readonly amountMinor: number; readonly currency: string } | null;
+		settledAt: string;
+	}): Promise<void> {
+		const { subscriptionId, householdId } = input.payment;
+		const row = { householdId, actorUserId: null, occurredAt: input.settledAt };
+		await this.database.batch([
+			this.auditStatement({
+				...row,
+				idempotencyKey: `${DOUBLE_PAYMENT_SETTLED_PREFIX}${subscriptionId}`,
+				eventType: 'double_payment_settled'
+			}),
+			...(input.refund
+				? [
+						this.auditStatement({
+							...row,
+							idempotencyKey: `${DOUBLE_PAYMENT_REFUND_PREFIX}${subscriptionId}`,
+							eventType: 'double_payment_refunded',
+							safeDetails: { ...input.refund }
+						})
+					]
+				: [])
+		]);
+	}
+
+	/** What this person got back because the household already had the plan it has now. */
+	async paidBackForPlan(input: {
+		householdId: string;
+		workosUserId: string;
+		planSubscriptionId: string;
+	}): Promise<{ amountMinor: number; currency: string } | null> {
+		const row = await this.database
+			.prepare(
+				`SELECT refund.safe_details AS details FROM billing_audit_events found
+				 JOIN billing_audit_events refund ON refund.idempotency_key =
+					'${DOUBLE_PAYMENT_REFUND_PREFIX}' || substr(found.idempotency_key, ${DOUBLE_PAYMENT_PREFIX.length + 1})
+				 WHERE found.household_id = ?1 AND found.event_type = 'double_payment_found'
+				 AND found.actor_user_id = ?2
+				 AND json_extract(found.safe_details, '$.planSubscriptionId') = ?3
+				 ORDER BY found.occurred_at DESC LIMIT 1`
+			)
+			.bind(input.householdId, input.workosUserId, input.planSubscriptionId)
+			.first<{ details: string }>();
+		return row && JSON.parse(row.details);
+	}
+
 	/**
 	 * Applies one Stripe event. Pass `paidAt` (the paid event's Stripe creation time) for a
 	 * successful invoice payment: it resets grace even when a newer event was projected first.
 	 * `withdrawalUntil` is what that payment makes the last moment to withdraw. It only moves later.
+	 *
+	 * The event isn't done when a subscription that runs didn't get the household's row: the caller has
+	 * to compare again, and Stripe has to send the event again when the Worker stops before that.
 	 */
 	async commitStripeProjection(
 		eventId: string,
 		projection: SubscriptionProjectionWrite,
 		processedAt: string,
 		paidAt: string | null = null,
-		replacesEndedSubscriptionId?: string,
+		replaces?: ReplacedPlan,
 		eventStatus: StripeSubscriptionStatus | null = null,
 		withdrawalUntil: string | null = null
 	): Promise<void> {
 		await this.database.batch([
-			this.subscriptionUpsertStatement(
-				projection,
-				processedAt,
-				replacesEndedSubscriptionId ?? projection.stripeSubscriptionId
-			),
+			...this.planStatements(projection, processedAt, replaces),
 			...(paidAt ? [this.paymentResetStatement(projection, paidAt)] : []),
 			...(withdrawalUntil
 				? [
@@ -629,16 +788,20 @@ export class BillingRepository {
 				: []),
 			this.database
 				.prepare(
-					`UPDATE stripe_events SET state = 'processed', processed_at = ?, safe_error_code = NULL,
-						stripe_subscription_id = ?, stripe_created_at = ?, event_status = ?
-					 WHERE stripe_event_id = ?`
+					`UPDATE stripe_events SET state = 'processed', processed_at = ?1, safe_error_code = NULL,
+						stripe_subscription_id = ?2, stripe_created_at = ?3, event_status = ?4
+					 WHERE stripe_event_id = ?5 AND (
+						?6 IN ('canceled', 'incomplete_expired', 'incomplete')
+						OR EXISTS (SELECT 1 FROM billing_subscriptions WHERE stripe_subscription_id = ?2)
+					 )`
 				)
 				.bind(
 					processedAt,
 					projection.stripeSubscriptionId,
 					projection.eventCreatedAt,
 					eventStatus,
-					eventId
+					eventId,
+					projection.status
 				),
 			this.interruptionRecomputeStatement(projection.householdId, projection.stripeSubscriptionId)
 		]);
@@ -1020,10 +1183,41 @@ export class BillingRepository {
 			.bind(householdId, stripeSubscriptionId);
 	}
 
+	/**
+	 * The only way a plan gets into `billing_subscriptions`. In the same transaction it remembers the
+	 * plan that was there and the one that is there after it, so `wasPlan` knows every plan a household
+	 * ever had, also one from before this was recorded. It reads both from the row itself, so a
+	 * subscription that didn't get the row is never remembered.
+	 */
+	private planStatements(
+		projection: SubscriptionProjectionWrite,
+		updatedAt: string,
+		replaces?: ReplacedPlan
+	): D1PreparedStatement[] {
+		const remember = () =>
+			this.database
+				.prepare(
+					`INSERT INTO billing_audit_events
+					 (id, idempotency_key, household_id, event_type, safe_details, occurred_at)
+					 SELECT ?1, '${PLAN_PREFIX}' || stripe_subscription_id, household_id, 'household_plan',
+						'{}', ?2
+					 FROM billing_subscriptions
+					 -- Nobody had a plan from a first payment that was never made.
+					 WHERE household_id = ?3 AND status NOT IN ('incomplete', 'incomplete_expired')
+					 ON CONFLICT(idempotency_key) DO NOTHING`
+				)
+				.bind(crypto.randomUUID(), updatedAt, projection.householdId);
+		return [
+			remember(),
+			this.subscriptionUpsertStatement(projection, updatedAt, replaces),
+			remember()
+		];
+	}
+
 	private subscriptionUpsertStatement(
 		projection: SubscriptionProjectionWrite,
 		updatedAt: string,
-		replacedSubscriptionId: string
+		replaces?: ReplacedPlan
 	): D1PreparedStatement {
 		return this.database
 			.prepare(
@@ -1037,7 +1231,11 @@ export class BillingRepository {
 					stripe_customer_id = excluded.stripe_customer_id,
 					stripe_subscription_id = excluded.stripe_subscription_id,
 					stripe_price_id = excluded.stripe_price_id,
-					subscriber_user_id = COALESCE(excluded.subscriber_user_id, billing_subscriptions.subscriber_user_id),
+					-- Who paid for the plan before has nothing to do with a new one.
+					subscriber_user_id = CASE
+						WHEN billing_subscriptions.stripe_subscription_id = excluded.stripe_subscription_id
+							THEN COALESCE(excluded.subscriber_user_id, billing_subscriptions.subscriber_user_id)
+						ELSE excluded.subscriber_user_id END,
 					status = excluded.status,
 					current_period_end = excluded.current_period_end,
 					cancel_at_period_end = excluded.cancel_at_period_end,
@@ -1057,13 +1255,23 @@ export class BillingRepository {
 					last_stripe_event_created_at = excluded.last_stripe_event_created_at,
 					last_stripe_event_id = excluded.last_stripe_event_id,
 					updated_at = excluded.updated_at
-				-- One subscription per household: a superseded one never overwrites the current row
-				-- unless the current subscription has ended, or Stripe confirmed it ended and the
-				-- webhook caller marked this projection as its replacement.
+				-- One subscription per household: another one only takes the row when the current one has
+				-- ended, or when the caller found out in Stripe that it doesn't count. That answer is only
+				-- good while the row is as it was then: a first payment can be finished in between.
 				WHERE (billing_subscriptions.stripe_subscription_id = excluded.stripe_subscription_id
-					OR billing_subscriptions.status IN ('canceled', 'incomplete_expired')
-					OR billing_subscriptions.stripe_subscription_id = ?)
+					OR ((billing_subscriptions.status IN ('canceled', 'incomplete_expired')
+							OR (billing_subscriptions.stripe_subscription_id = ?
+								AND billing_subscriptions.status = ?))
+						-- Slow news about a former plan can still say that it runs.
+						AND NOT EXISTS (
+							SELECT 1 FROM billing_audit_events
+							WHERE idempotency_key = '${PLAN_PREFIX}' || excluded.stripe_subscription_id
+						)))
+				-- The times only put the events of one subscription in order. A plan that runs replaces one
+				-- that ended, also when it was paid just before that end and Stripe says so later.
 				AND (billing_subscriptions.last_stripe_event_created_at IS NULL
+					OR (excluded.stripe_subscription_id <> billing_subscriptions.stripe_subscription_id
+						AND excluded.status NOT IN ('canceled', 'incomplete_expired', 'incomplete'))
 					OR excluded.last_stripe_event_created_at > billing_subscriptions.last_stripe_event_created_at
 					OR (excluded.last_stripe_event_created_at = billing_subscriptions.last_stripe_event_created_at
 						AND excluded.updated_at > billing_subscriptions.updated_at)
@@ -1105,7 +1313,8 @@ export class BillingRepository {
 				projection.eventCreatedAt,
 				projection.eventId,
 				updatedAt,
-				replacedSubscriptionId
+				replaces?.subscriptionId ?? null,
+				replaces?.status ?? null
 			);
 	}
 

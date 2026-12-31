@@ -39,6 +39,13 @@ const TERMINAL_SUBSCRIPTION_STATUSES: ReadonlySet<StripeSubscriptionStatus> = ne
 export const subscriptionIsOpen = (status: StripeSubscriptionStatus): boolean =>
 	!TERMINAL_SUBSCRIPTION_STATUSES.has(status);
 
+/**
+ * Whether someone got a plan from it that can still bill. `incomplete` is a first payment that is still
+ * being made, or that the bank refused. Stripe ends that one with its payment page, or after 23 hours.
+ */
+export const subscriptionHasStarted = (status: StripeSubscriptionStatus): boolean =>
+	subscriptionIsOpen(status) && status !== 'incomplete';
+
 export const billingCapabilityWasPreviouslyPaid = (capability: BillingCapability): boolean =>
 	capability.stripeStatus !== null ||
 	capability.subscriberUserId !== null ||

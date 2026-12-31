@@ -1,7 +1,9 @@
 import type Stripe from 'stripe';
 
+import { subscriptionHasStarted } from '$lib/domain/billing/capability.js';
 import { planPlace } from '$lib/domain/billing/plan-places.js';
 
+import { openCheckoutPage } from './checkout-page.js';
 import { BillingConflictError } from './errors.js';
 import { requireOwnSubscription } from './plan-changes.js';
 import { requireMaalPrice } from './pricing.js';
@@ -37,9 +39,10 @@ export const createMaalCheckout = async (input: {
 	// write it back. Its ID in the key keeps Stripe from answering with that same customer again.
 	const customer = existing && (await input.stripe.customers.retrieve(existing.stripeCustomerId));
 	const known = customer && !customer.deleted ? customer.id : null;
-	// Without a payer, the customer is only there until their cancelled plan is over.
+	// Stripe's page shows the email and card of its customer, so only the person who paid through a
+	// customer before gets that one again.
 	const customerId =
-		known && existing?.subscriberUserId
+		known && existing?.subscriberUserId === input.workosUserId
 			? known
 			: (
 					await input.stripe.customers.create(
@@ -48,14 +51,16 @@ export const createMaalCheckout = async (input: {
 							metadata: { householdId: input.householdId, workosUserId: input.workosUserId }
 						},
 						{
-							idempotencyKey: `maal-customer:${input.householdId}${customer ? `:${customer.id}` : ''}`
+							idempotencyKey: `maal-customer:${input.householdId}:${input.workosUserId}${customer ? `:${customer.id}` : ''}`
 						}
 					)
 				).id;
 	// Stripe, not the projection, decides: a lapsed subscription that Stripe still retries, or a
-	// completed checkout whose webhook has not landed, must be paid or cancelled, never doubled.
+	// completed checkout whose webhook has not landed, must be paid or cancelled, never doubled. A first
+	// payment that isn't made yet belongs to a payment page, which `openCheckoutPage` looks after.
 	for (const id of new Set([customerId, known ?? customerId])) {
-		if ((await openStripeSubscriptions(input.stripe, id)).length > 0) {
+		const open = await openStripeSubscriptions(input.stripe, id);
+		if (open.some(({ status }) => subscriptionHasStarted(status))) {
 			throw new BillingConflictError('already_subscribed');
 		}
 	}
@@ -77,24 +82,33 @@ export const createMaalCheckout = async (input: {
 		throw new BillingConflictError('trial_available');
 	}
 	const planPage = `${input.origin}/subscribe?from=${planPlace(input.from)}`;
-	const session = await input.stripe.checkout.sessions.create(
-		{
+	const successUrl = `${planPage}&billing=checkout-success`;
+	const metadata = { householdId: input.householdId, workosUserId: input.workosUserId };
+	const url = await openCheckoutPage({
+		stripe: input.stripe,
+		repository: input.repository,
+		householdId: input.householdId,
+		idempotencyKey: input.idempotencyKey,
+		// Whoever closed the tab goes on where they were. Another person or price gets a new page.
+		isSame: (page) =>
+			page.customer === customerId &&
+			page.metadata?.workosUserId === input.workosUserId &&
+			page.metadata.priceId === input.priceId &&
+			page.success_url === successUrl,
+		request: {
 			mode: 'subscription',
 			allow_promotion_codes: true,
 			customer: customerId,
 			client_reference_id: input.householdId,
 			line_items: [{ price: input.priceId, quantity: 1 }],
-			metadata: { householdId: input.householdId, workosUserId: input.workosUserId },
-			subscription_data: {
-				metadata: { householdId: input.householdId, workosUserId: input.workosUserId }
-			},
-			success_url: `${planPage}&billing=checkout-success`,
+			metadata: { ...metadata, priceId: input.priceId },
+			subscription_data: { metadata },
+			success_url: successUrl,
 			cancel_url: planPage
-		},
-		{ idempotencyKey: input.idempotencyKey }
-	);
-	if (!session.url) throw new BillingCheckoutError();
-	return { url: session.url };
+		}
+	});
+	if (!url) throw new BillingCheckoutError();
+	return { url };
 };
 
 /**

@@ -2,7 +2,7 @@ import { uuidv7 } from 'uuidv7';
 import { vi } from 'vitest';
 
 import type { MaalDatabase } from '$lib/client/local/database.js';
-import type { BillingCapability } from '$lib/domain/billing/contracts.js';
+import type { BillingCapability, Refund } from '$lib/domain/billing/contracts.js';
 import type { HouseholdPermission, Membership } from '$lib/domain/household/contracts.js';
 
 const timestamp = '2026-08-21T12:00:00.000Z';
@@ -149,7 +149,13 @@ export const seedKitchen = async (
 export type Answer = () => Response | Promise<Response>;
 
 export const status =
-	(capability: BillingCapability, trialAvailable: boolean, newPlanRefused?: true) => () =>
+	(
+		capability: BillingCapability,
+		trialAvailable: boolean,
+		newPlanRefused?: true,
+		paidBack?: Refund
+	) =>
+	() =>
 		Response.json({
 			schemaVersion: 1,
 			capability,
@@ -157,6 +163,7 @@ export const status =
 			trialAvailable,
 			trialUnavailableReason: null,
 			newPlanRefused,
+			paidBack,
 			refreshedAt: timestamp
 		});
 

@@ -86,7 +86,8 @@ export const applyBillingProjection = async (
 						prices: decoded.prices,
 						trialAvailable: decoded.trialAvailable,
 						trialUnavailableReason: decoded.trialUnavailableReason,
-						newPlanRefused: decoded.newPlanRefused ?? false
+						newPlanRefused: decoded.newPlanRefused ?? false,
+						paidBack: decoded.paidBack ?? null
 					}
 				});
 			}
@@ -215,6 +216,7 @@ export const refreshBillingOnLoad = async (
 	if (!returned) return;
 
 	const retries = stripeReturn === 'checkout-success' ? CHECKOUT_WEBHOOK_RETRY_DELAYS_MS : [];
+	const payer = (await database.profiles.get(returned.profileId))?.workosUserId;
 	for (const pause of [0, ...retries]) {
 		if (pause > 0) await wait(pause);
 		const projection = await refreshBillingProjection(
@@ -223,7 +225,9 @@ export const refreshBillingOnLoad = async (
 			returned.householdId,
 			fetcher
 		).catch(() => null);
-		if (projection && projection.capability.state !== 'disabled') return;
+		if (!projection || projection.capability.state === 'disabled') continue;
+		// Someone else's plan runs, so this payment goes back, once Stripe told the Worker about it.
+		if (projection.paidBack || projection.capability.subscriberUserId === payer) return;
 	}
 };
 

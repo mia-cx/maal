@@ -3,6 +3,7 @@ import type Stripe from 'stripe';
 import { MAAL_TRIAL_DAYS, projectBillingCapability } from '$lib/domain/billing/capability.js';
 import type { BillingCapability } from '$lib/domain/billing/contracts.js';
 
+import { endCheckoutPage } from './checkout-page.js';
 import { TrialUnavailableError } from './errors.js';
 import { decodeMaalPrice, MAAL_PRICE_LOOKUP_KEYS, requireMaalPrice } from './pricing.js';
 import type { BillingRepository, SubscriptionProjectionWrite } from './repository.js';
@@ -76,6 +77,8 @@ export const startMaalTrial = async (input: {
 			input.refundsForgivenOn
 		);
 	await assertAvailable();
+	// Nobody pays for a household that has a trial. Someone may just have, before the webhook is here.
+	if (await endCheckoutPage(input)) throw new TrialUnavailableError('already_subscribed');
 	const { stripe, productId } = input;
 	const price = input.priceId
 		? await requireMaalPrice(stripe, productId, input.priceId)

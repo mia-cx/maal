@@ -1,10 +1,13 @@
 import Stripe from 'stripe';
 
-import { subscriptionIsOpen } from '$lib/domain/billing/capability.js';
+import { subscriptionHasStarted, subscriptionIsOpen } from '$lib/domain/billing/capability.js';
 import type { StripeSubscriptionStatus } from '$lib/domain/billing/contracts.js';
 import { reportError } from '$lib/server/observability/report-error.js';
 
-import type { BillingRepository, HouseholdDeletionRow } from './repository.js';
+import { compareWithPlan, confirmDoublePayment, settleDoublePayment } from './double-payment.js';
+import { isMaalSubscription } from './pricing.js';
+import type { BillingRepository, DoublePayment, HouseholdDeletionRow } from './repository.js';
+import { BillingConfigurationError } from './stripe.js';
 import {
 	effectiveStripeStatus,
 	PROJECTED_SUBSCRIPTION,
@@ -78,9 +81,14 @@ const supportedEventTypes = new Set([
 	'refund.failed'
 ]);
 
+/** How often one event tries to give a subscription its place, before Stripe has to send it again. */
+const MAX_PLACE_ATTEMPTS = 3;
+
 export const processStripeWebhook = async (input: {
 	stripe: Stripe;
 	repository: BillingRepository;
+	/** Stripe's product for the Maal plan. Without it, no subscription is ended. */
+	productId?: string | undefined;
 	event: Stripe.Event;
 	receivedAt: string;
 }): Promise<'processed' | 'duplicate' | 'ignored'> => {
@@ -106,6 +114,21 @@ export const processStripeWebhook = async (input: {
 			await input.repository.finishStripeEventWithoutProjection(input.event.id, input.receivedAt);
 			return 'ignored';
 		}
+		const payBack = async (payment: DoublePayment): Promise<'processed'> => {
+			await settleDoublePayment({
+				stripe: input.stripe,
+				repository: input.repository,
+				payment,
+				now: input.receivedAt
+			});
+			await input.repository.finishStripeEventWithoutProjection(input.event.id, input.receivedAt, {
+				householdId: payment.householdId,
+				stripeSubscriptionId: subscription.id,
+				stripeCreatedAt: utcFromSeconds(input.event.created),
+				eventStatus: statusReportedByEvent(input.event)
+			});
+			return 'processed';
+		};
 		const paidPeriodSucceeded =
 			input.event.type === 'invoice.paid' || input.event.type === 'invoice.payment_succeeded';
 		// A payment that was still on its way when someone withdrew goes back too, whatever became
@@ -121,6 +144,10 @@ export const processStripeWebhook = async (input: {
 				now: input.receivedAt
 			});
 		}
+		// A second payment that was found before. Whatever Stripe says about it since, it stays ended and
+		// paid back, also when this event brings its money, and it never becomes the household's plan.
+		const doublePayment = await input.repository.doublePayment(subscription.id);
+		if (doublePayment) return await payBack(doublePayment);
 		const existing = await input.repository.subscriptionByStripeId(subscription.id);
 		const householdId = subscription.metadata.householdId || existing?.householdId;
 		if (!householdId) {
@@ -137,14 +164,22 @@ export const processStripeWebhook = async (input: {
 		const deletion = await input.repository.deletionRequest(householdId);
 		const strayPlan = deletion !== null && belongsToDeletion(subscription, deletion);
 		if (strayPlan && subscriptionIsOpen(subscription.status)) {
-			await endPlanForDeletion({
-				stripe: input.stripe,
-				repository: input.repository,
-				subscriptionId: subscription.id,
-				householdId,
-				workosUserId: subscription.metadata.workosUserId || null,
-				now: input.receivedAt
-			});
+			if (!input.productId) throw new BillingConfigurationError('STRIPE_PRODUCT_ID');
+			// Read again, because a plan that ended before the household did is none of its business.
+			const latest = await input.stripe.subscriptions.retrieve(
+				subscription.id,
+				PROJECTED_SUBSCRIPTION
+			);
+			if (subscriptionIsOpen(latest.status) && isMaalSubscription(latest, input.productId)) {
+				await endPlanForDeletion({
+					stripe: input.stripe,
+					repository: input.repository,
+					subscriptionId: subscription.id,
+					householdId,
+					workosUserId: latest.metadata.workosUserId || null,
+					now: input.receivedAt
+				});
+			}
 		}
 		// A purged household has no rows to project onto; its late webhooks finish quietly so
 		// Stripe stops retrying them.
@@ -160,19 +195,21 @@ export const processStripeWebhook = async (input: {
 			);
 			return 'processed';
 		}
-		// An event for a different subscription than the projected row is normally a superseded
-		// duplicate, but a replacement subscription can legitimately arrive before the old one's
-		// cancellation event. When the row's subscription is still open in D1, ask Stripe whether
-		// it actually ended; only then may this event replace it.
-		const row = await input.repository.subscription(householdId);
-		let replacesEndedSubscriptionId: string | undefined;
-		if (
-			row !== null &&
-			row.stripeSubscriptionId !== subscription.id &&
-			subscriptionIsOpen(row.status)
-		) {
-			const displaced = await input.stripe.subscriptions.retrieve(row.stripeSubscriptionId);
-			if (displaced && subscriptionIsOpen(effectiveStripeStatus(displaced))) {
+		const eventCreatedAt = utcFromSeconds(input.event.created);
+		const household = {
+			stripe: input.stripe,
+			repository: input.repository,
+			productId: input.productId,
+			householdId
+		};
+		/** Read again before every new try, because another event can have changed anything since. */
+		let latest = subscription;
+		for (let attempt = 0; attempt < MAX_PLACE_ATTEMPTS; attempt += 1) {
+			if (attempt > 0) {
+				latest = await input.stripe.subscriptions.retrieve(subscription.id, PROJECTED_SUBSCRIPTION);
+			}
+			const standing = await compareWithPlan({ ...household, subscription: latest });
+			if (standing.is === 'over') {
 				await input.repository.finishStripeEventWithoutProjection(
 					input.event.id,
 					input.receivedAt,
@@ -180,32 +217,48 @@ export const processStripeWebhook = async (input: {
 				);
 				return 'processed';
 			}
-			replacesEndedSubscriptionId = row.stripeSubscriptionId;
+			if (standing.is === 'double') {
+				const confirmed = await confirmDoublePayment({
+					...household,
+					subscriptionId: subscription.id,
+					now: input.receivedAt
+				});
+				if (confirmed) return await payBack(confirmed);
+				continue;
+			}
+			const known = await input.repository.subscriptionByStripeId(subscription.id);
+			const withdrawalUntil =
+				paidPeriodSucceeded && !withdrawal
+					? await readWithdrawalDeadline(input.stripe, subscription.id)
+					: null;
+			await input.repository.commitStripeProjection(
+				input.event.id,
+				projectionFromStripeSubscription({
+					subscription: latest,
+					householdId,
+					subscriberUserId: latest.metadata.workosUserId || known?.subscriberUserId || null,
+					eventId: input.event.id,
+					eventCreatedAt,
+					existing: known,
+					paidPeriodSucceeded,
+					reportsStatus: statusReportedByEvent(input.event) !== null
+				}),
+				input.receivedAt,
+				paidPeriodSucceeded ? eventCreatedAt : null,
+				standing.is === 'replaces' ? standing.plan : undefined,
+				statusReportedByEvent(input.event),
+				withdrawalUntil
+			);
+			// Another subscription can have taken the place since the comparison. One that ended or never
+			// started needs none, but someone pays for this one.
+			if (
+				!subscriptionHasStarted(latest.status) ||
+				(await input.repository.subscriptionByStripeId(subscription.id))
+			) {
+				return 'processed';
+			}
 		}
-		const eventCreatedAt = utcFromSeconds(input.event.created);
-		const withdrawalUntil =
-			paidPeriodSucceeded && !withdrawal
-				? await readWithdrawalDeadline(input.stripe, subscription.id)
-				: null;
-		await input.repository.commitStripeProjection(
-			input.event.id,
-			projectionFromStripeSubscription({
-				subscription,
-				householdId,
-				subscriberUserId: subscription.metadata.workosUserId || existing?.subscriberUserId || null,
-				eventId: input.event.id,
-				eventCreatedAt,
-				existing,
-				paidPeriodSucceeded,
-				reportsStatus: statusReportedByEvent(input.event) !== null
-			}),
-			input.receivedAt,
-			paidPeriodSucceeded ? eventCreatedAt : null,
-			replacesEndedSubscriptionId,
-			statusReportedByEvent(input.event),
-			withdrawalUntil
-		);
-		return 'processed';
+		throw new PlanUnsettledError();
 	} catch (cause) {
 		await input.repository.failStripeEvent(input.event.id, safeWebhookErrorCode(cause));
 		throw cause;
@@ -240,6 +293,14 @@ const safeWebhookErrorCode = (cause: unknown): string => {
 	}
 	return 'webhook_projection_failed';
 };
+
+/** Someone pays for a subscription that is neither the household's plan nor a double payment yet. */
+export class PlanUnsettledError extends Error {
+	readonly _tag = 'PlanUnsettledError';
+	constructor() {
+		super('A running subscription did not get its place. Stripe sends the event again.');
+	}
+}
 
 export class StripeWebhookSignatureError extends Error {
 	readonly _tag = 'StripeWebhookSignatureError';

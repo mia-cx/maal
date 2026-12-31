@@ -214,7 +214,10 @@ const fakeStripe = (
 			})
 		},
 		checkout: {
-			sessions: { create: record('checkout.create', () => ({ url: 'https://checkout.test/s' })) }
+			sessions: {
+				create: record('checkout.create', () => ({ id: 'cs_s', url: 'https://checkout.test/s' })),
+				retrieve: async (id: string) => ({ id, status: 'expired', subscription: null })
+			}
 		}
 	} as unknown as Stripe;
 	return { stripe, subscriptions, calls };
@@ -1181,7 +1184,13 @@ describe('one live subscription per household', () => {
 		const repository = new BillingRepository(database);
 		const { stripe, subscriptions } = fakeStripe();
 		const deliver = (event: Stripe.Event) =>
-			processStripeWebhook({ stripe, repository, event, receivedAt: iso(event.created) });
+			processStripeWebhook({
+				stripe,
+				repository,
+				productId: 'prod_maal',
+				event,
+				receivedAt: iso(event.created)
+			});
 
 		await insertSubscription({
 			status: 'active',
@@ -1235,6 +1244,7 @@ describe('household deletion and billing', () => {
 		await purgeExpiredHouseholds({
 			repository: new BillingRepository(database),
 			stripe,
+			productId: 'prod_maal',
 			now: '2026-02-02T00:00:00.000Z',
 			deleteWorkOSOrganization: async () => undefined
 		});
@@ -1252,6 +1262,7 @@ describe('household deletion and billing', () => {
 		await purgeExpiredHouseholds({
 			repository: new BillingRepository(database),
 			stripe,
+			productId: 'prod_maal',
 			now: '2026-02-02T00:00:00.000Z',
 			deleteWorkOSOrganization: async () => undefined
 		});

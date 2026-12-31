@@ -158,7 +158,7 @@ test('someone who paid waits for the plan without seeing prices, and then goes o
 	expect(app.goto).not.toHaveBeenCalled();
 
 	// Stripe told the Worker, so the next time the app asks, the plan is there.
-	answers.status = status(paidPlan, false);
+	answers.status = status(ownPlan, false);
 	const database = await getBrowserDatabase();
 	await refreshBillingOnLoad(database, app.page.url, fetch, async () => {});
 
@@ -166,6 +166,38 @@ test('someone who paid waits for the plan without seeing prices, and then goes o
 		.poll(() => app.goto.mock.calls)
 		.toEqual([[expect.stringMatching(/\/plan\?settings=mcp$/), expect.anything()]]);
 });
+
+test.each([360, 1280])(
+	'at %i wide, someone who paid for a plan the household already had stays, reads that it comes back, and nothing moves',
+	async (width) => {
+		await page.viewport(width, 900);
+		const answers: Record<string, Answer> = { status: status(noPlan, false) };
+		stubBilling(answers);
+		const screen = await open({}, { query: '?billing=checkout-success', ...withPrices(false) });
+		await expect.element(screen.getByText('Opening…')).toBeVisible();
+
+		// Alice was first. The Worker hears about Bob’s own payment a moment later.
+		answers.status = status(paidPlan, false);
+		const height = () =>
+			screen.container.querySelector('section section')!.getBoundingClientRect().height;
+		let before = 0;
+		await refreshBillingOnLoad(await getBrowserDatabase(), app.page.url, fetch, async () => {
+			await expect.element(screen.getByText('Active', { exact: true })).toBeVisible();
+			before = height();
+			answers.status = status(paidPlan, false, undefined, { amountMinor: 3_000, currency: 'eur' });
+		});
+
+		await expect
+			.element(
+				screen.getByText(
+					'This household already has a subscription. €30 is on its way back to you.'
+				)
+			)
+			.toBeVisible();
+		expect(height()).toBe(before);
+		expect(app.goto).not.toHaveBeenCalled();
+	}
+);
 
 test('without a household, it goes to onboarding, which starts the trial', async () => {
 	stubBilling({});
@@ -277,12 +309,19 @@ test('sends a billing owner to the portal when Stripe still holds their subscrip
 });
 
 test('tells a manager who does not own billing why checkout is refused', async () => {
-	stubBilling({ checkout: refused('already_subscribed') });
+	const answers: Record<string, Answer> = { checkout: refused('already_subscribed') };
+	stubBilling(answers);
 	const screen = await open({ capability: lapsedPlan('user_alice') }, withPrices(false));
+	const start = screen.getByRole('button', { name: 'Start subscription' });
+	await expect.element(start.first()).toBeEnabled();
 
-	await screen.getByRole('button', { name: 'Start subscription' }).first().click();
+	// Alice paid since this page opened.
+	answers.status = status(paidPlan, false);
+	await start.first().click();
 
 	await expect.element(screen.getByRole('alert')).toHaveTextContent(/already has a subscription/);
+	await expect.element(screen.getByText('Active', { exact: true })).toBeVisible();
+	expect(start.elements()).toHaveLength(0);
 });
 
 test('a member who can’t manage sees who can start a plan, and no prices', async () => {

@@ -13,7 +13,9 @@ import {
 	purgeExpiredHouseholds,
 	reconcilePendingPayerCleanups,
 	reconcileStaleTrialClaims,
-	settlePendingWithdrawals
+	settlePendingDoublePayments,
+	settlePendingWithdrawals,
+	stripeProductId
 } from '$lib/server/billing/index.js';
 import { purgeEndedMcpSignIns } from '$lib/server/mcp/oauth/tokens.js';
 import { deleteUnusedPictures } from '$lib/server/pictures/store.js';
@@ -47,6 +49,8 @@ export interface ScheduledMaintenanceResult {
 	readonly trialRollbacksPending: number;
 	readonly withdrawalsSettled: number;
 	readonly withdrawalsPending: number;
+	readonly doublePaymentsSettled: number;
+	readonly doublePaymentsPending: number;
 	readonly payerCleanupsCompleted: number;
 	readonly payerCleanupsPending: number;
 	readonly picturesDeleted: number;
@@ -87,7 +91,8 @@ export const runScheduledMaintenance = async (
 	database: D1Database,
 	workos: MaintenanceIdentity,
 	stripe: Stripe,
-	bucket: R2Bucket
+	bucket: R2Bucket,
+	productId?: string
 ): Promise<ScheduledMaintenanceResult> => {
 	const retention = await runScheduledSyncRetention(database);
 	const syncResult = retention.reduce(
@@ -119,6 +124,11 @@ export const runScheduledMaintenance = async (
 		stripe,
 		now: serverNow
 	});
+	const doublePaymentResult = await settlePendingDoublePayments({
+		repository: new BillingRepository(database),
+		stripe,
+		now: serverNow
+	});
 	// Before the households, because an account hands those it leaves empty to the household purge.
 	const accountResult = await purgeDeletedAccounts({
 		database,
@@ -134,6 +144,7 @@ export const runScheduledMaintenance = async (
 	const householdResult = await purgeExpiredHouseholds({
 		repository: new BillingRepository(database),
 		stripe,
+		productId,
 		now: serverNow,
 		deleteWorkOSOrganization: workos.deleteOrganization,
 		rowBatchSize: MAX_PURGE_ROWS
@@ -167,6 +178,8 @@ export const runScheduledMaintenance = async (
 		trialRollbacksPending: trialResult.pending,
 		withdrawalsSettled: withdrawalResult.settled,
 		withdrawalsPending: withdrawalResult.pending,
+		doublePaymentsSettled: doublePaymentResult.settled,
+		doublePaymentsPending: doublePaymentResult.pending,
 		payerCleanupsCompleted: payerCleanupResult.completed,
 		payerCleanupsPending: payerCleanupResult.pending,
 		picturesDeleted
@@ -184,7 +197,8 @@ export const handleScheduledMaintenance = async (env: MaintenanceEnvironment): P
 			env.DB,
 			maintenanceIdentity(workos),
 			createStripeClient(env),
-			env.UGC
+			env.UGC,
+			stripeProductId(env)
 		);
 		console.log(
 			JSON.stringify({

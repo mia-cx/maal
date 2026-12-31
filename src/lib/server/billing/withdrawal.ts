@@ -99,7 +99,11 @@ const alreadyRefunded = (cause: unknown): boolean =>
  * Pays an invoice back in full. No amount is named, so Stripe returns what is left and refuses a
  * second time. That holds for two requests at once and for a retry long after.
  */
-const refundInvoice = async (stripe: Stripe, payment: PlanPayment): Promise<void> => {
+const refundInvoice = async (
+	stripe: Stripe,
+	payment: PlanPayment,
+	reason: Stripe.RefundCreateParams.Reason
+): Promise<void> => {
 	const paid = await stripe.invoicePayments.list({
 		invoice: payment.invoiceId,
 		status: 'paid',
@@ -112,12 +116,40 @@ const refundInvoice = async (stripe: Stripe, payment: PlanPayment): Promise<void
 		try {
 			await stripe.refunds.create({
 				...(paymentIntent ? { payment_intent: paymentIntent } : { charge: charge! }),
-				reason: 'requested_by_customer'
+				reason
 			});
 		} catch (cause) {
 			if (!alreadyRefunded(cause)) throw cause;
 		}
 	}
+};
+
+/**
+ * Ends a subscription at once and pays back everything that was paid for it, or only what was paid
+ * since `from`, in seconds. Every step is safe to repeat.
+ */
+export const endAndPayBack = async (input: {
+	stripe: Stripe;
+	repository: BillingRepository;
+	subscriptionId: string;
+	comment: string;
+	reason: Stripe.RefundCreateParams.Reason;
+	from?: number | null;
+}): Promise<WithdrawalReceipt['refund']> => {
+	const { stripe, repository, subscriptionId } = input;
+	await endSubscriptionNow(stripe, subscriptionId, input.comment);
+	await projectLiveSubscription(stripe, repository, subscriptionId);
+	// Without an end, so a payment that lands later also goes back.
+	const payments = (await planPayments(stripe, subscriptionId)).filter(
+		({ paidAt }) => paidAt >= (input.from ?? 0)
+	);
+	for (const payment of payments) await refundInvoice(stripe, payment, input.reason);
+	return payments[0]
+		? {
+				amountMinor: payments.reduce((total, { amountMinor }) => total + amountMinor, 0),
+				currency: payments[0].currency
+			}
+		: null;
 };
 
 /** Ends the plan and pays back what belongs to a withdrawal. Every step is safe to repeat. */
@@ -128,20 +160,14 @@ export const settleWithdrawal = async (input: {
 	now: string;
 }): Promise<WithdrawalReceipt> => {
 	const { stripe, repository, withdrawal } = input;
-	const { subscriptionId, refundFrom } = withdrawal;
-	await endSubscriptionNow(stripe, subscriptionId, 'Withdrawn within the legal period');
-	await projectLiveSubscription(stripe, repository, subscriptionId);
-	// Without an end, so a payment that lands after the withdrawal also goes back.
-	const payments = (await planPayments(stripe, subscriptionId)).filter(
-		({ paidAt }) => paidAt >= (refundFrom ?? 0)
-	);
-	for (const payment of payments) await refundInvoice(stripe, payment);
-	const refund = payments[0]
-		? {
-				amountMinor: payments.reduce((total, { amountMinor }) => total + amountMinor, 0),
-				currency: payments[0].currency
-			}
-		: null;
+	const refund = await endAndPayBack({
+		stripe,
+		repository,
+		subscriptionId: withdrawal.subscriptionId,
+		comment: 'Withdrawn within the legal period',
+		reason: 'requested_by_customer',
+		from: withdrawal.refundFrom
+	});
 	await repository.finishWithdrawal({ withdrawal, refund, settledAt: input.now });
 	return { submittedAt: withdrawal.submittedAt as `${string}Z`, refund };
 };

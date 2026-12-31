@@ -8,7 +8,8 @@ import {
 	deleteHousehold,
 	readBillingRequest,
 	recoverDeletedHousehold,
-	requireBillingActor
+	requireBillingActor,
+	stripeProductId
 } from '$lib/server/billing/index.js';
 import type { RequestHandler } from './$types';
 
@@ -20,6 +21,7 @@ export const POST: RequestHandler = async (event) => {
 			await deleteHousehold({
 				stripe: createStripeClient(event.platform?.env),
 				repository: new BillingRepository(event.platform!.env.DB),
+				productId: stripeProductId(event.platform?.env),
 				householdId: input.householdId,
 				requesterUserId: actor.workosUserId,
 				now: new Date().toISOString()
