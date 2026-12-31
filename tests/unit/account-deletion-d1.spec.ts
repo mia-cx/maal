@@ -38,7 +38,9 @@ import {
 	createRecipeAggregate,
 	followRecipeAsMeal
 } from '$lib/server/domain/remote-port.js';
+import type { AuthSlotId } from '$lib/auth-slots/index.js';
 import { newPictureId, pictureAddress } from '$lib/domain/pictures.js';
+import { authSlotCookieName } from '$lib/server/auth-slots/index.js';
 import { runScheduledMaintenance } from '$lib/server/maintenance/index.js';
 import { storePicture } from '$lib/server/pictures/store.js';
 import type { ReferralIdentity } from '$lib/server/referrals/identity.js';
@@ -53,6 +55,7 @@ import {
 } from '$lib/server/sync/index.js';
 
 import { PATCH, POST } from '../../src/routes/api/auth-slots/[slot]/account-deletion/+server.js';
+import * as session from '../../src/routes/api/auth-slots/[slot]/+server.js';
 import * as withdrawal from '../../src/routes/api/auth-slots/[slot]/billing/withdrawal/+server.js';
 import { MCP_TEST_DEVICE, createMcpTestDatabase } from './mcp-test-helpers.js';
 
@@ -991,6 +994,14 @@ describe('withdrawing from a plan someone pays for', () => {
 		withdrawal.POST(slotEvent({ householdId: shared }) as Parameters<typeof withdrawal.POST>[0]);
 	const outOfReach = async () =>
 		(await withdrawal.GET(slotEvent() as Parameters<typeof withdrawal.GET>[0])).json();
+	/** What a device hears when someone signs in. Without it, the settings never ask for a plan. */
+	const hearsOfPlan = async () => {
+		const event = slotEvent() as Parameters<typeof session.GET>[0];
+		const signedIn = authSlotCookieName('a'.repeat(32) as AuthSlotId);
+		event.cookies.get = (name) => (name === signedIn ? 'sealed' : undefined);
+		const answer = (await (await session.GET(event)).json()) as { paysForPlan?: true };
+		return answer.paysForPlan ?? false;
+	};
 
 	test.each([
 		{
@@ -1020,12 +1031,14 @@ describe('withdrawing from a plan someone pays for', () => {
 		expect(await outOfReach()).toEqual({
 			plans: [{ householdId: shared, householdName: shared, stripeStatus: 'active' }]
 		});
+		expect(await hearsOfPlan()).toBe(true);
 		const response = await withdraw();
 
 		expect(response.status).toBe(200);
 		expect(await response.json()).toMatchObject({ refund: { amountMinor: 300, currency: 'eur' } });
 		expect(refund).toHaveBeenCalledOnce();
 		expect(await outOfReach()).toEqual({ plans: [] });
+		expect(await hearsOfPlan()).toBe(false);
 	});
 
 	test('is refused to everyone else, also to another manager', async () => {

@@ -244,6 +244,18 @@ export class BillingRepository {
 		);
 	}
 
+	/** Whether someone pays for a plan they can still withdraw from, wherever they find the button. */
+	async paysForPlan(workosUserId: string, now: string): Promise<boolean> {
+		const { results } = await this.database
+			.prepare(
+				`SELECT status AS stripeStatus, withdrawal_until AS withdrawalUntil
+				 FROM billing_subscriptions WHERE subscriber_user_id = ?`
+			)
+			.bind(workosUserId)
+			.all<{ stripeStatus: StripeSubscriptionStatus; withdrawalUntil: string | null }>();
+		return results.some((plan) => canWithdraw(plan, Date.parse(now)));
+	}
+
 	/**
 	 * The plans someone pays for and can still withdraw from, when nothing brings them to the plan page:
 	 * they don't manage the household, they left it, or their account is being deleted.

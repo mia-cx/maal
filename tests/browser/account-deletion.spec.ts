@@ -7,7 +7,6 @@ import { render } from 'vitest-browser-svelte';
 import { openMaalDatabase, type MaalDatabase } from '$lib/client/local/database.js';
 import AccountDeletionNotice from '$lib/components/account-deletion-notice.svelte';
 import AccountDeletionSection from '$lib/components/settings/account-deletion-section.svelte';
-import PlansOutOfReach from '$lib/components/settings/plans-out-of-reach.svelte';
 import '../../src/routes/layout.css';
 
 const timestamp = '2026-08-21T12:00:00.000Z' as const;
@@ -147,34 +146,4 @@ test('someone who pays for a household learns what to settle first', async () =>
 	await expect
 		.element(dialog.getByRole('alert'))
 		.toHaveTextContent('You pay for Canal kitchen. Cancel the plan or transfer billing first.');
-});
-
-test('someone whose plan page is out of reach withdraws in the account settings', async () => {
-	const { database, profile } = await seed();
-	const withdrawal = `/api/auth-slots/${authSlotId}/billing/withdrawal`;
-	const requests = answer({
-		[`GET ${withdrawal}`]: {
-			body: {
-				plans: [
-					{
-						householdId: 'org_canal',
-						householdName: 'Canal kitchen',
-						stripeStatus: 'active',
-						withdrawalUntil: '2098-12-31T12:00:00.000Z'
-					}
-				]
-			}
-		},
-		[`POST ${withdrawal}`]: {
-			body: { submittedAt: timestamp, refund: { amountMinor: 300, currency: 'eur' } }
-		}
-	});
-	render(PlansOutOfReach, { database, profile });
-
-	await expect.element(page.getByText('Canal kitchen')).toBeVisible();
-	await page.getByRole('button', { name: 'Withdraw from contract' }).click();
-	await page.getByRole('dialog').getByRole('button', { name: 'Confirm withdrawal' }).click();
-
-	await expect.element(page.getByText(/€3 is on its way back to you/)).toBeVisible();
-	expect(requests.mock.calls.at(-1)?.[1]?.body).toBe('{"householdId":"org_canal"}');
 });

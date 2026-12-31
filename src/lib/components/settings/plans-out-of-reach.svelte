@@ -1,6 +1,4 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
-
 	import { readPlansOutOfReach } from '$lib/client/billing.js';
 	import type { MaalDatabase } from '$lib/client/local/database.js';
 	import PlanWithdrawal from '$lib/components/billing/plan-withdrawal.svelte';
@@ -12,13 +10,29 @@
 	 * manage the household, they left it, or their account is being deleted. Nearly always there is
 	 * none, and nothing shows.
 	 */
-	let { database, profile }: { database: MaalDatabase; profile: Profile } = $props();
+	let {
+		database,
+		profile,
+		pays
+	}: {
+		database: MaalDatabase;
+		profile: Profile;
+		/** This device knows of a plan they pay for. Without one nothing is asked: free use stays local. */
+		pays: boolean;
+	} = $props();
 
 	let plans = $state.raw<PlansOutOfReach['plans']>([]);
+	let asked = false;
 
-	onMount(async () => {
+	// Once, so the confirmation of a withdrawal stays when the plan is gone.
+	$effect(() => {
+		if (!pays || asked) return;
+		asked = true;
 		// Offline or signed out there is nothing to withdraw with. The settings ask again when they open.
-		plans = await readPlansOutOfReach(database, profile.profileId).catch(() => []);
+		void readPlansOutOfReach(database, profile.profileId).then(
+			(answer) => (plans = answer),
+			() => undefined
+		);
 	});
 </script>
 

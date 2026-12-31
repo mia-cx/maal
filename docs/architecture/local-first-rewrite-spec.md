@@ -667,7 +667,8 @@ The billing owner changes the plan on the plan page, and the Worker stores Strip
   The statement is stored first, the nightly maintenance finishes what stopped halfway, and a payment that
   lands later is refunded too. The only other refund is for a double payment, below. It needs no role or
   membership, and works while the account is being deleted. For a payer who isn't an active manager, the button is
-  under Account in the settings.
+  under Account in the settings. The settings only ask the Worker about it when the session answer said
+  `paysForPlan` or this device stores a plan the person pays for, so free use makes no request.
 - **Invoices after a transfer:** the Stripe customer stays, so its invoices can name an earlier payer. Stripe
   copies the subscription's metadata onto each invoice when it is finalized, which says who paid it. When any
   names someone else, the portal opens without invoice history and Maal lists the person's own.
