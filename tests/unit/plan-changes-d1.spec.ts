@@ -10,6 +10,7 @@ import {
 	MAAL_PRICE_LOOKUP_KEYS,
 	openWithdrawal,
 	processStripeWebhook,
+	purgeExpiredHouseholds,
 	recoverDeletedHousehold,
 	setPlanCancellation,
 	settlePendingDoublePayments,
@@ -73,7 +74,7 @@ beforeAll(async () => {
 	await database
 		.prepare(
 			`INSERT INTO users (workos_user_id) VALUES
-			 ('user_alice'), ('user_bob'), ('user_second')`
+			 ('user_alice'), ('user_bob'), ('user_carol'), ('user_second')`
 		)
 		.run();
 	repository = new BillingRepository(database);
@@ -89,6 +90,23 @@ const setTime = (seconds: number) => vi.setSystemTime(seconds * 1_000);
 /** Two changes are never in the same millisecond, because each one waits for Stripe. */
 const passMoment = () => vi.setSystemTime(Date.now() + 1);
 const nowSeconds = () => Math.floor(Date.now() / 1_000);
+
+/** The same service, which waits for `pause` before each of its calls. */
+const pausing = <T extends object>(service: T, pause: null | (() => Promise<void>)): T =>
+	pause === null
+		? service
+		: new Proxy(service, {
+				get: (target, name) => {
+					const member: unknown = Reflect.get(target, name);
+					if (typeof member === 'function') {
+						return async (...args: unknown[]) => {
+							await pause();
+							return Reflect.apply(member, target, args) as unknown;
+						};
+					}
+					return typeof member === 'object' && member !== null ? pausing(member, pause) : member;
+				}
+			});
 
 /** A household that `payer` pays for, and the part of Stripe that its plan touches. */
 const openHousehold = async (
@@ -301,14 +319,16 @@ const openHousehold = async (
 			eventId = crypto.randomUUID() as string,
 			seen = null as object | null,
 			of = id,
-			productId = 'prod_maal'
+			productId = 'prod_maal',
+			/** Runs before every question to Stripe and D1, so other events can come in between. */
+			pause = null as null | (() => Promise<void>)
 		} = {}
 	) =>
 		processStripeWebhook({
 			stripe: seen
 				? ({ ...stripe, subscriptions: { retrieve: async () => seen } } as unknown as Stripe)
-				: stripe,
-			repository,
+				: pausing(stripe, pause),
+			repository: pausing(repository, pause),
 			productId,
 			event: {
 				id: eventId,
@@ -438,6 +458,7 @@ const openHousehold = async (
 			deleteHousehold({
 				stripe,
 				repository,
+				productId: 'prod_maal',
 				householdId,
 				requesterUserId: by,
 				now: new Date().toISOString()
@@ -830,6 +851,80 @@ describe('deleting the household', () => {
 		expect(theirs.status).toBe('active');
 		expect(plan.refunded).toEqual([]);
 		expect(await repository.deletionRequest(plan.householdId)).toBeNull();
+	});
+
+	test('leaves a subscription for something else alone, also one that is new after it', async () => {
+		const plan = await openHousehold('month', 'active');
+		const other = (workosUserId: string) => {
+			const sold = plan.subscribe('month', workosUserId);
+			sold.items.data[0]!.price = { ...price('month'), product: 'prod_other' };
+			return sold;
+		};
+		const before = other('user_bob');
+		await plan.pay(before, { late: true });
+		await plan.remove();
+		setTime(start + DAY);
+		const after = other('user_bob');
+		await plan.pay(after);
+		setTime(start + 40 * DAY);
+		await purgeExpiredHouseholds({
+			stripe: plan.stripe,
+			repository,
+			productId: 'prod_maal',
+			now: new Date().toISOString(),
+			deleteWorkOSOrganization: async () => {}
+		});
+
+		expect(await repository.deletionRequest(plan.householdId)).toMatchObject({ state: 'purged' });
+		expect([plan.subscription, before, after].map(({ status }) => status)).toEqual([
+			'canceled',
+			'active',
+			'active'
+		]);
+		expect(plan.refunded).toEqual([]);
+	});
+
+	test('fails while the product is unknown, and ends nothing', async () => {
+		const plan = await openHousehold('month', 'active');
+		await plan.remove();
+		setTime(start + DAY);
+		const late = plan.subscribe('month', 'user_alice');
+		await plan.pay(late, { late: true });
+
+		await expect(
+			plan.deliver('invoice.paid', nowSeconds(), { of: late.id, productId: '' })
+		).rejects.toMatchObject({ _tag: 'BillingConfigurationError' });
+		setTime(start + 40 * DAY);
+		await expect(
+			purgeExpiredHouseholds({
+				stripe: plan.stripe,
+				repository,
+				now: new Date().toISOString(),
+				deleteWorkOSOrganization: async () => {}
+			})
+		).rejects.toMatchObject({ _tag: 'BillingConfigurationError' });
+
+		expect([late.status, plan.refunded]).toEqual(['active', []]);
+		setTime(start + 2 * DAY);
+		await plan.deliver('invoice.paid', nowSeconds(), { of: late.id });
+		expect([late.status, plan.refunded]).toEqual(['canceled', ['pi_in_1']]);
+	});
+
+	test('pays nothing back for a former plan whose slow news comes after it', async () => {
+		const plan = await openHousehold('week', 'active');
+		await plan.pay();
+		setTime(start + 7 * DAY);
+		plan.meanwhile.set(`subscription ${plan.subscription.id}`, async () => {
+			await plan.runOut();
+			setTime(start + 8 * DAY);
+			await plan.pay(plan.subscribe('month', 'user_carol', 'cus_carol'));
+			setTime(start + 9 * DAY);
+			await plan.remove('user_carol');
+		});
+
+		await plan.deliver('customer.subscription.updated');
+
+		expect(plan.refunded).toEqual(['pi_in_2']);
 	});
 
 	test('after a recovery, only a plan from before it is ended, however late its webhook is', async () => {
@@ -1304,6 +1399,145 @@ describe('a second payment for the same household', () => {
 		expect([unfinished.status, next.status]).toEqual(['canceled', 'active']);
 		expect(plan.refunded).toEqual(['pi_in_2']);
 	});
+
+	test.each(['a withdrawal', 'another decision'])(
+		'is not stored when the first plan is about to end by %s just before',
+		async (what) => {
+			const plan = await openHousehold('month', 'active', 'user_anna');
+			await plan.pay();
+			const second = plan.subscribe('year', 'user_bob', 'cus_bob');
+			const record = repository.recordDoublePayment.bind(repository);
+			vi.spyOn(repository, 'recordDoublePayment').mockImplementationOnce(async (...args) => {
+				const row = {
+					subscriptionId: plan.subscription.id,
+					householdId: plan.householdId
+				};
+				if (what === 'a withdrawal') {
+					await repository.recordWithdrawal(
+						{ ...row, submittedAt: iso(start), refundFrom: start },
+						'user_anna'
+					);
+				} else {
+					await repository.audit({
+						idempotencyKey: `double-payment:${row.subscriptionId}`,
+						householdId: row.householdId,
+						actorUserId: null,
+						eventType: 'double_payment_found',
+						occurredAt: iso(start),
+						safeDetails: { planSubscriptionId: 'sub_other' }
+					});
+				}
+				return record(...args);
+			});
+
+			await plan.pay(second);
+			await settlePendingWithdrawals({ stripe: plan.stripe, repository, now: iso(start) });
+			await settle(plan);
+
+			expect([plan.subscription.status, second.status]).toEqual(['canceled', 'active']);
+			expect(plan.refunded).toEqual(['pi_in_1']);
+			expect(await plan.row()).toMatchObject({ stripeSubscriptionId: second.id });
+		}
+	);
+
+	test('an event that lost its place is not done, also when the Worker stops right after', async () => {
+		const plan = await withoutPlan();
+		const unfinished = plan.subscribe('month', 'user_anna');
+		unfinished.status = 'incomplete';
+		const paid = plan.subscribe('year', 'user_bob', 'cus_bob');
+		await plan.pay(paid, { late: true });
+		const again = () =>
+			plan.deliver('invoice.paid', nowSeconds(), { of: paid.id, eventId: 'evt_stopped' });
+		plan.meanwhile.set(`invoices ${paid.id}`, async () => {
+			await plan.deliver('customer.subscription.created', nowSeconds(), { of: unfinished.id });
+			plan.meanwhile.set(`subscription ${paid.id}`, () => Promise.reject(new Error('stopped')));
+		});
+		vi.spyOn(repository, 'failStripeEvent').mockRejectedValueOnce(new Error('stopped'));
+		await expect(again()).rejects.toThrow('stopped');
+
+		await expect(again()).resolves.toBe('processed');
+
+		expect(await plan.row()).toMatchObject({ stripeSubscriptionId: paid.id, status: 'active' });
+	});
+
+	test('a subscription for something else never becomes the household’s plan', async () => {
+		const plan = await withoutPlan();
+		const before = await plan.row();
+		const other = plan.subscribe('month', 'user_bob', 'cus_bob');
+		other.items.data[0]!.price = { ...price('month'), product: 'prod_other' };
+
+		await plan.pay(other);
+
+		expect([other.status, plan.refunded]).toEqual(['active', []]);
+		expect(await plan.row()).toEqual(before);
+	});
+
+	/** What D1 can hold when two people pay. In none of these does the household have a plan. */
+	const starts: Record<string, (plan: Plan) => Promise<unknown>> = {
+		'the other payment, not finished yet': (plan) => plan.runOut(),
+		'no plan yet': (plan) =>
+			repository.database
+				.prepare('DELETE FROM billing_subscriptions WHERE household_id = ?')
+				.bind(plan.householdId)
+				.run(),
+		'a plan that ended': (plan) => plan.runOut(),
+		'a plan that ended without Maal knowing': async (plan) => {
+			plan.subscription.status = 'canceled';
+		},
+		'a first payment that was never finished': async (plan) => {
+			await plan.runOut();
+			const unfinished = plan.subscribe('month', 'user_anna');
+			unfinished.status = 'incomplete';
+			await plan.deliver('customer.subscription.created', nowSeconds(), { of: unfinished.id });
+		}
+	};
+	// The news that asks the most questions, so there is a pause at each of them.
+	test.each(Object.keys(starts))(
+		'of two paid from "%s", one stays, wherever news of the other waits',
+		async (from) => {
+			let waits = true;
+			for (let moment = 1; waits; moment += 1) {
+				setTime(start);
+				const plan = await openHousehold('week', 'active', 'user_anna');
+				setTime(start + DAY);
+				await starts[from]!(plan);
+				setTime(start + 2 * DAY);
+				const slow = plan.subscribe('year', 'user_bob', 'cus_bob');
+				await plan.pay(slow, { late: true });
+				const fast = plan.subscribe('month', 'user_carol', 'cus_carol');
+				await plan.pay(fast, { late: true });
+				if (from.startsWith('the other')) {
+					fast.status = 'incomplete';
+					await plan.deliver('customer.subscription.created', nowSeconds(), { of: fast.id });
+				}
+				let calls = 0;
+				const some = ['customer.subscription.updated', 'invoice.paid'];
+				const payFast = async () => {
+					setTime(nowSeconds() + 1);
+					fast.status = 'active';
+					await hearAll(plan, fast.id, some);
+					setTime(nowSeconds() + 1);
+				};
+				const pause = async () => {
+					calls += 1;
+					if (calls === moment) await payFast();
+				};
+
+				await plan.deliver('invoice.paid', nowSeconds(), { of: slow.id, pause });
+				waits = calls >= moment;
+				if (!waits) await payFast();
+				await hearAll(plan, slow.id, [...some.toReversed(), ...some]);
+				await hearAll(plan, fast.id, some);
+
+				const kept = [slow, fast].filter(({ status }) => status === 'active');
+				expect(kept, `paused before call ${moment}`).toHaveLength(1);
+				expect(await plan.row()).toMatchObject({ stripeSubscriptionId: kept[0]!.id });
+				expect(plan.refunded).toEqual([kept[0] === slow ? 'pi_in_2' : 'pi_in_1']);
+				const other = kept[0] === slow ? fast : slow;
+				expect(await repository.wasPlan(other.id), `call ${moment}`).toBe(false);
+			}
+		}
+	);
 
 	test('a paid plan still gets its place when an unfinished payment takes it first', async () => {
 		const plan = await withoutPlan();

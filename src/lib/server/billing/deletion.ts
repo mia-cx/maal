@@ -6,13 +6,15 @@ import { endCheckoutPage } from './checkout-page.js';
 import { settleDoublePayment } from './double-payment.js';
 import { BillingConflictError } from './errors.js';
 import { endSubscriptionNow } from './plan-changes.js';
+import { isMaalSubscription } from './pricing.js';
 import {
 	HOUSEHOLD_PURGE_CLAIM_CODE,
 	type BillingRepository,
 	type BillingSubscriptionRow,
 	type HouseholdDeletionRow
 } from './repository.js';
-import { openStripeSubscriptions } from './subscriptions.js';
+import { BillingConfigurationError } from './stripe.js';
+import { openStripeSubscriptions, PROJECTED_SUBSCRIPTION } from './subscriptions.js';
 import { endPlanForDeletion } from './withdrawal.js';
 
 const RECOVERY_MILLISECONDS = 30 * 24 * 60 * 60 * 1_000;
@@ -22,22 +24,28 @@ const safeCode = (cause: unknown): string =>
 		? cause._tag.slice(0, 80)
 		: 'household_deletion_failed';
 
-/** Ends the plan D1 knows and the `open` ones. Returns everything that is paid back. */
+/**
+ * Ends the plan D1 knows and the `open` ones. Returns everything that is paid back. A subscription for
+ * another product isn't the household's to end, also when D1 has it as the plan.
+ */
 const endHouseholdPlans = async (input: {
 	stripe: Stripe;
 	repository: BillingRepository;
+	productId: string;
 	billing: BillingSubscriptionRow;
 	open: readonly Stripe.Subscription[];
 	workosUserId: string;
 	now: string;
 }): Promise<WithdrawalReceipt['refund']> => {
-	const { billing, open, ...rest } = input;
+	const { productId, billing, open, ...rest } = input;
 	let amountMinor = 0;
 	let currency: string | null = null;
-	for (const subscriptionId of new Set([
+	const known = await rest.stripe.subscriptions.retrieve(
 		billing.stripeSubscriptionId,
-		...open.map(({ id }) => id)
-	])) {
+		PROJECTED_SUBSCRIPTION
+	);
+	const plans = [known, ...open].filter((plan) => isMaalSubscription(plan, productId));
+	for (const subscriptionId of new Set(plans.map(({ id }) => id))) {
 		// A second payment that was already found isn't a withdrawal, also when this finishes it.
 		const payment = await rest.repository.doublePayment(subscriptionId);
 		const part = payment
@@ -60,11 +68,12 @@ const endHouseholdPlans = async (input: {
 export const deleteHousehold = async (input: {
 	stripe: Stripe;
 	repository: BillingRepository;
+	productId: string;
 	householdId: string;
 	requesterUserId: string;
 	now: string;
 }): Promise<HouseholdDeletionRow> => {
-	const { stripe, repository, householdId, requesterUserId, now } = input;
+	const { stripe, repository, productId, householdId, requesterUserId, now } = input;
 	const existing = await repository.deletionRequest(householdId);
 	if (
 		existing?.state === 'recoverable' ||
@@ -83,7 +92,9 @@ export const deleteHousehold = async (input: {
 	const openPlans = async () => {
 		const bought = await endCheckoutPage({ stripe, repository, householdId });
 		const known = billing ? await openStripeSubscriptions(stripe, billing.stripeCustomerId) : [];
-		return bought ? [bought, ...known] : known;
+		return (bought ? [bought, ...known] : known).filter((plan) =>
+			isMaalSubscription(plan, productId)
+		);
 	};
 	if (
 		(await openPlans()).some(
@@ -112,6 +123,7 @@ export const deleteHousehold = async (input: {
 			(await endHouseholdPlans({
 				stripe,
 				repository,
+				productId,
 				billing,
 				// Asked again now that the request is stored. The webhook of a checkout that completes
 				// after this finds the request, and ends that plan itself.
@@ -166,15 +178,18 @@ export const recoverDeletedHousehold = async (input: {
 	});
 };
 
-/** Cancels every subscription Stripe still bills for a household that is about to be purged. */
-const cancelOpenSubscriptions = async (
+/** Cancels every Maal plan Stripe still bills for a household that is about to be purged. */
+const cancelOpenPlans = async (
 	stripe: Stripe,
 	repository: BillingRepository,
+	productId: string | undefined,
 	householdId: string
 ): Promise<void> => {
 	const billing = await repository.subscription(householdId);
 	if (!billing) return;
 	for (const subscription of await openStripeSubscriptions(stripe, billing.stripeCustomerId)) {
+		if (!productId) throw new BillingConfigurationError('STRIPE_PRODUCT_ID');
+		if (!isMaalSubscription(subscription, productId)) continue;
 		await endSubscriptionNow(stripe, subscription.id, 'Household purged after the recovery window');
 	}
 };
@@ -182,6 +197,8 @@ const cancelOpenSubscriptions = async (
 export const purgeExpiredHouseholds = async (input: {
 	repository: BillingRepository;
 	stripe: Stripe;
+	/** Stripe's product for the Maal plan. Without it, a household with an open plan isn't purged. */
+	productId?: string | undefined;
 	now: string;
 	deleteWorkOSOrganization: (householdId: string) => Promise<void>;
 	householdLimit?: number;
@@ -194,7 +211,7 @@ export const purgeExpiredHouseholds = async (input: {
 	const pending: string[] = [];
 	let rowsDeleted = 0;
 	for (const householdId of householdIds) {
-		await cancelOpenSubscriptions(input.stripe, input.repository, householdId);
+		await cancelOpenPlans(input.stripe, input.repository, input.productId, householdId);
 		await input.deleteWorkOSOrganization(householdId);
 		const result = await input.repository.purgeHouseholdContentBatch(
 			householdId,

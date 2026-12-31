@@ -5,7 +5,9 @@ import type { StripeSubscriptionStatus } from '$lib/domain/billing/contracts.js'
 import { reportError } from '$lib/server/observability/report-error.js';
 
 import { compareWithPlan, confirmDoublePayment, settleDoublePayment } from './double-payment.js';
+import { isMaalSubscription } from './pricing.js';
 import type { BillingRepository, DoublePayment, HouseholdDeletionRow } from './repository.js';
+import { BillingConfigurationError } from './stripe.js';
 import {
 	effectiveStripeStatus,
 	PROJECTED_SUBSCRIPTION,
@@ -85,7 +87,7 @@ const MAX_PLACE_ATTEMPTS = 3;
 export const processStripeWebhook = async (input: {
 	stripe: Stripe;
 	repository: BillingRepository;
-	/** Stripe's product for the Maal plan. A second payment can't be judged without it. */
+	/** Stripe's product for the Maal plan. Without it, no subscription is ended. */
 	productId?: string | undefined;
 	event: Stripe.Event;
 	receivedAt: string;
@@ -162,14 +164,22 @@ export const processStripeWebhook = async (input: {
 		const deletion = await input.repository.deletionRequest(householdId);
 		const strayPlan = deletion !== null && belongsToDeletion(subscription, deletion);
 		if (strayPlan && subscriptionIsOpen(subscription.status)) {
-			await endPlanForDeletion({
-				stripe: input.stripe,
-				repository: input.repository,
-				subscriptionId: subscription.id,
-				householdId,
-				workosUserId: subscription.metadata.workosUserId || null,
-				now: input.receivedAt
-			});
+			if (!input.productId) throw new BillingConfigurationError('STRIPE_PRODUCT_ID');
+			// Read again, because a plan that ended before the household did is none of its business.
+			const latest = await input.stripe.subscriptions.retrieve(
+				subscription.id,
+				PROJECTED_SUBSCRIPTION
+			);
+			if (subscriptionIsOpen(latest.status) && isMaalSubscription(latest, input.productId)) {
+				await endPlanForDeletion({
+					stripe: input.stripe,
+					repository: input.repository,
+					subscriptionId: subscription.id,
+					householdId,
+					workosUserId: latest.metadata.workosUserId || null,
+					now: input.receivedAt
+				});
+			}
 		}
 		// A purged household has no rows to project onto; its late webhooks finish quietly so
 		// Stripe stops retrying them.
@@ -235,7 +245,7 @@ export const processStripeWebhook = async (input: {
 				}),
 				input.receivedAt,
 				paidPeriodSucceeded ? eventCreatedAt : null,
-				standing.is === 'replaces' ? standing.planSubscriptionId : undefined,
+				standing.is === 'replaces' ? standing.plan : undefined,
 				statusReportedByEvent(input.event),
 				withdrawalUntil
 			);

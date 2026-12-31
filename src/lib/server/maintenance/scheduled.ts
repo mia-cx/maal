@@ -14,7 +14,8 @@ import {
 	reconcilePendingPayerCleanups,
 	reconcileStaleTrialClaims,
 	settlePendingDoublePayments,
-	settlePendingWithdrawals
+	settlePendingWithdrawals,
+	stripeProductId
 } from '$lib/server/billing/index.js';
 import { purgeEndedMcpSignIns } from '$lib/server/mcp/oauth/tokens.js';
 import { deleteUnusedPictures } from '$lib/server/pictures/store.js';
@@ -90,7 +91,8 @@ export const runScheduledMaintenance = async (
 	database: D1Database,
 	workos: MaintenanceIdentity,
 	stripe: Stripe,
-	bucket: R2Bucket
+	bucket: R2Bucket,
+	productId?: string
 ): Promise<ScheduledMaintenanceResult> => {
 	const retention = await runScheduledSyncRetention(database);
 	const syncResult = retention.reduce(
@@ -142,6 +144,7 @@ export const runScheduledMaintenance = async (
 	const householdResult = await purgeExpiredHouseholds({
 		repository: new BillingRepository(database),
 		stripe,
+		productId,
 		now: serverNow,
 		deleteWorkOSOrganization: workos.deleteOrganization,
 		rowBatchSize: MAX_PURGE_ROWS
@@ -194,7 +197,8 @@ export const handleScheduledMaintenance = async (env: MaintenanceEnvironment): P
 			env.DB,
 			maintenanceIdentity(workos),
 			createStripeClient(env),
-			env.UGC
+			env.UGC,
+			stripeProductId(env)
 		);
 		console.log(
 			JSON.stringify({

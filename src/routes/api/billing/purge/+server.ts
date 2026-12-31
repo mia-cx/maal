@@ -6,7 +6,8 @@ import {
 	BillingRepository,
 	billingErrorResponse,
 	createStripeClient,
-	purgeExpiredHouseholds
+	purgeExpiredHouseholds,
+	stripeProductId
 } from '$lib/server/billing/index.js';
 import { readD1ServerNow } from '$lib/server/maintenance/index.js';
 import type { RequestHandler } from './$types';
@@ -42,6 +43,7 @@ export const POST: RequestHandler = async (event) => {
 		const result = await purgeExpiredHouseholds({
 			repository: new BillingRepository(environment.DB),
 			stripe: createStripeClient(environment),
+			productId: stripeProductId(environment),
 			now: await readD1ServerNow(environment.DB),
 			deleteWorkOSOrganization: async (householdId) => {
 				try {

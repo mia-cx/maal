@@ -54,6 +54,12 @@ export interface DoublePayment {
 	readonly foundAt: string;
 }
 
+/** A household's plan that another subscription may replace, as D1 showed it when that was decided. */
+export interface ReplacedPlan {
+	readonly subscriptionId: string;
+	readonly status: StripeSubscriptionStatus;
+}
+
 const PLAN_PREFIX = 'plan:';
 const DOUBLE_PAYMENT_PREFIX = 'double-payment:';
 const DOUBLE_PAYMENT_SETTLED_PREFIX = 'double-payment-settled:';
@@ -439,7 +445,7 @@ export class BillingRepository {
 					input.startedAt,
 					input.claimId
 				),
-			...this.planStatements(p, input.startedAt, p.stripeSubscriptionId),
+			...this.planStatements(p, input.startedAt),
 			this.auditStatement({
 				idempotencyKey: `trial:${input.claimId}:started`,
 				householdId: p.householdId,
@@ -523,9 +529,7 @@ export class BillingRepository {
 		projection: SubscriptionProjectionWrite,
 		readAt: string
 	): Promise<void> {
-		await this.database.batch(
-			this.planStatements(projection, readAt, projection.stripeSubscriptionId)
-		);
+		await this.database.batch(this.planStatements(projection, readAt));
 	}
 
 	/** Keeps the first statement when two arrive together, and returns the one that counts. */
@@ -649,8 +653,9 @@ export class BillingRepository {
 
 	/**
 	 * Stores the decision that a payment is a double one, only while D1 still shows the plan it was
-	 * compared with and never had this subscription as a plan. Keeps the first decision when two events
-	 * arrive together. Returns the one that counts, or `null` when there is none.
+	 * compared with, that plan isn't about to end, and this subscription never was a plan. Keeps the
+	 * first decision when two events arrive together. Returns the one that counts, or `null` when there
+	 * is none.
 	 */
 	async recordDoublePayment(
 		payment: DoublePayment,
@@ -666,7 +671,11 @@ export class BillingRepository {
 				 AND plan.stripe_subscription_id <> ?2
 				 AND plan.status NOT IN ('canceled', 'incomplete_expired')
 				 AND NOT EXISTS (
-					SELECT 1 FROM billing_audit_events WHERE idempotency_key = '${PLAN_PREFIX}' || ?2
+					SELECT 1 FROM billing_audit_events WHERE idempotency_key IN (
+						'${PLAN_PREFIX}' || ?2,
+						'${WITHDRAWAL_PREFIX}' || ?7,
+						'${DOUBLE_PAYMENT_PREFIX}' || ?7
+					)
 				 )
 				 ON CONFLICT(idempotency_key) DO NOTHING`
 			)
@@ -750,22 +759,21 @@ export class BillingRepository {
 	 * Applies one Stripe event. Pass `paidAt` (the paid event's Stripe creation time) for a
 	 * successful invoice payment: it resets grace even when a newer event was projected first.
 	 * `withdrawalUntil` is what that payment makes the last moment to withdraw. It only moves later.
+	 *
+	 * The event isn't done when a subscription that runs didn't get the household's row: the caller has
+	 * to compare again, and Stripe has to send the event again when the Worker stops before that.
 	 */
 	async commitStripeProjection(
 		eventId: string,
 		projection: SubscriptionProjectionWrite,
 		processedAt: string,
 		paidAt: string | null = null,
-		replacesEndedSubscriptionId?: string,
+		replaces?: ReplacedPlan,
 		eventStatus: StripeSubscriptionStatus | null = null,
 		withdrawalUntil: string | null = null
 	): Promise<void> {
 		await this.database.batch([
-			...this.planStatements(
-				projection,
-				processedAt,
-				replacesEndedSubscriptionId ?? projection.stripeSubscriptionId
-			),
+			...this.planStatements(projection, processedAt, replaces),
 			...(paidAt ? [this.paymentResetStatement(projection, paidAt)] : []),
 			...(withdrawalUntil
 				? [
@@ -780,16 +788,20 @@ export class BillingRepository {
 				: []),
 			this.database
 				.prepare(
-					`UPDATE stripe_events SET state = 'processed', processed_at = ?, safe_error_code = NULL,
-						stripe_subscription_id = ?, stripe_created_at = ?, event_status = ?
-					 WHERE stripe_event_id = ?`
+					`UPDATE stripe_events SET state = 'processed', processed_at = ?1, safe_error_code = NULL,
+						stripe_subscription_id = ?2, stripe_created_at = ?3, event_status = ?4
+					 WHERE stripe_event_id = ?5 AND (
+						?6 IN ('canceled', 'incomplete_expired', 'incomplete')
+						OR EXISTS (SELECT 1 FROM billing_subscriptions WHERE stripe_subscription_id = ?2)
+					 )`
 				)
 				.bind(
 					processedAt,
 					projection.stripeSubscriptionId,
 					projection.eventCreatedAt,
 					eventStatus,
-					eventId
+					eventId,
+					projection.status
 				),
 			this.interruptionRecomputeStatement(projection.householdId, projection.stripeSubscriptionId)
 		]);
@@ -1174,12 +1186,13 @@ export class BillingRepository {
 	/**
 	 * The only way a plan gets into `billing_subscriptions`. In the same transaction it remembers the
 	 * plan that was there and the one that is there after it, so `wasPlan` knows every plan a household
-	 * ever had, also one from before this was recorded.
+	 * ever had, also one from before this was recorded. It reads both from the row itself, so a
+	 * subscription that didn't get the row is never remembered.
 	 */
 	private planStatements(
 		projection: SubscriptionProjectionWrite,
 		updatedAt: string,
-		replacedSubscriptionId: string
+		replaces?: ReplacedPlan
 	): D1PreparedStatement[] {
 		const remember = () =>
 			this.database
@@ -1196,7 +1209,7 @@ export class BillingRepository {
 				.bind(crypto.randomUUID(), updatedAt, projection.householdId);
 		return [
 			remember(),
-			this.subscriptionUpsertStatement(projection, updatedAt, replacedSubscriptionId),
+			this.subscriptionUpsertStatement(projection, updatedAt, replaces),
 			remember()
 		];
 	}
@@ -1204,7 +1217,7 @@ export class BillingRepository {
 	private subscriptionUpsertStatement(
 		projection: SubscriptionProjectionWrite,
 		updatedAt: string,
-		replacedSubscriptionId: string
+		replaces?: ReplacedPlan
 	): D1PreparedStatement {
 		return this.database
 			.prepare(
@@ -1242,22 +1255,23 @@ export class BillingRepository {
 					last_stripe_event_created_at = excluded.last_stripe_event_created_at,
 					last_stripe_event_id = excluded.last_stripe_event_id,
 					updated_at = excluded.updated_at
-				-- One subscription per household: a superseded one never overwrites the current row
-				-- unless the current subscription has ended, or Stripe confirmed it ended and the
-				-- webhook caller marked this projection as its replacement.
+				-- One subscription per household: another one only takes the row when the current one has
+				-- ended, or when the caller found out in Stripe that it doesn't count. That answer is only
+				-- good while the row is as it was then: a first payment can be finished in between.
 				WHERE (billing_subscriptions.stripe_subscription_id = excluded.stripe_subscription_id
-					OR billing_subscriptions.status IN ('canceled', 'incomplete_expired')
-					OR billing_subscriptions.stripe_subscription_id = ?)
-				-- The times only put the events of one subscription in order. A plan that runs replaces one
-				-- that ended, also when it was paid just before that end and Stripe says so later.
-				AND (billing_subscriptions.last_stripe_event_created_at IS NULL
-					OR (excluded.stripe_subscription_id <> billing_subscriptions.stripe_subscription_id
-						AND excluded.status NOT IN ('canceled', 'incomplete_expired', 'incomplete')
+					OR ((billing_subscriptions.status IN ('canceled', 'incomplete_expired')
+							OR (billing_subscriptions.stripe_subscription_id = ?
+								AND billing_subscriptions.status = ?))
 						-- Slow news about a former plan can still say that it runs.
 						AND NOT EXISTS (
 							SELECT 1 FROM billing_audit_events
 							WHERE idempotency_key = '${PLAN_PREFIX}' || excluded.stripe_subscription_id
-						))
+						)))
+				-- The times only put the events of one subscription in order. A plan that runs replaces one
+				-- that ended, also when it was paid just before that end and Stripe says so later.
+				AND (billing_subscriptions.last_stripe_event_created_at IS NULL
+					OR (excluded.stripe_subscription_id <> billing_subscriptions.stripe_subscription_id
+						AND excluded.status NOT IN ('canceled', 'incomplete_expired', 'incomplete'))
 					OR excluded.last_stripe_event_created_at > billing_subscriptions.last_stripe_event_created_at
 					OR (excluded.last_stripe_event_created_at = billing_subscriptions.last_stripe_event_created_at
 						AND excluded.updated_at > billing_subscriptions.updated_at)
@@ -1299,7 +1313,8 @@ export class BillingRepository {
 				projection.eventCreatedAt,
 				projection.eventId,
 				updatedAt,
-				replacedSubscriptionId
+				replaces?.subscriptionId ?? null,
+				replaces?.status ?? null
 			);
 	}
 

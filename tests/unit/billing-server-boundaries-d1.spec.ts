@@ -1244,6 +1244,7 @@ describe('household deletion and billing', () => {
 		await purgeExpiredHouseholds({
 			repository: new BillingRepository(database),
 			stripe,
+			productId: 'prod_maal',
 			now: '2026-02-02T00:00:00.000Z',
 			deleteWorkOSOrganization: async () => undefined
 		});
@@ -1261,6 +1262,7 @@ describe('household deletion and billing', () => {
 		await purgeExpiredHouseholds({
 			repository: new BillingRepository(database),
 			stripe,
+			productId: 'prod_maal',
 			now: '2026-02-02T00:00:00.000Z',
 			deleteWorkOSOrganization: async () => undefined
 		});

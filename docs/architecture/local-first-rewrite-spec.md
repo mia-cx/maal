@@ -700,6 +700,12 @@ A household is paid for once:
 - **Not a double payment:** a switch, a trial that is paid, and a transfer keep the same subscription. A plan
   that Stripe ended gives way to a new one, also when D1 hasn't heard of that end. So does one that is
   `incomplete`, which is a first payment that nobody finished. Stripe is asked each time, never only D1.
+- **A plan is only replaced as it was compared:** the write names the replaced plan and the status D1 had then.
+  When a first payment is finished in between, the write changes nothing and the Worker compares again. The
+  event is only done once the paid subscription has its place.
+- **Other products:** a subscription for another product never becomes the household's plan, and nothing ends
+  or refunds it, also not when the household is deleted or purged. While `STRIPE_PRODUCT_ID` is missing, no
+  plan is ended, and the webhook, the deletion and the nightly maintenance fail.
 - **Former plans:** every write to `billing_subscriptions` also stores a `plan:<subscription>` row in
   `billing_audit_events`, in the same transaction. Slow news about a former plan changes nothing, and that plan
   never comes back.

@@ -4,7 +4,7 @@ import { subscriptionHasStarted, subscriptionIsOpen } from '$lib/domain/billing/
 import type { WithdrawalReceipt } from '$lib/domain/billing/contracts.js';
 
 import { isMaalSubscription } from './pricing.js';
-import type { BillingRepository, DoublePayment } from './repository.js';
+import type { BillingRepository, DoublePayment, ReplacedPlan } from './repository.js';
 import { BillingConfigurationError } from './stripe.js';
 import { PROJECTED_SUBSCRIPTION } from './subscriptions.js';
 import { endAndPayBack } from './withdrawal.js';
@@ -26,7 +26,8 @@ interface Comparison {
  * - `replaces`: D1 still shows a plan, but that one ended in Stripe, never got its first payment, or
  *   isn't for Maal.
  * - `double`: the household already has a plan that runs, and this is another one.
- * - `over`: it can't be the household's plan, and nothing happens to it.
+ * - `over`: it can't be the household's plan, for example because it is for another product, and
+ *   nothing happens to it.
  *
  * Ending a plan that someone should keep is the worst mistake here, so `double` needs proof of all of
  * it: both run, both are for Maal, and this one never was a household's plan.
@@ -38,36 +39,33 @@ export const compareWithPlan = async ({
 	householdId,
 	subscription
 }: Comparison): Promise<
-	{ is: 'current' | 'over' } | { is: 'replaces' | 'double'; planSubscriptionId: string }
+	{ is: 'current' | 'over' } | { is: 'replaces' | 'double'; plan: ReplacedPlan }
 > => {
-	const plan = await repository.subscription(householdId);
-	if (!plan || plan.stripeSubscriptionId === subscription.id) return { is: 'current' };
+	const row = await repository.subscription(householdId);
+	if (row?.stripeSubscriptionId === subscription.id) return { is: 'current' };
+	if (productId && !isMaalSubscription(subscription, productId)) return { is: 'over' };
+	if (!row) return { is: 'current' };
 	// A plan only gives way to another one when it is over, so this is slow news about a former plan.
 	if (await repository.wasPlan(subscription.id)) return { is: 'over' };
-	if (!subscriptionIsOpen(plan.status)) return { is: 'current' };
+	if (!subscriptionIsOpen(row.status)) return { is: 'current' };
 
-	const planSubscriptionId = plan.stripeSubscriptionId;
-	const inStripe = await stripe.subscriptions.retrieve(planSubscriptionId, PROJECTED_SUBSCRIPTION);
+	const plan = { subscriptionId: row.stripeSubscriptionId, status: row.status };
+	const inStripe = await stripe.subscriptions.retrieve(plan.subscriptionId, PROJECTED_SUBSCRIPTION);
 	if (
 		!inStripe ||
 		!subscriptionIsOpen(inStripe.status) ||
 		// It is about to end, so it is no reason to end this one too.
-		(await repository.withdrawal(planSubscriptionId)) ||
-		(await repository.doublePayment(planSubscriptionId))
+		(await repository.withdrawal(plan.subscriptionId)) ||
+		(await repository.doublePayment(plan.subscriptionId))
 	) {
-		return { is: 'replaces', planSubscriptionId };
+		return { is: 'replaces', plan };
 	}
 	if (!subscriptionHasStarted(subscription.status)) return { is: 'over' };
 	if (!productId) throw new BillingConfigurationError('STRIPE_PRODUCT_ID');
-	if (
-		!isMaalSubscription(subscription, productId) ||
-		subscription.metadata.householdId !== householdId
-	) {
-		return { is: 'over' };
-	}
+	if (subscription.metadata.householdId !== householdId) return { is: 'over' };
 	const planCounts =
 		subscriptionHasStarted(inStripe.status) && isMaalSubscription(inStripe, productId);
-	return { is: planCounts ? 'double' : 'replaces', planSubscriptionId };
+	return { is: planCounts ? 'double' : 'replaces', plan };
 };
 
 /**
@@ -85,7 +83,7 @@ export const confirmDoublePayment = async (
 		{
 			subscriptionId,
 			householdId,
-			planSubscriptionId: standing.planSubscriptionId,
+			planSubscriptionId: standing.plan.subscriptionId,
 			foundAt: input.now
 		},
 		subscription.metadata.workosUserId || null
