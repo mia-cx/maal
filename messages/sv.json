@@ -291,6 +291,7 @@
 	"billing_withdraw_confirm": "Bekräfta ånger",
 	"billing_withdraw_failed": "Ångern blev inte klar. Försök igen.",
 	"billing_withdraw_too_late": "Ångerfristen är slut.",
+	"billing_new_plan_refused": "Mejla {email} efter två återbetalningar för att starta ett nytt abonnemang.",
 	"billing_withdrawn": "Du ångrade avtalet {date}.",
 	"billing_refund_coming": "Du får tillbaka {amount}.",
 	"billing_save_confirmation": "Spara bekräftelsen",

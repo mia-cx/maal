@@ -189,6 +189,7 @@ export const handleHouseholdAdministrationRequest = async (
 						householdId,
 						workosUserId: billingActor.workosUserId,
 						email: billingActor.email,
+						refundsForgivenOn: billingActor.refundsForgivenOn,
 						now: service.now()
 					});
 					if (trialCapability)

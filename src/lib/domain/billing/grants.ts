@@ -58,3 +58,20 @@ export const workosPlanGrant = (input: {
 	if (userGrantCovers(readGrant(input.userMetadata), input.householdId)) return 'personal';
 	return undefined;
 };
+
+const REFUNDS_FORGIVEN_KEY = 'maal_refunds_forgiven';
+
+/**
+ * The day up to which refunds no longer keep someone from starting a plan. Support sets it on the
+ * WorkOS user, as in `maal_refunds_forgiven: 2026-12-31`. Refunds from after that day count again, so
+ * it never has to be removed. A day that is still to come does nothing yet, so a typing error can't let
+ * someone through for years.
+ */
+export const refundsForgivenOn = (
+	userMetadata: WorkOSMetadata,
+	now = new Date()
+): string | undefined => {
+	const day = userMetadata[REFUNDS_FORGIVEN_KEY]?.trim() ?? '';
+	const today = now.toISOString().slice(0, 'YYYY-MM-DD'.length);
+	return /^\d{4}-\d{2}-\d{2}$/.test(day) && day <= today ? day : undefined;
+};

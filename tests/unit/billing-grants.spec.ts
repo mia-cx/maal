@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import { workosPlanGrant } from '$lib/domain/billing/grants.js';
+import { refundsForgivenOn, workosPlanGrant } from '$lib/domain/billing/grants.js';
 
 describe('WorkOS metadata grants', () => {
 	test.each([
@@ -30,4 +30,15 @@ describe('WorkOS metadata grants', () => {
 	])('%s', (_, userMetadata, organizationMetadata, householdId, expected) => {
 		expect(workosPlanGrant({ householdId, userMetadata, organizationMetadata })).toBe(expected);
 	});
+});
+
+test.each([
+	['today', '2026-12-31', '2026-12-31'],
+	['a day that is over', ' 2026-01-02 ', '2026-01-02'],
+	['a day to come', '2062-12-31', undefined],
+	['something else', 'yes', undefined],
+	['nothing', undefined, undefined]
+])('support forgives refunds up to %s', (_, value, expected) => {
+	const metadata: Record<string, string> = value ? { maal_refunds_forgiven: value } : {};
+	expect(refundsForgivenOn(metadata, new Date('2026-12-31T23:00:00.000Z'))).toBe(expected);
 });

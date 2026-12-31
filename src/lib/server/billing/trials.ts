@@ -24,9 +24,13 @@ export const attemptOnboardingTrial = async (
 	environment: unknown,
 	input: Parameters<typeof startConfiguredMaalTrial>[1]
 ): Promise<BillingCapability | null> => {
-	const { repository, workosUserId, householdId, now } = input;
+	const { repository, workosUserId, householdId, refundsForgivenOn, now } = input;
 	try {
-		const availability = await repository.trialClaimAvailability(workosUserId, householdId);
+		const availability = await repository.trialClaimAvailability(
+			workosUserId,
+			householdId,
+			refundsForgivenOn
+		);
 		if (availability !== 'available') {
 			const [subscription, deletion] = await Promise.all([
 				repository.subscription(householdId),
@@ -60,9 +64,18 @@ export const startMaalTrial = async (input: {
 	workosUserId: string;
 	email: string;
 	priceId?: string;
+	/** See `BillingActor.refundsForgivenOn`. */
+	refundsForgivenOn?: string | undefined;
 	now: string;
 }): Promise<SubscriptionProjectionWrite> => {
-	await assertTrialAvailable(input.repository, input.workosUserId, input.householdId);
+	const assertAvailable = () =>
+		assertTrialAvailable(
+			input.repository,
+			input.workosUserId,
+			input.householdId,
+			input.refundsForgivenOn
+		);
+	await assertAvailable();
 	const { stripe, productId } = input;
 	const price = input.priceId
 		? await requireMaalPrice(stripe, productId, input.priceId)
@@ -84,7 +97,7 @@ export const startMaalTrial = async (input: {
 		});
 	} catch {
 		// A competing request can win either independent UNIQUE constraint after the availability read.
-		await assertTrialAvailable(input.repository, input.workosUserId, input.householdId);
+		await assertAvailable();
 		throw new TrialStartError('claim_reservation_failed');
 	}
 

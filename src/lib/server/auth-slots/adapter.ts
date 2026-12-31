@@ -1,7 +1,7 @@
 import { WorkOS } from '@workos-inc/node';
 import type { AuthSlotId, AuthSlotStatus } from '$lib/auth-slots';
 import type { HouseholdPermission } from '$lib/domain/household/contracts.js';
-import { workosPlanGrant, type PlanGrant } from '$lib/domain/billing/grants.js';
+import { refundsForgivenOn, workosPlanGrant, type PlanGrant } from '$lib/domain/billing/grants.js';
 import { expandWorkOSPermissions } from '$lib/domain/household/permissions.js';
 
 export interface AuthenticatedSlot {
@@ -36,6 +36,8 @@ export interface LiveWorkOSMembership {
 	readonly workosCreatedAt?: string;
 	/** The Maal plan WorkOS user or organization metadata grants this member here, if any. */
 	readonly billingGrant?: PlanGrant | undefined;
+	/** The day up to which support forgave this person's refunds, in every household. */
+	readonly refundsForgivenOn?: string | undefined;
 }
 
 export interface NewSlotSession extends AuthenticatedSlot {
@@ -188,6 +190,7 @@ export function createWorkOSAuthSlotAdapter(config: AuthSlotServerConfig): AuthS
 							userMetadata: user.metadata,
 							organizationMetadata: organization.metadata
 						}),
+						refundsForgivenOn: refundsForgivenOn(user.metadata),
 						membershipId: membership.id,
 						householdId: membership.organizationId,
 						householdName: membership.organizationName,

@@ -291,6 +291,7 @@
 	"billing_withdraw_confirm": "Conferma recesso",
 	"billing_withdraw_failed": "Il recesso non è stato completato. Riprova.",
 	"billing_withdraw_too_late": "Il termine per recedere è scaduto.",
+	"billing_new_plan_refused": "Dopo due rimborsi, scrivi a {email} per iniziare un nuovo abbonamento.",
 	"billing_withdrawn": "Hai receduto dal contratto il {date}.",
 	"billing_refund_coming": "Ti rimborsiamo {amount}.",
 	"billing_save_confirmation": "Salva la conferma",

@@ -28,6 +28,7 @@ export const POST: RequestHandler = async (event) => {
 				origin: event.url.origin,
 				from: input.from,
 				idempotencyKey: input.idempotencyKey,
+				refundsForgivenOn: actor.refundsForgivenOn,
 				now: new Date().toISOString()
 			})
 		);

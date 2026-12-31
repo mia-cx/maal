@@ -291,6 +291,7 @@
 	"billing_withdraw_confirm": "Herroeping bevestigen",
 	"billing_withdraw_failed": "Het herroepen is niet afgerond. Probeer het opnieuw.",
 	"billing_withdraw_too_late": "De tijd om te herroepen is voorbij.",
+	"billing_new_plan_refused": "Mail na twee terugbetalingen naar {email} om een nieuw abonnement te starten.",
 	"billing_withdrawn": "Je hebt de overeenkomst herroepen op {date}.",
 	"billing_refund_coming": "Je krijgt {amount} terug.",
 	"billing_save_confirmation": "Bevestiging bewaren",

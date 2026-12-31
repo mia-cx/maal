@@ -291,6 +291,7 @@
 	"billing_withdraw_confirm": "Bekreft at du angrer",
 	"billing_withdraw_failed": "Angringen ble ikke fullført. Prøv igjen.",
 	"billing_withdraw_too_late": "Angrefristen er over.",
+	"billing_new_plan_refused": "Skriv til {email} etter to tilbakebetalinger for å starte et nytt abonnement.",
 	"billing_withdrawn": "Du angret avtalen {date}.",
 	"billing_refund_coming": "Du får {amount} tilbake.",
 	"billing_save_confirmation": "Lagre bekreftelsen",

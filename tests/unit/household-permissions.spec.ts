@@ -18,7 +18,12 @@ vi.mock('@workos-inc/node', () => ({
 					}
 				]
 			}),
-			getUser: async () => ({ metadata: { maal_grant: 'beta household:org_family' } })
+			getUser: async () => ({
+				metadata: {
+					maal_grant: 'beta household:org_family',
+					maal_refunds_forgiven: '2026-01-02'
+				}
+			})
 		};
 		organizations = {
 			getOrganization: async () => ({ metadata: {} })
@@ -80,5 +85,6 @@ describe('expandWorkOSPermissions', () => {
 			'meals:write'
 		]);
 		expect(membership?.billingGrant).toBe('personal');
+		expect(membership?.refundsForgivenOn).toBe('2026-01-02');
 	});
 });

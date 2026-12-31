@@ -118,9 +118,16 @@
 			: m.billing_switch_starts({ date });
 	});
 	const trialTerms = m.billing_trial_terms({ days: MAAL_TRIAL_DAYS });
+	const supportEmail = 'support@maal.is';
+	/** The words around the address, which is a link. */
+	const refusal = m.billing_new_plan_refused({ email: supportEmail }).split(supportEmail);
 	let endsNowOpen = $state(false);
 	/** Keeps the confirmation on screen, whoever the plan belongs to by then. */
 	let withdrew = $state(false);
+	/** They see the prices, and that support has to let them start. A running plan is never refused. */
+	const refused = $derived(
+		plan.canStart && plan.newPlanRefused && !signInHref && !(online && awaitsPayment)
+	);
 	/** Everything `problem` can say. The page keeps room for the longest. */
 	const possibleProblems = [
 		m.billing_trial_failed,
@@ -230,6 +237,7 @@
 				onstarted();
 				return 'leaves';
 			}
+			if (projection?.newPlanRefused) return;
 			problem = started ? m.billing_plans_load_failed() : m.billing_trial_failed();
 		});
 
@@ -276,7 +284,7 @@
 					ends: capability.cancelAtPeriodEnd
 				}
 			: null}
-		disabled={busy || !online}
+		disabled={busy || !online || refused}
 		onchoose={choose}
 	/>
 {/snippet}
@@ -315,7 +323,17 @@
 		{#if plan.localOnly}
 			<OnlyOnDevice {householdName} {signInHref} />
 		{:else if offersPlan}
-			<p class="max-w-prose text-base text-pretty">{m.billing_what_you_get()}</p>
+			<!-- What you get keeps its room when it gives way, so nothing moves. -->
+			<div class="grid max-w-prose text-base text-pretty *:[grid-area:1/1]">
+				<p class={{ invisible: refused }}>{m.billing_what_you_get()}</p>
+				{#if refused}
+					<p role="status">
+						{refusal[0]}<a class="underline underline-offset-4" href="mailto:{supportEmail}"
+							>{supportEmail}</a
+						>{refusal[1]}
+					</p>
+				{/if}
+			</div>
 		{:else}
 			<p role="status" class="text-base font-semibold">{planStatus(plan)}</p>
 			{#if switches}
@@ -410,7 +428,7 @@
 			{/if}
 			{#if problem}
 				<p class="text-destructive" role="alert" {@attach intoView}>{problem}</p>
-			{:else if offersPlan && !online && pricing.length > 0}
+			{:else if offersPlan && !online && pricing.length > 0 && !refused}
 				<p class="text-muted-foreground" role="status">{m.billing_start_when_online()}</p>
 			{:else if offersPlan && pricing.length > 0 && plan.trialAvailable && !signInHref && !awaitsPayment}
 				<p class="text-base">{trialTerms}</p>

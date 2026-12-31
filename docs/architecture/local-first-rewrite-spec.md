@@ -647,7 +647,7 @@ It remains because WorkOS membership mutations and D1 invite-use compensation mu
 - `account_deletion_requests`: user PK without a foreign key, state (`recoverable|purging`), requested and
   recoverable-until timestamps. The row exists only while the account is being deleted (§4.3).
 - `billing_audit_events`: immutable idempotency/legal facts only; never recipe or meal content. A withdrawal is
-  one row when it is submitted and one when it is settled.
+  one row when it is submitted, one when it is settled, and one when a payment that was on its way went back.
 
 The billing owner changes the plan on the plan page, and the Worker stores Stripe's answer in D1 at once:
 
@@ -663,6 +663,14 @@ The billing owner changes the plan on the plan page, and the Worker stores Strip
   subscription since the period started, never one for another subscription of the same customer.
   The statement is stored first, the nightly maintenance finishes what stopped halfway, and a payment that
   lands later is refunded too. There is no other refund.
+- **After two refunds:** checkout and trials refuse a new plan with `refunded_twice`, for the person in any
+  household and for the household whoever pays. Withdrawals that paid money back count from when they are
+  submitted, also those from deleting a household, and also for someone who paid and then handed the plan
+  over. A withdrawal before anything was paid doesn't count, unless a payment that was on its way went back.
+  Only starting is refused: a running plan can be switched, cancelled and withdrawn from as always, and a
+  checkout page from before the second refund can still be paid, which gives a normal plan. Support forgives
+  refunds up to a day with `maal_refunds_forgiven` on the WorkOS user. The Worker reads it live, like a plan
+  grant.
 
 One Stripe Product is named `Maal`; weekly, monthly, and yearly Prices all grant the same plan. Direct Stripe
 webhooks and the D1 projection are canonical. A WorkOS entitlement named `maal` may mirror this state if the
