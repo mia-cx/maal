@@ -1,6 +1,8 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { NotFoundException, WorkOS } from '@workos-inc/node';
 
+import { enrollProofAuthenticator } from './lib/proof-authenticator.ts';
+
 const apiKey = process.env.WORKOS_API_KEY ?? '';
 const clientId = process.env.WORKOS_CLIENT_ID ?? '';
 const cookiePassword = process.env.WORKOS_COOKIE_PASSWORD ?? '';
@@ -21,8 +23,8 @@ try {
 	const alice = await createProofUser('alice');
 	const bob = await createProofUser('bob');
 
-	const aliceSession = await authenticate(alice.email, password);
-	const bobSession = await authenticate(bob.email, password);
+	const aliceSession = await authenticate(alice);
+	const bobSession = await authenticate(bob);
 	const aliceAuth = await load(aliceSession.sealedSession).authenticate();
 	const bobAuth = await load(bobSession.sealedSession).authenticate();
 
@@ -90,7 +92,7 @@ async function createProofUser(label) {
 		}
 	});
 	createdUsers.push(user);
-	return user;
+	return { ...user, authenticator: await enrollProofAuthenticator(workos, user.id) };
 }
 
 async function deleteAndVerifyUsers(users) {
@@ -124,12 +126,8 @@ async function deleteAndVerifyUsers(users) {
 	};
 }
 
-async function authenticate(email, userPassword) {
-	const response = await workos.userManagement.authenticateWithPassword({
-		email,
-		password: userPassword,
-		session: { sealSession: true, cookiePassword }
-	});
+async function authenticate({ email, authenticator }) {
+	const response = await authenticator.signIn({ email, password, cookiePassword });
 	assert(response.sealedSession, 'WorkOS did not seal the proof session');
 	return response;
 }
