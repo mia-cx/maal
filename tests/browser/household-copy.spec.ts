@@ -89,6 +89,6 @@ test('the copy of a household still says which meals are missing once it opens',
 		.not.toBe('org_family');
 	await expect.element(page.getByText('Copy on this device')).not.toBeInTheDocument();
 	await expect
-		.element(page.getByText('1 meal is left out of the copy because of damage.'))
+		.element(page.getByText('Maal skipped 1 damaged meal when making the copy.'))
 		.toBeVisible();
 });

@@ -251,7 +251,7 @@ test('keeps recovery controls and states that copied meals survive permanent del
 	await expect.element(page.getByText(/^Archived August 20/)).toBeVisible();
 	await page.getByRole('button', { name: 'Delete forever' }).click();
 	await expect
-		.element(page.getByText(/Meals already copied from Chicken rice bowls stay in the household/))
+		.element(page.getByText(/Meals planned with Chicken rice bowls stay in the household/))
 		.toBeVisible();
 	await page.getByRole('button', { name: 'Delete 1 recipe forever' }).click();
 	await expect.poll(() => onpermanentdelete.mock.calls.length).toBe(1);

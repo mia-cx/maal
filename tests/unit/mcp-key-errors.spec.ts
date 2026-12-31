@@ -11,10 +11,10 @@ describe('MCP key error messages', () => {
 	test.each([
 		['auth_slot_missing', 'Sign in to this profile again to manage MCP keys.'],
 		['auth_slot_expired', 'Sign in to this profile again to manage MCP keys.'],
-		['household_forbidden', 'You can only scope MCP keys to your households.'],
+		['household_forbidden', 'Choose only households you belong to.'],
 		['household_required', 'Choose at least one household.'],
 		['not_found', 'MCP key not found.'],
-		['mcp_key_storage_unavailable', 'MCP key storage is not available.'],
+		['mcp_key_storage_unavailable', 'Maal can’t save MCP keys right now.'],
 		[
 			'McpKeyLimitError',
 			'You have reached the MCP key limit. Revoke an unused key, or try again tomorrow.'
@@ -33,8 +33,8 @@ describe('MCP key error messages', () => {
 	});
 
 	test.each([
-		['x', 'Give this MCP key a label.'],
-		['x'.repeat(81), 'Keep the MCP key label under 80 characters.'],
+		['x', 'Use at least 2 characters for the label.'],
+		['x'.repeat(81), 'Use up to 80 characters for the label.'],
 		['  Laptop  ', null]
 	])('checks the label %#', (label, message) => {
 		expect(mcpKeyLabelError(label)).toBe(message);

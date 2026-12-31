@@ -114,7 +114,7 @@ test.each([360, 1280])(
 		expectSamePlaces();
 
 		await start.first().click();
-		await expect.element(screen.getByText(/already used a trial/).last()).toBeVisible();
+		await expect.element(screen.getByText(/Couldn’t start the trial/).last()).toBeVisible();
 		expectSamePlaces();
 	}
 );
@@ -386,7 +386,9 @@ test.each([360, 1280])(
 		await button('Keep plan').click();
 		await expect
 			.element(
-				screen.getByText('A switch starts on September 21, 2099, when your paid period ends.')
+				screen.getByText(
+					'If you switch, the new price starts on September 21, 2099, when your paid period ends.'
+				)
 			)
 			.toBeVisible();
 		expect(places()).toEqual(before);

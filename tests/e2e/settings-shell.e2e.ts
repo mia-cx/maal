@@ -289,7 +289,7 @@ test('forgets a new MCP key when Back closes the settings', async ({ page }) => 
 	await openMcpSettings();
 	await expect(page.getByText('Kitchen agent')).toBeVisible();
 	await expect(page.getByText('mk_secret_once')).toHaveCount(0);
-	await expect(page.getByText(/Copy it now/)).toHaveCount(0);
+	await expect(page.getByText(/Copy this MCP key now/)).toHaveCount(0);
 });
 
 test('a new household from one that is only on this device starts with signing in, when signed out', async ({

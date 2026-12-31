@@ -141,7 +141,7 @@ for (const viewport of viewports) {
 
 		await page.goto('/recovery');
 		await expect(
-			page.getByRole('heading', { name: 'Save your readable data first' })
+			page.getByRole('heading', { name: 'First, save what Maal can read' })
 		).toBeVisible();
 		await capture(page, `${viewport.name}-recovery`);
 	});

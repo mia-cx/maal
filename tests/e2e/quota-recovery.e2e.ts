@@ -151,9 +151,7 @@ test('quota aborts a command atomically and leaves recovery export usable', asyn
 		});
 
 	await page.goto('/recovery');
-	await expect(
-		page.getByText('Your local data is ready for a read-only recovery export.')
-	).toBeVisible();
+	await expect(page.getByText('You can download your data without changing it.')).toBeVisible();
 	const downloadPromise = page.waitForEvent('download');
 	await page.getByRole('button', { name: 'Download recovery archive' }).click();
 	const download = await downloadPromise;

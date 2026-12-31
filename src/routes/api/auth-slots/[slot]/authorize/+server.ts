@@ -20,7 +20,7 @@ export const GET: RequestHandler = async (event) => {
 		const purpose = parsePurpose(event.url.searchParams.get('purpose'));
 		const pinResetNonce = event.url.searchParams.get('pinResetNonce');
 		if (pinResetNonce !== null && !isAuthSlotId(pinResetNonce)) {
-			error(400, 'Invalid PIN reset nonce');
+			error(400, 'This PIN reset link is invalid. Request a new one.');
 		}
 		const config = readAuthSlotConfig(event.platform?.env);
 		const adapter = authSlotAdapterFor(event.platform?.env);
@@ -51,5 +51,5 @@ export const GET: RequestHandler = async (event) => {
 function parsePurpose(value: string | null): Exclude<AuthFlowPurpose, 'connect-agent'> {
 	if (value === null || value === 'add-profile') return 'add-profile';
 	if (value === 'reauthenticate') return value;
-	error(400, 'Unknown authentication purpose');
+	error(400, 'This sign-in link is invalid. Sign in again.');
 }

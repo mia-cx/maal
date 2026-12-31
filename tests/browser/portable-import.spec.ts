@@ -153,7 +153,7 @@ test('what changed after the preview is not overwritten, and the choice stays', 
 
 	await userEvent.click(importButton);
 
-	await expect.element(page.getByText(/nothing is imported yet/)).toBeVisible();
+	await expect.element(page.getByText(/Nothing was imported/)).toBeVisible();
 	expect((await database.recipes.get(recipe.id))?.title).toBe('Newest soup');
 	await expect.element(choice).toHaveValue('replace');
 	await userEvent.click(importButton);
@@ -195,10 +195,10 @@ test.each([
 	const choice = page.getByRole('combobox', { name: 'What to do with Monday soup' });
 	await userEvent.selectOptions(choice, 'keep-local');
 	await expect.element(page.getByRole('button', { name: /Import \d+ record/ })).toBeEnabled();
-	await expect.element(page.getByText(/nothing is imported yet/)).not.toBeInTheDocument();
+	await expect.element(page.getByText(/Nothing was imported/)).not.toBeInTheDocument();
 	await change(database.recipes, recipe.id);
 
 	await userEvent.selectOptions(choice, 'replace');
 
-	await expect.element(page.getByText(/nothing is imported yet/)).toBeVisible();
+	await expect.element(page.getByText(/Nothing was imported/)).toBeVisible();
 });

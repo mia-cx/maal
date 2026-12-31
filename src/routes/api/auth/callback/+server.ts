@@ -31,11 +31,11 @@ export const GET: RequestHandler = async (event) => {
 		const config = readAuthSlotConfig(event.platform?.env);
 		const flow = await openAuthFlow(state, config.cookiePassword);
 
-		if (!flow || !code) error(400, 'The authentication flow is invalid or expired');
+		if (!flow || !code) error(400, 'This sign-in link is invalid or has expired. Sign in again.');
 
 		const markerName = authFlowCookieName(flow.nonce);
 		if (event.cookies.get(markerName) !== AUTH_FLOW_MARKER_VALUE) {
-			error(400, 'The authentication flow is invalid or expired');
+			error(400, 'This sign-in link is invalid or has expired. Sign in again.');
 		}
 		event.cookies.delete(markerName, authFlowCookieOptions());
 
@@ -110,7 +110,7 @@ export const GET: RequestHandler = async (event) => {
 	} catch (cause) {
 		// WorkOS's answer to a code that is made up, used or expired.
 		if (cause instanceof OauthException && cause.error === 'invalid_grant') {
-			error(400, 'The authentication flow is invalid or expired');
+			error(400, 'This sign-in link is invalid or has expired. Sign in again.');
 		}
 		if (cause && typeof cause === 'object' && 'status' in cause) throw cause;
 		return taggedErrorResponse(cause);

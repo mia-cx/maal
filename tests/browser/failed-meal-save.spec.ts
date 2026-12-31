@@ -84,13 +84,13 @@ test('a meal that could not be changed keeps what someone typed', async () => {
 	await render(ScheduleDashboard, { ...props, onmealchange });
 	await page.getByRole('button', { name: 'Open Leftovers night' }).click();
 	await page.getByLabelText('Meal name').fill('Soup night');
-	await page.getByLabelText('Cook minutes').fill('45');
+	await page.getByLabelText('Cook (min)').fill('45');
 	const save = page.getByRole('button', { name: 'Save meal' });
 	await save.click();
 
 	await expect.element(problem).toHaveTextContent(storageFull);
 	await expect.element(page.getByLabelText('Meal name')).toHaveValue('Soup night');
-	await expect.element(page.getByLabelText('Cook minutes')).toHaveValue('45');
+	await expect.element(page.getByLabelText('Cook (min)')).toHaveValue('45');
 
 	await save.click();
 	await expect.element(page.getByRole('button', { name: 'Open Soup night' })).toBeVisible();

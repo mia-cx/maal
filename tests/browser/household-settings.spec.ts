@@ -156,10 +156,10 @@ test('saves the prototype locale and timezone choices and preserves household se
 	const screen = await render(HouseholdSettings, { database, profileId, householdId });
 
 	await screen.getByText('English (United States)', { exact: true }).click();
-	await page.getByPlaceholder('Search locales...').fill('nederlands');
+	await page.getByPlaceholder('Search languages…').fill('nederlands');
 	await page.getByRole('option', { name: 'Dutch (Netherlands)', exact: true }).click();
 	await screen.getByText('UTC', { exact: true }).click();
-	await page.getByPlaceholder('Search timezones...').fill('New York');
+	await page.getByPlaceholder('Search time zones…').fill('New York');
 	await page.getByRole('option', { name: 'America/New York', exact: true }).click();
 	await screen.getByRole('button', { name: 'Save household' }).click();
 	await expect
@@ -309,7 +309,7 @@ test('copies a shareable invite URL', async () => {
 	const screen = await render(HouseholdSettings, { database, profileId, householdId });
 	await screen.getByRole('button', { name: 'Invite people' }).click();
 	await page.getByRole('button', { name: 'Create invite link' }).click();
-	await page.getByRole('button', { name: 'Copy URL' }).click();
+	await page.getByRole('button', { name: 'Copy link' }).click();
 
 	await expect.poll(() => writeText.mock.calls.length).toBe(1);
 	expect(writeText.mock.calls[0]![0]).toMatch(

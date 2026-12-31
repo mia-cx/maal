@@ -293,7 +293,7 @@ test('renders the first-visit plan with an error when the saved schedule state c
 	await page.evaluate(seedPlan);
 	await page.reload();
 	await expect(mealPool(page).getByRole('button', { name: 'Add meal' })).toBeVisible();
-	await expect(page.getByText('Your local meal plan could not be read.')).toBeVisible();
+	await expect(page.getByText('Maal couldn’t read the meal plan on this device.')).toBeVisible();
 });
 
 test('plans while offline and reloads from Dexie without content API requests', async ({
@@ -740,7 +740,7 @@ test.describe('meal sheet', () => {
 		await page.reload();
 
 		await targetDay.getByRole('button', { name: 'Open Gingery chicken rice bowls' }).click();
-		await expect(page.getByLabel('Cook minutes')).toHaveValue('30');
+		await expect(page.getByLabel('Cook (min)')).toHaveValue('30');
 		await page.getByLabel('Meal name').fill('Renamed bowls');
 		await page.getByRole('button', { name: 'Save meal' }).click();
 		await expect.poll(async () => (await readStore(page, 'meals'))[0]!.title).toBe('Renamed bowls');
@@ -754,8 +754,8 @@ test.describe('meal sheet', () => {
 		await page.reload();
 		await expect(targetDay).toContainText('Renamed bowls');
 		await targetDay.getByRole('button', { name: 'Open Renamed bowls' }).click();
-		await expect(page.getByLabel('Cook minutes')).toHaveValue('30');
-		await page.getByLabel('Cook minutes').fill('20');
+		await expect(page.getByLabel('Cook (min)')).toHaveValue('30');
+		await page.getByLabel('Cook (min)').fill('20');
 		await page.getByRole('button', { name: 'Save meal' }).click();
 		await expect.poll(async () => (await readStore(page, 'meals'))[0]!.cookTimeMinutes).toBe(20);
 	});

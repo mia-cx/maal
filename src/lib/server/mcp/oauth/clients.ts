@@ -72,7 +72,7 @@ const displayName = (value: string): string =>
 export const isMetadataDocumentId = (clientId: string): boolean => clientId.startsWith('https://');
 
 const refuseDocument = () =>
-	oauthError('invalid_client', 'The client metadata document could not be used.');
+	oauthError('invalid_client', 'Maal couldn’t verify the agent’s details.');
 
 const metadataDocumentUrl = (clientId: string, ownHostname: string): URL => {
 	let url: URL;
@@ -142,7 +142,7 @@ export class OAuthClientRepository {
 			.prepare('SELECT name, redirect_uris FROM mcp_oauth_clients WHERE id = ?')
 			.bind(clientId)
 			.first<{ name: string; redirect_uris: string }>();
-		if (!row) throw oauthError('invalid_client', 'This client is not registered.');
+		if (!row) throw oauthError('invalid_client', 'This agent isn’t registered with Maal.');
 		return {
 			id: clientId,
 			name: row.name,

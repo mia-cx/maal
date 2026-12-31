@@ -118,13 +118,11 @@ const readRecoverySourceState = async (name: string) => {
 
 const expectRecoveryShell = async (page: Page): Promise<void> => {
 	await expect(page).toHaveURL(/\/recovery$/);
-	await expect(page).toHaveTitle('Local data recovery · Maal');
+	await expect(page).toHaveTitle('Data recovery · Maal');
 	await expect(
-		page.getByRole('heading', { level: 1, name: 'Save your readable data first' })
+		page.getByRole('heading', { level: 1, name: 'First, save what Maal can read' })
 	).toBeVisible();
-	await expect(
-		page.getByText('Your local data is ready for a read-only recovery export.')
-	).toBeVisible();
+	await expect(page.getByText('You can download your data without changing it.')).toBeVisible();
 };
 
 test('newer schema startup falls back to a safe recovery artifact', async ({ page }) => {
