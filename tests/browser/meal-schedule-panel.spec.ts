@@ -34,7 +34,7 @@ const renderPlan = (props: Partial<ComponentProps<typeof ScheduleDashboard>> = {
 
 test('the tray only says that it is empty once the meals were read', async () => {
 	const { rerender } = await renderPlan({ meals: [], mealsRead: false });
-	const hint = page.getByText('not on a set day, wait here');
+	const hint = page.getByText('Add meals here and pick a day later');
 	await expect.element(page.getByRole('heading', { name: 'No day yet' })).toBeVisible();
 	await expect.element(hint).not.toBeInTheDocument();
 
@@ -51,7 +51,7 @@ test('on a phone, the tray keeps its height when the meals arrive', async () => 
 	const reserved = height();
 
 	await rerender({ mealsRead: true });
-	await expect.element(page.getByText('not on a set day, wait here')).toBeVisible();
+	await expect.element(page.getByText('Add meals here and pick a day later')).toBeVisible();
 	expect(height()).toBe(reserved);
 
 	await rerender({ meals: [{ id: 'undated', title: 'Tomato pasta', status: 'planned' }] });

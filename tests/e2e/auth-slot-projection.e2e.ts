@@ -315,7 +315,7 @@ test('an abandoned PIN reset and forged callback marker cannot open a retained p
 test('a failed sign-in stays on screen while someone moves between screens', async ({ page }) => {
 	await prepareDatabase(page, true);
 	await page.goto(`/plan?authSlot=${ALICE_SLOT}&authStatus=authenticated`);
-	const notice = page.getByRole('alert').filter({ hasText: 'needs to sign in again' });
+	const notice = page.getByRole('alert').filter({ hasText: 'Sign in to this profile again' });
 	await expect(notice).toBeVisible();
 
 	await page.getByRole('link', { name: 'My Menu' }).click();
@@ -335,7 +335,7 @@ test('uses the real selected-slot Worker route to contain a missing or revoked s
 	});
 
 	await page.goto(`/plan?authSlot=${ALICE_SLOT}&authStatus=authenticated`);
-	await expect(page.getByRole('alert')).toContainText('needs to sign in again');
+	await expect(page.getByRole('alert')).toContainText('Sign in to this profile again');
 	const projection = await readProjection(page);
 	expect(projection.profiles).toEqual(
 		expect.arrayContaining([

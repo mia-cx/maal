@@ -51,7 +51,7 @@ const cardPicture = (page: Page, title: string) =>
 
 const linkPicture = async (page: Page, address: string): Promise<void> => {
 	await page.getByRole('button', { name: 'Change picture' }).click();
-	await page.getByLabel('Image URL').fill(address);
+	await page.getByLabel('Picture link').fill(address);
 };
 
 /** The picture has pixels: it loaded and is not a broken image. */

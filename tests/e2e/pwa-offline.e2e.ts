@@ -75,7 +75,7 @@ test('starts the PWA coordinator silently on the recovery route', async ({ page 
 	await page.goto('/recovery');
 	await page.evaluate(async () => navigator.serviceWorker.ready.then(() => undefined));
 
-	await expect(page.getByRole('heading', { name: 'Save your readable data first' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'First, save what Maal can read' })).toBeVisible();
 	await expect(page.getByText('Maal update ready')).toHaveCount(0);
 	expect(pageErrors).toEqual([]);
 });

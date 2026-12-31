@@ -89,7 +89,7 @@ test('the invite page keeps showing where the email went when that took the last
 test('a full link says so and asks nothing', async () => {
 	const screen = await openPage({ open: false, household: true, signInHref: '/household?join=X' });
 	await expect
-		.element(screen.getByRole('heading', { name: 'This invite link has no places left' }))
+		.element(screen.getByRole('heading', { name: 'No places left on this invite' }))
 		.toBeVisible();
 	expect(screen.getByRole('textbox').elements()).toEqual([]);
 	await expect

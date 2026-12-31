@@ -51,7 +51,7 @@ const productViews: ProductView[] = [
 		open: async (page) => {
 			await page.goto('/recovery');
 			await expect(
-				page.getByRole('heading', { level: 1, name: 'Save your readable data first' })
+				page.getByRole('heading', { level: 1, name: 'First, save what Maal can read' })
 			).toBeVisible();
 		}
 	}

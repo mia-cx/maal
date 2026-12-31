@@ -92,7 +92,7 @@ const readConnectRequest = async (input: {
 }): Promise<ConnectRequest> => {
 	const parameters = singleParameters(input.url.searchParams);
 	const clientId = parameters.get('client_id');
-	if (!clientId) throw oauthError('invalid_request', 'client_id is missing.');
+	if (!clientId) throw oauthError('invalid_request', 'The agent didn’t send its client ID.');
 	const client = await new OAuthClientRepository(input.database).resolve(
 		clientId,
 		input.url.hostname,
@@ -102,10 +102,10 @@ const readConnectRequest = async (input: {
 		parameters.get('redirect_uri') ??
 		(client.redirectUris.length === 1 ? client.redirectUris[0] : undefined);
 	if (!redirectUri || !isRegisteredRedirect(client.redirectUris, redirectUri)) {
-		throw oauthError('invalid_request', 'redirect_uri is not registered for this client.');
+		throw oauthError('invalid_request', 'The agent didn’t give a registered return address.');
 	}
 	if (parameters.get('response_type') !== 'code') {
-		throw oauthError('unsupported_response_type', 'response_type must be code.');
+		throw oauthError('unsupported_response_type', 'The agent needs to ask for a sign-in code.');
 	}
 	const codeChallenge = parameters.get('code_challenge');
 	if (
@@ -113,12 +113,15 @@ const readConnectRequest = async (input: {
 		!codeChallenge ||
 		!/^[A-Za-z0-9_-]{43}$/.test(codeChallenge)
 	) {
-		throw oauthError('invalid_request', 'PKCE with code_challenge_method S256 is required.');
+		throw oauthError('invalid_request', 'The agent needs to use PKCE with S256 to sign in.');
 	}
 	// Clients of the first MCP sign-in version send no resource. Maal has only one.
 	const resource = parameters.get('resource');
 	if (resource !== undefined && !isMcpResource(resource, input.url.origin)) {
-		throw oauthError('invalid_target', `resource must be ${mcpResource(input.url.origin)}.`);
+		throw oauthError(
+			'invalid_target',
+			`The agent needs to use ${mcpResource(input.url.origin)} as the server address.`
+		);
 	}
 	return {
 		id: createAuthSlotId(),

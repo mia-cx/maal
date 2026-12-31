@@ -166,7 +166,7 @@ test.each([
 	['a drawing', () => page.getByRole('button', { name: drawing.name }).click(), drawing.image],
 	[
 		'a link',
-		() => page.getByLabelText('Image URL').fill('https://example.test/soup.jpg'),
+		() => page.getByLabelText('Picture link').fill('https://example.test/soup.jpg'),
 		'https://example.test/soup.jpg'
 	],
 	[

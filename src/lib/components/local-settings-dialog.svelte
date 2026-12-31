@@ -383,7 +383,6 @@
 			mcpKeys = [created.record, ...mcpKeys];
 			mcpKeyLabel = '';
 			mcpKeyFormOpen = false;
-			mcpMessage = 'MCP key created. Copy it now. It will not be shown again.';
 		} catch (cause) {
 			mcpError = mcpKeyErrorMessage(cause, m.settings_mcp_key_could_not_create);
 		} finally {

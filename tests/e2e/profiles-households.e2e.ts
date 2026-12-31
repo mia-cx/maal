@@ -197,7 +197,7 @@ test('switches real local profiles with a PIN and changes household data without
 
 	await page.getByRole('button', { name: /AD Alice de Vries alice@example\.test/ }).click();
 	await page.getByRole('menuitem', { name: 'Set PIN' }).click();
-	await page.getByPlaceholder('4 to 8 numbers').fill('4826');
+	await page.getByPlaceholder('4 to 8 digits').fill('4826');
 	await page.getByRole('button', { name: 'Save PIN' }).click();
 
 	await page.getByRole('button', { name: /AD Alice de Vries alice@example\.test/ }).click();
@@ -229,7 +229,7 @@ test('a locked profile hides its data until its PIN or a fresh sign-in opens it'
 	const alice = page.getByRole('button', { name: /AD Alice de Vries alice@example\.test/ });
 	const lockScreen = page.getByRole('heading', { name: 'Open Alice de Vries' });
 	const setPin = async (pin: string) => {
-		await page.getByPlaceholder('4 to 8 numbers').fill(pin);
+		await page.getByPlaceholder('4 to 8 digits').fill(pin);
 		await page.getByRole('button', { name: 'Save PIN' }).click();
 	};
 	const lock = async () => {
@@ -296,7 +296,7 @@ test('removes the only local profile from the lock screen only after confirmatio
 	const alice = page.getByRole('button', { name: /AD Alice de Vries alice@example\.test/ });
 	await alice.click();
 	await page.getByRole('menuitem', { name: 'Set PIN' }).click();
-	await page.getByPlaceholder('4 to 8 numbers').fill('4826');
+	await page.getByPlaceholder('4 to 8 digits').fill('4826');
 	await page.getByRole('button', { name: 'Save PIN' }).click();
 	await alice.click();
 	await page.getByRole('menuitem', { name: 'Lock profile' }).click();
@@ -366,7 +366,7 @@ test('signing out while offline says so in the menu that is still open', async (
 	await page.getByRole('menuitem', { name: 'Sign out', exact: true }).click();
 
 	await expect(page.getByRole('menuitem', { name: /^Sign out/ }).getByRole('alert')).toContainText(
-		'needs a connection'
+		'Go online to sign out'
 	);
 });
 

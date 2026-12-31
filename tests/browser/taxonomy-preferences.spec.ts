@@ -117,10 +117,10 @@ test('a name can stay in the household, and is shared unless someone says so', a
 	await page.getByPlaceholder('Search units').fill('house gram');
 	const keep = page.getByRole('checkbox', { name: 'Add this name for this household only' });
 	await expect.element(keep).not.toBeChecked();
-	await page.getByRole('button', { name: 'What happens otherwise' }).click();
+	await page.getByRole('button', { name: 'Who can see this' }).click();
 	await expect
 		.poll(() => document.querySelector('[data-slot="tooltip-content"]')?.textContent)
-		.toContain('Otherwise it goes into review for Maal’s global database');
+		.toContain('If you leave this unchecked, we’ll review it for Maal’s shared list.');
 	await keep.click();
 	await page.getByRole('option', { name: 'Add “house gram”' }).click();
 
