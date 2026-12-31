@@ -1,49 +1,57 @@
 <script module lang="ts">
 	export const meta = {
 		title: 'Terms of Use',
-		description: 'Terms for using Maal household meal planning services.',
+		description: 'What you agree to when you use Maal, how plans renew and when you can get a refund.',
 		effectiveDate: '2026-12-31',
-		summary: 'How trials, paid plans, canceling, and withdrawing work.'
+		summary: 'What’s free, when you pay and how to cancel or withdraw.'
 	};
 </script>
 
-## Using Maal
+## What a plan covers
 
-Maal is a household meal planning and recipe management service. By using Maal, you agree to use it lawfully, keep your account credentials secure, and only access households and data you are authorized to access.
+You can plan meals on your device for free. A Maal plan lets you sync across devices, share with your household and connect assistants.
 
-## Households and invites
+Each plan covers one household. You see the price before you pay. Stripe handles payments. Only the person who pays can change the plan, cancel it or withdraw.
 
-Household managers are responsible for the members they invite, invite-link sharing, and settings for their household. If you join a household by invite, members with appropriate permissions may be able to see and manage household data you contribute.
+## Free trial
 
-## Plans and payments
+You can try a plan free for 30 days, once per person and once per household. You don’t need a card. Without a payment method, your plan ends with the trial and you pay nothing.
 
-Planning on your own device is free. A plan adds sync, sharing with your household, and access for assistants. A plan belongs to one household, and Stripe handles the payments. You see the price before you pay.
+## Renewing, switching and canceling
 
-- **Trial.** A plan can start with a trial of 30 days, once per person and once per household. You don’t need a card. Without a payment method, the plan ends when the trial ends, and you pay nothing.
-- **Renewal.** A paid plan renews each week, month, or year, depending on what you chose, until you cancel it.
-- **Switching.** A switch during the trial doesn’t make the trial longer. After the trial, a switch starts when your paid period ends.
-- **Canceling.** You can cancel at any time on the plan page. The plan then runs until your paid period ends. If your last payment failed, it ends right away.
-- **Refunds.** We don’t refund unused time, except when you withdraw as described below. Deleting a household ends its plan right away.
+You choose whether to pay weekly, monthly or yearly. Your plan renews automatically until you cancel.
 
-Only the person who pays for a plan can change it, cancel it, or withdraw from it.
+Switching prices during a trial doesn’t extend it. After the trial, a switch takes effect at the end of your paid period.
+
+Cancel anytime on the plan page. Your plan runs until your paid period ends. If your last payment failed, it ends when you cancel. Deleting a household ends its plan immediately.
+
+We don’t refund unused time unless you withdraw.
 
 ## Your right to withdraw
 
-You can withdraw from a paid plan without giving a reason. The law gives you 14 days. We give you 20 days, counted from your first payment. The first payment after you switch to another price starts a new 20 days. A renewal doesn’t.
+You can withdraw from a paid plan without giving a reason. The law gives you 14 days. We give you 20 days from your first payment. Your first payment after switching prices starts a new 20-day period. A renewal doesn’t.
 
-To withdraw, choose “Withdraw from contract” on the plan page in Maal, or tell us clearly in an email to [support@maal.is](mailto:support@maal.is). Sending it before the 20 days are over is enough.
+Choose “Withdraw from contract” on the plan page. You can also email [support@maal.is](mailto:support@maal.is) and clearly say you want to withdraw. Sending your notice before the deadline is enough.
 
-The plan ends right away. We pay back everything you paid since the payment that started the 20 days, without delay and within 14 days at the latest. We use the payment method you paid with, and it costs you nothing.
+Your plan ends immediately. We refund the payment that started the 20 days and all later payments for that plan. We pay you back without delay, within 14 days at most. We use your original payment method and charge no fee.
 
-After you or your household got your money back twice, also by deleting a household, a new plan or trial only starts once you email [support@maal.is](mailto:support@maal.is), but you can always withdraw in time from a plan you have.
+## After two refunds
 
-## User content
+After two refunds to you or your household, you must email [support@maal.is](mailto:support@maal.is) before starting another plan or trial. Refunds from deleting a household count too. You can still withdraw from an existing plan within the deadline.
 
-You are responsible for recipes, notes, meal plans, invite links, MCP keys, and other content you add to Maal. Do not upload content that you do not have the right to use or share.
+## Your account and household
 
-## Service availability
+By using Maal, you agree to follow the law and keep your sign-in details safe. You may only access households and data you have permission to use.
 
-Maal may change, pause, or discontinue features. We try to keep the service reliable, but we do not guarantee uninterrupted availability or that every recipe/import/export will work for every source or use case.
+Household managers are responsible for the members they invite, how invite links are shared and the household settings. If you join by invitation, other members may see and manage what you add, depending on their permissions.
+
+## What you add
+
+You’re responsible for your recipes, notes, meal plans, invite links, MCP keys for assistants and anything else you add. Only upload content you have the right to use or share.
+
+## Changes and interruptions
+
+We may change, pause or stop offering features. We try to keep Maal reliable but can’t promise it will always be available. Recipes, imports and exports may not work for every source or purpose.
 
 ## Who we are, and how to reach us
 
