@@ -995,32 +995,30 @@ describe('withdrawing from a plan someone pays for', () => {
 	test.each([
 		{
 			who: 'as a member who manages nothing',
-			change: `UPDATE household_memberships SET role_slug = 'member', permissions = '[]'
-			         WHERE workos_user_id = ?`,
-			elsewhere: false
+			change: `UPDATE household_memberships
+			         SET role_slug = 'member', permissions = '["meals:read","meals:write"]'
+			         WHERE workos_user_id = ?`
 		},
 		{
 			who: 'after leaving the household',
-			change: `UPDATE household_memberships SET status = 'revoked' WHERE workos_user_id = ?`,
-			elsewhere: true
+			change: `UPDATE household_memberships SET status = 'revoked' WHERE workos_user_id = ?`
 		},
 		{
 			who: 'while their account is being deleted',
 			change: `INSERT INTO account_deletion_requests
 			         (workos_user_id, state, requested_at, recoverable_until)
-			         VALUES (?, 'recoverable', '2099-01-01T00:00:00.000Z', '2099-01-31T00:00:00.000Z')`,
-			elsewhere: true
+			         VALUES (?, 'recoverable', '2099-01-01T00:00:00.000Z', '2099-01-31T00:00:00.000Z')`
 		}
-	])('works $who', async ({ change, elsewhere }) => {
+	])('works $who, and is then in the settings', async ({ change }) => {
 		await addHousehold(shared, [bob, alice]);
 		await addSubscription(shared, alice, { cancelAtPeriodEnd: 1 });
+		// A manager has the button on the plan page.
+		expect(await outOfReach()).toEqual({ plans: [] });
 		await run(change, alice);
 		const refund = withdrawnFrom();
 
 		expect(await outOfReach()).toEqual({
-			plans: elsewhere
-				? [{ householdId: shared, householdName: shared, stripeStatus: 'active' }]
-				: []
+			plans: [{ householdId: shared, householdName: shared, stripeStatus: 'active' }]
 		});
 		const response = await withdraw();
 

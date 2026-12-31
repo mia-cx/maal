@@ -32,7 +32,7 @@
 		MAAL_TRIAL_DAYS,
 		subscriptionIsOpen
 	} from '$lib/domain/billing/capability.js';
-	import type { BillingPortalPage, BillingPrice, Refund } from '$lib/domain/billing/contracts.js';
+	import type { BillingPortalPage, PlanPrice, Refund } from '$lib/domain/billing/contracts.js';
 	import type { PlanPlace } from '$lib/domain/billing/plan-places.js';
 	import * as m from '$lib/paraglide/messages.js';
 
@@ -104,14 +104,16 @@
 	const switches = $derived(!offersPlan && ownsBilling && capability?.state === 'enabled');
 	const pricing = $derived(plan.canStart || switches ? plan.prices : []);
 	const nextPrice = $derived(plan.prices.find(({ id }) => id === capability?.scheduledPriceId));
-	const priceNow = $derived(plan.prices.find(({ id }) => id === capability?.stripePriceId));
+	const priceNow = $derived(
+		plan.prices.find(({ id }) => id === capability?.stripePriceId) ?? plan.runningPrice
+	);
 	const canCancel = $derived(
 		ownsBilling && !!capability?.stripeStatus && subscriptionIsOpen(capability.stripeStatus)
 	);
 	/** They cancelled a plan that still runs, so they can take that back. */
 	const canKeep = $derived(switches && !!capability?.cancelAtPeriodEnd);
 	/** Nobody stores whether there is a payment method yet, so the words are true either way. */
-	const afterTrial = (date: string, price: Omit<BillingPrice, 'id' | 'lookupKey'>) =>
+	const afterTrial = (date: string, price: PlanPrice) =>
 		m.billing_after_trial({
 			button: m.billing_payment_and_invoices(),
 			price: moneyText(price),

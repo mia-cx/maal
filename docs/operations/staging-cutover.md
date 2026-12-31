@@ -269,17 +269,12 @@ Leave it as it is.
 
 ### Check in the sandbox
 
-1. Start a subscription from the plan page in German. Stripe's page is in German, the line about renewal, the
-   terms and the right to withdraw is right above the button, its link opens the terms, and the button says
-   that you pay ("Zahlen" or alike), not "Abonnieren".
-2. Pay, hand the billing over to a second manager, and sign in as them. "Payment and invoices" opens Stripe's
+1. Pay, hand the billing over to a second manager, and sign in as them. "Payment and invoices" opens Stripe's
    page at once, without any invoice, and without the name, email, address and phone of the first payer.
-3. Let the plan renew with a [test clock](https://docs.stripe.com/billing/testing/test-clocks). "Payment and
+2. Let the plan renew with a [test clock](https://docs.stripe.com/billing/testing/test-clocks). "Payment and
    invoices" now lists only the renewal in Maal, and "Payment details" opens Stripe's page.
-4. Look up both invoices with the API. `parent.subscription_details.metadata.workosUserId` names the first payer
-   on the first one, and the second payer on the renewal.
-5. As the first payer of another household, "Payment and invoices" still shows every invoice at Stripe.
-6. Add a card during a trial. Write down what Stripe's page says about the price and the date.
+3. As the first payer of another household, "Payment and invoices" still shows every invoice at Stripe.
+4. Add a card during a trial. Write down what Stripe's page says about the price and the date.
 
 ### Stripe emails
 

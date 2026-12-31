@@ -985,7 +985,7 @@ describe('trials and promotion codes', () => {
 		}
 	);
 
-	test('Stripe’s page names the terms and the right to withdraw, and its button says that it means paying', async () => {
+	test('Stripe’s page names the terms and the right to withdraw, in the language of the app', async () => {
 		await useUpTrial();
 		const { stripe, calls } = fakeStripe();
 		await createMaalCheckout({
@@ -999,13 +999,42 @@ describe('trials and promotion codes', () => {
 		});
 		expect(calls.find(({ method }) => method === 'checkout.create')?.args[0]).toMatchObject({
 			locale: 'nb',
-			submit_type: 'pay',
 			custom_text: {
 				submit: {
 					message:
 						'Betalte abonnementer fornyes til du sier dem opp i Maal. [Bruksvilkårene](https://maal.test/legal/terms) gjelder, inkludert angreretten din.'
 				}
 			}
+		});
+	});
+
+	test('someone in a trial still hears their price when it is no longer sold', async () => {
+		await insertSubscription({ status: 'trialing', currentPeriodEnd: iso(t0) });
+		await database
+			.prepare("UPDATE billing_subscriptions SET stripe_price_id = 'price_before'")
+			.run();
+		const { stripe } = fakeStripe();
+		stripe.prices.retrieve = (async (id: string) => ({
+			...price,
+			id,
+			active: false,
+			lookup_key: null,
+			unit_amount: 250
+		})) as unknown as typeof stripe.prices.retrieve;
+
+		const { prices, runningPrice } = await loadBillingProjection({
+			repository: new BillingRepository(database),
+			stripe,
+			...billingActor,
+			billingGrant: undefined
+		});
+
+		expect(prices.map(({ id }) => id)).toEqual(['price_monthly']);
+		expect(runningPrice).toEqual({
+			amountMinor: 250,
+			currency: 'eur',
+			interval: 'month',
+			intervalCount: 1
 		});
 	});
 

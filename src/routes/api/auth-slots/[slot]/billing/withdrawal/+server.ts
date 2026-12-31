@@ -27,7 +27,7 @@ const requireSignedIn = async (event: RequestEvent) => {
 	return { workosUserId, repository: new BillingRepository(database) };
 };
 
-/** The plans they can withdraw from, of households whose plan page they can't open. */
+/** The plans they can withdraw from when nothing brings them to the plan page. */
 export const GET: RequestHandler = async (event) => {
 	try {
 		const { workosUserId, repository } = await requireSignedIn(event);

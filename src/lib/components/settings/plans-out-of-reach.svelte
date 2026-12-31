@@ -8,8 +8,9 @@
 	import type { Profile } from '$lib/domain/household/contracts.js';
 
 	/**
-	 * Lets someone withdraw from a plan they pay for when they can't open its page: they left the
-	 * household, or their account is being deleted. Nearly always there is none, and nothing shows.
+	 * Lets someone withdraw from a plan they pay for when nothing brings them to its page: they don't
+	 * manage the household, they left it, or their account is being deleted. Nearly always there is
+	 * none, and nothing shows.
 	 */
 	let { database, profile }: { database: MaalDatabase; profile: Profile } = $props();
 

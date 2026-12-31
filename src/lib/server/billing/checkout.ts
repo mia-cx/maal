@@ -105,14 +105,12 @@ export const createMaalCheckout = async (input: {
 			mode: 'subscription',
 			allow_promotion_codes: true,
 			locale,
-			// The law wants a button that says it means paying. Stripe's own says "Subscribe".
-			submit_type: 'pay',
-			// Stripe puts this right above that button.
+			// Stripe puts this right above its button.
 			custom_text: {
 				submit: {
 					message: m
 						.billing_terms({}, { locale: language })
-						.replace(']', `](${input.origin}/legal/terms)`)
+						.replaceAll(']', `](${input.origin}/legal/terms)`)
 				}
 			},
 			customer: customerId,

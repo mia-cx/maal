@@ -245,8 +245,8 @@ export class BillingRepository {
 	}
 
 	/**
-	 * The plans someone pays for and can still withdraw from, when they can't open the plan page: they
-	 * left the household, or their account is being deleted.
+	 * The plans someone pays for and can still withdraw from, when nothing brings them to the plan page:
+	 * they don't manage the household, they left it, or their account is being deleted.
 	 */
 	async plansOutOfReach(workosUserId: string, now: string): Promise<PlansOutOfReach['plans']> {
 		const { results } = await this.database
@@ -257,8 +257,9 @@ export class BillingRepository {
 				 JOIN households household ON household.household_id = plan.household_id
 				 WHERE plan.subscriber_user_id = ?1
 				 AND (NOT EXISTS (
-					SELECT 1 FROM household_memberships
-					WHERE household_id = plan.household_id AND workos_user_id = ?1 AND status = 'active'
+					SELECT 1 FROM household_memberships member, json_each(member.permissions) permission
+					WHERE member.household_id = plan.household_id AND member.workos_user_id = ?1
+					AND member.status = 'active' AND permission.value = 'households:write'
 				 ) OR EXISTS (SELECT 1 FROM account_deletion_requests WHERE workos_user_id = ?1))
 				 ORDER BY household.name`
 			)

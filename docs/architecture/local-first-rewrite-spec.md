@@ -666,7 +666,7 @@ The billing owner changes the plan on the plan page, and the Worker stores Strip
   subscription since the period started, never one for another subscription of the same customer.
   The statement is stored first, the nightly maintenance finishes what stopped halfway, and a payment that
   lands later is refunded too. The only other refund is for a double payment, below. It needs no role or
-  membership, and works while the account is being deleted. When the plan page is out of reach, the button is
+  membership, and works while the account is being deleted. For a payer who isn't an active manager, the button is
   under Account in the settings.
 - **Invoices after a transfer:** the Stripe customer stays, so its invoices can name an earlier payer. Stripe
   copies the subscription's metadata onto each invoice when it is finalized, which says who paid it. When any

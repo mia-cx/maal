@@ -2,7 +2,12 @@ import type { MaalDatabase } from '$lib/client/local/database.js';
 import { activeHouseholdKey, readActiveProfile } from '$lib/client/local/profiles.js';
 import { readPlanGrants } from '$lib/client/plan-grants.js';
 import { billingCapabilityIsEnabledAt, householdHasPlan } from '$lib/domain/billing/capability.js';
-import type { BillingCapability, BillingPrice, Refund } from '$lib/domain/billing/contracts.js';
+import type {
+	BillingCapability,
+	BillingPrice,
+	PlanPrice,
+	Refund
+} from '$lib/domain/billing/contracts.js';
 import type { PlanGrant } from '$lib/domain/billing/grants.js';
 import { hasCachedPermission } from '$lib/domain/household/permissions.js';
 
@@ -12,6 +17,8 @@ export interface HouseholdPlan {
 	readonly planGrant: PlanGrant | undefined;
 	/** Empty until this device fetched them once. */
 	readonly prices: readonly BillingPrice[];
+	/** What the running trial costs after it, when that price is no longer on sale. */
+	readonly runningPrice: PlanPrice | null;
 	readonly trialAvailable: boolean;
 	/** They or this household got their money back twice, so only support can let a new plan start. */
 	readonly newPlanRefused: boolean;
@@ -32,6 +39,7 @@ export interface HouseholdPlan {
 
 interface StoredPlans {
 	readonly prices?: readonly BillingPrice[];
+	readonly runningPrice?: PlanPrice | null;
 	readonly trialAvailable?: boolean;
 	readonly newPlanRefused?: boolean;
 	readonly paidBack?: Refund | null;
@@ -79,6 +87,7 @@ export const readHouseholdPlan = async (
 	if (!household) return null;
 	const {
 		prices = [],
+		runningPrice = null,
 		trialAvailable = false,
 		newPlanRefused = false,
 		paidBack = null
@@ -92,6 +101,7 @@ export const readHouseholdPlan = async (
 		capability: capability ?? null,
 		planGrant,
 		prices,
+		runningPrice,
 		trialAvailable,
 		newPlanRefused,
 		paidBack,

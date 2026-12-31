@@ -539,18 +539,32 @@ test.each([360, 1280])(
 	}
 );
 
-test('in a trial, who adds a payment method reads what they pay, and from when', async () => {
-	stubBilling({ status: status(trialing, false) });
-	const screen = await open({ capability: trialing }, withPrices(false));
+test.each([
+	{ stripePriceId: 'price_month', price: '€3', sold: 'on sale' },
+	{ stripePriceId: 'price_before', price: '€2.50', sold: 'no longer sold' }
+])(
+	'in a trial at a price that is $sold, who adds a payment method reads what they pay, and from when',
+	async ({ stripePriceId, price }) => {
+		const capability = { ...trialing, stripePriceId };
+		const runningPrice = { amountMinor: 250, currency: 'eur', interval: 'month', intervalCount: 1 };
+		stubBilling({
+			status: async () =>
+				Response.json({
+					...((await status(capability, false)().json()) as object),
+					...(stripePriceId === 'price_before' ? { runningPrice } : {})
+				})
+		});
+		const screen = await open({ capability }, withPrices(false));
 
-	await expect
-		.element(
-			screen.getByText(
-				'With a payment method under “Payment and invoices”, you pay €3 per month from January 27, 2099. Without one, the plan ends then.'
+		await expect
+			.element(
+				screen.getByText(
+					`With a payment method under “Payment and invoices”, you pay ${price} per month from January 27, 2099. Without one, the plan ends then.`
+				)
 			)
-		)
-		.toBeVisible();
-});
+			.toBeVisible();
+	}
+);
 
 test('who pays can withdraw without managing the household', async () => {
 	const stillOpen = { ...ownPlan, withdrawalUntil: '2098-12-31T12:00:00.000Z' } as const;

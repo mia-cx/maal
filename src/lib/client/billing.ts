@@ -89,6 +89,7 @@ export const applyBillingProjection = async (
 					decodeVersion: decoded.schemaVersion,
 					value: {
 						prices: decoded.prices,
+						runningPrice: decoded.runningPrice ?? null,
 						trialAvailable: decoded.trialAvailable,
 						trialUnavailableReason: decoded.trialUnavailableReason,
 						newPlanRefused: decoded.newPlanRefused ?? false,
