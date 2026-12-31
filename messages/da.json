@@ -583,6 +583,7 @@
 	"app_request_failed": "Det lykkedes ikke. Prøv igen.",
 	"app_device_full": "Enheden er fuld, så intet blev gemt.",
 	"app_unreachable": "Maal kan ikke nås. Tjek din forbindelse, og prøv igen.",
+	"app_not_opened": "Maal kan ikke åbnes lige nu. Måske bliver det opdateret. Prøv igen om et minut.",
 	"app_settings_not_opened": "Indstillingerne kunne ikke åbnes. Genindlæs Maal.",
 	"auth_sign_in_again": "Du skal logge ind igen i denne profil. Dine data er stadig på enheden.",
 	"auth_not_verified": "Maal kunne ikke tjekke profilen. Dine data er stadig på enheden.",

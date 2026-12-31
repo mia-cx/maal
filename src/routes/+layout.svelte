@@ -29,6 +29,11 @@
 		if (!saysItself) firstScreenShown();
 	});
 
+	// The script in app.html loads a page again that couldn't open. From here on there is something to lose.
+	$effect(() => {
+		if (!page.error) window.dispatchEvent(new Event('maal:opened'));
+	});
+
 	$effect(() => {
 		const colorScheme = window.matchMedia('(prefers-color-scheme: dark)');
 		const updateFavicon = () => {
