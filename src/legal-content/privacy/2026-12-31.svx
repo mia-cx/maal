@@ -19,7 +19,7 @@ We use household names, member lists, roles, invite links and records of who use
 
 We keep your personal invite link and record who invited whom by user ID. This lets us limit how many people can join through each link and see how people find Maal. Whoever invited you can see your name.
 
-WorkOS uses the email address you enter on an invite page to send your invitation. We store a scrambled code instead of the address so we can recognize it if you enter it again. We delete the code when you sign up or within about 4 days.
+WorkOS uses the email address you enter on an invite page to send your invitation. We store a scrambled code instead of the address so we can recognize it if you enter it again. We delete the code when you sign up, or within about 4 days after the last invitation.
 
 ## Recipes and meals
 
@@ -41,7 +41,7 @@ Your export includes pictures from your recipes and meals. The file isn’t encr
 
 ## Foods, units and names
 
-We use one shared list to show everyone the right ingredients. When you add a food, unit or name and sync, your households can use it right away. We review your entry. Once we approve it, everyone using Maal can see it.
+We use one shared list to show everyone the right ingredients. When you add a food, unit or name and sync, your households can use it right away. We review your entry. Once we approve it, everyone using Maal can see it. If you add it for your household only, we don’t review it and nobody else can see it.
 
 ## Assistants
 
@@ -69,7 +69,7 @@ Your browser sends reports directly to Sentry, so Sentry can see your IP address
 
 ## Deleting your account
 
-Go to Account in Settings to delete your account. If you pay for a household, cancel its plan or transfer billing first. If you’re the only admin and the household has other members, make someone else an admin first.
+Go to Account in Settings to delete your account. If you pay for a household, cancel its plan or transfer billing first. If you’re the only manager and the household has other members, make someone else a manager first.
 
 Sync and MCP access stop immediately. For 30 days we remove nothing and you can restore your account. After that we start deleting it and you can’t restore it.
 
@@ -79,7 +79,7 @@ Sync and MCP access stop immediately. For 30 days we remove nothing and you can 
 - Pictures you uploaded, except those in meals a household keeps
 - Your invite link and your user ID in invitation records
 - Your MCP keys, device list, household memberships and sync history
-- Your WorkOS account and Stripe customer record. Any plan you canceled that’s still running ends then.
+- Your WorkOS account and Stripe customer record. If others still use a plan you canceled, it runs until the paid period ends. Until then, Stripe keeps the customer record without your name, contact details or cards. If nobody else uses the plan, it ends right away.
 - Households with no other members and their meal plans
 - Foods, units and names you added that are still under review and nobody else uses
 
