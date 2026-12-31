@@ -2,7 +2,6 @@ import { NotFoundException, WorkOS, type Invitation, type Locale } from '@workos
 import { Data, Schema } from 'effect';
 
 import { nameWithoutAddress } from '$lib/domain/household/administration.js';
-import { INVITATION_DAYS } from '$lib/domain/referrals.js';
 import { readAuthSlotConfig } from '$lib/server/auth-slots/config.js';
 
 /** WorkOS can't email this address, for example because its domain takes no mail. */
@@ -74,12 +73,14 @@ export const createReferralIdentity = (workos: WorkOS) => {
 			readonly email: string;
 			/** The email names this person, so leave out anyone without a name. */
 			readonly inviterUserId: string | null;
+			/** WorkOS takes 1 to 30. */
+			readonly days: number;
 			readonly locale: Locale;
 		}): Promise<string | null> {
 			const send = () =>
 				users.sendInvitation({
 					email: input.email,
-					expiresInDays: INVITATION_DAYS,
+					expiresInDays: input.days,
 					locale: input.locale,
 					...(input.inviterUserId ? { inviterUserId: input.inviterUserId } : {})
 				});

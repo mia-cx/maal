@@ -7,7 +7,7 @@ import { openPayload, sealPayload } from '$lib/server/auth-slots/flow.js';
 import { queryAll } from '$lib/server/sync/d1-snapshot.js';
 
 import { AddressRefused, type ReferralIdentity } from './identity.js';
-import { hasPlaceCondition, insertUser, type InviteLink } from './links.js';
+import { findInviteLink, hasPlaceCondition, insertUser, type InviteLink } from './links.js';
 
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
@@ -37,7 +37,7 @@ interface Services {
 	readonly now: string;
 }
 
-/** Until when an open place is held: an hour longer than WorkOS accepts the invitation. */
+/** Until when a place is held. An open one lasts an hour longer than WorkOS accepts its invitation. */
 const heldUntil = (now: string): string =>
 	new Date(Date.parse(now) + INVITATION_DAYS * DAY_MS + HOUR_MS).toISOString();
 
@@ -157,11 +157,23 @@ export const requestInvitation = async (
 	if (place === 'silent') return 'asked';
 	if (place === 'full') return 'full';
 	try {
-		if (place.workos_invitation_id) await identity.revokeInvitation(place.workos_invitation_id);
+		if (place.workos_invitation_id) {
+			// Ended first, so nobody can still use it between this check and the next email.
+			await identity.revokeInvitation(place.workos_invitation_id);
+			const before = await identity.invitation(place.workos_invitation_id);
+			if (before?.state === 'accepted') {
+				// Taken by the account it made. Otherwise the place is free, and this starts over.
+				return (await settleReferral(services, place))
+					? 'asked'
+					: requestInvitation(services, input);
+			}
+		}
 		const named = await identity.publicName(link.inviterUserId);
 		const invitationId = await identity.sendInvitation({
 			email,
 			inviterUserId: named === null ? null : link.inviterUserId,
+			// On a link's last day, `arriveByInvitation` ends the invitation together with the link.
+			days: Math.max(1, link.invitationDays),
 			locale
 		});
 		await database
@@ -179,8 +191,8 @@ export const requestInvitation = async (
 /** Where the link in an invitation email leads. */
 export type InvitationArrival =
 	| { readonly kind: 'signUp'; readonly returnTo: string; readonly referralId: string | null }
-	/** Used before, so this person has an account. */
-	| { readonly kind: 'signIn' }
+	/** Used before, so this person has an account. The household page asks them to sign in itself. */
+	| { readonly kind: 'signIn'; readonly href: string }
 	| { readonly kind: 'ended' };
 
 /**
@@ -188,34 +200,48 @@ export type InvitationArrival =
  * people to the same address and have no referral.
  */
 export const arriveByInvitation = async (
-	{ database, identity, secret }: Omit<Services, 'now'>,
+	services: Services,
 	token: string
 ): Promise<InvitationArrival> => {
+	const { database, identity, secret, now } = services;
 	// The library puts the token in the path of its request as it is.
 	if (!/^[\w-]+$/.test(token)) return { kind: 'ended' };
 	const invitation = await identity.invitationByToken(token);
-	if (invitation?.state === 'accepted') return { kind: 'signIn' };
-	if (invitation?.state !== 'pending') return { kind: 'ended' };
+	if (invitation?.state !== 'pending' && invitation?.state !== 'accepted') return { kind: 'ended' };
+	const stored = await database
+		.prepare('SELECT household_code FROM referrals WHERE workos_invitation_id = ?')
+		.bind(invitation.id)
+		.first<Pick<ReferralRow, 'household_code'>>();
+	const opened = await openPayload(stored?.household_code, secret, HOUSEHOLD_CODE_AAD);
+	const code = Schema.is(HouseholdCodeSchema)(opened) ? opened.code : null;
+	const linkEnded = code !== null && (await findInviteLink(database, code, now)) === null;
+	const householdHref = code === null || linkEnded ? null : `/household?join=${code}`;
 	const referral = await openReferral(database, 'workos_invitation_id', invitation.id);
-	const household = await openPayload(referral?.household_code, secret, HOUSEHOLD_CODE_AAD);
+	if (invitation.state === 'accepted') {
+		// They may not have come back after signing up. Joining gives up the place held in their name.
+		if (referral) await settleReferral(services, referral);
+		return { kind: 'signIn', href: householdHref ?? '/auth/login' };
+	}
+	if (linkEnded) {
+		await identity.revokeInvitation(invitation.id);
+		return { kind: 'ended' };
+	}
 	return {
 		kind: 'signUp',
 		referralId: referral?.id ?? null,
-		returnTo: Schema.is(HouseholdCodeSchema)(household)
-			? `/household?join=${household.code}`
-			: '/plan'
+		returnTo: householdHref ?? '/plan'
 	};
 };
 
 /**
- * Closes an open place: it is taken when the invitation made an account, and free again when the
- * invitation is over. An invitation that still works keeps its place.
+ * Closes an open place, and says whether someone took it: it is taken when the invitation made an
+ * account, and free again when the invitation is over. An invitation that still works keeps it.
  */
 const settleReferral = async (
 	{ database, identity, now }: Omit<Services, 'secret'>,
 	referral: ReferralRow,
 	signedInUserId?: string
-): Promise<void> => {
+): Promise<boolean> => {
 	const invitation =
 		referral.workos_invitation_id && (await identity.invitation(referral.workos_invitation_id));
 	const userId = signedInUserId ?? (invitation ? invitation.acceptedUserId : null);
@@ -232,23 +258,25 @@ const settleReferral = async (
 			database
 				.prepare(
 					`UPDATE referrals SET invited_user_id = ?1, joined_at = ?2, address_key = NULL,
-					  household_code = NULL
-					 WHERE id = ?3 AND joined_at IS NULL
+					  expires_at = ?3
+					 WHERE id = ?4 AND joined_at IS NULL
 					 AND NOT EXISTS (SELECT 1 FROM referrals WHERE invited_user_id = ?1)`
 				)
-				.bind(user.id, now, referral.id)
+				// From here they have as long again to join the household.
+				.bind(user.id, now, heldUntil(now), referral.id)
 		]);
 		if (taken!.meta.changes > 0) {
 			// Otherwise the same email could let in a second person, whom nobody counts.
 			if (invitation.state === 'pending') await identity.revokeInvitation(invitation.id);
-			return;
+			return true;
 		}
 	}
-	if (invitation && invitation.state === 'pending') return;
+	if (invitation && invitation.state === 'pending') return false;
 	await database
 		.prepare('DELETE FROM referrals WHERE id = ? AND joined_at IS NULL')
 		.bind(referral.id)
 		.run();
+	return false;
 };
 
 /** Counts someone who came back from signing in through an invitation email. */
@@ -263,7 +291,8 @@ export const recordArrival = async (
 
 /**
  * Settles the places whose invitation is over. This also counts people who signed up and never came
- * back to Maal. A place that can't be settled stays taken until a later night.
+ * back to Maal. A place that can't be settled stays taken until a later night. Someone who signed up
+ * and never joined the household stops holding a use of its invite.
  */
 export const settleEndedReferrals = async (
 	services: Omit<Services, 'secret'>,
@@ -285,5 +314,12 @@ export const settleEndedReferrals = async (
 			result.failed += 1;
 		}
 	}
+	await services.database
+		.prepare(
+			`UPDATE referrals SET household_code = NULL
+			 WHERE joined_at IS NOT NULL AND household_code IS NOT NULL AND expires_at <= ?`
+		)
+		.bind(services.now)
+		.run();
 	return result;
 };

@@ -128,7 +128,7 @@ const comeBack = async (hosted: URL, code: string): Promise<URL> => {
 /** The whole way in for someone new. */
 const joinThrough = async (code: string, id: string): Promise<URL> => {
 	const email = `${id}@example.test`;
-	expect(await askFor(code, email)).toEqual({ email, asked: true });
+	expect(await askFor(code, email)).toEqual({ email, asked: true, days: 3 });
 	const token = lastToken();
 	const hosted = await openEmail(token);
 	return comeBack(hosted, workos.signUp(token, id, email));
@@ -149,7 +149,32 @@ const everythingStored = async (): Promise<string> => {
 	return JSON.stringify(rows.map(({ results }) => results));
 };
 
-const addHouseholdInvite = async (maxUses: number | null = null): Promise<string> => {
+/** Presses "Join household" as this person. */
+const joinHousehold = async (code: string, workosUserId: string): Promise<number> => {
+	const response = await handleHouseholdAdministrationRequest(
+		{
+			...(eventFor('/') as object),
+			request: new Request('https://maal.test/', {
+				method: 'POST',
+				body: JSON.stringify({ code })
+			})
+		} as never,
+		'joinHousehold',
+		{
+			authenticate: async () => ({
+				authSlotId: 'a'.repeat(32),
+				workosUserId,
+				activeOrganizationIds: []
+			})
+		}
+	);
+	return response.status;
+};
+
+const addHouseholdInvite = async (
+	maxUses: number | null = null,
+	lifetime = 30 * DAY
+): Promise<string> => {
 	await database.batch([
 		database.prepare("INSERT OR IGNORE INTO users (workos_user_id) VALUES ('user_anna')"),
 		database.prepare(
@@ -164,7 +189,7 @@ const addHouseholdInvite = async (maxUses: number | null = null): Promise<string
 		createdByUserId: 'user_anna',
 		roleSlug: 'member',
 		maxUses,
-		expiresAt: new Date(Date.now() + 30 * DAY).toISOString(),
+		expiresAt: new Date(Date.now() + lifetime).toISOString(),
 		now: new Date().toISOString()
 	});
 	return code;
@@ -263,8 +288,8 @@ describe('an address', () => {
 		const unknown = await askFor(code, 'chris@example.test');
 		await askFor(code, 'chris@example.test');
 
-		expect(existing).toEqual({ email: 'bram@example.test', asked: true });
-		expect(unknown).toEqual({ email: 'chris@example.test', asked: true });
+		expect(existing).toEqual({ email: 'bram@example.test', asked: true, days: 3 });
+		expect(unknown).toEqual({ email: 'chris@example.test', asked: true, days: 3 });
 		expect(afterExisting.waiting).toBe(1);
 		expect((await summary()).waiting).toBe(2);
 	});
@@ -336,6 +361,18 @@ describe('an invitation', () => {
 		expect(await summary()).toMatchObject({ joined: [], waiting: 0 });
 	});
 
+	test('keeps its count when someone signs up, never comes back, and asks for another email', async () => {
+		const { code } = await summary();
+		await askFor(code, 'bram@example.test');
+		workos.signUp(lastToken(), 'user_bram', 'bram@example.test', 'Bram');
+		wait(DAY);
+
+		expect(statusOf(await askFor(code, 'bram@example.test'))).toBe(200);
+		wait(4 * DAY);
+		await settleAtNight();
+		expect(await summary()).toMatchObject({ joined: ['Bram'], waiting: 0 });
+	});
+
 	test('counts at night for someone who signed up and never came back, and is free when unused', async () => {
 		const { code } = await summary();
 		await askFor(code, 'bram@example.test');
@@ -364,27 +401,8 @@ describe('a household invite link', () => {
 
 		const landing = await joinThrough(code, 'user_bram');
 		expect(landing.pathname).toBe('/household');
-		const joinCode = landing.searchParams.get('join');
-		expect(joinCode).toBe(code);
-		const joined = await handleHouseholdAdministrationRequest(
-			{
-				...(eventFor('/') as object),
-				request: new Request('https://maal.test/', {
-					method: 'POST',
-					body: JSON.stringify({ code: joinCode })
-				})
-			} as never,
-			'joinHousehold',
-			{
-				authenticate: async () => ({
-					authSlotId: 'a'.repeat(32),
-					workosUserId: 'user_bram',
-					activeOrganizationIds: []
-				})
-			}
-		);
-
-		expect(joined.status).toBe(200);
+		expect(landing.searchParams.get('join')).toBe(code);
+		expect(await joinHousehold(code, 'user_bram')).toBe(200);
 		expect(workos.memberships).toContainEqual({
 			householdId: 'org_home',
 			userId: 'user_bram',
@@ -404,6 +422,62 @@ describe('a household invite link', () => {
 			answers.push(statusOf(await askFor(unlimited, `person${number}@example.test`)));
 		}
 		expect(answers).toEqual([...Array(9).fill(200), 409]);
+	});
+
+	test('still leads to the household when the email is opened again before joining', async () => {
+		const code = await addHouseholdInvite();
+		await joinThrough(code, 'user_bram');
+
+		const again = await openEmail(lastToken());
+		expect([again.pathname, again.searchParams.get('join')]).toEqual(['/household', code]);
+
+		expect(await joinHousehold(code, 'user_bram')).toBe(200);
+		expect(await joinHousehold(code, 'user_bram')).toBe(200);
+		const uses = await database.prepare('SELECT uses_count FROM household_invites').first();
+		expect(uses).toEqual({ uses_count: 1 });
+		// Nothing about the household stays behind once they are in it.
+		expect(await database.prepare('SELECT household_code FROM referrals').first()).toEqual({
+			household_code: null
+		});
+		expect((await openEmail(lastToken())).pathname).toBe('/auth/login');
+	});
+
+	test('leads to the household for someone who signed up and never came back', async () => {
+		const code = await addHouseholdInvite(1);
+		await askFor(code, 'bram@example.test');
+		workos.signUp(lastToken(), 'user_bram', 'bram@example.test');
+
+		expect((await openEmail(lastToken())).pathname).toBe('/household');
+		expect(await joinHousehold(code, 'user_bram')).toBe(200);
+	});
+
+	test('keeps the last place for someone who signed up, until they join or 3 days pass', async () => {
+		workos.addUser('user_dora', 'dora@example.test', 'Dora');
+		const code = await addHouseholdInvite(1);
+		await joinThrough(code, 'user_bram');
+
+		expect(statusOf(await askFor(code, 'chris@example.test'))).toBe(409);
+		expect(await joinHousehold(code, 'user_dora')).not.toBe(200);
+		wait(4 * DAY);
+		await settleAtNight();
+		expect(statusOf(await askFor(code, 'chris@example.test'))).toBe(200);
+		expect(await joinHousehold(code, 'user_dora')).toBe(200);
+	});
+
+	test('sends invitations that never outlast it, and says for how long they work', async () => {
+		const long = await addHouseholdInvite();
+		expect(await askFor(long, 'one@example.test')).toMatchObject({ days: 3 });
+		const short = await addHouseholdInvite(null, 1.5 * DAY);
+		expect(await askFor(short, 'two@example.test')).toMatchObject({ days: 1 });
+		expect(workos.invitations.at(-1)!.expiresAt).toBe(Date.now() + DAY);
+
+		const ending = await addHouseholdInvite(null, DAY / 2);
+		expect(await askFor(ending, 'three@example.test')).toMatchObject({ days: 0 });
+		const token = lastToken();
+		expect((await openEmail(token)).searchParams.get('invitation_token')).toBe(token);
+		wait(DAY / 2);
+		await expect(openEmail(token)).rejects.toMatchObject({ status: 404 });
+		expect(workos.invitations.at(-1)!.state).toBe('revoked');
 	});
 });
 

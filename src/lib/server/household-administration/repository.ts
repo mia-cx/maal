@@ -231,7 +231,12 @@ export class HouseholdAdministrationRepository {
 		return row ? inviteFromRow(row) : null;
 	}
 
-	async claimInviteUse(inviteId: string, now: string): Promise<InviteRow | null> {
+	/** Uses the invite, unless what is left is held for others who signed up through it. */
+	async claimInviteUse(
+		inviteId: string,
+		workosUserId: string,
+		now: string
+	): Promise<InviteRow | null> {
 		return this.database
 			.prepare(
 				`UPDATE household_invites
@@ -239,11 +244,25 @@ export class HouseholdAdministrationRepository {
 				 WHERE id = ?
 				   AND revoked_at IS NULL
 				   AND expires_at > ?
-				   AND (max_uses IS NULL OR uses_count < max_uses)
+				   AND (max_uses IS NULL OR max_uses > uses_count + (
+				    SELECT COUNT(*) FROM referrals
+				    WHERE household_invite_id = household_invites.id AND household_code IS NOT NULL
+				    AND invited_user_id <> ?))
 				 RETURNING *`
 			)
-			.bind(inviteId, now)
+			.bind(inviteId, now, workosUserId)
 			.first<InviteRow>();
+	}
+
+	/** Gives up the place that was held for someone who signed up through this invite and now joined. */
+	async releaseInvitePlace(inviteId: string, workosUserId: string): Promise<void> {
+		await this.database
+			.prepare(
+				`UPDATE referrals SET household_code = NULL
+				 WHERE household_invite_id = ? AND invited_user_id = ?`
+			)
+			.bind(inviteId, workosUserId)
+			.run();
 	}
 
 	async releaseInviteUse(inviteId: string): Promise<void> {

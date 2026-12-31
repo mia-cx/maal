@@ -18,7 +18,7 @@ export const load: PageServerLoad = async (event) => {
 	const token = event.url.searchParams.get('invitation_token') ?? '';
 	const arrival = await orUnavailable(arriveByInvitation(services, token));
 	if (arrival.kind === 'ended') error(404, m.invite_link_ended());
-	if (arrival.kind === 'signIn') redirect(303, '/auth/login');
+	if (arrival.kind === 'signIn') redirect(303, arrival.href);
 	const location = await startAuthFlow(
 		event,
 		{ adapter: authSlotAdapterFor(event.platform?.env), secret: services.secret },

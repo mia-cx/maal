@@ -1,10 +1,15 @@
 import {
+	createInviteCode,
 	hashInviteCode,
 	isInviteCode,
 	normalizeInviteCode
 } from '$lib/domain/household/invites.js';
-import { createInviteCode } from '$lib/domain/household/invites.js';
-import { HOUSEHOLD_PLACES, PERSONAL_PLACES, type ReferralSummary } from '$lib/domain/referrals.js';
+import {
+	HOUSEHOLD_PLACES,
+	INVITATION_DAYS,
+	PERSONAL_PLACES,
+	type ReferralSummary
+} from '$lib/domain/referrals.js';
 import { HouseholdAdministrationRepository } from '$lib/server/household-administration/repository.js';
 import { queryAll } from '$lib/server/sync/d1-snapshot.js';
 
@@ -16,6 +21,8 @@ export interface InviteLink {
 	readonly inviterUserId: string;
 	/** Null for a personal link. */
 	readonly householdInviteId: string | null;
+	/** For how many whole days an invitation from this link works. It never outlasts the link. */
+	readonly invitationDays: number;
 }
 
 /** What a code opens. Null when it never existed or ended, and nobody is told which. */
@@ -33,19 +40,33 @@ export const findInviteLink = async (
 		)
 		.bind(code)
 		.first<{ workos_user_id: string }>();
-	if (personal) return { code, inviterUserId: personal.workos_user_id, householdInviteId: null };
+	if (personal) {
+		return {
+			code,
+			inviterUserId: personal.workos_user_id,
+			householdInviteId: null,
+			invitationDays: INVITATION_DAYS
+		};
+	}
 	const invite = await new HouseholdAdministrationRepository(database).inviteByCodeHash(
 		await hashInviteCode(code)
 	);
 	// An invite loses its maker 30 days after they ask to delete their account. By then it expired.
 	if (!invite?.created_by_user_id || invite.revoked_at || invite.expires_at <= now) return null;
-	return { code, inviterUserId: invite.created_by_user_id, householdInviteId: invite.id };
+	const daysLeft = Math.floor((Date.parse(invite.expires_at) - Date.parse(now)) / 86_400_000);
+	return {
+		code,
+		inviterUserId: invite.created_by_user_id,
+		householdInviteId: invite.id,
+		invitationDays: Math.min(INVITATION_DAYS, daysLeft)
+	};
 };
 
 /**
  * An SQL condition: does this link have a place for one more person without an account? Open
  * invitations count, or two people could both get the last place. Uses of a household invite by
- * people who had an account count too, because they share its limit.
+ * people who had an account count too, because they share its limit. Someone new holds a use of it
+ * for as long as their row has the household's code: until they join, or give up on it.
  */
 export const hasPlaceCondition = (link: InviteLink): { sql: string; binds: string[] } =>
 	link.householdInviteId === null
@@ -60,7 +81,7 @@ export const hasPlaceCondition = (link: InviteLink): { sql: string; binds: strin
 				 AND EXISTS (SELECT 1 FROM household_invites invite WHERE invite.id = ?
 				  AND (invite.max_uses IS NULL OR invite.max_uses > invite.uses_count + (
 				   SELECT COUNT(*) FROM referrals
-				   WHERE household_invite_id = invite.id AND joined_at IS NULL)))`,
+				   WHERE household_invite_id = invite.id AND household_code IS NOT NULL)))`,
 				binds: [link.inviterUserId, link.householdInviteId]
 			};
 

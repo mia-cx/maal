@@ -32,7 +32,10 @@ export const referrals = sqliteTable(
 		}),
 		/** The household invite it came through, or null for a personal link. It outlives that invite. */
 		householdInviteId: text('household_invite_id'),
-		/** The household's code, encrypted, so the email can lead to the household. Gone after use. */
+		/**
+		 * The household's code, encrypted, so the email can lead to the household. A row that has it
+		 * holds a use of the household invite. Gone once the person joined, or after `expires_at`.
+		 */
 		householdCode: text('household_code'),
 		/** Recognizes an address that is typed again, without storing it. Gone after use. */
 		addressKey: text('address_key'),

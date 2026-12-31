@@ -47,6 +47,6 @@ export const actions: Actions = {
 		);
 		if (answer === 'full') return fail(409, { email, full: true });
 		if (answer === 'refused') return fail(400, { email, problem: m.invite_check_address() });
-		return { email, asked: true };
+		return { email, asked: true, days: link.invitationDays };
 	}
 };

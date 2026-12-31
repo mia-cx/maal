@@ -7,6 +7,7 @@
 	let { data, form }: PageProps = $props();
 
 	const asked = $derived(form !== null && 'asked' in form);
+	const days = $derived(form !== null && 'days' in form ? (form.days ?? 0) : 0);
 	const full = $derived((form !== null && 'full' in form) || (!data.open && !asked));
 	const problem = $derived(form !== null && 'problem' in form ? form.problem : null);
 	const invitation = $derived(
@@ -28,7 +29,14 @@
 <header class="grid gap-3">
 	<h1 class="text-3xl leading-tight tracking-tight text-balance wrap-anywhere">{heading}</h1>
 	{#if asked}
-		<p class="text-pretty wrap-anywhere">{m.invite_email_sent({ email: form?.email ?? '' })}</p>
+		<p class="text-pretty wrap-anywhere">
+			{m.invite_email_sent({ email: form?.email ?? '' })}
+			{days === 0
+				? m.invite_email_works_today()
+				: days === 1
+					? m.invite_email_works_one_day()
+					: m.invite_email_works_days({ days })}
+		</p>
 	{/if}
 </header>
 

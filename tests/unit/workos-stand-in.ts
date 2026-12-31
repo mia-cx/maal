@@ -91,6 +91,7 @@ export const createWorkOSStandIn = () => {
 			return refusal('email_already_invited');
 		}
 		if (users.some((user) => user.email === email)) return refusal('user_already_exists');
+		if (!(Number(body.expires_in_days) >= 1)) return refusal('expires_in_days_too_short');
 		const number = invitations.length + 1;
 		const invitation: StandInInvitation = {
 			id: `invitation_${number}`,

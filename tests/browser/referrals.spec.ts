@@ -76,9 +76,13 @@ test('the invite page asks for an address, and also takes people who have an acc
 });
 
 test('the invite page keeps showing where the email went when that took the last place', async () => {
-	const screen = await openPage({ open: false }, { email: 'bram@example.test', asked: true });
+	const screen = await openPage(
+		{ open: false },
+		{ email: 'bram@example.test', asked: true, days: 1 }
+	);
 	await expect.element(screen.getByRole('heading', { name: 'Check your email' })).toBeVisible();
 	await expect.element(screen.getByText(/bram@example\.test/)).toBeVisible();
+	await expect.element(screen.getByText(/It works for 1 day\./)).toBeVisible();
 	expect(screen.getByRole('textbox').elements()).toEqual([]);
 });
 
