@@ -1,0 +1,48 @@
+<script module lang="ts">
+	export const meta = {
+		title: 'Terms of Use',
+		description: 'Terms for using Maal household meal planning services.',
+		effectiveDate: '2026-12-31',
+		summary: 'How trials, paid plans, canceling, and withdrawing work.'
+	};
+</script>
+
+## Using Maal
+
+Maal is a household meal planning and recipe management service. By using Maal, you agree to use it lawfully, keep your account credentials secure, and only access households and data you are authorized to access.
+
+## Households and invites
+
+Household managers are responsible for the members they invite, invite-link sharing, and settings for their household. If you join a household by invite, members with appropriate permissions may be able to see and manage household data you contribute.
+
+## Plans and payments
+
+Planning on your own device is free. A plan adds sync, sharing with your household, and access for assistants. A plan belongs to one household, and Stripe handles the payments. You see the price before you pay.
+
+- **Trial.** A plan can start with a trial of 30 days, once per person and once per household. You don’t need a card. Without a payment method, the plan ends when the trial ends, and you pay nothing.
+- **Renewal.** A paid plan renews each week, month, or year, depending on what you chose, until you cancel it.
+- **Switching.** A switch during the trial doesn’t make the trial longer. After the trial, a switch starts when your paid period ends.
+- **Canceling.** You can cancel at any time on the plan page. The plan then runs until your paid period ends. If your last payment failed, it ends right away.
+- **Refunds.** We don’t refund unused time, except when you withdraw as described below. Deleting a household ends its plan right away.
+
+Only the person who pays for a plan can change it, cancel it, or withdraw from it.
+
+## Your right to withdraw
+
+You can withdraw from a paid plan without giving a reason. The law gives you 14 days. We give you 20 days, counted from your first payment. The first payment after you switch to another price starts a new 20 days. A renewal doesn’t.
+
+To withdraw, choose “Withdraw from contract” on the plan page in Maal, or tell us clearly in an email to [support@maal.is](mailto:support@maal.is). Sending it before the 20 days are over is enough.
+
+The plan ends right away. We pay back everything you paid since the payment that started the 20 days, without delay and within 14 days at the latest. We use the payment method you paid with, and it costs you nothing.
+
+## User content
+
+You are responsible for recipes, notes, meal plans, invite links, MCP keys, and other content you add to Maal. Do not upload content that you do not have the right to use or share.
+
+## Service availability
+
+Maal may change, pause, or discontinue features. We try to keep the service reliable, but we do not guarantee uninterrupted availability or that every recipe/import/export will work for every source or use case.
+
+## Contact
+
+Questions about these terms can be sent to [support@maal.is](mailto:support@maal.is).
