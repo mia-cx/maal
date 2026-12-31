@@ -1184,7 +1184,13 @@ describe('one live subscription per household', () => {
 		const repository = new BillingRepository(database);
 		const { stripe, subscriptions } = fakeStripe();
 		const deliver = (event: Stripe.Event) =>
-			processStripeWebhook({ stripe, repository, event, receivedAt: iso(event.created) });
+			processStripeWebhook({
+				stripe,
+				repository,
+				productId: 'prod_maal',
+				event,
+				receivedAt: iso(event.created)
+			});
 
 		await insertSubscription({
 			status: 'active',

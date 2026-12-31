@@ -3,47 +3,93 @@ import type Stripe from 'stripe';
 import { subscriptionHasStarted, subscriptionIsOpen } from '$lib/domain/billing/capability.js';
 import type { WithdrawalReceipt } from '$lib/domain/billing/contracts.js';
 
+import { isMaalSubscription } from './pricing.js';
 import type { BillingRepository, DoublePayment } from './repository.js';
+import { BillingConfigurationError } from './stripe.js';
+import { PROJECTED_SUBSCRIPTION } from './subscriptions.js';
 import { endAndPayBack } from './withdrawal.js';
 
+interface Comparison {
+	readonly stripe: Stripe;
+	readonly repository: BillingRepository;
+	/** Stripe's product for the Maal plan. Without it, nothing can be called a double payment. */
+	readonly productId: string | undefined;
+	readonly householdId: string;
+	/** As Stripe has it now. */
+	readonly subscription: Stripe.Subscription;
+}
+
 /**
- * How a subscription that Stripe has now stands to the plan D1 shows for its household:
+ * How a subscription stands to the plan D1 shows for its household:
  *
- * - `current`: it is that plan, or there is no plan that still counts, so it can become it.
- * - `replaces`: D1 still shows a plan, but Stripe ended that one or it never got a first payment.
+ * - `current`: it is that plan, or that plan ended, so it can take its place.
+ * - `replaces`: D1 still shows a plan, but that one ended in Stripe, never got its first payment, or
+ *   isn't for Maal.
  * - `double`: the household already has a plan that runs, and this is another one.
- * - `over`: it ended or never started, while the household has another plan.
+ * - `over`: it can't be the household's plan, and nothing happens to it.
  *
- * Only Stripe's answer of this moment makes a payment a double one. When in doubt it isn't, because
- * taking away someone's only plan is worse than a plan too many.
+ * Ending a plan that someone should keep is the worst mistake here, so `double` needs proof of all of
+ * it: both run, both are for Maal, and this one never was a household's plan.
  */
-export const compareWithPlan = async (
-	stripe: Stripe,
-	repository: BillingRepository,
-	householdId: string,
-	{ id, status }: Stripe.Subscription
-): Promise<
+export const compareWithPlan = async ({
+	stripe,
+	repository,
+	productId,
+	householdId,
+	subscription
+}: Comparison): Promise<
 	{ is: 'current' | 'over' } | { is: 'replaces' | 'double'; planSubscriptionId: string }
 > => {
 	const plan = await repository.subscription(householdId);
-	if (!plan || plan.stripeSubscriptionId === id || !subscriptionIsOpen(plan.status)) {
-		return { is: 'current' };
-	}
+	if (!plan || plan.stripeSubscriptionId === subscription.id) return { is: 'current' };
+	// A plan only gives way to another one when it is over, so this is slow news about a former plan.
+	if (await repository.wasPlan(subscription.id)) return { is: 'over' };
+	if (!subscriptionIsOpen(plan.status)) return { is: 'current' };
+
 	const planSubscriptionId = plan.stripeSubscriptionId;
-	const inStripe = await stripe.subscriptions.retrieve(planSubscriptionId);
+	const inStripe = await stripe.subscriptions.retrieve(planSubscriptionId, PROJECTED_SUBSCRIPTION);
 	if (
 		!inStripe ||
 		!subscriptionIsOpen(inStripe.status) ||
 		// It is about to end, so it is no reason to end this one too.
+		(await repository.withdrawal(planSubscriptionId)) ||
 		(await repository.doublePayment(planSubscriptionId))
 	) {
 		return { is: 'replaces', planSubscriptionId };
 	}
-	if (!subscriptionHasStarted(status)) return { is: 'over' };
-	return {
-		is: subscriptionHasStarted(inStripe.status) ? 'double' : 'replaces',
-		planSubscriptionId
-	};
+	if (!subscriptionHasStarted(subscription.status)) return { is: 'over' };
+	if (!productId) throw new BillingConfigurationError('STRIPE_PRODUCT_ID');
+	if (
+		!isMaalSubscription(subscription, productId) ||
+		subscription.metadata.householdId !== householdId
+	) {
+		return { is: 'over' };
+	}
+	const planCounts =
+		subscriptionHasStarted(inStripe.status) && isMaalSubscription(inStripe, productId);
+	return { is: planCounts ? 'double' : 'replaces', planSubscriptionId };
+};
+
+/**
+ * Decides that a payment is a double one, on what Stripe and D1 say at this moment, and stores that.
+ * Returns `null` when it isn't one any more, and then nothing may be taken away.
+ */
+export const confirmDoublePayment = async (
+	input: Omit<Comparison, 'subscription'> & { subscriptionId: string; now: string }
+): Promise<DoublePayment | null> => {
+	const { stripe, repository, householdId, subscriptionId } = input;
+	const subscription = await stripe.subscriptions.retrieve(subscriptionId, PROJECTED_SUBSCRIPTION);
+	const standing = await compareWithPlan({ ...input, subscription });
+	if (standing.is !== 'double') return null;
+	return repository.recordDoublePayment(
+		{
+			subscriptionId,
+			householdId,
+			planSubscriptionId: standing.planSubscriptionId,
+			foundAt: input.now
+		},
+		subscription.metadata.workosUserId || null
+	);
 };
 
 /** Ends the second plan and pays all of it back. Every step is safe to repeat. */

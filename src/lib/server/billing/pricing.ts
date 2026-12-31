@@ -36,6 +36,13 @@ export const decodeMaalPrice = (price: Stripe.Price, productId: string): Billing
 	};
 };
 
+/** Whether a subscription is for Maal and nothing else, also at a price that is no longer offered. */
+export const isMaalSubscription = ({ items }: Stripe.Subscription, productId: string): boolean =>
+	items.data.length > 0 &&
+	items.data.every(
+		({ price: { product } }) => (typeof product === 'string' ? product : product.id) === productId
+	);
+
 export const listMaalPrices = async (
 	stripe: Stripe,
 	productId: string,

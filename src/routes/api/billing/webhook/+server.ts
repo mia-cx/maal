@@ -6,6 +6,7 @@ import {
 	createStripeClient,
 	processStripeWebhook,
 	stripeEventFromRequest,
+	stripeProductId,
 	stripeWebhookSecret
 } from '$lib/server/billing/index.js';
 import type { RequestHandler } from './$types';
@@ -22,6 +23,7 @@ export const POST: RequestHandler = async (event) => {
 		const result = await processStripeWebhook({
 			stripe,
 			repository: new BillingRepository(event.platform.env.DB),
+			productId: stripeProductId(event.platform.env),
 			event: stripeEvent,
 			receivedAt: new Date().toISOString()
 		});

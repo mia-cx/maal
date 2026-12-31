@@ -80,7 +80,10 @@ beforeAll(async () => {
 });
 afterAll(() => miniflare.dispose());
 beforeEach(() => void vi.useFakeTimers({ toFake: ['Date'], now: start * 1_000 }));
-afterEach(() => void vi.useRealTimers());
+afterEach(() => {
+	vi.useRealTimers();
+	vi.restoreAllMocks();
+});
 
 const setTime = (seconds: number) => vi.setSystemTime(seconds * 1_000);
 /** Two changes are never in the same millisecond, because each one waits for Stripe. */
@@ -124,6 +127,13 @@ const openHousehold = async (
 	const refunded: string[] = [];
 	const pages: Page[] = [];
 	const failing = new Set<string>();
+	/** What happens once, after Stripe answered a question and before Maal goes on with the answer. */
+	const meanwhile = new Map<string, () => Promise<unknown>>();
+	const happens = async (question: string) => {
+		const go = meanwhile.get(question);
+		meanwhile.delete(question);
+		await go?.();
+	};
 	const step = async (name: string) => {
 		await new Promise((resolve) => setImmediate(resolve));
 		if (failing.has(name)) throw new Error(`Stripe ${name} failed`);
@@ -181,7 +191,11 @@ const openHousehold = async (
 			}
 		},
 		subscriptions: {
-			retrieve: async (key: string) => structuredClone(subscriptions.get(key)),
+			retrieve: async (key: string) => {
+				const answer = structuredClone(subscriptions.get(key));
+				await happens(`subscription ${key}`);
+				return answer;
+			},
 			list: async (asked: Stripe.SubscriptionListParams) => ({
 				data: structuredClone(
 					[...subscriptions.values()].filter((row) => row.customer === asked.customer)
@@ -244,19 +258,22 @@ const openHousehold = async (
 			}
 		},
 		invoices: {
-			list: async (asked: Stripe.InvoiceListParams) => ({
-				data: invoices
-					.filter(({ of }) => !asked.subscription || asked.subscription === of)
-					.map(({ id: invoiceId, of, price: priceId, paidAt, amount }) => ({
-						id: invoiceId,
-						created: paidAt,
-						amount_paid: amount,
-						currency: 'eur',
-						status_transitions: { paid_at: paidAt },
-						parent: { subscription_details: { subscription: of } },
-						lines: { data: [{ pricing: { price_details: { price: priceId } } }] }
-					}))
-			})
+			list: async (asked: Stripe.InvoiceListParams) => {
+				await happens(`invoices ${asked.subscription}`);
+				return {
+					data: invoices
+						.filter(({ of }) => !asked.subscription || asked.subscription === of)
+						.map(({ id: invoiceId, of, price: priceId, paidAt, amount }) => ({
+							id: invoiceId,
+							created: paidAt,
+							amount_paid: amount,
+							currency: 'eur',
+							status_transitions: { paid_at: paidAt },
+							parent: { subscription_details: { subscription: of } },
+							lines: { data: [{ pricing: { price_details: { price: priceId } } }] }
+						}))
+				};
+			}
 		},
 		invoicePayments: {
 			list: async ({ invoice }: { invoice: string }) => ({
@@ -280,13 +297,19 @@ const openHousehold = async (
 	const deliver = (
 		type: string,
 		created = nowSeconds(),
-		{ eventId = crypto.randomUUID() as string, seen = null as object | null, of = id } = {}
+		{
+			eventId = crypto.randomUUID() as string,
+			seen = null as object | null,
+			of = id,
+			productId = 'prod_maal'
+		} = {}
 	) =>
 		processStripeWebhook({
 			stripe: seen
 				? ({ ...stripe, subscriptions: { retrieve: async () => seen } } as unknown as Stripe)
 				: stripe,
 			repository,
+			productId,
 			event: {
 				id: eventId,
 				type,
@@ -385,6 +408,7 @@ const openHousehold = async (
 		item,
 		refunded,
 		failing,
+		meanwhile,
 		deliver,
 		pay,
 		renew,
@@ -1205,6 +1229,125 @@ describe('a second payment for the same household', () => {
 		expect((await plan.status('user_bob')).paidBack).toMatchObject({ amountMinor: 3_000 });
 	});
 
+	test.each<Stripe.Subscription.Status>([
+		'active',
+		'trialing',
+		'past_due',
+		'unpaid',
+		'paused',
+		'canceled',
+		'incomplete',
+		'incomplete_expired'
+	])(
+		'is never a former plan, which is %s when slow news about it goes on after the next plan started',
+		async (status) => {
+			const plan = await openHousehold('month', 'active', 'user_anna');
+			await plan.pay();
+			setTime(start + DAY);
+			let next = plan.subscription;
+			plan.meanwhile.set(`subscription ${plan.subscription.id}`, async () => {
+				await plan.runOut();
+				next = plan.subscribe('year', 'user_bob', 'cus_bob');
+				await plan.pay(next);
+				plan.subscription.status = status;
+			});
+
+			await plan.deliver('customer.subscription.updated');
+			await hearAll(plan, plan.subscription.id);
+
+			expect(plan.refunded).toEqual([]);
+			expect([plan.subscription.status, next.status]).toEqual([status, 'active']);
+			expect(await plan.row()).toMatchObject({ stripeSubscriptionId: next.id, status: 'active' });
+		}
+	);
+
+	test('is decided on what Stripe says at that moment, so one that just ended is left alone', async () => {
+		const plan = await openHousehold('month', 'active');
+		const second = plan.subscribe('year', 'user_bob', 'cus_bob');
+		await plan.pay(second, { late: true });
+		plan.meanwhile.set(`subscription ${second.id}`, async () => (second.status = 'canceled'));
+
+		await plan.deliver('invoice.paid', nowSeconds(), { of: second.id });
+
+		expect(plan.refunded).toEqual([]);
+		expect(await repository.doublePayment(second.id)).toBeNull();
+	});
+
+	test('is only one for Maal, and nothing ends while the product is unknown', async () => {
+		const plan = await openHousehold('month', 'active');
+		const before = await plan.row();
+		const second = plan.subscribe('year', 'user_bob', 'cus_bob');
+		await plan.pay(second, { late: true });
+		await expect(
+			plan.deliver('invoice.paid', nowSeconds(), { of: second.id, productId: '' })
+		).rejects.toMatchObject({ _tag: 'BillingConfigurationError' });
+
+		const { price: soldPrice } = second.items.data[0]!;
+		second.items.data[0]!.price = { ...soldPrice, product: 'prod_other' };
+		await hearAll(plan, second.id);
+
+		expect([second.status, plan.refunded]).toEqual(['active', []]);
+		expect(await plan.row()).toEqual(before);
+	});
+
+	test('a payment that never became a plan is one, once it is made', async () => {
+		const plan = await withoutPlan();
+		const unfinished = plan.subscribe('month', 'user_anna');
+		unfinished.status = 'incomplete';
+		await plan.deliver('customer.subscription.created', nowSeconds(), { of: unfinished.id });
+		expect(await plan.row()).toMatchObject({ stripeSubscriptionId: unfinished.id });
+		const next = plan.subscribe('year', 'user_bob', 'cus_bob');
+		await plan.pay(next);
+		unfinished.status = 'active';
+		await plan.pay(unfinished);
+
+		expect([unfinished.status, next.status]).toEqual(['canceled', 'active']);
+		expect(plan.refunded).toEqual(['pi_in_2']);
+	});
+
+	test('a paid plan still gets its place when an unfinished payment takes it first', async () => {
+		const plan = await withoutPlan();
+		const unfinished = plan.subscribe('month', 'user_anna');
+		unfinished.status = 'incomplete';
+		const paid = plan.subscribe('year', 'user_bob', 'cus_bob');
+		await plan.pay(paid, { late: true });
+		plan.meanwhile.set(`invoices ${paid.id}`, () =>
+			plan.deliver('customer.subscription.created', nowSeconds(), { of: unfinished.id })
+		);
+
+		await plan.deliver('invoice.paid', nowSeconds(), { of: paid.id });
+
+		expect(await plan.row()).toMatchObject({ stripeSubscriptionId: paid.id, status: 'active' });
+		expect([paid.status, plan.refunded]).toEqual(['active', []]);
+	});
+
+	test('a paid plan that keeps losing its place fails, so Stripe sends the event again', async () => {
+		const plan = await withoutPlan();
+		const paid = plan.subscribe('year', 'user_bob', 'cus_bob');
+		await plan.pay(paid, { late: true });
+		const again = () =>
+			plan.deliver('invoice.paid', nowSeconds(), { of: paid.id, eventId: 'evt_unsettled' });
+		const lost = vi.spyOn(repository, 'commitStripeProjection').mockResolvedValue();
+		await expect(again()).rejects.toMatchObject({ _tag: 'PlanUnsettledError' });
+		lost.mockRestore();
+
+		await expect(again()).resolves.toBe('processed');
+
+		expect(await plan.row()).toMatchObject({ stripeSubscriptionId: paid.id, status: 'active' });
+	});
+
+	test('a new plan without a known payer doesn’t belong to who paid before', async () => {
+		const plan = await withoutPlan();
+		const next = plan.subscribe('month', '', 'cus_unknown');
+
+		await plan.pay(next);
+
+		expect(await plan.row()).toMatchObject({
+			stripeCustomerId: 'cus_unknown',
+			subscriberUserId: null
+		});
+	});
+
 	test('never counts as one of the two refunds, also when the household is deleted halfway', async () => {
 		for (const round of [1, 2]) {
 			const plan = await openHousehold('month', 'active', `user_first_${round}`);
@@ -1297,6 +1440,30 @@ describe('a second payment for the same household', () => {
 				await plan.withdraw();
 				setTime(start + DAY);
 				const next = plan.subscribe('month', 'user_alice');
+				await plan.pay(next);
+				return next.id;
+			}
+		},
+		{
+			what: 'a new plan while Stripe still has to end a withdrawn one',
+			withdrawn: ['pi_in_1'],
+			go: async (plan) => {
+				plan.failing.add('cancel');
+				await expect(plan.withdraw()).rejects.toThrow('cancel');
+				plan.failing.clear();
+				setTime(start + DAY);
+				const next = plan.subscribe('month', 'user_bob', 'cus_bob');
+				await plan.pay(next);
+				return next.id;
+			}
+		},
+		{
+			what: 'the first plan for Maal, beside a subscription for something else',
+			go: async (plan) => {
+				const { price: soldPrice } = plan.item;
+				plan.item.price = { ...soldPrice, product: 'prod_other' };
+				setTime(start + DAY);
+				const next = plan.subscribe('month', 'user_bob', 'cus_bob');
 				await plan.pay(next);
 				return next.id;
 			}
