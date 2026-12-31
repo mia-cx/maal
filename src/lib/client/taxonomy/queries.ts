@@ -6,11 +6,11 @@ import {
 	WEIGHT_FAMILY
 } from '$lib/domain/taxonomy/regional-units.js';
 import { isShippedId, type FoodAlias, type UnitAlias } from '$lib/domain/taxonomy/schema.js';
-import { byScopeAndLocale, localeRank } from '$lib/taxonomy/aliases.js';
+import { usableRows } from '$lib/domain/taxonomy/usable.js';
+import { bestByKey, localeRank } from '$lib/taxonomy/aliases.js';
 
 import { readFoodAliases, readUnitAliases } from './alias-names.js';
 import { loadEffectiveTaxonomyPreferences } from './effective-preferences.js';
-import { usableRows } from './usable-catalog.js';
 
 export interface TaxonomyOption {
 	value: string;
@@ -39,19 +39,6 @@ export interface FoodOptions {
 }
 
 type Ranks = ReturnType<typeof localeRank>;
-
-const bestByKey = <T extends { locale: string; scopeRank: number }, K>(
-	rows: readonly T[],
-	key: (row: T) => K,
-	ranks: Ranks
-): Map<K, T> => {
-	const result = new Map<K, T>();
-	for (const row of [...rows].sort(byScopeAndLocale(ranks))) {
-		const rowKey = key(row);
-		if (!result.has(rowKey)) result.set(rowKey, row);
-	}
-	return result;
-};
 
 /**
  * Keeps the catalog rows someone in this household can pick. Look a row up by ID instead when a meal

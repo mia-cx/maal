@@ -8,10 +8,11 @@
  * from someone outside any of the importer's households: that person may have changed it since the
  * archive was made, and only they can sync it.
  */
-import { catalogIdsInUse, catalogViewer } from '$lib/client/local/catalog-usage.js';
+import { catalogIdsInUse } from '$lib/client/local/catalog-usage.js';
 import type { MaalDatabase } from '$lib/client/local/database.js';
 import { readFoodAliases, readUnitAliases } from '$lib/client/taxonomy/alias-names.js';
 import type { CatalogRow } from '$lib/domain/taxonomy/schema.js';
+import { catalogViewer } from '$lib/domain/taxonomy/usable.js';
 
 /** In dependency order: each store only refers to the ones before it, or to itself. */
 export const CATALOG_STORES = [

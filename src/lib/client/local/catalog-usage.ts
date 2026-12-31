@@ -1,7 +1,7 @@
-import type { Membership } from '$lib/domain/household/contracts.js';
 import type { StoredMeal } from '$lib/domain/meals/schema.js';
 import type { StoredRecipe } from '$lib/domain/recipes/schema.js';
 import { catalogOwner, sameCatalogOwner, type CatalogRow } from '$lib/domain/taxonomy/schema.js';
+import type { OwnedRow } from '$lib/domain/taxonomy/usable.js';
 
 const CATALOG_REFERENCE = /(?:food|unit|alias)Id$|^(?:correctsId|mergedIntoId)$/i;
 
@@ -16,38 +16,6 @@ export const collectCatalogIds = (value: unknown, ids: Set<string>): void => {
 		if (typeof field === 'string' && CATALOG_REFERENCE.test(key)) ids.add(field);
 		else collectCatalogIds(field, ids);
 	}
-};
-
-type MembershipFacts = Pick<Membership, 'householdId' | 'workosUserId' | 'status'>;
-type OwnedRow = Parameters<typeof catalogOwner>[0];
-
-/**
- * The device's one rule for who can pick a row that is in review (spec §5.5). A person can pick
- * what they and the people they are in a household with now submitted, and what those households
- * keep to themselves. A detached member keeps an old copy of the household, but shares nothing new
- * with it. Pass the memberships of one household to leave out what the person's other households keep.
- */
-export const catalogViewer = (
-	viewerId: string,
-	memberships: readonly MembershipFacts[]
-): ((row: OwnedRow) => boolean) => {
-	const active = memberships.filter(({ status }) => status === 'active');
-	const households = new Set(
-		active
-			.filter(({ workosUserId }) => workosUserId === viewerId)
-			.map(({ householdId }) => householdId)
-	);
-	const submitters = new Set([
-		viewerId,
-		...active
-			.filter(({ householdId }) => households.has(householdId))
-			.map(({ workosUserId }) => workosUserId)
-	]);
-	return (row) => {
-		const owner = catalogOwner(row);
-		if (owner === null) return false;
-		return (owner.scopeKind === 'household' ? households : submitters).has(owner.scopeId);
-	};
 };
 
 /**
