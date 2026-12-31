@@ -28,6 +28,7 @@
 	import { mcpKeyErrorMessage, mcpKeyLabelError } from '$lib/components/settings/mcp-key-errors.js';
 	import McpSettingsSection from '$lib/components/settings/mcp-settings-section.svelte';
 	import { pinChangeErrorMessage } from '$lib/components/settings/pin-errors.js';
+	import ReferralSection from '$lib/components/settings/referral-section.svelte';
 	import SecuritySettingsSection from '$lib/components/settings/security-settings-section.svelte';
 	import SettingsCategoryNav from '$lib/components/settings/settings-category-nav.svelte';
 	import DeleteConfirmDialog from '$lib/components/delete-confirm-dialog.svelte';
@@ -514,6 +515,11 @@
 							{addProfileHref}
 							onswitch={switchProfile}
 						/>
+					{/if}
+					{#if view.activeSlot && !reauthHref}
+						{#key view.activeSlot.authSlotId}
+							<ReferralSection slot={view.activeSlot} />
+						{/key}
 					{/if}
 					<LanguageSetting />
 					{#if view.activeProfile && view.activeSlot}

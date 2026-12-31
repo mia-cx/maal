@@ -18,6 +18,8 @@ import {
 } from '$lib/server/billing/index.js';
 import { purgeEndedMcpSignIns } from '$lib/server/mcp/oauth/tokens.js';
 import { deleteUnusedPictures } from '$lib/server/pictures/store.js';
+import { createReferralIdentity, type ReferralIdentity } from '$lib/server/referrals/identity.js';
+import { settleEndedReferrals } from '$lib/server/referrals/invitations.js';
 
 import { runScheduledSyncRetention } from './sync-retention.js';
 
@@ -31,6 +33,8 @@ export interface ScheduledMaintenanceResult {
 	readonly syncReceiptsDeleted: number;
 	readonly syncTombstonesDeleted: number;
 	readonly syncScopesAdvanced: number;
+	readonly referralsSettled: number;
+	readonly referralsFailed: number;
 	readonly accountsPurged: number;
 	readonly accountsPending: number;
 	readonly accountsFailed: number;
@@ -53,6 +57,7 @@ export interface ScheduledMaintenanceResult {
 
 interface MaintenanceIdentity extends AccountPurgeIdentity {
 	deleteOrganization(householdId: string): Promise<void>;
+	readonly referrals: ReferralIdentity;
 }
 
 /** Treats a WorkOS resource that is already gone as `missing`, so a retried purge still finishes. */
@@ -66,6 +71,7 @@ const unlessMissing = async <A>(call: Promise<A>, missing: A): Promise<A> => {
 };
 
 const maintenanceIdentity = (workos: WorkOS): MaintenanceIdentity => ({
+	referrals: createReferralIdentity(workos),
 	deleteOrganization: (householdId) =>
 		unlessMissing(workos.organizations.deleteOrganization(householdId), undefined),
 	deleteUser: (workosUserId) =>
@@ -104,6 +110,12 @@ export const runScheduledMaintenance = async (
 	const serverNow = retention[0]?.serverNow;
 	if (!serverNow) throw new TypeError('Scheduled retention did not return D1 server time.');
 	await purgeEndedMcpSignIns(database, serverNow);
+	// Before the accounts, or someone whose account goes tonight could still be counted as new.
+	const referralResult = await settleEndedReferrals({
+		database,
+		identity: workos.referrals,
+		now: serverNow
+	});
 	// Before the accounts, whose purge deletes the Stripe customer that a refund is looked up by.
 	const withdrawalResult = await settlePendingWithdrawals({
 		repository: new BillingRepository(database),
@@ -148,6 +160,8 @@ export const runScheduledMaintenance = async (
 	const picturesDeleted = await deleteUnusedPictures({ database, bucket }, serverNow);
 	return {
 		...syncResult,
+		referralsSettled: referralResult.settled,
+		referralsFailed: referralResult.failed,
 		accountsPurged: accountResult.purged,
 		accountsPending: accountResult.pending,
 		accountsFailed: accountResult.failed,

@@ -19,6 +19,9 @@ import {
 	taggedErrorResponse
 } from '$lib/server/auth-slots';
 import { rememberConnectIdentity } from '$lib/server/mcp/oauth/consent.js';
+import { reportError } from '$lib/server/observability/report-error.js';
+import { referralIdentityFor } from '$lib/server/referrals/identity.js';
+import { recordArrival } from '$lib/server/referrals/invitations.js';
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = async (event) => {
@@ -82,6 +85,23 @@ export const GET: RequestHandler = async (event) => {
 			),
 			{ ...authCookieOptions(slotId), maxAge: 600 }
 		);
+
+		if (flow.referralId) {
+			try {
+				await recordArrival(
+					{
+						database: event.platform!.env.DB,
+						identity: referralIdentityFor(event.platform?.env),
+						now: new Date().toISOString()
+					},
+					flow.referralId,
+					session.user.id
+				);
+			} catch (cause) {
+				// They are signed in. The nightly maintenance counts them later.
+				reportError(cause);
+			}
+		}
 
 		const destination = new URL(flow.returnTo, event.url.origin);
 		destination.searchParams.set('authSlot', slotId);

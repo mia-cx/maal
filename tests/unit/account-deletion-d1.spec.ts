@@ -36,6 +36,7 @@ import {
 import { newPictureId, pictureAddress } from '$lib/domain/pictures.js';
 import { runScheduledMaintenance } from '$lib/server/maintenance/index.js';
 import { storePicture } from '$lib/server/pictures/store.js';
+import type { ReferralIdentity } from '$lib/server/referrals/identity.js';
 import { McpKeyRepository, authorizeMcpRequest } from '$lib/server/mcp/index.js';
 import { OAuthClientRepository } from '$lib/server/mcp/oauth/clients.js';
 import { candidateFromToolRecipe, makeCheckIn } from '$lib/server/mcp/builders.js';
@@ -254,6 +255,22 @@ const seedAlice = async () => {
 		shared,
 		alice
 	);
+	await run(`INSERT INTO referral_links (workos_user_id, code) VALUES (?, 'ALICE2345678')`, alice);
+	for (const [id, inviter, invited] of [
+		['bob_invited_alice', bob, alice],
+		['alice_invited_bob', alice, bob],
+		['alice_invited_someone_gone', alice, null]
+	] as const) {
+		await run(
+			`INSERT INTO referrals (id, inviter_user_id, invited_user_id, expires_at, joined_at)
+			 VALUES (?, ?, ?, ?, ?)`,
+			id,
+			inviter,
+			invited,
+			requestedAt,
+			requestedAt
+		);
+	}
 	await addSubscription(shared, alice, { cancelAtPeriodEnd: 1 });
 	await run(
 		`INSERT INTO billing_trial_claims
@@ -327,7 +344,9 @@ const providers = (afterEffect: (step: string) => void = () => undefined) => {
 		listMemberIds: async (householdId: string) => [...(members.get(householdId) ?? [])],
 		deleteOrganization: async (householdId: string) => {
 			if (members.delete(householdId)) afterEffect('workos organization');
-		}
+		},
+		// No test here has an open invitation, so nothing asks WorkOS about one.
+		referrals: {} as ReferralIdentity
 	};
 	const stripe = {
 		customers: {
@@ -418,6 +437,12 @@ describe('purging a deleted account', () => {
 			{ id: 'food_production', submitted_by_user_id: null }
 		]);
 		expect(after.household_invites).toMatchObject([{ id: 'invite', created_by_user_id: null }]);
+		// Her link is gone. A place that Bob gave or took still counts for him, without naming her.
+		expect(after.referral_links).toEqual([]);
+		expect(after.referrals).toMatchObject([
+			{ id: 'bob_invited_alice', inviter_user_id: bob, invited_user_id: null },
+			{ id: 'alice_invited_bob', inviter_user_id: null, invited_user_id: bob }
+		]);
 		// Bob's agent signed in with her OAuth client, so it ends with that client.
 		expect([after.mcp_oauth_clients, after.mcp_keys]).toEqual([[], []]);
 		// Bob's device was up to date, and still reloads the household without her.

@@ -147,6 +147,7 @@ export class HouseholdAdministrationService {
 			}
 			if (existing) {
 				await this.repository.projectMembership(existing, asked, this.now());
+				await this.repository.releaseInvitePlace(invite.id, input.actor.workosUserId);
 				return this.loadProjectionWithoutPriorIntersection(
 					input.actor.workosUserId,
 					await this.identityHousehold(invite.household_id),
@@ -155,7 +156,11 @@ export class HouseholdAdministrationService {
 			}
 
 			this.assertInviteUsable(invite, this.now());
-			const consumed = await this.repository.claimInviteUse(invite.id, this.now());
+			const consumed = await this.repository.claimInviteUse(
+				invite.id,
+				input.actor.workosUserId,
+				this.now()
+			);
 			if (!consumed) {
 				const current = await this.repository.inviteByCodeHash(codeHash);
 				if (!current) throw new HouseholdAdministrationError({ code: 'invite_invalid' });
@@ -185,6 +190,7 @@ export class HouseholdAdministrationService {
 					cause
 				);
 			}
+			await this.repository.releaseInvitePlace(consumed.id, input.actor.workosUserId);
 
 			return this.loadProjectionWithoutPriorIntersection(
 				input.actor.workosUserId,

@@ -648,7 +648,8 @@ It remains because WorkOS membership mutations and D1 invite-use compensation mu
   recoverable-until timestamps. The row exists only while the account is being deleted (§4.3).
 - `billing_audit_events`: immutable idempotency/legal facts only; never recipe or meal content. A withdrawal is
   one row when it is submitted, one when it is settled, and one when a payment that was on its way went back.
-  A double payment is one row when it is found, one when its plan ended, and one with what went back.
+  A double payment is one row when it is found, one when its plan ended, and one with what went back. Every
+  subscription that was a household's plan has one row too.
 
 The billing owner changes the plan on the plan page, and the Worker stores Stripe's answer in D1 at once:
 
@@ -689,13 +690,22 @@ A household is paid for once:
   gets the customer of whoever paid before.
 - **Double payment:** when an event names a subscription that runs, while the household's plan in D1 is another
   one that also runs in Stripe, the new one ends at once and everything paid for it goes back. The plan in D1
-  stays as it is. The decision is stored first (`double-payment:<subscription>` in `billing_audit_events`) and
-  is final. Every later event about that subscription ends and refunds it again, which changes nothing the
-  second time, and the nightly maintenance finishes what stopped halfway. It isn't a withdrawal and never
-  counts towards the two refunds.
+  stays as it is. That needs proof of all of this: both run, both are for the product in `STRIPE_PRODUCT_ID`,
+  the household's plan isn't about to end, and the new one never was a household's plan. Everything is read
+  again right before the decision is stored, and D1 only stores it while it still shows the same plan. When a
+  proof is missing, nothing ends and nothing is refunded. A stored decision
+  (`double-payment:<subscription>` in `billing_audit_events`) is final. Every later event about that
+  subscription ends and refunds it again, which changes nothing the second time, and the nightly maintenance
+  finishes what stopped halfway. It isn't a withdrawal and never counts towards the two refunds.
 - **Not a double payment:** a switch, a trial that is paid, and a transfer keep the same subscription. A plan
   that Stripe ended gives way to a new one, also when D1 hasn't heard of that end. So does one that is
   `incomplete`, which is a first payment that nobody finished. Stripe is asked each time, never only D1.
+- **Former plans:** every write to `billing_subscriptions` also stores a `plan:<subscription>` row in
+  `billing_audit_events`, in the same transaction. Slow news about a former plan changes nothing, and that plan
+  never comes back.
+- **Every paid plan gets a place:** a running subscription becomes the household's plan or is a double payment.
+  When another event takes the place in between, the Worker compares again, up to three times. After that the
+  webhook fails, so Stripe sends the event again.
 - **What the payer sees:** the status answer has `paidBack` for the person whose payment goes back, while the
   household still has the plan it had then. Coming back from Stripe, they stay on the plan page and read it.
 

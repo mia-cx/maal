@@ -44,6 +44,10 @@ export const HouseholdMemberIdentitySchema = Schema.Struct({
 });
 export type HouseholdMemberIdentity = typeof HouseholdMemberIdentitySchema.Type;
 
+/** A name for people who may not see someone's address. Some sign up with their address as their name. */
+export const nameWithoutAddress = (name: string): string | null =>
+	/\S@\S/.test(name) ? null : name;
+
 export const HouseholdMemberProjectionSchema = Schema.Struct({
 	membership: MembershipSchema,
 	user: HouseholdMemberIdentitySchema

@@ -22,7 +22,8 @@ const expectedMigrations = [
 	'0010_public_prices.sql',
 	'0011_mcp_client_owner.sql',
 	'0012_plan_switch_and_withdrawal.sql',
-	'0013_one_payment_page.sql'
+	'0013_referrals.sql',
+	'0014_one_payment_page.sql'
 ];
 
 const run = (persistenceDirectory, args, expectedSuccess = true) => {
