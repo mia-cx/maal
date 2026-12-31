@@ -3,7 +3,7 @@
 		title: 'Terms of Use',
 		description: 'What you agree to when you use Maal, how plans renew and when you can get a refund.',
 		effectiveDate: '2026-12-31',
-		summary: 'What’s free, when you pay and how to cancel or withdraw.'
+		summary: 'When you pay, how to cancel or withdraw and what to do if Maal doesn’t work.'
 	};
 </script>
 
@@ -11,33 +11,61 @@
 
 You can plan meals on your device for free. A Maal plan lets you sync across devices, share with your household and connect assistants.
 
-Each plan covers one household. You see the price before you pay. Stripe handles payments. Only the person who pays can change the plan, cancel it or withdraw.
+Each plan covers one household. A household manager can start it. Only the person who pays can change the plan, cancel it or withdraw.
+
+You need a browser with JavaScript, cookies and storage enabled to get started. Sign in once online to plan offline. Sync, sharing and assistants need an internet connection. Assistants must support MCP.
 
 ## Free trial
 
-You can try a plan free for 30 days, once per person and once per household. You don’t need a card. Without a payment method, your plan ends with the trial and you pay nothing.
+You can try a plan free for 30 days, once per person and once per household. You don’t need a card. A trial you start when you create a household uses the monthly price.
+
+Without a payment method, your plan ends with the trial and you pay nothing. If you add one, Stripe charges you the selected price when the trial ends unless you cancel first.
 
 ## Renewing, switching and canceling
 
-You choose whether to pay weekly, monthly or yearly. Your plan renews automatically until you cancel.
+You choose whether to pay weekly, monthly or yearly. You see the price before you pay. Stripe shows the available payment methods at checkout. Plan features start when your trial starts or Stripe confirms your subscription.
+
+Paid plans renew automatically until you cancel. Stripe charges you at the start of each billing period.
 
 Switching prices during a trial doesn’t extend it. After the trial, a switch takes effect at the end of your paid period.
 
-Cancel anytime on the plan page. Your plan runs until your paid period ends. If your last payment failed, it ends when you cancel. Deleting a household ends its plan immediately.
+You can cancel anytime on the plan page. This stops renewal at the end of your trial or paid period. If your last payment failed, the plan ends when you cancel.
 
-We don’t refund unused time unless you withdraw.
+Deleting a household ends its plan immediately. If you can still withdraw, we treat deletion as a withdrawal and refund you.
+
+After automatic renewal, Dutch law lets you end your plan with at most one month’s notice. If the plan page shows a later end date, email [support@maal.is](mailto:support@maal.is).
+
+We don’t refund unused time unless you withdraw or the law requires a refund.
 
 ## Your right to withdraw
 
-You can withdraw from a paid plan without giving a reason. The law gives you 14 days. We give you 20 days from your first payment. Your first payment after switching prices starts a new 20-day period. A renewal doesn’t.
+You can withdraw without giving a reason. By law you have 14 days, counting from the day after you enter the contract. If the last day falls on a weekend or public holiday, you have until the end of the next working day.
 
-Choose “Withdraw from contract” on the plan page. You can also email [support@maal.is](mailto:support@maal.is) and clearly say you want to withdraw. Sending your notice before the deadline is enough.
+You can withdraw before your first payment, including during your trial. We also give you 20 days from your first payment. Your first payment at a new price after a switch starts another 20 days. A renewal doesn’t.
 
-Your plan ends immediately. We refund the payment that started the 20 days and all later payments for that plan. We pay you back without delay, within 14 days at most. We use your original payment method and charge no fee.
+Choose “Withdraw from contract” on the plan page and confirm. You can save the confirmation. You can also tell us clearly by email or post using the details below. Sending your notice before the deadline is enough.
+
+Your plan ends immediately. We refund the payment that started the 20 days and all later payments for that plan. If more than one period is still open, we count from the earliest. We pay you back without delay, within 14 days of receiving your notice. We use your original payment method and charge no fee.
+
+## Model withdrawal form
+
+You can use this form, but you don’t have to.
+
+(complete and return this form only if you wish to withdraw from the contract)
+
+- To mia.cx (Maal), Carel Beukerhof 22I, 6866 DJ Heelsum, the Netherlands, [support@maal.is](mailto:support@maal.is):
+- I/We (\*) hereby give notice that I/We (\*) withdraw from my/our (\*) contract of sale of the following goods (\*)/for the provision of the following service (\*),
+- Ordered on (\*)/received on (\*),
+- Name of consumer(s),
+- Address of consumer(s),
+- Signature of consumer(s) (only if this form is notified on paper),
+- Date
+
+(\*) Delete as appropriate.
 
 ## After two refunds
 
-After two refunds to you or your household, you must email [support@maal.is](mailto:support@maal.is) before starting another plan or trial. Refunds from deleting a household count too. You can still withdraw from an existing plan within the deadline.
+If you or your household get two refunds for withdrawals, you must email [support@maal.is](mailto:support@maal.is) before starting another plan or trial. Refunds from deleting a household count too. Refunds for duplicate payments don’t. You can still withdraw from an existing plan within the deadline.
 
 ## Your account and household
 
@@ -49,9 +77,23 @@ Household managers are responsible for the members they invite, how invite links
 
 You’re responsible for your recipes, notes, meal plans, invite links, MCP keys for assistants and anything else you add. Only upload content you have the right to use or share.
 
+## If Maal doesn’t work
+
+The legal guarantee applies throughout your plan. Maal must work as promised and as you can reasonably expect. We must tell you about and provide necessary updates, including security updates.
+
+Email [support@maal.is](mailto:support@maal.is) with problems or complaints. You can ask for a free fix within a reasonable time and without major inconvenience.
+
+If a fix fails, isn’t feasible or takes too long, you may be entitled to a price reduction. In those cases, you can also end the contract in writing if the problem is more than minor. For a serious problem, you may have these rights immediately.
+
 ## Changes and interruptions
 
-We may change, pause or stop offering features. We try to keep Maal reliable but can’t promise it will always be available. Recipes, imports and exports may not work for every source or purpose.
+We try to keep Maal reliable but can’t promise it will always be available. Recipes, imports and exports may not work for every source or purpose.
+
+We may change, pause or stop a feature to protect accounts, comply with the law or support browser changes. We’ll explain the change and won’t charge extra for it.
+
+If a change limits how you access or use Maal, you can end the contract for free unless the impact is minor. We must give you reasonable advance notice in a form you can keep. It must explain what changes, when and what your options are.
+
+You have 30 days to end the contract in writing. Count from when you receive the notice or when the change takes effect, whichever is later. This right doesn’t apply if you can keep the unchanged version at no extra cost and it still meets the contract.
 
 ## Who we are, and how to reach us
 

@@ -7,11 +7,23 @@
 	};
 </script>
 
-## What cookies do
+## Cookies on your device
 
-We use essential cookies and other browser storage to keep you signed in and remember your household. Cookies protect your session and bring you back to Maal after sign-in.
+- Sign-in cookies check that you started the sign-in and bring you back to the right profile. They last up to 10 minutes.
+- Session and identity cookies keep profiles separate and let you stay signed in. Each lasts up to 365 days from when we set or renew it.
+- When you connect an assistant, cookies match its request to the account giving permission. They last up to 10 minutes.
+- When you use the keyboard shortcut, a cookie records whether the sidebar is open. It lasts 7 days.
 
-WorkOS may set or use cookies to sign you in. Stripe may use cookies or similar tools for checkout, billing, fraud prevention and payment security.
+On their own pages, [WorkOS](https://workos.com/legal/privacy) may use cookies to sign you in and [Stripe](https://stripe.com/legal/cookies-policy) may use them for checkout, billing and fraud prevention. Some last until you close your browser. Others stay until they expire or you clear them.
+
+## What else your browser saves
+
+- Your language stays on this device until you change it or clear site data.
+- The planner saves profiles, the selected household, settings, recipes, meals and pictures in a browser database for offline use. Signing out leaves them there. Removing a profile clears its private recipes and preferences. Shared meals and saved member details can stay until you clear site data.
+- Your browser keeps a copy of the app until an update replaces it. It can keep photos from other sites until it needs space or you remove a profile.
+- If Maal can’t open, it counts reloads until it opens or you close the tab. A separate setting opens the recovery screen until you retry or reset the planner.
+
+Clearing Maal’s site data removes these copies, including changes you haven’t synced.
 
 ## Analytics and marketing
 
@@ -19,6 +31,6 @@ We don’t use nonessential analytics or marketing cookies. If that changes, we�
 
 ## Blocking cookies
 
-You can manage cookies in your browser settings. Some features need essential cookies. Blocking them may stop you from signing in, switching households, paying for a plan or using other core features.
+You can manage cookies in your browser settings. Blocking essential cookies may stop you from signing in, connecting an assistant or paying for a plan. Blocking browser storage can also stop you from switching households or using the planner offline.
 
 For questions about cookies or privacy, email [support@maal.is](mailto:support@maal.is).
