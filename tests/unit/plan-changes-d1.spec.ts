@@ -4,14 +4,18 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi 
 
 import {
 	BillingRepository,
+	createMaalCheckout,
 	deleteHousehold,
+	loadBillingProjection,
 	MAAL_PRICE_LOOKUP_KEYS,
 	openWithdrawal,
 	processStripeWebhook,
 	recoverDeletedHousehold,
 	setPlanCancellation,
 	settlePendingWithdrawals,
+	startMaalTrial,
 	switchPlan,
+	transferBillingOwnership,
 	withdrawalDeadline,
 	withdrawFromPlan,
 	type PlanPayment
@@ -54,7 +58,10 @@ beforeAll(async () => {
 	const database = await miniflare.getD1Database('DB');
 	await applyD1Migrations(database, await readD1MigrationFiles());
 	await database
-		.prepare("INSERT INTO users (workos_user_id) VALUES ('user_alice'), ('user_bob')")
+		.prepare(
+			`INSERT INTO users (workos_user_id) VALUES
+			 ('user_alice'), ('user_bob'), ('user_second')`
+		)
 		.run();
 	repository = new BillingRepository(database);
 });
@@ -67,8 +74,12 @@ const setTime = (seconds: number) => vi.setSystemTime(seconds * 1_000);
 const passMoment = () => vi.setSystemTime(Date.now() + 1);
 const nowSeconds = () => Math.floor(Date.now() / 1_000);
 
-/** A household that Alice pays for, and the part of Stripe that its plan touches. */
-const openHousehold = async (interval: Interval, status: 'trialing' | 'active') => {
+/** A household that `payer` pays for, and the part of Stripe that its plan touches. */
+const openHousehold = async (
+	interval: Interval,
+	status: 'trialing' | 'active',
+	payer = 'user_alice'
+) => {
 	const suffix = (households += 1);
 	const householdId = `org_${suffix}`;
 	const id = `sub_${suffix}`;
@@ -80,7 +91,7 @@ const openHousehold = async (interval: Interval, status: 'trialing' | 'active') 
 		created: start,
 		status: status as Stripe.Subscription.Status,
 		customer,
-		metadata: { householdId, workosUserId: 'user_alice' },
+		metadata: { householdId, workosUserId: payer },
 		cancel_at_period_end: false,
 		cancel_at: null as number | null,
 		pause_collection: null,
@@ -104,12 +115,23 @@ const openHousehold = async (interval: Interval, status: 'trialing' | 'active') 
 		if (failing.has(name)) throw new Error(`Stripe ${name} failed`);
 	};
 	const stripe = {
-		prices: { retrieve: async (priceId: string) => price(priceId.slice(6) as Interval) },
+		prices: {
+			retrieve: async (priceId: string) => price(priceId.slice(6) as Interval),
+			list: async () => ({ data: [price('month')] })
+		},
+		customers: {
+			retrieve: async (key: string) => ({ id: key }),
+			create: async () => ({ id: customer }),
+			update: async () => {},
+			listPaymentMethods: async () => ({ data: [] })
+		},
+		checkout: { sessions: { create: async () => ({ url: 'https://checkout.test' }) } },
 		subscriptions: {
 			retrieve: async (key: string) => structuredClone(subscriptions.get(key)),
 			list: async () => ({ data: structuredClone([...subscriptions.values()]) }),
-			update: async (_: string, change: Stripe.SubscriptionUpdateParams) => {
+			update: async (key: string, change: Stripe.SubscriptionUpdateParams) => {
 				await step('update');
+				if (change.metadata) Object.assign(subscriptions.get(key)!.metadata, change.metadata);
 				if (change.items) {
 					item.price = price(change.items[0]!.price!.slice(6) as Interval);
 					// Without an explicit end, another interval starts a new period today.
@@ -270,12 +292,16 @@ const openHousehold = async (interval: Interval, status: 'trialing' | 'active') 
 		item.current_period_start = nowSeconds();
 		item.current_period_end = nowSeconds() + periodDays[item.price.recurring.interval] * DAY;
 	};
-	const who = (workosUserId = 'user_alice') => ({ stripe, repository, householdId, workosUserId });
+	const who = (workosUserId = payer) => ({ stripe, repository, householdId, workosUserId });
 
-	await repository.database
-		.prepare('INSERT INTO households (household_id) VALUES (?)')
-		.bind(householdId)
-		.run();
+	await repository.database.batch([
+		repository.database
+			.prepare('INSERT OR IGNORE INTO users (workos_user_id) VALUES (?)')
+			.bind(payer),
+		repository.database
+			.prepare('INSERT INTO households (household_id) VALUES (?)')
+			.bind(householdId)
+	]);
 	await deliver('customer.subscription.created');
 	return {
 		stripe,
@@ -300,12 +326,66 @@ const openHousehold = async (interval: Interval, status: 'trialing' | 'active') 
 			return setPlanCancellation({ ...who(by), cancel });
 		},
 		withdraw: (by?: string) => withdrawFromPlan({ ...who(by), now: new Date().toISOString() }),
-		remove: (by = 'user_alice') =>
+		remove: (by = payer) =>
 			deleteHousehold({
 				stripe,
 				repository,
 				householdId,
 				requesterUserId: by,
+				now: new Date().toISOString()
+			}),
+		/** Hands the paying over to someone who manages the household too. */
+		handOver: async (newUserId: string) => {
+			await repository.database.batch([
+				repository.database
+					.prepare('INSERT OR IGNORE INTO users (workos_user_id) VALUES (?)')
+					.bind(newUserId),
+				repository.database
+					.prepare(
+						`INSERT INTO household_memberships
+						 (membership_id, household_id, workos_user_id, role_slug, permissions, status,
+						  workos_created_at, last_verified_at)
+						 VALUES (?1, ?2, ?3, 'admin', '[]', 'active', ?4, ?4)`
+					)
+					.bind(crypto.randomUUID(), householdId, newUserId, iso(start))
+			]);
+			await transferBillingOwnership({
+				stripe,
+				repository,
+				householdId,
+				currentUserId: payer,
+				newUserId,
+				now: new Date().toISOString()
+			});
+		},
+		/** Asks for the payment page of a new plan. Nobody here has a trial left. */
+		checkout: async (by?: string, refundsForgivenOn?: string) => {
+			await repository.database
+				.prepare(
+					`INSERT OR IGNORE INTO billing_trial_claims
+					 (id, workos_user_id, household_id, state, reserved_at, started_at)
+					 VALUES (?1, ?1, ?2, 'started', ?3, ?3)`
+				)
+				.bind(`claim_${householdId}`, householdId, iso(start))
+				.run();
+			return createMaalCheckout({
+				...who(by),
+				productId: 'prod_maal',
+				email: 'someone@example.test',
+				priceId: 'price_month',
+				origin: 'https://maal.test',
+				idempotencyKey: crypto.randomUUID(),
+				refundsForgivenOn,
+				now: new Date().toISOString()
+			});
+		},
+		/** What the plan page hears. */
+		status: (by?: string, refundsForgivenOn?: string) =>
+			loadBillingProjection({
+				...who(by),
+				productId: 'prod_maal',
+				billingGrant: undefined,
+				refundsForgivenOn,
 				now: new Date().toISOString()
 			})
 	};
@@ -676,6 +756,157 @@ describe('deleting the household', () => {
 		expect(await repository.deletionRequest(plan.householdId)).toMatchObject({
 			requestedAt: iso(start + 40 * DAY)
 		});
+	});
+});
+
+describe('a new plan after two refunds', () => {
+	type Plan = Awaited<ReturnType<typeof openHousehold>>;
+	const refused = { reason: 'refunded_twice' };
+	const page = { url: 'https://checkout.test' };
+	const refundOnce = async (payer: string) => {
+		const plan = await openHousehold('week', 'active', payer);
+		await plan.pay();
+		await plan.withdraw();
+		return plan;
+	};
+
+	test('is refused to that household, whoever pays, and to nobody else', async () => {
+		const plan = await refundOnce('user_first');
+		await expect(plan.checkout('user_second')).resolves.toEqual(page);
+		setTime(start + DAY);
+		await plan.pay(plan.subscribe('week', 'user_second'));
+		await plan.withdraw('user_second');
+
+		await expect(plan.checkout('user_third')).rejects.toMatchObject(refused);
+		await expect(plan.status('user_third')).resolves.toMatchObject({
+			newPlanRefused: true,
+			trialAvailable: false
+		});
+
+		// Both people got their money back once, so elsewhere each can start one more.
+		const elsewhere = await openHousehold('week', 'active', 'user_other');
+		await elsewhere.runOut();
+		await expect(elsewhere.checkout('user_first')).resolves.toEqual(page);
+		expect((await elsewhere.status('user_second')).newPlanRefused).toBeUndefined();
+	});
+
+	test.each<{ way: string; counts: boolean; status?: 'trialing'; end: (plan: Plan) => unknown }>([
+		{
+			way: 'withdrawing',
+			counts: true,
+			end: async (plan) => {
+				await plan.pay();
+				await plan.withdraw();
+			}
+		},
+		{
+			way: 'deleting the household',
+			counts: true,
+			end: async (plan) => {
+				await plan.pay();
+				await plan.remove();
+			}
+		},
+		{
+			way: 'withdrawing while the payment is on its way',
+			counts: true,
+			end: async (plan) => {
+				await plan.withdraw();
+				await plan.pay();
+			}
+		},
+		{
+			way: 'paying, and handing over to someone who withdraws',
+			counts: true,
+			end: async (plan) => {
+				await plan.pay();
+				await plan.handOver('user_helper');
+				await plan.withdraw('user_helper');
+			}
+		},
+		{
+			way: 'withdrawing from a trial',
+			counts: false,
+			status: 'trialing',
+			end: (plan) => plan.withdraw()
+		},
+		{
+			way: 'handing over a trial to someone who pays and withdraws',
+			counts: false,
+			status: 'trialing',
+			end: async (plan) => {
+				await plan.handOver('user_payer');
+				setTime(nowSeconds() + DAY);
+				await plan.pay();
+				await plan.withdraw('user_payer');
+			}
+		}
+	])('$way counts for that person in any household: $counts', async (row) => {
+		const person = `user of ${row.way}`;
+		const fresh = await openHousehold('week', 'active', 'user_other');
+		await fresh.runOut();
+		for (let round = 1; round <= 2; round += 1) {
+			await expect(fresh.checkout(person)).resolves.toEqual(page);
+			await row.end(await openHousehold('week', row.status ?? 'active', person));
+		}
+
+		if (row.counts) await expect(fresh.checkout(person)).rejects.toMatchObject(refused);
+		else await expect(fresh.checkout(person)).resolves.toEqual(page);
+	});
+
+	test('is not started by a trial either', async () => {
+		await refundOnce('user_no_trial');
+		await refundOnce('user_no_trial');
+		const { stripe } = await openHousehold('week', 'active', 'user_other');
+
+		await expect(
+			startMaalTrial({
+				stripe,
+				repository,
+				productId: 'prod_maal',
+				householdId: 'org_without_trial',
+				workosUserId: 'user_no_trial',
+				email: 'someone@example.test',
+				now: new Date().toISOString()
+			})
+		).rejects.toMatchObject(refused);
+		// Onboarding asks this before there is a household, and promises no trial then.
+		await expect(repository.trialClaimAvailability('user_no_trial')).resolves.toBe(
+			'refunded_twice'
+		);
+	});
+
+	test('leaves a running plan alone, also one that was paid from a page opened before', async () => {
+		const plan = await refundOnce('user_early');
+		await expect(plan.checkout()).resolves.toEqual(page);
+		await refundOnce('user_early');
+		await expect(plan.checkout()).rejects.toMatchObject(refused);
+
+		setTime(start + DAY / 2);
+		const paid = plan.subscribe('month', 'user_early');
+		await plan.pay(paid);
+
+		expect(await plan.row()).toMatchObject({ stripeSubscriptionId: paid.id, status: 'active' });
+		expect((await plan.status()).newPlanRefused).toBeUndefined();
+		await plan.switchTo('month');
+		await plan.cancel(true);
+		await expect(plan.withdraw()).resolves.toMatchObject({ refund: { amountMinor: 300 } });
+	});
+
+	test('starts again when support forgives the refunds until a day, and later ones count', async () => {
+		await refundOnce('user_forgiven');
+		const plan = await refundOnce('user_forgiven');
+		const today = iso(start).slice(0, 10);
+		await expect(plan.checkout(undefined, '2026-08-31')).rejects.toMatchObject(refused);
+
+		await expect(plan.checkout(undefined, today)).resolves.toEqual(page);
+		expect((await plan.status(undefined, today)).newPlanRefused).toBeUndefined();
+
+		setTime(start + DAY);
+		await refundOnce('user_forgiven');
+		await expect(plan.checkout(undefined, today)).resolves.toEqual(page);
+		await refundOnce('user_forgiven');
+		await expect(plan.checkout(undefined, today)).rejects.toMatchObject(refused);
 	});
 });
 

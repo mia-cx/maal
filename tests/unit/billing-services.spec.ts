@@ -102,6 +102,7 @@ describe('Stripe subscription projection', () => {
 				updatedAt: '2026-08-01T12:00:00.000Z'
 			}),
 			trialClaimAvailability: async () => 'household_already_claimed' as const,
+			refusesNewPlan: async () => false,
 			deletionRequest: async () => ({
 				householdId: 'org_kitchen',
 				requesterUserId: 'user_alice',

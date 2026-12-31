@@ -21,6 +21,8 @@ export interface BillingActor {
 	readonly organizationId: string | null;
 	/** The actor's WorkOS grant in the household; see `LiveWorkOSMembership`. */
 	readonly billingGrant: PlanGrant | undefined;
+	/** The day up to which support forgave the actor's refunds; see `refundsForgivenOn` in `grants.ts`. */
+	readonly refundsForgivenOn: string | undefined;
 }
 
 export const requireBillingActor = async (
@@ -86,7 +88,8 @@ export const requireBillingActor = async (
 		workosUserId: authentication.user.id,
 		email: authentication.user.email,
 		organizationId: authentication.organizationId,
-		billingGrant: liveMembership.billingGrant
+		billingGrant: liveMembership.billingGrant,
+		refundsForgivenOn: liveMembership.refundsForgivenOn
 	};
 };
 

@@ -85,7 +85,8 @@ export const applyBillingProjection = async (
 					value: {
 						prices: decoded.prices,
 						trialAvailable: decoded.trialAvailable,
-						trialUnavailableReason: decoded.trialUnavailableReason
+						trialUnavailableReason: decoded.trialUnavailableReason,
+						newPlanRefused: decoded.newPlanRefused ?? false
 					}
 				});
 			}
@@ -228,8 +229,8 @@ export const refreshBillingOnLoad = async (
 
 /**
  * Opens paid Checkout, which comes back with the name of the place that needed the plan. When the
- * Worker finds the household can start a trial instead, the cached plans were out of date: they are
- * read again, so the picker offers the trial, and `url` is null.
+ * Worker says that a trial is possible instead, or that no new plan is, the cached plans were out of
+ * date: they are read again, so the page shows how it is, and `url` is null.
  */
 export const beginCheckout = async (
 	database: MaalDatabase,
@@ -249,9 +250,10 @@ export const beginCheckout = async (
 			fetcher
 		);
 	} catch (cause) {
-		const trialAvailable =
-			cause instanceof LocalBillingRequestFailed && cause.safeMessage.includes('trial_available');
-		if (!trialAvailable) throw cause;
+		const outOfDate =
+			cause instanceof LocalBillingRequestFailed &&
+			/trial_available|refunded_twice/.test(cause.safeMessage);
+		if (!outOfDate) throw cause;
 		await refreshBillingProjection(database, profileId, householdId, fetcher);
 		return { url: null };
 	}

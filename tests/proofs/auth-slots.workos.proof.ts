@@ -13,6 +13,11 @@ import {
 	inspectSessionSetCookie,
 	requestCookieNames
 } from '../../scripts/lib/auth-slot-proof-evidence.ts';
+import {
+	enrollProofAuthenticator,
+	enterAuthenticatorCode,
+	type ProofAuthenticator
+} from '../../scripts/lib/proof-authenticator.ts';
 
 const ALICE_SLOT = '00112233445566778899aabbccddeeff';
 const BOB_SLOT = 'ffeeddccbbaa99887766554433221100';
@@ -68,12 +73,12 @@ test('Hosted AuthKit retains, refreshes, and revokes Alice and Bob independently
 		const alice = await createProofUser(workos, users, 'alice', nonce, password);
 		const bob = await createProofUser(workos, users, 'bob', nonce, password);
 
-		const aliceLogin = await addProfile(page, ALICE_SLOT, alice.email, password);
+		const aliceLogin = await addProfile(page, ALICE_SLOT, alice, password);
 		const aliceCookie = inspectSessionSetCookie(aliceLogin, ALICE_SLOT);
 		await assertCookieAuthenticates(workos, aliceLogin, ALICE_SLOT);
 		const aliceStatus = await status(context.request, baseURL!, ALICE_SLOT);
 
-		const bobLogin = await addProfile(page, BOB_SLOT, bob.email, password);
+		const bobLogin = await addProfile(page, BOB_SLOT, bob, password);
 		const bobCookie = inspectSessionSetCookie(bobLogin, BOB_SLOT);
 		await assertCookieAuthenticates(workos, bobLogin, BOB_SLOT);
 		const bobStatus = await status(context.request, baseURL!, BOB_SLOT);
@@ -98,7 +103,12 @@ test('Hosted AuthKit retains, refreshes, and revokes Alice and Bob independently
 		const bobAfterAliceRefresh = await status(context.request, baseURL!, BOB_SLOT);
 		expect(bobAfterAliceRefresh.workosUserId).toBe(bobStatus.workosUserId);
 
-		const signOut = await context.request.post(`${baseURL}/api/auth-slots/${ALICE_SLOT}/sign-out`);
+		// A browser names the page that asks. Without it, SvelteKit takes the request for another site's.
+		const fromOurPage = { headers: { origin: baseURL! } };
+		const signOut = await context.request.post(
+			`${baseURL}/api/auth-slots/${ALICE_SLOT}/sign-out`,
+			fromOurPage
+		);
 		expect(signOut.status()).toBe(204);
 		expect((await status(context.request, baseURL!, ALICE_SLOT)).status).toBe('reauthRequired');
 		expect((await status(context.request, baseURL!, BOB_SLOT)).workosUserId).toBe(
@@ -108,7 +118,7 @@ test('Hosted AuthKit retains, refreshes, and revokes Alice and Bob independently
 		const aliceReauthentication = await addProfile(
 			page,
 			ALICE_SLOT,
-			alice.email,
+			alice,
 			password,
 			'reauthenticate'
 		);
@@ -117,7 +127,10 @@ test('Hosted AuthKit retains, refreshes, and revokes Alice and Bob independently
 			aliceStatus.workosUserId
 		);
 
-		const remove = await context.request.delete(`${baseURL}/api/auth-slots/${ALICE_SLOT}/`);
+		const remove = await context.request.delete(
+			`${baseURL}/api/auth-slots/${ALICE_SLOT}/`,
+			fromOurPage
+		);
 		expect(remove.status()).toBe(204);
 		expect((await status(context.request, baseURL!, BOB_SLOT)).workosUserId).toBe(
 			bobStatus.workosUserId
@@ -175,10 +188,11 @@ test('Hosted AuthKit retains, refreshes, and revokes Alice and Bob independently
 async function addProfile(
 	page: Page,
 	slotId: string,
-	email: string,
+	{ email, authenticator }: { email: string; authenticator: ProofAuthenticator },
 	password: string,
 	purpose = 'add-profile'
 ) {
+	const authenticatorCode = await authenticator.code();
 	const callbackResponse = page.waitForResponse((response) => {
 		const url = new URL(response.url());
 		return url.pathname === '/api/auth/callback' && response.status() === 303;
@@ -199,16 +213,17 @@ async function addProfile(
 	const passwordInput = page.getByLabel(/password/i).first();
 	await expect(passwordInput).toBeVisible();
 	await passwordInput.fill(password);
-	// Listen before clicking and match at commit: the app strips the callback marker with
-	// replaceState before `load` fires, and a fast callback can land before the click resolves.
-	const authenticated = page.waitForURL(
-		(url) => url.searchParams.get('authStatus') === 'authenticated',
-		{ waitUntil: 'commit' }
-	);
 	await page
 		.getByRole('button', { name: /continue|sign in|log in/i })
 		.first()
 		.click();
+	// Listen before the last digit and match at commit: the app strips the callback marker with
+	// replaceState before `load` fires, and a fast callback can land before the typing resolves.
+	const authenticated = page.waitForURL(
+		(url) => url.searchParams.get('authStatus') === 'authenticated',
+		{ waitUntil: 'commit' }
+	);
+	await enterAuthenticatorCode(page, authenticatorCode);
 	await authenticated;
 	return (await callbackResponse).headersArray();
 }
@@ -235,7 +250,7 @@ async function createProofUser(
 		metadata: { proof: 'retained-auth-slots', issue: '70', nonce }
 	});
 	users.push(user);
-	return user;
+	return { ...user, authenticator: await enrollProofAuthenticator(workos, user.id) };
 }
 
 async function assertCookieAuthenticates(

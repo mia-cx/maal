@@ -291,6 +291,7 @@
 	"billing_withdraw_confirm": "Confirm withdrawal",
 	"billing_withdraw_failed": "The withdrawal did not finish. Try again.",
 	"billing_withdraw_too_late": "The time to withdraw is over.",
+	"billing_new_plan_refused": "After two refunds, email {email} to start a new plan.",
 	"billing_withdrawn": "You withdrew from the contract on {date}.",
 	"billing_refund_coming": "{amount} is on its way back to you.",
 	"billing_save_confirmation": "Save confirmation",

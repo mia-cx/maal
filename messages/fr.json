@@ -291,6 +291,7 @@
 	"billing_withdraw_confirm": "Confirmer la rétractation",
 	"billing_withdraw_failed": "La rétractation n’est pas terminée. Réessayez.",
 	"billing_withdraw_too_late": "Le délai de rétractation est passé.",
+	"billing_new_plan_refused": "Après deux remboursements, écrivez à {email} pour commencer un nouvel abonnement.",
 	"billing_withdrawn": "Vous avez renoncé au contrat le {date}.",
 	"billing_refund_coming": "{amount} vous sont remboursés.",
 	"billing_save_confirmation": "Enregistrer la confirmation",

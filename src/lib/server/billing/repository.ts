@@ -47,7 +47,20 @@ export interface Withdrawal {
 
 const WITHDRAWAL_PREFIX = 'withdrawal:';
 const WITHDRAWAL_SETTLED_PREFIX = 'withdrawal-settled:';
+const WITHDRAWAL_LATE_REFUND_PREFIX = 'withdrawal-late-refund:';
 const CUSTOMER_DELETION_PREFIX = 'customer-deletion:';
+
+/** After this many withdrawals that paid money back, a person or household starts no new plan. */
+const MAX_REFUNDS = 2;
+
+/** Who wants to start a plan, and where. */
+export interface PlanStarter {
+	readonly workosUserId: string;
+	/** Left out while there is no household yet. */
+	readonly householdId?: string | undefined;
+	/** The day up to which refunds don't count for them. See `refundsForgivenOn` in `grants.ts`. */
+	readonly refundsForgivenOn?: string | undefined;
+}
 
 interface AuditRow {
 	readonly idempotencyKey: string;
@@ -203,10 +216,56 @@ export class BillingRepository {
 		);
 	}
 
+	/**
+	 * Whether the person or the household already got their money back too often to start a plan. Every
+	 * withdrawal counts from the moment it is submitted, so also one that deleting a household made. One
+	 * from before anything was paid doesn't, unless a payment that was on its way still went back.
+	 *
+	 * Someone who paid and then handed the plan over got the money too, so it counts for them as well.
+	 */
+	async refusesNewPlan({
+		workosUserId,
+		householdId,
+		refundsForgivenOn
+	}: PlanStarter): Promise<boolean> {
+		const refunds = await this.database
+			.prepare(
+				`SELECT
+					COUNT(CASE WHEN household_id = ?2 THEN 1 END) AS household,
+					COUNT(CASE WHEN actor_user_id = ?1 OR EXISTS (
+						SELECT 1 FROM billing_audit_events transfer
+						WHERE transfer.idempotency_key >= 'transfer:' || subscription_id || ':'
+						AND transfer.idempotency_key < 'transfer:' || subscription_id || ';'
+						AND transfer.actor_user_id = ?1
+						AND unixepoch(transfer.occurred_at) >= refund_from
+					) THEN 1 END) AS person
+				 FROM (
+					SELECT household_id, actor_user_id, occurred_at,
+						substr(idempotency_key, ${WITHDRAWAL_PREFIX.length + 1}) AS subscription_id,
+						json_extract(safe_details, '$.refundFrom') AS refund_from
+					FROM billing_audit_events
+					-- A fixed prefix, so the unique index finds the withdrawals without reading the rest.
+					WHERE idempotency_key GLOB '${WITHDRAWAL_PREFIX}*'
+				 )
+				 WHERE substr(occurred_at, 1, 10) > ?3
+				 AND (refund_from IS NOT NULL OR EXISTS (
+					SELECT 1 FROM billing_audit_events late
+					WHERE late.idempotency_key = '${WITHDRAWAL_LATE_REFUND_PREFIX}' || subscription_id
+				 ))`
+			)
+			.bind(workosUserId, householdId ?? null, refundsForgivenOn ?? '')
+			.first<{ household: number; person: number }>();
+		return Math.max(refunds!.household, refunds!.person) >= MAX_REFUNDS;
+	}
+
+	/** Whether this person can start a trial here. A trial starts a plan, so refunds count too. */
 	async trialClaimAvailability(
 		workosUserId: string,
-		householdId?: string
-	): Promise<'available' | 'user_already_claimed' | 'household_already_claimed'> {
+		householdId?: string,
+		refundsForgivenOn?: string
+	): Promise<
+		'available' | 'user_already_claimed' | 'household_already_claimed' | 'refunded_twice'
+	> {
 		const rows = await getDb(this.database)
 			.select({
 				workosUserId: billingTrialClaims.workosUserId,
@@ -223,7 +282,9 @@ export class BillingRepository {
 			);
 		if (rows.some((row) => row.workosUserId === workosUserId)) return 'user_already_claimed';
 		if (rows.some((row) => row.householdId === householdId)) return 'household_already_claimed';
-		return 'available';
+		return (await this.refusesNewPlan({ workosUserId, householdId, refundsForgivenOn }))
+			? 'refunded_twice'
+			: 'available';
 	}
 
 	async reserveTrial(input: {
@@ -497,7 +558,7 @@ export class BillingRepository {
 		refund: { readonly amountMinor: number; readonly currency: string } | null;
 		settledAt: string;
 	}): Promise<void> {
-		const { subscriptionId, householdId, submittedAt } = input.withdrawal;
+		const { subscriptionId, householdId, submittedAt, refundFrom } = input.withdrawal;
 		await this.database.batch([
 			this.database
 				.prepare(
@@ -514,7 +575,23 @@ export class BillingRepository {
 					refundedAmountMinor: input.refund?.amountMinor ?? 0,
 					currency: input.refund?.currency ?? null
 				}
-			})
+			}),
+			// The statement says that nothing was paid, and stays as it was made.
+			...(refundFrom === null && input.refund
+				? [
+						this.auditStatement({
+							idempotencyKey: `${WITHDRAWAL_LATE_REFUND_PREFIX}${subscriptionId}`,
+							householdId,
+							actorUserId: null,
+							eventType: 'withdrawal_refunded_late',
+							occurredAt: input.settledAt,
+							safeDetails: {
+								refundedAmountMinor: input.refund.amountMinor,
+								currency: input.refund.currency
+							}
+						})
+					]
+				: [])
 		]);
 	}
 

@@ -46,7 +46,8 @@ export class BillingConflictError extends Error {
 export class TrialUnavailableError extends Error {
 	readonly _tag = 'TrialUnavailableError';
 	constructor(
-		readonly reason: 'user_already_claimed' | 'household_already_claimed' | 'already_subscribed'
+		readonly reason:
+			'user_already_claimed' | 'household_already_claimed' | 'already_subscribed' | 'refunded_twice'
 	) {
 		super(reason);
 	}

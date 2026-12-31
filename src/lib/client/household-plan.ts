@@ -13,6 +13,8 @@ export interface HouseholdPlan {
 	/** Empty until this device fetched them once. */
 	readonly prices: readonly BillingPrice[];
 	readonly trialAvailable: boolean;
+	/** They or this household got their money back twice, so only support can let a new plan start. */
+	readonly newPlanRefused: boolean;
 	/** The household as a whole has a plan, so nobody is offered one. */
 	readonly hasPlan: boolean;
 	/** This person can use what needs a plan now, also through a grant of their own. */
@@ -29,6 +31,7 @@ export interface HouseholdPlan {
 interface StoredPlans {
 	readonly prices?: readonly BillingPrice[];
 	readonly trialAvailable?: boolean;
+	readonly newPlanRefused?: boolean;
 }
 
 /** Everyone else who manages the household. The name is `null` when this device doesn't know it. */
@@ -71,7 +74,11 @@ export const readHouseholdPlan = async (
 		readPlanGrants(database, workosUserId)
 	]);
 	if (!household) return null;
-	const { prices = [], trialAvailable = false } = (meta?.value ?? {}) as StoredPlans;
+	const {
+		prices = [],
+		trialAvailable = false,
+		newPlanRefused = false
+	} = (meta?.value ?? {}) as StoredPlans;
 	const planGrant = grants[householdId];
 	const hasPlan = householdHasPlan(capability, planGrant);
 	const { localOnly } = household;
@@ -82,6 +89,7 @@ export const readHouseholdPlan = async (
 		planGrant,
 		prices,
 		trialAvailable,
+		newPlanRefused,
 		hasPlan,
 		coversMember:
 			planGrant !== undefined ||

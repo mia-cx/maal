@@ -20,6 +20,7 @@ export const POST: RequestHandler = async (event) => {
 			workosUserId: actor.workosUserId,
 			email: actor.email,
 			...(input.priceId ? { priceId: input.priceId } : {}),
+			refundsForgivenOn: actor.refundsForgivenOn,
 			now: new Date().toISOString()
 		});
 		return json({ started: true });

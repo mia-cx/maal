@@ -8,6 +8,8 @@ export default defineConfig({
 	fullyParallel: false,
 	workers: 1,
 	retries: 0,
+	// Alice signs in twice, and each authenticator code works once: that alone can take 30 seconds.
+	timeout: 120_000,
 	use: {
 		baseURL,
 		trace: 'off',

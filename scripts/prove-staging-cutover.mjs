@@ -251,7 +251,7 @@ function runJson(script, environment) {
 		child.once('error', rejectPromise);
 		child.once('exit', (code) => {
 			if (code !== 0) {
-				rejectPromise(new Error(`${script} failed without publishing provider output.`));
+				rejectPromise(new Error(`${script} failed: ${proofFailure(stdout)}`));
 				return;
 			}
 			try {
@@ -261,6 +261,17 @@ function runJson(script, environment) {
 			}
 		});
 	});
+}
+
+/** What a proof said about its own failure. Anything else it printed can hold provider output. */
+function proofFailure(stdout) {
+	try {
+		const { result, failure } = JSON.parse(stdout);
+		if (result === 'failed' && typeof failure === 'string') return failure;
+	} catch {
+		// It stopped before it could say why.
+	}
+	return 'it published no reason, to keep provider output private.';
 }
 
 /**

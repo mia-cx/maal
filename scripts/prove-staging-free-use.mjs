@@ -69,14 +69,15 @@ try {
 	if (canary !== 'false') {
 		throw new Error('The deployed staging probe did not mark the canary auth-slot request.');
 	}
-	await page.waitForFunction(async () =>
-		(await indexedDB.databases()).some((candidate) => candidate.name?.startsWith('maal-v2:'))
-	);
+	// The app opens its database only after this first screen shows.
+	await page.getByRole('heading', { name: 'Sign in to save your recipes' }).waitFor();
 	await seedFreeProfile(page);
 	await page.reload();
 	await page.getByRole('button', { name: 'Add recipe' }).click();
 	await page.getByLabel('Title').fill('Disposable local-only soup');
-	await page.getByRole('textbox', { name: 'Ingredient 1', exact: true }).fill('tomatoes');
+	await page.getByRole('button', { name: 'Ingredient 1', exact: true }).click();
+	await page.getByRole('combobox', { name: 'Search foods' }).fill('tomato');
+	await page.getByRole('option', { name: 'tomato', exact: true }).click();
 	await context.setOffline(true);
 	await page.getByRole('button', { name: 'Save recipe' }).click();
 	await page.getByRole('button', { name: 'Open Disposable local-only soup' }).waitFor();
@@ -149,8 +150,13 @@ function countClass(routeClass) {
 
 async function seedFreeProfile(target) {
 	await target.evaluate(async () => {
-		const databaseInfo = await indexedDB.databases();
-		const name = databaseInfo.find((candidate) => candidate.name?.startsWith('maal-v2:'))?.name;
+		let name;
+		for (let attempt = 0; attempt < 100 && !name; attempt += 1) {
+			if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 100));
+			name = (await indexedDB.databases()).find((candidate) =>
+				candidate.name?.startsWith('maal-v2:')
+			)?.name;
+		}
 		if (!name) throw new Error('Maal database was not initialized.');
 		const database = await new Promise((resolve, reject) => {
 			const request = indexedDB.open(name);

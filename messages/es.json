@@ -291,6 +291,7 @@
 	"billing_withdraw_confirm": "Confirmar desistimiento",
 	"billing_withdraw_failed": "El desistimiento no se completó. Inténtalo de nuevo.",
 	"billing_withdraw_too_late": "El plazo para desistir ha terminado.",
+	"billing_new_plan_refused": "Después de dos reembolsos, escribe a {email} para empezar una nueva suscripción.",
 	"billing_withdrawn": "Desististe del contrato el {date}.",
 	"billing_refund_coming": "Te devolvemos {amount}.",
 	"billing_save_confirmation": "Guardar la confirmación",

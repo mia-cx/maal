@@ -291,6 +291,7 @@
 	"billing_withdraw_confirm": "Confirmar retratação",
 	"billing_withdraw_failed": "A retratação não ficou concluída. Tenta outra vez.",
 	"billing_withdraw_too_late": "O prazo de retratação terminou.",
+	"billing_new_plan_refused": "Depois de dois reembolsos, escreve para {email} para começares uma nova subscrição.",
 	"billing_withdrawn": "Retrataste-te do contrato em {date}.",
 	"billing_refund_coming": "Vamos devolver-te {amount}.",
 	"billing_save_confirmation": "Guardar a confirmação",

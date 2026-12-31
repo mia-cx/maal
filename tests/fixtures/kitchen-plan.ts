@@ -148,15 +148,17 @@ export const seedKitchen = async (
 
 export type Answer = () => Response | Promise<Response>;
 
-export const status = (capability: BillingCapability, trialAvailable: boolean) => () =>
-	Response.json({
-		schemaVersion: 1,
-		capability,
-		prices,
-		trialAvailable,
-		trialUnavailableReason: null,
-		refreshedAt: timestamp
-	});
+export const status =
+	(capability: BillingCapability, trialAvailable: boolean, newPlanRefused?: true) => () =>
+		Response.json({
+			schemaVersion: 1,
+			capability,
+			prices,
+			trialAvailable,
+			trialUnavailableReason: null,
+			newPlanRefused,
+			refreshedAt: timestamp
+		});
 
 /**
  * Answers `/billing/<action>`, and the household's members with `household`. Everything else fails.

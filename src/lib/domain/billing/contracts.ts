@@ -64,6 +64,8 @@ export const BillingProjectionEnvelopeSchema = Schema.Struct({
 	trialUnavailableReason: Schema.NullOr(
 		Schema.Literal('user_already_claimed', 'household_already_claimed', 'already_subscribed')
 	),
+	/** They or this household got their money back twice, so no new plan starts. Left out otherwise. */
+	newPlanRefused: Schema.optional(Schema.Boolean),
 	refreshedAt: UtcInstantSchema
 });
 export type BillingProjectionEnvelope = typeof BillingProjectionEnvelopeSchema.Type;
