@@ -6,34 +6,9 @@ import {
 	requestAccountDeletion,
 	restoreAccount
 } from '$lib/server/account-deletion/index.js';
-import {
-	assertAuthSlotCookieFits,
-	authCookieOptions,
-	authSlotAdapterFor,
-	authSlotCookieName,
-	routeSlotId
-} from '$lib/server/auth-slots/index.js';
 import { reportError } from '$lib/server/observability/report-error.js';
+import { signedInUserId } from '$lib/server/signed-in-user.js';
 import type { RequestHandler } from './$types';
-
-/**
- * The signed-in person. This route skips the pending-deletion check that every other one makes, and
- * renews an expired session, because a restore can come weeks after the last request.
- */
-const signedInUserId = async (event: RequestEvent): Promise<string | null> => {
-	const slotId = routeSlotId(event);
-	const cookieName = authSlotCookieName(slotId);
-	const sealedSession = event.cookies.get(cookieName);
-	if (!sealedSession) return null;
-	const adapter = authSlotAdapterFor(event.platform?.env);
-	const current = await adapter.authenticate(sealedSession);
-	if (current.authenticated) return current.user.id;
-	const renewed = await adapter.refresh(sealedSession);
-	if (!renewed.authenticated) return null;
-	assertAuthSlotCookieFits(slotId, renewed.sealedSession);
-	event.cookies.set(cookieName, renewed.sealedSession, authCookieOptions(slotId));
-	return renewed.user.id;
-};
 
 const answer = async (
 	event: RequestEvent,

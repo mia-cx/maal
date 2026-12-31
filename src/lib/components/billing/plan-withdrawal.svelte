@@ -23,7 +23,7 @@
 		householdName,
 		person,
 		capability,
-		disabled,
+		disabled = false,
 		onwithdrawn
 	}: {
 		database: MaalDatabase;
@@ -32,10 +32,10 @@
 		householdName: string;
 		/** Who withdraws. */
 		person: { readonly name: string; readonly email: string | null };
-		capability: BillingCapability;
-		disabled: boolean;
+		capability: Pick<BillingCapability, 'withdrawalUntil' | 'stripeStatus'>;
+		disabled?: boolean;
 		/** The plan is over. */
-		onwithdrawn: () => Promise<unknown>;
+		onwithdrawn?: () => Promise<unknown>;
 	} = $props();
 
 	const dayMs = 24 * 60 * 60 * 1_000;
@@ -81,7 +81,7 @@
 			return;
 		}
 		open = false;
-		await onwithdrawn();
+		await onwithdrawn?.();
 	};
 
 	const save = () => {

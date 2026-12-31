@@ -1,6 +1,7 @@
 import { Schema } from 'effect';
 
 import { UtcInstantSchema } from '$lib/domain/contracts/primitives.js';
+import { locales } from '$lib/paraglide/runtime.js';
 
 import { PlanGrantSchema } from './grants.js';
 
@@ -86,6 +87,8 @@ export const BillingCheckoutRequestSchema = Schema.Struct({
 	priceId: Schema.String.pipe(Schema.minLength(1)),
 	/** The name of the place that needed the plan. See `plan-places.ts`. */
 	from: Schema.optional(Schema.String),
+	/** The language of the page they come from, for the payment page. */
+	locale: Schema.optional(Schema.Literal(...locales)),
 	idempotencyKey: Schema.String.pipe(Schema.minLength(8), Schema.maxLength(200))
 });
 export const BillingTrialRequestSchema = Schema.Struct({
@@ -107,6 +110,33 @@ export const WithdrawalReceiptSchema = Schema.Struct({
 	refund: Schema.NullOr(RefundSchema)
 });
 export type WithdrawalReceipt = typeof WithdrawalReceiptSchema.Type;
+/** Plans someone pays for and can withdraw from, of households whose plan page they can't open. */
+export const PlansOutOfReachSchema = Schema.Struct({
+	plans: Schema.Array(
+		Schema.Struct({
+			householdId: Schema.String,
+			householdName: Schema.String,
+			stripeStatus: StripeSubscriptionStatusSchema,
+			withdrawalUntil: Schema.optional(UtcInstantSchema)
+		})
+	)
+});
+export type PlansOutOfReach = typeof PlansOutOfReachSchema.Type;
+export const BillingPortalPageSchema = Schema.Struct({
+	url: Schema.String,
+	/** Their own invoices, when Stripe's page leaves them out because someone else paid there before. */
+	invoices: Schema.optional(
+		Schema.Array(
+			Schema.Struct({
+				url: Schema.String,
+				createdAt: UtcInstantSchema,
+				amountMinor: Schema.Int,
+				currency: Schema.String
+			})
+		)
+	)
+});
+export type BillingPortalPage = typeof BillingPortalPageSchema.Type;
 export const BillingTransferRequestSchema = Schema.Struct({
 	...BillingHouseholdRequestSchema.fields,
 	newSubscriberUserId: Schema.String.pipe(Schema.minLength(1))

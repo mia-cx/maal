@@ -94,6 +94,9 @@ export const transferBillingOwnership = async (input: {
 		await input.stripe.customers.update(subscription.stripeCustomerId, {
 			email: '',
 			name: '',
+			phone: '',
+			address: '',
+			shipping: '',
 			invoice_settings: { default_payment_method: '' },
 			metadata: { householdId: input.householdId, workosUserId: input.newUserId }
 		});

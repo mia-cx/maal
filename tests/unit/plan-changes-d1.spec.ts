@@ -60,6 +60,7 @@ interface Page {
 	customer: string;
 	price: string;
 	success_url: string;
+	locale: string;
 	metadata: Record<string, string>;
 }
 
@@ -187,6 +188,7 @@ const openHousehold = async (
 						customer: request.customer!,
 						price: request.line_items![0]!.price!,
 						success_url: request.success_url!,
+						locale: request.locale!,
 						metadata: request.metadata as Record<string, string>
 					};
 					pages.push(page);

@@ -10,7 +10,7 @@ export const WITHDRAWAL_DAYS = 20 as const;
 
 /** Whether the person who pays can withdraw now. Without a date nothing was paid, so there is no end. */
 export const canWithdraw = (
-	{ withdrawalUntil, stripeStatus }: BillingCapability,
+	{ withdrawalUntil, stripeStatus }: Pick<BillingCapability, 'withdrawalUntil' | 'stripeStatus'>,
 	now: number
 ): boolean =>
 	withdrawalUntil

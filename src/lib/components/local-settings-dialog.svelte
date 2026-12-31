@@ -28,6 +28,7 @@
 	import { mcpKeyErrorMessage, mcpKeyLabelError } from '$lib/components/settings/mcp-key-errors.js';
 	import McpSettingsSection from '$lib/components/settings/mcp-settings-section.svelte';
 	import { pinChangeErrorMessage } from '$lib/components/settings/pin-errors.js';
+	import PlansOutOfReach from '$lib/components/settings/plans-out-of-reach.svelte';
 	import ReferralSection from '$lib/components/settings/referral-section.svelte';
 	import SecuritySettingsSection from '$lib/components/settings/security-settings-section.svelte';
 	import SettingsCategoryNav from '$lib/components/settings/settings-category-nav.svelte';
@@ -528,6 +529,10 @@
 							slot={view.activeSlot}
 							signInHref={reauthHref}
 						/>
+						<!-- Last, so nothing moves when it comes. Asking to delete the account can bring one. -->
+						{#key `${view.activeSlot.authSlotId}:${view.activeSlot.accountRecoverableUntil}`}
+							<PlansOutOfReach {database} profile={view.activeProfile} />
+						{/key}
 					{/if}
 				{:else if activeCategory === 'security' && view.activeProfile}
 					<SecuritySettingsSection

@@ -3,6 +3,11 @@ import type { Miniflare } from 'miniflare';
 import type Stripe from 'stripe';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
+const stripeClient = vi.hoisted(() => ({ current: {} as unknown }));
+vi.mock('$lib/server/billing/stripe.js', async (importOriginal) => ({
+	...(await importOriginal<typeof import('$lib/server/billing/stripe.js')>()),
+	createStripeClient: () => stripeClient.current
+}));
 const listActiveMemberships = vi.hoisted(() => vi.fn(async () => [] as unknown[]));
 vi.mock('$lib/server/auth-slots/index.js', async (importOriginal) => ({
 	...(await importOriginal<typeof import('$lib/server/auth-slots/index.js')>()),
@@ -48,6 +53,7 @@ import {
 } from '$lib/server/sync/index.js';
 
 import { PATCH, POST } from '../../src/routes/api/auth-slots/[slot]/account-deletion/+server.js';
+import * as withdrawal from '../../src/routes/api/auth-slots/[slot]/billing/withdrawal/+server.js';
 import { MCP_TEST_DEVICE, createMcpTestDatabase } from './mcp-test-helpers.js';
 
 const alice = 'user_alice';
@@ -942,5 +948,95 @@ describe('the 30 days before the purge', () => {
 		).resolves.toEqual({ purged: 1, pending: 0, failed: 0 });
 		expect(fakes.users.has(alice)).toBe(false);
 		expect(await tablesNaming(alice)).toEqual([]);
+	});
+});
+
+describe('withdrawing from a plan someone pays for', () => {
+	const paidAt = Math.floor(Date.now() / 1_000) - 5 * 86_400;
+	const withdrawnFrom = () => {
+		const subscription = {
+			id: `sub_${shared}`,
+			status: 'active',
+			customer: `cus_${alice}`,
+			metadata: { householdId: shared, workosUserId: alice },
+			cancel_at_period_end: true,
+			items: { data: [{ price: { id: 'price_maal' }, current_period_end: paidAt + 30 * 86_400 }] }
+		};
+		const refund = vi.fn(async () => ({}));
+		stripeClient.current = {
+			subscriptions: {
+				retrieve: async () => ({ ...subscription }),
+				cancel: async () => Object.assign(subscription, { status: 'canceled' })
+			},
+			invoices: {
+				list: async () => ({
+					data: [
+						{
+							id: 'in_alice',
+							amount_paid: 300,
+							currency: 'eur',
+							created: paidAt,
+							status_transitions: { paid_at: paidAt },
+							lines: { data: [] }
+						}
+					]
+				})
+			},
+			invoicePayments: { list: async () => ({ data: [{ payment: { payment_intent: 'pi' } }] }) },
+			refunds: { create: refund }
+		};
+		return refund;
+	};
+	const withdraw = () =>
+		withdrawal.POST(slotEvent({ householdId: shared }) as Parameters<typeof withdrawal.POST>[0]);
+	const outOfReach = async () =>
+		(await withdrawal.GET(slotEvent() as Parameters<typeof withdrawal.GET>[0])).json();
+
+	test.each([
+		{
+			who: 'as a member who manages nothing',
+			change: `UPDATE household_memberships SET role_slug = 'member', permissions = '[]'
+			         WHERE workos_user_id = ?`,
+			elsewhere: false
+		},
+		{
+			who: 'after leaving the household',
+			change: `UPDATE household_memberships SET status = 'revoked' WHERE workos_user_id = ?`,
+			elsewhere: true
+		},
+		{
+			who: 'while their account is being deleted',
+			change: `INSERT INTO account_deletion_requests
+			         (workos_user_id, state, requested_at, recoverable_until)
+			         VALUES (?, 'recoverable', '2099-01-01T00:00:00.000Z', '2099-01-31T00:00:00.000Z')`,
+			elsewhere: true
+		}
+	])('works $who', async ({ change, elsewhere }) => {
+		await addHousehold(shared, [bob, alice]);
+		await addSubscription(shared, alice, { cancelAtPeriodEnd: 1 });
+		await run(change, alice);
+		const refund = withdrawnFrom();
+
+		expect(await outOfReach()).toEqual({
+			plans: elsewhere
+				? [{ householdId: shared, householdName: shared, stripeStatus: 'active' }]
+				: []
+		});
+		const response = await withdraw();
+
+		expect(response.status).toBe(200);
+		expect(await response.json()).toMatchObject({ refund: { amountMinor: 300, currency: 'eur' } });
+		expect(refund).toHaveBeenCalledOnce();
+		expect(await outOfReach()).toEqual({ plans: [] });
+	});
+
+	test('is refused to everyone else, also to another manager', async () => {
+		await addHousehold(shared, [alice, bob]);
+		await addSubscription(shared, bob);
+		const refund = withdrawnFrom();
+
+		expect((await withdraw()).status).toBe(409);
+		expect(await outOfReach()).toEqual({ plans: [] });
+		expect(refund).not.toHaveBeenCalled();
 	});
 });

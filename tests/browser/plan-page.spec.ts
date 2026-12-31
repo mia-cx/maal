@@ -515,3 +515,75 @@ test('without a connection it shows the stored prices, and asks again when it is
 
 	await expect.element(screen.getByText('Active', { exact: true })).toBeVisible();
 });
+
+test.each([360, 1280])(
+	'at %i wide, before a plan starts it says how plans renew, with the terms and the right to withdraw',
+	async (width) => {
+		await page.viewport(width, 900);
+		const { promise: answer, resolve: answerNow } = Promise.withResolvers<Response>();
+		stubBilling({ status: () => answer });
+		const screen = await open();
+		const terms = screen.getByRole('link', { name: 'terms of use' });
+		await expect.element(terms).toHaveAttribute('href', expect.stringMatching(/legal\/terms$/));
+		const line = terms.element().parentElement!;
+		expect(line.textContent).toBe(
+			'Paid plans renew until you cancel in Maal. The terms of use apply, including your right to withdraw.'
+		);
+		const { top } = line.getBoundingClientRect();
+
+		answerNow(status(noPlan, false)());
+		await expect
+			.element(screen.getByRole('button', { name: 'Start subscription' }).first())
+			.toBeEnabled();
+		expect(line.getBoundingClientRect().top).toBeCloseTo(top, 0);
+	}
+);
+
+test('in a trial, who adds a payment method reads what they pay, and from when', async () => {
+	stubBilling({ status: status(trialing, false) });
+	const screen = await open({ capability: trialing }, withPrices(false));
+
+	await expect
+		.element(
+			screen.getByText(
+				'With a payment method under “Payment and invoices”, you pay €3 per month from January 27, 2099. Without one, the plan ends then.'
+			)
+		)
+		.toBeVisible();
+});
+
+test('who pays can withdraw without managing the household', async () => {
+	const stillOpen = { ...ownPlan, withdrawalUntil: '2098-12-31T12:00:00.000Z' } as const;
+	stubBilling({ status: status(stillOpen, false) });
+	const screen = await open({ permissions: member, capability: stillOpen }, withPrices(false));
+
+	await expect
+		.element(screen.getByRole('button', { name: 'Withdraw from contract' }))
+		.toBeEnabled();
+});
+
+test('who took over the billing gets their own invoices in Maal, and the payment page after that', async () => {
+	stubBilling({
+		status: status(ownPlan, false),
+		portal: () =>
+			Response.json({
+				url: 'https://billing.test/session',
+				invoices: [
+					{
+						url: 'https://invoice.test/bob',
+						createdAt: '2098-08-21T12:00:00.000Z',
+						amountMinor: 300,
+						currency: 'eur'
+					}
+				]
+			})
+	});
+	const screen = await open({ capability: ownPlan }, withPrices(false));
+	await screen.getByRole('button', { name: 'Payment and invoices' }).click();
+
+	const dialog = page.getByRole('dialog', { name: 'Payment and invoices' });
+	await expect
+		.element(dialog.getByRole('link', { name: 'August 21, 2098 €3' }))
+		.toHaveAttribute('href', 'https://invoice.test/bob');
+	await expect.element(dialog.getByRole('button', { name: 'Payment details' })).toBeEnabled();
+});
