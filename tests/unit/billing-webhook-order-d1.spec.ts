@@ -85,6 +85,7 @@ describe('canonical Stripe webhook projection', () => {
 		await processStripeWebhook({
 			stripe,
 			repository,
+			productId: 'prod_maal',
 			event: event({ id: 'evt_z', type: 'customer.subscription.deleted', object: canonical }),
 			receivedAt: '2026-08-22T12:00:01.000Z'
 		});
@@ -92,6 +93,7 @@ describe('canonical Stripe webhook projection', () => {
 		await processStripeWebhook({
 			stripe,
 			repository,
+			productId: 'prod_maal',
 			event: event({ id: 'evt_a', type: 'customer.subscription.updated', object: subscription() }),
 			receivedAt: '2026-08-22T12:00:01.000Z'
 		});

@@ -319,7 +319,6 @@ const openHousehold = async (
 			eventId = crypto.randomUUID() as string,
 			seen = null as object | null,
 			of = id,
-			productId = 'prod_maal',
 			/** Runs before every question to Stripe and D1, so other events can come in between. */
 			pause = null as null | (() => Promise<void>)
 		} = {}
@@ -329,7 +328,7 @@ const openHousehold = async (
 				? ({ ...stripe, subscriptions: { retrieve: async () => seen } } as unknown as Stripe)
 				: pausing(stripe, pause),
 			repository: pausing(repository, pause),
-			productId,
+			productId: 'prod_maal',
 			event: {
 				id: eventId,
 				type,
@@ -454,10 +453,10 @@ const openHousehold = async (
 			return setPlanCancellation({ ...who(by), cancel });
 		},
 		withdraw: (by?: string) => withdrawFromPlan({ ...who(by), now: new Date().toISOString() }),
-		remove: (by = payer) =>
+		remove: (by = payer, pause: null | (() => Promise<void>) = null) =>
 			deleteHousehold({
-				stripe,
-				repository,
+				stripe: pausing(stripe, pause),
+				repository: pausing(repository, pause),
 				productId: 'prod_maal',
 				householdId,
 				requesterUserId: by,
@@ -791,6 +790,149 @@ describe('deleting the household', () => {
 		expect(plan.refunded).toEqual(['pi_in_2']);
 	});
 
+	/** A household that never had a plan, with a payment page open for `payer`. */
+	const beforeFirstPlan = async (payer: string) => {
+		setTime(start);
+		const plan = await openHousehold('week', 'active', payer);
+		await plan.runOut();
+		await repository.database
+			.prepare('DELETE FROM billing_subscriptions WHERE household_id = ?')
+			.bind(plan.householdId)
+			.run();
+		setTime(start + DAY);
+		return { plan, page: await plan.checkout(payer) };
+	};
+	type FirstPlan = Awaited<ReturnType<typeof beforeFirstPlan>>;
+	const hearAll = async ({ plan }: FirstPlan, of: string) => {
+		for (const type of [
+			'customer.subscription.created',
+			'checkout.session.completed',
+			'customer.subscription.updated',
+			'invoice.paid'
+		]) {
+			await plan.deliver(type, nowSeconds(), { of });
+		}
+	};
+	/** Runs `pause` before one more call each time, until there is no call left to wait for. */
+	const atEveryMoment = async (
+		round: (moment: number, pauseAt: (go: () => Promise<unknown>) => () => Promise<void>) => unknown
+	) => {
+		let waits = true;
+		for (let moment = 1; waits; moment += 1) {
+			let calls = 0;
+			await round(moment, (go) => async () => {
+				calls += 1;
+				if (calls === moment) await go();
+			});
+			waits = calls >= moment;
+		}
+	};
+	/** What must be true once the household is deleted and someone brings it back. */
+	const expectNothingLeft = async (first: FirstPlan, bought: string, moment: number) => {
+		const { plan } = first;
+		setTime(nowSeconds() + 60);
+		await plan.deliver('customer.subscription.deleted', nowSeconds(), { of: bought });
+		await hearAll(first, bought);
+		expect(plan.subscriptions.get(bought)!.status, `call ${moment}`).toBe('canceled');
+		expect(plan.refunded, `call ${moment}`).toEqual(['pi_in_1']);
+		await recoverDeletedHousehold({
+			repository,
+			householdId: plan.householdId,
+			actorUserId: 'user_alice',
+			now: new Date().toISOString()
+		});
+		expect((await plan.status()).capability.state, `call ${moment}`).toBe('disabled');
+	};
+
+	test('ends and pays back the first plan, whenever its payment comes through', async () => {
+		let paidRounds = 0;
+		await atEveryMoment(async (moment, pauseAt) => {
+			const payer = `user_quick_${moment}`;
+			const first = await beforeFirstPlan(payer);
+			const { plan, page } = first;
+			let bought: string | null = null;
+			const pay = async () => {
+				// Once the deletion ended the page, nobody can pay on it.
+				if (plan.pages[0]!.status !== 'open') return;
+				setTime(nowSeconds() + 1);
+				bought = (await plan.payOn(page)).id;
+				await hearAll(first, bought);
+			};
+
+			const deletion = await plan.remove(payer, pauseAt(pay));
+
+			if (!bought) return expect(deletion).toMatchObject({ refundedAmountMinor: 0 });
+			paidRounds += 1;
+			expect(deletion, `call ${moment}`).toMatchObject({
+				state: 'recoverable',
+				refundedAmountMinor: 300
+			});
+			await expectNothingLeft(first, bought, moment);
+		});
+		expect(paidRounds).toBeGreaterThan(2);
+	});
+
+	test('ends and pays back the first plan, wherever news of its payment waits', async () => {
+		await atEveryMoment(async (moment, pauseAt) => {
+			const payer = `user_slow_${moment}`;
+			const first = await beforeFirstPlan(payer);
+			const { plan, page } = first;
+			const bought = await plan.payOn(page, { late: true });
+			let deleted = false;
+			const remove = async () => {
+				setTime(nowSeconds() + 1);
+				await plan.remove(payer);
+				deleted = true;
+			};
+
+			await plan.deliver('invoice.paid', nowSeconds(), { of: bought.id, pause: pauseAt(remove) });
+			if (!deleted) await remove();
+
+			await expectNothingLeft(first, bought.id, moment);
+		});
+	});
+
+	test('still refuses while someone else pays, whenever their payment comes through', async () => {
+		let paidRounds = 0;
+		await atEveryMoment(async (moment, pauseAt) => {
+			const first = await beforeFirstPlan(`user_other_payer_${moment}`);
+			const { plan, page } = first;
+			let bought: string | null = null;
+			const pay = async () => {
+				if (plan.pages[0]!.status !== 'open') return;
+				setTime(nowSeconds() + 1);
+				bought = (await plan.payOn(page)).id;
+				await hearAll(first, bought);
+			};
+
+			const answer = await plan.remove('user_alice', pauseAt(pay)).catch((cause: unknown) => cause);
+
+			if (!bought) return expect(answer).toMatchObject({ state: 'recoverable' });
+			paidRounds += 1;
+			expect(answer, `call ${moment}`).toMatchObject({ reason: 'billing_owner_required' });
+			expect(await plan.row()).toMatchObject({ stripeSubscriptionId: bought, status: 'active' });
+			expect(plan.refunded).toEqual([]);
+			expect(await repository.deletionRequest(plan.householdId)).toBeNull();
+		});
+		expect(paidRounds).toBeGreaterThan(2);
+	});
+
+	test('trying again after a failed refund pays back the first plan too', async () => {
+		const first = await beforeFirstPlan('user_again');
+		const { plan, page } = first;
+		const bought = await plan.payOn(page, { late: true });
+		plan.failing.add('refund');
+		await expect(plan.remove('user_again')).rejects.toThrow('refund');
+		plan.failing.clear();
+
+		expect(await plan.remove('user_again')).toMatchObject({
+			state: 'recoverable',
+			refundedAmountMinor: 300
+		});
+
+		await expectNothingLeft(first, bought.id, 0);
+	});
+
 	test('a checkout that completes after it is ended and paid back once', async () => {
 		const plan = await openHousehold('week', 'active');
 		await plan.pay();
@@ -882,32 +1024,6 @@ describe('deleting the household', () => {
 			'active'
 		]);
 		expect(plan.refunded).toEqual([]);
-	});
-
-	test('fails while the product is unknown, and ends nothing', async () => {
-		const plan = await openHousehold('month', 'active');
-		await plan.remove();
-		setTime(start + DAY);
-		const late = plan.subscribe('month', 'user_alice');
-		await plan.pay(late, { late: true });
-
-		await expect(
-			plan.deliver('invoice.paid', nowSeconds(), { of: late.id, productId: '' })
-		).rejects.toMatchObject({ _tag: 'BillingConfigurationError' });
-		setTime(start + 40 * DAY);
-		await expect(
-			purgeExpiredHouseholds({
-				stripe: plan.stripe,
-				repository,
-				now: new Date().toISOString(),
-				deleteWorkOSOrganization: async () => {}
-			})
-		).rejects.toMatchObject({ _tag: 'BillingConfigurationError' });
-
-		expect([late.status, plan.refunded]).toEqual(['active', []]);
-		setTime(start + 2 * DAY);
-		await plan.deliver('invoice.paid', nowSeconds(), { of: late.id });
-		expect([late.status, plan.refunded]).toEqual(['canceled', ['pi_in_1']]);
 	});
 
 	test('pays nothing back for a former plan whose slow news comes after it', async () => {
@@ -1368,15 +1484,11 @@ describe('a second payment for the same household', () => {
 		expect(await repository.doublePayment(second.id)).toBeNull();
 	});
 
-	test('is only one for Maal, and nothing ends while the product is unknown', async () => {
+	test('is only one for Maal', async () => {
 		const plan = await openHousehold('month', 'active');
 		const before = await plan.row();
 		const second = plan.subscribe('year', 'user_bob', 'cus_bob');
 		await plan.pay(second, { late: true });
-		await expect(
-			plan.deliver('invoice.paid', nowSeconds(), { of: second.id, productId: '' })
-		).rejects.toMatchObject({ _tag: 'BillingConfigurationError' });
-
 		const { price: soldPrice } = second.items.data[0]!;
 		second.items.data[0]!.price = { ...soldPrice, product: 'prod_other' };
 		await hearAll(plan, second.id);

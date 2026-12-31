@@ -5,15 +5,14 @@ import type { WithdrawalReceipt } from '$lib/domain/billing/contracts.js';
 
 import { isMaalSubscription } from './pricing.js';
 import type { BillingRepository, DoublePayment, ReplacedPlan } from './repository.js';
-import { BillingConfigurationError } from './stripe.js';
 import { PROJECTED_SUBSCRIPTION } from './subscriptions.js';
 import { endAndPayBack } from './withdrawal.js';
 
 interface Comparison {
 	readonly stripe: Stripe;
 	readonly repository: BillingRepository;
-	/** Stripe's product for the Maal plan. Without it, nothing can be called a double payment. */
-	readonly productId: string | undefined;
+	/** Stripe's product for the Maal plan. */
+	readonly productId: string;
 	readonly householdId: string;
 	/** As Stripe has it now. */
 	readonly subscription: Stripe.Subscription;
@@ -43,7 +42,7 @@ export const compareWithPlan = async ({
 > => {
 	const row = await repository.subscription(householdId);
 	if (row?.stripeSubscriptionId === subscription.id) return { is: 'current' };
-	if (productId && !isMaalSubscription(subscription, productId)) return { is: 'over' };
+	if (!isMaalSubscription(subscription, productId)) return { is: 'over' };
 	if (!row) return { is: 'current' };
 	// A plan only gives way to another one when it is over, so this is slow news about a former plan.
 	if (await repository.wasPlan(subscription.id)) return { is: 'over' };
@@ -61,7 +60,6 @@ export const compareWithPlan = async ({
 		return { is: 'replaces', plan };
 	}
 	if (!subscriptionHasStarted(subscription.status)) return { is: 'over' };
-	if (!productId) throw new BillingConfigurationError('STRIPE_PRODUCT_ID');
 	if (subscription.metadata.householdId !== householdId) return { is: 'over' };
 	const planCounts =
 		subscriptionHasStarted(inStripe.status) && isMaalSubscription(inStripe, productId);

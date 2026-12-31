@@ -555,6 +555,7 @@ describe('the nightly cleanup', () => {
 			const { purged } = await purgeExpiredHouseholds({
 				repository: new BillingRepository(database),
 				stripe: {} as never,
+				productId: 'prod_maal',
 				now: A_MONTH_LATER,
 				rowBatchSize,
 				deleteWorkOSOrganization: async () => undefined
