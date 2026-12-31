@@ -583,6 +583,7 @@
 	"app_request_failed": "Dat is niet gelukt. Probeer het opnieuw.",
 	"app_device_full": "Dit apparaat is vol, dus er is niets opgeslagen.",
 	"app_unreachable": "Maal is niet bereikbaar. Controleer je verbinding en probeer het opnieuw.",
+	"app_not_opened": "Maal kan nu niet openen. Misschien wordt het bijgewerkt. Probeer het over een minuut opnieuw.",
 	"app_settings_not_opened": "De instellingen konden niet worden geopend. Laad Maal opnieuw.",
 	"auth_sign_in_again": "Je moet opnieuw inloggen bij dit profiel. Je gegevens op dit apparaat zijn er nog.",
 	"auth_not_verified": "Maal kon dit profiel niet controleren. Je gegevens op dit apparaat zijn er nog.",

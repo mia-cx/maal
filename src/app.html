@@ -20,12 +20,119 @@
 				}
 			}
 		</style>
+		<style id="not-opened-style">
+			/* On top of the page, so nothing moves. The stylesheets may be missing too. */
+			#not-opened {
+				position: fixed;
+				inset: 0;
+				z-index: 9999;
+				display: grid;
+				place-content: center;
+				justify-items: center;
+				gap: 1.5rem;
+				padding: 1.5rem;
+				background: #fff;
+				color: #0a0a0a;
+				font:
+					1rem/1.5 'Inter Variable',
+					system-ui,
+					sans-serif;
+				text-align: center;
+			}
+			#not-opened p {
+				max-width: 22rem;
+				margin: 0;
+			}
+			#not-opened button {
+				min-height: 2.75rem;
+				padding: 0 1.5rem;
+				border: 0;
+				border-radius: 1.375rem;
+				background: #fe7156;
+				color: #fff;
+				font: inherit;
+				font-weight: 500;
+				cursor: pointer;
+			}
+			@media (prefers-color-scheme: dark) {
+				#not-opened {
+					background: #0a0a0a;
+					color: #fafafa;
+				}
+			}
+		</style>
 		<script>
 			{
 				const dark = matchMedia('(prefers-color-scheme: dark)');
 				const follow = () => document.documentElement.classList.toggle('dark', dark.matches);
 				follow();
 				dark.addEventListener('change', follow);
+			}
+		</script>
+		<!-- While an update spreads, a script of the app can be missing for about a minute. Then this loads
+		     the page again, a few times, and says so from the second time on. It never acts on a page that has
+		     its text without scripts, nor after `maal:opened`, which the root layout sends. -->
+		<script>
+			{
+				const texts = JSON.parse(String.raw`%maal.not_opened%`);
+				const style = document.getElementById('not-opened-style');
+				const secondsBefore = [2, 5, 10, 15, 20];
+				// In a browser without storage this stops here, so it can't go on forever.
+				const reloads = Number(sessionStorage.getItem('maal:reloads'));
+				let app, notice, timer;
+				let opened = false;
+
+				const say = () => {
+					if (notice) return;
+					// The same order as in hooks.client.ts.
+					const language = [
+						new URLSearchParams(location.search).get('language'),
+						localStorage.getItem('maal:language'),
+						...navigator.languages,
+						'en'
+					]
+						.map((tag) => tag?.split('-')[0].replace(/^n[bn]$/, 'no'))
+						.find((tag) => Object.hasOwn(texts, tag));
+					const text = document.createElement('p');
+					const again = document.createElement('button');
+					[text.textContent, again.textContent] = texts[language];
+					text.setAttribute('role', 'alert');
+					again.onclick = () => location.reload();
+					notice = document.createElement('div');
+					notice.id = 'not-opened';
+					notice.lang = language;
+					notice.append(style, text, again);
+					// Beside the body: without the root layout, SvelteKit replaces the head and the body.
+					document.documentElement.append(notice);
+					app.inert = true;
+				};
+
+				const missing = new Promise((resolve) => {
+					const check = ({ target }) => target.rel === 'modulepreload' && resolve();
+					addEventListener('error', check, true);
+				});
+				addEventListener('DOMContentLoaded', async () => {
+					app = document.body.firstElementChild;
+					if (app.childElementCount > 1) return;
+					// Already there, so it doesn't blink with every reload.
+					if (reloads > 1) say();
+					await missing;
+					if (opened) return;
+					if (reloads > 0) say();
+					if (reloads >= secondsBefore.length) return;
+					timer = setTimeout(() => {
+						sessionStorage.setItem('maal:reloads', reloads + 1);
+						location.reload();
+					}, secondsBefore[reloads] * 1000);
+				});
+				addEventListener('maal:opened', () => {
+					opened = true;
+					clearTimeout(timer);
+					sessionStorage.removeItem('maal:reloads');
+					if (!notice) return;
+					notice.remove();
+					app.inert = false;
+				});
 			}
 		</script>
 		%sveltekit.head%

@@ -583,6 +583,7 @@
 	"app_request_failed": "That didn’t work. Try again.",
 	"app_device_full": "This device has no storage left, so nothing was saved.",
 	"app_unreachable": "Maal can’t be reached. Check your connection and try again.",
+	"app_not_opened": "Maal can’t open right now. It may be updating. Try again in a minute.",
 	"app_settings_not_opened": "Settings could not be opened. Try reloading Maal.",
 	"auth_sign_in_again": "This profile needs to sign in again. Your local data is still available.",
 	"auth_not_verified": "Maal could not verify this profile. Your local data is still available.",

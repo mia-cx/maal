@@ -11,9 +11,11 @@ import {
 import {
 	deLocalizeUrl,
 	getTextDirection,
+	locales,
 	overwriteServerAsyncLocalStorage,
 	type Locale
 } from '$lib/paraglide/runtime';
+import * as m from '$lib/paraglide/messages.js';
 import { paraglideMiddleware } from '$lib/paraglide/server';
 import { canonicalOrigin, isPublicRoute } from '$lib/public-site';
 import { reportError } from '$lib/server/observability/report-error.js';
@@ -24,6 +26,19 @@ import { reportError } from '$lib/server/observability/report-error.js';
  */
 const languages = new AsyncLocalStorage<{ locale?: Locale; origin?: string }>();
 overwriteServerAsyncLocalStorage(languages);
+
+/**
+ * What `app.html` says when the app can't open, and its button. In every language, because the
+ * planner's page is made during the build, for everyone.
+ */
+const notOpened = JSON.stringify(
+	Object.fromEntries(
+		locales.map((locale) => [
+			locale,
+			[m.app_not_opened({}, { locale }), m.menu_try_again({}, { locale })]
+		])
+	)
+);
 
 export const handleError: HandleServerError = ({ kind, error, event }) => {
 	// Thrown on purpose by our own code, which already chose what to say.
@@ -78,7 +93,8 @@ export const handle: Handle = async ({ event, resolve }) => {
 				transformPageChunk: ({ html }) => {
 					const localized = html
 						.replace('%paraglide.lang%', locale)
-						.replace('%paraglide.dir%', getTextDirection(locale));
+						.replace('%paraglide.dir%', getTextDirection(locale))
+						.replace('%maal.not_opened%', () => notOpened);
 					return indexable
 						? localized
 						: localized.replace('</head>', '<meta name="robots" content="noindex" /></head>');

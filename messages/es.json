@@ -583,6 +583,7 @@
 	"app_request_failed": "No ha funcionado. Inténtalo de nuevo.",
 	"app_device_full": "Este dispositivo no tiene espacio, así que no se guardó nada.",
 	"app_unreachable": "No se puede conectar con Maal. Revisa tu conexión e inténtalo de nuevo.",
+	"app_not_opened": "Maal no se puede abrir ahora. Puede que se esté actualizando. Inténtalo de nuevo en un minuto.",
 	"app_settings_not_opened": "No se pudieron abrir los ajustes. Recarga Maal.",
 	"auth_sign_in_again": "Tienes que iniciar sesión de nuevo en este perfil. Tus datos siguen en este dispositivo.",
 	"auth_not_verified": "Maal no pudo comprobar este perfil. Tus datos siguen en este dispositivo.",
