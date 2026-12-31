@@ -54,11 +54,12 @@ export const handleError: HandleServerError = ({ kind, error, event }) => {
 };
 
 /**
- * For the pages where a person gives an agent access: no other site may show them in a frame and
- * trick someone into a click, and no copy stays behind. `same-origin` keeps the address private, and
- * unlike `no-referrer` it still sends the `Origin` that SvelteKit checks on the form.
+ * For the pages where a person gives an agent access or uses an invite link: no other site may show
+ * them in a frame and trick someone into a click, and no copy stays behind. `same-origin` keeps the
+ * address private, and unlike `no-referrer` it still sends the `Origin` that SvelteKit checks on the
+ * form.
  */
-const connectPageHeaders = {
+const privatePageHeaders = {
 	'cache-control': 'no-store',
 	'content-security-policy': "frame-ancestors 'none'",
 	'x-frame-options': 'DENY',
@@ -112,8 +113,8 @@ export const handle: Handle = async ({ event, resolve }) => {
 
 	const headers = new Headers(response.headers);
 	headers.set('X-Robots-Tag', 'noindex');
-	if (event.route.id?.startsWith('/authorize')) {
-		for (const [name, value] of Object.entries(connectPageHeaders)) headers.set(name, value);
+	if (/^\/(?:authorize|invite)(?:\/|$)/.test(event.route.id ?? '')) {
+		for (const [name, value] of Object.entries(privatePageHeaders)) headers.set(name, value);
 	}
 	return new Response(response.body, {
 		status: response.status,

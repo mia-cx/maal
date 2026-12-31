@@ -25,7 +25,7 @@ const installAssets = [...new Set([...immutableAssets, ...shellFiles])];
  */
 const critical = import.meta.env.VITE_MAAL_CRITICAL_UPDATE === 'true';
 const excludedPath =
-	/^\/(?:api\/(?:auth|auth-slots|billing|households\/[^/]+\/invites|sync|recipes\/import|mcp)|mcp|authorize)(?:\/|$)/;
+	/^\/(?:api\/(?:auth|auth-slots|billing|households\/[^/]+\/invites|sync|recipes\/import|mcp)|mcp|authorize|invite)(?:\/|$)/;
 
 const absoluteRequest = (path: string): Request =>
 	new Request(new URL(path, worker.location.origin), { credentials: 'same-origin' });

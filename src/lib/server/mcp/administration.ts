@@ -1,4 +1,7 @@
-import type { HouseholdMemberIdentity } from '$lib/domain/household/administration.js';
+import {
+	nameWithoutAddress,
+	type HouseholdMemberIdentity
+} from '$lib/domain/household/administration.js';
 import type {
 	HouseholdInviteSummary,
 	HouseholdRole,
@@ -29,7 +32,7 @@ export interface McpHouseholdMember {
  * and some people sign up with their address as their name. An agent gets neither.
  */
 const nameForAgent = ({ workosUserId, displayName }: HouseholdMemberIdentity): string | null =>
-	displayName === workosUserId || /\S@\S/.test(displayName) ? null : displayName;
+	displayName === workosUserId ? null : nameWithoutAddress(displayName);
 
 export interface McpHouseholdAdministrationPort {
 	listMembers(householdId: string): Promise<readonly McpHouseholdMember[]>;

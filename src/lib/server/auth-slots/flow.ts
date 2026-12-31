@@ -19,6 +19,8 @@ export interface AuthFlow {
 	readonly returnTo: string;
 	readonly nonce: string;
 	readonly pinResetNonce?: AuthSlotId;
+	/** The place this person takes when they came from an invite link. */
+	readonly referralId?: string;
 	readonly issuedAt: string;
 	readonly expiresAt: string;
 }
@@ -151,6 +153,7 @@ function validAuthFlow(flow: Partial<AuthFlow>, now: Date): flow is AuthFlow {
 		!isAuthSlotId(flow.nonce) ||
 		(flow.pinResetNonce !== undefined &&
 			(typeof flow.pinResetNonce !== 'string' || !isAuthSlotId(flow.pinResetNonce))) ||
+		(flow.referralId !== undefined && typeof flow.referralId !== 'string') ||
 		typeof flow.issuedAt !== 'string' ||
 		typeof flow.expiresAt !== 'string'
 	) {

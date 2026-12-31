@@ -518,11 +518,10 @@ test('opens create-or-join onboarding from New household while a household exist
 	await expect(page.getByRole('button', { name: 'Join household' })).toBeVisible();
 });
 
-test('opens a shared invite link as join with the code filled in', async ({ page }) => {
+test('opens an invite as join with the code filled in', async ({ page }) => {
 	await seedProfilesAndHousehold(page);
-	await page.goto('/invite/7kq2-mz4h-xp9a');
+	await page.goto('/household?join=7KQ2MZ4HXP9A');
 
-	await expect(page).toHaveURL('/household?join=7KQ2MZ4HXP9A');
 	await expect(page.getByLabel('Invite code')).toHaveValue('7KQ2MZ4HXP9A');
 });
 
@@ -578,7 +577,7 @@ for (const authentication of ['signedOut', 'revokedSlot', 'profileReauth', 'slot
 		await page.getByLabel('Name', { exact: true }).fill('Local kitchen');
 		await page.getByRole('button', { name: 'Save household' }).click();
 		await expect(page.getByText('Household settings saved.')).toBeVisible();
-		await page.goto('/invite/7kq2-mz4h-xp9a');
+		await page.goto('/household?join=7KQ2MZ4HXP9A');
 		await expect(
 			page.getByRole('heading', { name: 'Sign in to join this household' })
 		).toBeVisible();

@@ -120,6 +120,9 @@ const seedSettings = async (paid: boolean) => {
 
 const seed = async (page: Page, paid = false) => {
 	await holdSlotReads(page);
+	await page.route('**/api/auth-slots/*/referrals', (route) =>
+		route.fulfill({ json: { code: 'ABCDEFGH2345', joined: ['Bram de Vries'], waiting: 1 } })
+	);
 	await page.goto('/');
 	await page.evaluate(resetDatabase);
 	await page.goto('/plan');
@@ -189,7 +192,9 @@ test('opens local account and MCP settings in the shared shell without charging 
 }) => {
 	const apiRequests: string[] = [];
 	page.on('request', (request) => {
-		if (new URL(request.url()).pathname.startsWith('/api/') && !isSlotRead(request)) {
+		const { pathname } = new URL(request.url());
+		// Everyone with an account has an invite link, also without a plan.
+		if (pathname.startsWith('/api/') && !pathname.endsWith('/referrals') && !isSlotRead(request)) {
 			apiRequests.push(request.url());
 		}
 	});

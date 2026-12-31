@@ -54,6 +54,8 @@ const expectedTableNames = [
 	'recipe_nutrition_facts',
 	'recipe_versions',
 	'recipes',
+	'referral_links',
+	'referrals',
 	'stripe_events',
 	'sync_changes',
 	'sync_devices',

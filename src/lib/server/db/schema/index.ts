@@ -4,4 +4,5 @@ export * from './meals.js';
 export * from './pictures.js';
 export * from './platform.js';
 export * from './recipes.js';
+export * from './referrals.js';
 export * from './taxonomy.js';
