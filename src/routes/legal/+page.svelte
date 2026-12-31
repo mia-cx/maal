@@ -8,7 +8,10 @@
 
 <svelte:head>
 	<title>Legal · Maal</title>
-	<meta name="description" content="Maal legal policies and archived policy versions." />
+	<meta
+		name="description"
+		content="Read Maal’s terms, privacy policy and cookie policy, including earlier versions."
+	/>
 </svelte:head>
 
 <LegalPage title="Legal">

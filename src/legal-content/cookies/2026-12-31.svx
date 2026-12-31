@@ -1,0 +1,24 @@
+<script module lang="ts">
+	export const meta = {
+		title: 'Cookie Policy',
+		description: 'How Maal, WorkOS and Stripe use cookies and what happens if you block them.',
+		effectiveDate: '2026-12-31',
+		summary: 'Why we use cookies and how to control them in your browser.'
+	};
+</script>
+
+## What cookies do
+
+We use essential cookies and other browser storage to keep you signed in and remember your household. Cookies protect your session and bring you back to Maal after sign-in.
+
+WorkOS may set or use cookies to sign you in. Stripe may use cookies or similar tools for checkout, billing, fraud prevention and payment security.
+
+## Analytics and marketing
+
+We don’t use nonessential analytics or marketing cookies. If that changes, we’ll update this policy and let you choose whether to accept them where required.
+
+## Blocking cookies
+
+You can manage cookies in your browser settings. Some features need essential cookies. Blocking them may stop you from signing in, switching households, paying for a plan or using other core features.
+
+For questions about cookies or privacy, email [support@maal.is](mailto:support@maal.is).

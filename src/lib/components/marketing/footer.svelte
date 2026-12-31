@@ -35,14 +35,6 @@
 						</Anchor>
 					</li>
 				</ul>
-
-				<ul class="flex gap-4">
-					<li class="hidden lg:block">
-						<Anchor class="text-muted-foreground" href="mailto:maal@mia.cx">
-							<span class="text-base">maal@mia.cx</span>
-						</Anchor>
-					</li>
-				</ul>
 			</div>
 		</section>
 
@@ -62,7 +54,7 @@
 			<h2 class="font-semibold">Support</h2>
 			<p class="mt-2 text-muted-foreground">
 				Maal<br />
-				<Anchor href="mailto:maal@mia.cx">maal@mia.cx</Anchor><br />
+				<Anchor href="mailto:support@maal.is">support@maal.is</Anchor><br />
 			</p>
 		</section>
 
