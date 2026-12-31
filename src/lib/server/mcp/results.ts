@@ -40,7 +40,8 @@ export const toolResult = (result: unknown, isError = false): CallToolResult => 
 	const value = withPictureFlags(result);
 	const structuredContent = isRecord(value) ? value : { value };
 	return {
-		content: [{ type: 'text', text: JSON.stringify(structuredContent, null, 2) }],
+		// Without indentation, which an assistant would have to remember too.
+		content: [{ type: 'text', text: JSON.stringify(structuredContent) }],
 		structuredContent,
 		...(isError ? { isError: true } : {})
 	};

@@ -1561,6 +1561,34 @@ exports[`public MCP contract > snapshots every advertised Effect-derived JSON Sc
   },
   {
     "annotations": {
+      "readOnlyHint": true,
+    },
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "householdId": {
+          "type": "string",
+        },
+        "limit": {
+          "type": "number",
+        },
+        "query": {
+          "description": "a string at most 100 character(s) long",
+          "maxLength": 100,
+          "title": "maxLength(100)",
+          "type": "string",
+        },
+      },
+      "required": [
+        "query",
+      ],
+      "type": "object",
+    },
+    "name": "search_foods",
+  },
+  {
+    "annotations": {
       "readOnlyHint": false,
     },
     "inputSchema": {

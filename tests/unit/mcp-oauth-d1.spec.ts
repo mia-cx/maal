@@ -19,6 +19,7 @@ import {
 	MCP_TEST_PERMISSIONS,
 	MCP_TEST_USER,
 	createMcpTestDatabase,
+	mcpTestIdentity,
 	seedMcpHousehold
 } from './mcp-test-helpers.js';
 
@@ -95,7 +96,18 @@ const maal = async (request: Request): Promise<Response> => {
 	if (request.method !== 'POST') return new Response(null, { status: 405 });
 	const headers = new Headers(request.headers);
 	headers.set('host', new URL(request.url).host);
-	return handleMcpPost({ request: new Request(request, { headers }), environment: environment() });
+	return handleMcpPost({
+		request: new Request(request, { headers }),
+		environment: environment(),
+		identity: mcpTestIdentity(() =>
+			[MCP_TEST_HOUSEHOLD, SECOND_HOUSEHOLD].map((householdId) => ({
+				householdId,
+				userId: MCP_TEST_USER,
+				displayName: 'Alice',
+				roleSlug: 'admin'
+			}))
+		)
+	});
 };
 
 type Outcome =

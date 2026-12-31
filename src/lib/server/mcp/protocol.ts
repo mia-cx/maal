@@ -2,6 +2,7 @@ import { Server } from '@modelcontextprotocol/server';
 import { createMcpHandler } from 'agents/mcp/server';
 
 import { D1RemoteDomainPort, type RemoteDomainPort } from '$lib/server/domain/remote-port.js';
+import type { HouseholdIdentityAdapter } from '$lib/server/household-administration/identity.js';
 import { fetchRecipeCandidate } from '$lib/server/recipe-import/parser.js';
 import type { RemoteComputeLimiter } from '$lib/server/recipe-import/remote-compute.js';
 
@@ -97,6 +98,7 @@ export const handleMcpPost = async (input: {
 	domain?: RemoteDomainPort;
 	limiter?: RemoteComputeLimiter;
 	administration?: McpHouseholdAdministrationPort;
+	identity?: HouseholdIdentityAdapter;
 	fetchCandidate?: typeof fetchRecipeCandidate;
 	onServerCreated?: (server: Server, era: 'modern' | 'legacy') => void;
 }): Promise<Response> => {
@@ -123,7 +125,8 @@ export const handleMcpPost = async (input: {
 		domain: input.domain ?? new D1RemoteDomainPort(input.environment.DB, principal.keyId),
 		limiter,
 		administration:
-			input.administration ?? createMcpHouseholdAdministrationPort(principal, input.environment),
+			input.administration ??
+			createMcpHouseholdAdministrationPort(principal, input.environment, input.identity),
 		...(input.fetchCandidate ? { fetchCandidate: input.fetchCandidate } : {}),
 		...(input.onServerCreated ? { onServerCreated: input.onServerCreated } : {})
 	});

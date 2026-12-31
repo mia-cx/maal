@@ -52,6 +52,8 @@ import { D1UserSyncRepository } from '$lib/server/sync/d1-repository.js';
 import { JSON_IDS, queryAll } from '$lib/server/sync/d1-snapshot.js';
 import { loadMealResolution, readRecipeVersions } from '$lib/server/sync/recipe-versions.js';
 
+import { searchFoods, type FoodSearch, type FoundFood } from './food-search.js';
+
 export interface RemoteHouseholdSummary {
 	readonly id: string;
 	readonly name: string;
@@ -119,6 +121,8 @@ export interface RemoteDomainPort {
 		ownerUserId: string,
 		householdIds: readonly string[]
 	): Promise<RemoteFoodProfile>;
+	/** Every food with a name like the query that this person may pick, the best fit first. */
+	searchFoods(search: FoodSearch): Promise<readonly FoundFood[]>;
 	/** Its answer keeps names to `householdIds` too. */
 	writeUserFoodPreference(input: {
 		householdIds: readonly string[];
@@ -530,6 +534,10 @@ export class D1RemoteDomainPort implements RemoteDomainPort {
 			),
 			userUnitDisplayPreferences: live('userUnitDisplayPreference', UserUnitDisplayPreferenceSchema)
 		};
+	}
+
+	searchFoods(search: FoodSearch): Promise<readonly FoundFood[]> {
+		return searchFoods(this.database, search);
 	}
 
 	async writeUserFoodPreference(input: {

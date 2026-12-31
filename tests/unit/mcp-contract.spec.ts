@@ -27,6 +27,7 @@ const expectedTools = [
 	'create_meal_check_in',
 	'list_meal_check_ins',
 	'get_food_profile',
+	'search_foods',
 	'set_food_preference',
 	'create_household_invite',
 	'revoke_household_invite',

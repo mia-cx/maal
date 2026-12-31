@@ -34,7 +34,7 @@
 	"connect_use_another_account": "Use another account",
 	"connect_access": "Access",
 	"connect_read_only": "Read only",
-	"connect_read_only_description": "See your households, recipes, meal plans, everyone's check-ins with their notes, and your food preferences",
+	"connect_read_only_description": "See your households and their members, your recipes and meal plans, everyone's check-ins with their notes, and your food preferences",
 	"connect_full_access_description": "Also add, change, and delete recipes and meals, add check-ins, change your food preferences, and invite, remove, or change the role of household members",
 	"connect_already_answered": "You already answered this request",
 	"connect_already_answered_help": "If your agent isn't connected, go back to it and connect again.",
