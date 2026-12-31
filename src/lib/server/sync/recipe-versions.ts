@@ -149,6 +149,13 @@ export const loadMealResolution = async (
 	});
 };
 
+/** True when no meal and no check-in references the recipe with this ID (spec §5.2). */
+export const recipeUnusedSql = (
+	recipeId: string
+): string => `NOT EXISTS (SELECT 1 FROM meals WHERE followed_recipe_id = ${recipeId} OR source_recipe_id = ${recipeId})
+	AND NOT EXISTS (SELECT 1 FROM recipe_versions cooked
+	 JOIN meal_check_ins c ON c.recipe_version_id = cooked.id WHERE cooked.recipe_id = ${recipeId})`;
+
 /** The newest sequence of any version of the recipe bound to `?` in its owner's user audience. */
 export const VERSION_HEAD_SQL = `(SELECT COALESCE(MAX(v.last_sequence), 0) FROM sync_entity_versions v
 	JOIN recipe_versions r ON r.id = v.entity_id

@@ -169,7 +169,9 @@ units, whatever their role there. Without a plan or grant, nothing syncs.
 - **Remove from this device:** confirm, offer export, revoke the slot, remove private recipes/preferences and
   all pending mutations owned by that profile. Shared household aggregates remain if another local member can
   access them. The versions of a removed recipe that a remaining household's live recipe-following meal
-  follows stay (§5.2), so the meal keeps showing them, offline and in free use too.
+  follows stay (§5.2), so the meal keeps showing them, offline and in free use too. Names, email addresses and
+  picture links of people stay only when a remaining profile shares a household with them, or a meal or
+  check-in there names them.
 - **Member leaves or is revoked:** the household's recipe-following meals of the leaver's recipes become
   meal copies of the version each shows, so a household only ever follows its current members' recipes.
   The Worker writes the copies in the same D1 batch that ends the membership, guarded so that a household
@@ -230,8 +232,8 @@ units, whatever their role there. Without a plan or grant, nothing syncs.
   members have not pulled name the person. Every device of that household then bootstraps. A household left
   without members goes to the household purge. Their catalog rows in review go too, unless another person's
   record or a remaining household uses them. Rows that stay lose their submitter. Afterwards only
-  `billing_trial_claims`, `billing_audit_events`, and `household_deletion_requests` with a canceled
-  subscription still hold the user ID, as the privacy policy says.
+  `billing_audit_events` that say who paid, and `household_deletion_requests` with a canceled subscription,
+  still hold the user ID, until 7 years after the year they were made (§7.3).
   A cancelled plan that other members still use runs until its paid period ends. Until then its Stripe
   customer stays, without the name, email, address, phone, payment methods or user ID. The nightly maintenance
   deletes it once Stripe ended the plan. No checkout uses that customer again.
@@ -359,13 +361,16 @@ insert-only in its owner's user audience, so versions never conflict.
   without its version. A recipe change from an MCP tool, which sends no version, is versioned by the
   Worker the same way (§7.4).
 
-**Versions are kept.** V1 never collects versions. The one deletion is a purge's: the transaction that purges
-a recipe also deletes its versions, but only while no meal and no check-in references the recipe: no meal
+**Versions are kept while their recipe exists.** The transaction that purges a recipe also deletes its
+versions, but only while no meal and no check-in references the recipe: no meal
 follows it or names it as provenance, and no check-in pins one of its versions. In D1 that check runs inside
-the purge's own batch, so a meal or check-in that commits first keeps the versions. A device runs the same
+the purge's own batch, so a meal or check-in that commits first keeps the versions. The nightly maintenance
+deletes the versions of a purged recipe once the last meal and check-in that need them are gone, and those a
+device uploaded after the purge. A version from the past day waits, because an edit that brings the recipe
+back can follow it (§8.5). A device runs the same
 check in its purge transaction over the versions it holds, but keeps a version that has not uploaded yet,
 such as the purge's own deletion marker, and uploads it: meals on other devices can keep the recipe's
-versions in D1, and only the Worker's purge decides which it deletes. Nothing syncs a version's deletion.
+versions in D1, and only the Worker decides which it deletes. Nothing syncs a version's deletion.
 
 ### 5.3 Meal
 
@@ -651,6 +656,19 @@ It remains because WorkOS membership mutations and D1 invite-use compensation mu
   one row when it is submitted, one when it is settled, and one when a payment that was on its way went back.
   A double payment is one row when it is found, one when its plan ended, and one with what went back. Every
   subscription that was a household's plan has one row too.
+
+The nightly maintenance ends what these tables keep (`src/lib/server/maintenance/billing-records.ts`). Dutch
+tax law asks for 7 years after the year a record was made.
+
+- `billing_trial_claims`: once the account is deleted, the claim's own ID takes the place of the user ID. The
+  household's claim stays as long as the household. A claim goes when neither exists any more.
+- `billing_audit_events`: withdrawals, billing transfers, and double payments keep the user ID for the 7
+  years. All other rows lose it when the account is deleted. After the 7 years a row is deleted, except the
+  withdrawals and transfers that still count for the refund limit: those stay while the household or someone
+  who paid there exists, without the ID of anyone whose account is gone.
+- `household_deletion_requests`: the user ID, amount, and Stripe IDs are cleared after the 7 years, or the
+  user ID with the account when no plan was canceled. The household ID and the state stay (§5.5).
+- `stripe_events`: names nobody. A row is deleted after the 7 years.
 
 The billing owner changes the plan on the plan page, and the Worker stores Stripe's answer in D1 at once:
 
@@ -962,6 +980,12 @@ others have gone. It never reconstructs edit history Maal did not store.
 Ordinary changes remain 90 days; tombstones remain one year. A cursor below the retained floor receives
 `bootstrap_required`. A server-acknowledged local ID absent from the authoritative snapshot is deleted, not
 reintroduced; a never-acknowledged local record remains eligible for backfill.
+
+The nightly cleanup works in batches until nothing is left, for at most 5 minutes, and goes on the next night.
+It first deletes every change from before its record's deletion, and every change with a recipe version that is
+gone (§5.2). The deletion itself stays, so a device that was offline still learns about it, and the floor
+doesn't move. A purged recipe or meal leaves only its marker in that deletion, and a deleted check-in loses its
+answers. A device that was offline can still send a purged recipe to the bin. That keeps it purged.
 
 ### 8.4 Old-client support
 

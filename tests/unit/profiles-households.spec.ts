@@ -261,6 +261,61 @@ describe('device-local profile lifecycle', () => {
 		await expect(database.outbox.toArray()).resolves.toEqual([bobRow]);
 	});
 
+	test('takes along the details of people that no other profile shares a household with', async () => {
+		const database = await openDatabase();
+		const alice = profile({ workosUserId: 'user_alice' });
+		const bob = profile({ workosUserId: 'user_bob' });
+		await database.profiles.bulkAdd([alice, bob]);
+		await database.households.bulkAdd([household(), household({ householdId: 'org_private' })]);
+		await database.memberships.bulkAdd([
+			membership({ workosUserId: 'user_alice' }),
+			membership({ workosUserId: 'user_bob' }),
+			membership({ workosUserId: 'user_housemate' }),
+			membership({ workosUserId: 'user_alice', householdId: 'org_private' }),
+			membership({ workosUserId: 'user_friend', householdId: 'org_private' })
+		]);
+		const record = {
+			schemaVersion: 1,
+			revision: 1,
+			createdAt: timestamp,
+			updatedAt: timestamp,
+			deletedAt: null,
+			conflictClocks: {}
+		} as const;
+		// Someone who has left cooked here, and someone else who has left checked in.
+		const mealId = uuidv7();
+		await database.meals.add({
+			...record,
+			id: mealId,
+			householdId: 'org_household',
+			plannedCookUserId: 'user_former_cook'
+		});
+		await database.mealCheckIns.add({
+			...record,
+			id: uuidv7(),
+			mealId,
+			reporterUserId: 'user_former_member'
+		});
+		await database.userAttributions.bulkAdd(
+			['alice', 'bob', 'housemate', 'friend', 'former_cook', 'former_member', 'stranger'].map(
+				(name) => ({
+					workosUserId: `user_${name}`,
+					displayName: name,
+					email: `${name}@example.test`,
+					profilePictureUrl: `https://pictures.example.test/${name}`
+				})
+			)
+		);
+
+		await removeProfileFromDevice(database, alice.profileId);
+		expect(
+			(await database.userAttributions.toArray()).map(({ displayName }) => displayName)
+		).toEqual(['bob', 'former_cook', 'former_member', 'housemate']);
+
+		await removeProfileFromDevice(database, bob.profileId);
+		await expect(database.userAttributions.count()).resolves.toBe(0);
+	});
+
 	test('caps retained authenticated profiles at eight while keeping signed-out profiles usable', async () => {
 		const database = await openDatabase();
 		for (let index = 0; index < 8; index += 1) {

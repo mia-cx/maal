@@ -195,20 +195,15 @@ describe('scheduled D1 sync retention', () => {
 		await insertExpiringMetadata('household', 'org_family', householdSequence, 'household');
 
 		const serverNow = await readD1ServerNow(database);
-		const results = await runScheduledSyncRetention(database, 10);
+		const result = await runScheduledSyncRetention(database, 10);
 
 		expect(serverNow).toMatch(/^\d{4}-\d{2}-\d{2}T.*Z$/);
-		expect(
-			results.map(({ audienceKind, changesDeleted, receiptsDeleted, tombstonesDeleted }) => [
-				audienceKind,
-				changesDeleted,
-				receiptsDeleted,
-				tombstonesDeleted
-			])
-		).toEqual([
-			['user', 1, 1, 1],
-			['household', 1, 1, 1]
-		]);
+		expect(result).toMatchObject({
+			changesDeleted: 2,
+			receiptsDeleted: 2,
+			tombstonesDeleted: 2,
+			complete: true
+		});
 		await expect(
 			database.prepare('SELECT COUNT(*) AS count FROM sync_changes').first<{ count: number }>()
 		).resolves.toEqual({ count: 0 });
@@ -334,12 +329,41 @@ describe('scheduled D1 sync retention', () => {
 		}
 		await insertScope('user', 'user_alice', sequence);
 
-		const [userResult] = await runScheduledSyncRetention(database);
-
-		expect(userResult).toMatchObject({
+		expect(await runScheduledSyncRetention(database)).toMatchObject({
 			changesDeleted: 101,
 			receiptsDeleted: 101,
 			tombstonesDeleted: 101
 		});
+	});
+
+	test('goes on in one night until nothing is left that is too old', async () => {
+		const audiences = [
+			['user', 'user_alice'],
+			['user', 'user_bob'],
+			['household', 'org_family']
+		] as const;
+		const latest = new Map<string, number>();
+		for (let index = 0; index < 8; index += 1) {
+			for (const [audienceKind, audienceId] of audiences) {
+				const suffix = `${audienceId}_${index}`;
+				const sequence = await insertChange({ audienceKind, audienceId, mutationId: suffix });
+				await insertExpiringMetadata(audienceKind, audienceId, sequence, suffix);
+				latest.set(audienceId, sequence);
+			}
+		}
+		for (const [audienceKind, audienceId] of audiences) {
+			await insertScope(audienceKind, audienceId, latest.get(audienceId)!);
+		}
+
+		await runScheduledSyncRetention(database, 3);
+
+		for (const table of ['sync_changes', 'sync_mutation_receipts', 'sync_tombstones']) {
+			expect((await database.prepare(`SELECT * FROM ${table}`).all()).results).toEqual([]);
+		}
+		// Every device that missed one of them loads everything again.
+		const { results } = await database
+			.prepare('SELECT audience_id, earliest_retained_sequence AS floor FROM sync_scope_state')
+			.all<{ audience_id: string; floor: number }>();
+		expect(new Map(results.map(({ audience_id, floor }) => [audience_id, floor]))).toEqual(latest);
 	});
 });

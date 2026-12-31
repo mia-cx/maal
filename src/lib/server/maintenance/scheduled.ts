@@ -22,6 +22,7 @@ import { deleteUnusedPictures } from '$lib/server/pictures/store.js';
 import { createReferralIdentity, type ReferralIdentity } from '$lib/server/referrals/identity.js';
 import { settleEndedReferrals } from '$lib/server/referrals/invitations.js';
 
+import { cleanBillingRecords } from './billing-records.js';
 import { runScheduledSyncRetention } from './sync-retention.js';
 
 type MaintenanceEnvironment = Env & {
@@ -30,10 +31,13 @@ type MaintenanceEnvironment = Env & {
 };
 
 export interface ScheduledMaintenanceResult {
+	readonly syncDeletedContentRemoved: number;
 	readonly syncChangesDeleted: number;
 	readonly syncReceiptsDeleted: number;
 	readonly syncTombstonesDeleted: number;
 	readonly syncScopesAdvanced: number;
+	/** False when sync cleanup ran out of time, and goes on the next night. */
+	readonly syncRetentionComplete: boolean;
 	readonly referralsSettled: number;
 	readonly referralsFailed: number;
 	readonly accountsPurged: number;
@@ -53,6 +57,7 @@ export interface ScheduledMaintenanceResult {
 	readonly doublePaymentsPending: number;
 	readonly payerCleanupsCompleted: number;
 	readonly payerCleanupsPending: number;
+	readonly billingRecordsCleaned: number;
 	readonly picturesDeleted: number;
 }
 
@@ -95,22 +100,7 @@ export const runScheduledMaintenance = async (
 	productId: string
 ): Promise<ScheduledMaintenanceResult> => {
 	const retention = await runScheduledSyncRetention(database);
-	const syncResult = retention.reduce(
-		(result, batch) => ({
-			syncChangesDeleted: result.syncChangesDeleted + batch.changesDeleted,
-			syncReceiptsDeleted: result.syncReceiptsDeleted + batch.receiptsDeleted,
-			syncTombstonesDeleted: result.syncTombstonesDeleted + batch.tombstonesDeleted,
-			syncScopesAdvanced: result.syncScopesAdvanced + batch.scopesAdvanced
-		}),
-		{
-			syncChangesDeleted: 0,
-			syncReceiptsDeleted: 0,
-			syncTombstonesDeleted: 0,
-			syncScopesAdvanced: 0
-		}
-	);
-	const serverNow = retention[0]?.serverNow;
-	if (!serverNow) throw new TypeError('Scheduled retention did not return D1 server time.');
+	const { serverNow } = retention;
 	await purgeEndedMcpSignIns(database, serverNow);
 	// Before the accounts, or someone whose account goes tonight could still be counted as new.
 	const referralResult = await settleEndedReferrals({
@@ -159,10 +149,17 @@ export const runScheduledMaintenance = async (
 		stripe,
 		now: serverNow
 	});
+	// Behind the account and household purges, because it goes by which people and households are left.
+	const billingRecordsCleaned = await cleanBillingRecords(database, serverNow);
 	// Last, because the account and household purges decide which pictures nothing uses any more.
 	const picturesDeleted = await deleteUnusedPictures({ database, bucket }, serverNow);
 	return {
-		...syncResult,
+		syncDeletedContentRemoved: retention.deletedContentRemoved,
+		syncChangesDeleted: retention.changesDeleted,
+		syncReceiptsDeleted: retention.receiptsDeleted,
+		syncTombstonesDeleted: retention.tombstonesDeleted,
+		syncScopesAdvanced: retention.scopesAdvanced,
+		syncRetentionComplete: retention.complete,
 		referralsSettled: referralResult.settled,
 		referralsFailed: referralResult.failed,
 		accountsPurged: accountResult.purged,
@@ -182,6 +179,7 @@ export const runScheduledMaintenance = async (
 		doublePaymentsPending: doublePaymentResult.pending,
 		payerCleanupsCompleted: payerCleanupResult.completed,
 		payerCleanupsPending: payerCleanupResult.pending,
+		billingRecordsCleaned,
 		picturesDeleted
 	};
 };

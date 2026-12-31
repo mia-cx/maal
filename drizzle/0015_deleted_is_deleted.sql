@@ -1,0 +1,2 @@
+CREATE INDEX `meal_check_ins_version_idx` ON `meal_check_ins` (`recipe_version_id`) WHERE "meal_check_ins"."recipe_version_id" IS NOT NULL;--> statement-breakpoint
+CREATE INDEX `sync_changes_retention_idx` ON `sync_changes` (`audience_kind`,`tombstone_expires_at`,`received_at`);

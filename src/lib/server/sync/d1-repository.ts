@@ -95,6 +95,7 @@ import {
 	VERSION_HEAD_SQL,
 	householdsReceivingRecipe,
 	readRecipeVersions,
+	recipeUnusedSql,
 	recipeVersionFromRow,
 	recipeVersionRow,
 	sharedVersionStatements
@@ -362,6 +363,10 @@ const mergeRecipe = (
 ): StoredRecipe => {
 	const incoming = incomingInput as StoredRecipe;
 	const current = currentInput as StoredRecipe | null;
+	// A device that was offline can still move a recipe to the bin that was deleted for good since.
+	if (current !== null && !isRecipeAggregate(current) && incoming.deletedAt !== null) {
+		return { ...current, revision, updatedAt: clock.occurredAt };
+	}
 	if (current === null || !isRecipeAggregate(current) || !isRecipeAggregate(incoming)) {
 		return { ...incoming, revision, updatedAt: clock.occurredAt };
 	}
@@ -425,9 +430,7 @@ const mergeRecipe = (
 const unreferencedVersionSql = (
 	column: string
 ): string => `${column} IN (SELECT id FROM recipe_versions WHERE recipe_id = ?1 AND owner_user_id = ?2)
-	AND NOT EXISTS (SELECT 1 FROM meals WHERE followed_recipe_id = ?1 OR source_recipe_id = ?1)
-	AND NOT EXISTS (SELECT 1 FROM meal_check_ins c JOIN recipe_versions v ON v.id = c.recipe_version_id
-	 WHERE v.recipe_id = ?1)`;
+	AND ${recipeUnusedSql('?1')}`;
 
 const normalizedStatements = (
 	database: D1Database,

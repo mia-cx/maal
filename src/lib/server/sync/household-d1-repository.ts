@@ -971,6 +971,14 @@ const tombstoneStatement = (
 			deletion.expiresAt
 		);
 
+/** What a deleted check-in says: nothing. A check-in always has a verdict. */
+const EMPTY_CHECK_IN = {
+	verdict: 'neutral',
+	cookTimeMinutes: null,
+	reason: null,
+	recipeVersionId: null
+} as const satisfies Partial<MealCheckIn>;
+
 /** What is left of a deleted meal. */
 const mealPurge = (input: {
 	readonly householdId: string;
@@ -1548,6 +1556,7 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 								? { createdByUserId: (current as Household).createdByUserId }
 								: {}),
 							...(isCheckIn ? { recipeVersionId: cooked.recipeVersionId } : {}),
+							...(isCheckIn && tombstoneExpiresAt !== null ? EMPTY_CHECK_IN : {}),
 							revision,
 							updatedAt: input.mutation.occurredAt,
 							conflictClocks: {

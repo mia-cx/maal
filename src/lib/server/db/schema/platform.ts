@@ -325,6 +325,11 @@ export const syncChanges = sqliteTable(
 		uniqueIndex('sync_changes_mutation_unique').on(table.mutationId),
 		index('sync_changes_audience_seq_idx').on(table.audienceKind, table.audienceId, table.seq),
 		index('sync_changes_entity_idx').on(table.entityKind, table.entityId),
+		index('sync_changes_retention_idx').on(
+			table.audienceKind,
+			table.tombstoneExpiresAt,
+			table.receivedAt
+		),
 		enumCheck('sync_changes_audience_kind_check', table.audienceKind, syncAudienceKindValues),
 		enumCheck('sync_changes_operation_check', table.operation, syncOperationValues),
 		check('sync_changes_revision_positive', sql`${table.resultingRevision} > 0`),
