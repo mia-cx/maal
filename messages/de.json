@@ -291,6 +291,7 @@
 	"billing_withdraw_confirm": "Widerruf bestätigen",
 	"billing_withdraw_failed": "Der Widerruf wurde nicht abgeschlossen. Versuche es noch einmal.",
 	"billing_withdraw_too_late": "Die Widerrufsfrist ist vorbei.",
+	"billing_new_plan_refused": "Schreib nach zwei Rückerstattungen an {email}, um ein neues Abo zu starten.",
 	"billing_withdrawn": "Du hast den Vertrag am {date} widerrufen.",
 	"billing_refund_coming": "Du bekommst {amount} zurück.",
 	"billing_save_confirmation": "Bestätigung speichern",

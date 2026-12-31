@@ -165,6 +165,12 @@ it, and the next request to the Worker stops remote service. A new grant reaches
 profile opens there, or when the plan page (`/subscribe`) opens. A grant does not cancel or change a Stripe
 subscription.
 
+After two refunds within the period to withdraw, a person or household can't start a new plan, and the plan page
+asks them to email support. To let someone through, set `maal_refunds_forgiven` on the user who will pay, with
+today's date in UTC, such as `2026-12-31`. Refunds up to and including that day then no longer stop them, in any
+household. Later ones count again, so nothing has to be removed. A date in the future does nothing until that day.
+Ask them to open the plan page again.
+
 WorkOS staging and production have separate keys, users, organizations, redirects, webhooks, and branding;
 none are promoted automatically. See [WorkOS environments](https://workos.com/docs/authkit/environments).
 

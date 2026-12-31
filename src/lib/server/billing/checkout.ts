@@ -20,6 +20,8 @@ export const createMaalCheckout = async (input: {
 	/** What the browser says needed the plan. Only a known name reaches the return address. */
 	from?: string;
 	idempotencyKey: string;
+	/** See `BillingActor.refundsForgivenOn`. */
+	refundsForgivenOn?: string | undefined;
 	now: string;
 }): Promise<{ url: string }> => {
 	await requireMaalPrice(input.stripe, input.productId, input.priceId);
@@ -57,11 +59,20 @@ export const createMaalCheckout = async (input: {
 			throw new BillingConflictError('already_subscribed');
 		}
 	}
+	// Only now, because a plan that still runs is not a new one. A page that was opened before the last
+	// refund can still be paid: that plan runs like any other, so nobody pays for one they don't get.
+	if (await input.repository.refusesNewPlan(input)) {
+		throw new BillingConflictError('refunded_twice');
+	}
 	// The device may not know yet that a trial is possible. This runs after the Stripe check, so a
 	// paid checkout whose webhook has not landed is never sent to a second plan.
 	if (
-		(await trialAvailability(input.repository, input.workosUserId, input.householdId)) ===
-		'available'
+		(await trialAvailability(
+			input.repository,
+			input.workosUserId,
+			input.householdId,
+			input.refundsForgivenOn
+		)) === 'available'
 	) {
 		throw new BillingConflictError('trial_available');
 	}

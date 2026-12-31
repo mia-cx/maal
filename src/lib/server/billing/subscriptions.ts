@@ -135,11 +135,17 @@ export const loadBillingProjection = async (input: {
 	workosUserId: string;
 	/** The actor's WorkOS metadata grant; see `BillingActor.billingGrant`. */
 	billingGrant: PlanGrant | undefined;
+	/** See `BillingActor.refundsForgivenOn`. */
+	refundsForgivenOn?: string | undefined;
 	now: string;
 }): Promise<BillingProjectionEnvelope> => {
 	const [subscription, availability, prices] = await Promise.all([
 		input.repository.subscription(input.householdId),
-		input.repository.trialClaimAvailability(input.workosUserId, input.householdId),
+		input.repository.trialClaimAvailability(
+			input.workosUserId,
+			input.householdId,
+			input.refundsForgivenOn
+		),
 		listMaalPrices(input.stripe, input.productId)
 	]);
 	let capability = projectBillingCapability(
@@ -163,6 +169,7 @@ export const loadBillingProjection = async (input: {
 	}
 	const alreadySubscribed =
 		capability.state !== 'disabled' || householdHasOpenSubscription(subscription, deletion);
+	const newPlanRefused = !alreadySubscribed && (await input.repository.refusesNewPlan(input));
 	return {
 		schemaVersion: 1,
 		capability,
@@ -171,9 +178,10 @@ export const loadBillingProjection = async (input: {
 		trialAvailable: !alreadySubscribed && availability === 'available',
 		trialUnavailableReason: alreadySubscribed
 			? 'already_subscribed'
-			: availability === 'available'
+			: availability === 'available' || availability === 'refunded_twice'
 				? null
 				: availability,
+		...(newPlanRefused ? { newPlanRefused } : {}),
 		refreshedAt: input.now as `${string}Z`
 	};
 };
@@ -203,7 +211,8 @@ export const openStripeSubscriptions = async (
 export const trialAvailability = async (
 	repository: BillingRepository,
 	workosUserId: string,
-	householdId: string
+	householdId: string,
+	refundsForgivenOn?: string
 ): Promise<'available' | TrialUnavailableError['reason']> => {
 	const [subscription, deletion] = await Promise.all([
 		repository.subscription(householdId),
@@ -213,15 +222,21 @@ export const trialAvailability = async (
 		throw new BillingConflictError('household_deletion_pending');
 	}
 	if (householdHasOpenSubscription(subscription, deletion)) return 'already_subscribed';
-	return repository.trialClaimAvailability(workosUserId, householdId);
+	return repository.trialClaimAvailability(workosUserId, householdId, refundsForgivenOn);
 };
 
 export const assertTrialAvailable = async (
 	repository: BillingRepository,
 	workosUserId: string,
-	householdId: string
+	householdId: string,
+	refundsForgivenOn?: string
 ): Promise<void> => {
-	const availability = await trialAvailability(repository, workosUserId, householdId);
+	const availability = await trialAvailability(
+		repository,
+		workosUserId,
+		householdId,
+		refundsForgivenOn
+	);
 	if (availability !== 'available') throw new TrialUnavailableError(availability);
 };
 

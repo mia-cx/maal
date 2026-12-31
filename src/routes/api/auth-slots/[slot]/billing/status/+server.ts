@@ -25,6 +25,7 @@ export const GET: RequestHandler = async (event) => {
 				householdId,
 				workosUserId: actor.workosUserId,
 				billingGrant: actor.billingGrant,
+				refundsForgivenOn: actor.refundsForgivenOn,
 				now: new Date().toISOString()
 			})
 		);

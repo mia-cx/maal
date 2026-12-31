@@ -222,6 +222,50 @@ test('offers the trial when the Worker refuses paid checkout because one is poss
 	await expect.element(screen.getByRole('button', { name: 'Start trial' }).first()).toBeEnabled();
 });
 
+test.each([360, 1280])(
+	'at %i wide, after two refunds the prices stay, no plan starts, and it says whom to email',
+	async (width) => {
+		await page.viewport(width, 900);
+		const answers: Record<string, Answer> = { status: status(noPlan, false) };
+		stubBilling(answers);
+		const screen = await open({}, withPrices(false));
+		const start = screen.getByRole('button', { name: 'Start subscription' });
+		await expect.element(start.first()).toBeEnabled();
+		const places = () =>
+			[...screen.container.querySelectorAll('section section :is(h2, li, button)')].map((element) =>
+				Math.round(element.getBoundingClientRect().top)
+			);
+		const before = places();
+
+		// The second refund came after this page opened, so the Worker says it first.
+		answers.checkout = refused('refunded_twice');
+		answers.status = status(noPlan, false, true);
+		await start.first().click();
+
+		await expect
+			.element(screen.getByText('After two refunds, email support@maal.is to start a new plan.'))
+			.toBeVisible();
+		await expect
+			.element(screen.getByRole('link', { name: 'support@maal.is' }))
+			.toHaveAttribute('href', 'mailto:support@maal.is');
+		await expect.element(screen.getByText('€30')).toBeVisible();
+		for (const button of start.all()) await expect.element(button).toBeDisabled();
+		expect(screen.getByRole('alert').elements()).toHaveLength(0);
+		expect(places()).toEqual(before);
+	}
+);
+
+test('a running plan can still be switched and cancelled after two refunds', async () => {
+	stubBilling({ status: status(ownPlan, false, true) });
+	const screen = await open({ capability: ownPlan }, withPrices(false));
+
+	await expect
+		.element(screen.getByRole('button', { name: 'Switch', exact: true }).first())
+		.toBeEnabled();
+	await expect.element(screen.getByRole('button', { name: 'Cancel plan' })).toBeEnabled();
+	expect(screen.getByRole('link', { name: 'support@maal.is' }).elements()).toHaveLength(0);
+});
+
 test('sends a billing owner to the portal when Stripe still holds their subscription', async () => {
 	const asked = stubBilling({ checkout: refused('already_subscribed') });
 	const screen = await open({ capability: lapsedPlan('user_bob') }, withPrices(false));

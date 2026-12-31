@@ -35,6 +35,8 @@ To withdraw, choose “Withdraw from contract” on the plan page in Maal, or te
 
 The plan ends right away. We pay back everything you paid since the payment that started the 20 days, without delay and within 14 days at the latest. We use the payment method you paid with, and it costs you nothing.
 
+After you or your household got your money back twice, also by deleting a household, a new plan or trial only starts once you email [support@maal.is](mailto:support@maal.is), but you can always withdraw in time from a plan you have.
+
 ## User content
 
 You are responsible for recipes, notes, meal plans, invite links, MCP keys, and other content you add to Maal. Do not upload content that you do not have the right to use or share.

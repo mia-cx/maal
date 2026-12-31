@@ -291,6 +291,7 @@
 	"billing_withdraw_confirm": "Bekræft fortrydelse",
 	"billing_withdraw_failed": "Fortrydelsen blev ikke gjort færdig. Prøv igen.",
 	"billing_withdraw_too_late": "Fristen for at fortryde er udløbet.",
+	"billing_new_plan_refused": "Skriv efter to tilbagebetalinger til {email} for at starte et nyt abonnement.",
 	"billing_withdrawn": "Du fortrød aftalen den {date}.",
 	"billing_refund_coming": "Du får {amount} tilbage.",
 	"billing_save_confirmation": "Gem bekræftelsen",
