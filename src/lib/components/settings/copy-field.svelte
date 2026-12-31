@@ -11,6 +11,7 @@
 		labelHidden = false
 	}: {
 		label: string;
+		/** Empty while it still loads. */
 		value: string;
 		/** For a value whose heading already says what it is. */
 		labelHidden?: boolean;
@@ -47,6 +48,7 @@
 		<Button
 			id={`${id}-copy`}
 			variant="secondary"
+			disabled={value === ''}
 			aria-labelledby={labelHidden ? undefined : `${id}-copy ${id}-label`}
 			onclick={copy}
 		>

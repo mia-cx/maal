@@ -148,6 +148,24 @@ In the WorkOS **staging** environment:
    each with `read` and `write`. Verify the intended member/child mapping against the product role policy.
 5. Confirm hosted AuthKit password login is enabled. Passkeys are not a v1 gate.
 
+### Invitations while sign-up is closed
+
+People let others in with an invite link, which sends a WorkOS invitation by email. Set this in the staging and
+in the production environment:
+
+| Dashboard page                          | Setting                | Staging                                 | Production                      |
+| --------------------------------------- | ---------------------- | --------------------------------------- | ------------------------------- |
+| Applications → the Maal app → Redirects | User invitation URL    | `https://staging.maal.is/invite/accept` | `https://maal.is/invite/accept` |
+| Authentication → Features               | Waitlist               | On                                      | On                              |
+| Authentication                          | Sign-up                | Off (the waitlist already overrules it) | Off                             |
+| Emails → Configuration                  | User invitation emails | On, sent by WorkOS                      | On, sent by WorkOS              |
+
+The invitation URL matters for every invitation, also one from the waitlist or the dashboard. By default it leads
+to the WorkOS sign-up page, which returns people without the cookie that Maal's callback asks for. WorkOS sends
+100 invitation emails per 24 hours in staging, and in production until billing is set up.
+
+### Plans without a subscription
+
 To give someone the Maal plan without a subscription, add metadata in the WorkOS dashboard, on the
 organization (every member of that household) or on the user (that person only):
 

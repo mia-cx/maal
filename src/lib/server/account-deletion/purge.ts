@@ -291,6 +291,14 @@ const finishPurge = async (database: D1Database, workosUserId: string): Promise<
 				 WHERE requester_user_id = ? AND stripe_cancellation_id IS NULL`
 			)
 			.bind(workosUserId),
+		// A place stays taken for the other person. Once both are gone, the record goes too.
+		database
+			.prepare(
+				`DELETE FROM referrals WHERE joined_at IS NOT NULL AND (
+				  (inviter_user_id = ?1 AND invited_user_id IS NULL)
+				  OR (invited_user_id = ?1 AND inviter_user_id IS NULL))`
+			)
+			.bind(workosUserId),
 		database.prepare('DELETE FROM users WHERE workos_user_id = ?').bind(workosUserId),
 		database
 			.prepare('DELETE FROM account_deletion_requests WHERE workos_user_id = ?')

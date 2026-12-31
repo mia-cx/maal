@@ -47,6 +47,8 @@ export interface AuthSlotAdapter {
 		readonly redirectUri: string;
 		readonly state: string;
 		readonly loginHint?: string;
+		/** From an invitation email. It lets someone sign up while sign-up is closed. */
+		readonly invitationToken?: string;
 	}): string;
 	exchangeCode(input: {
 		readonly code: string;
@@ -102,7 +104,7 @@ export function createWorkOSAuthSlotAdapter(config: AuthSlotServerConfig): AuthS
 	};
 
 	return {
-		authorizationUrl: ({ redirectUri, state, loginHint }) =>
+		authorizationUrl: ({ redirectUri, state, loginHint, invitationToken }) =>
 			workos.userManagement.getAuthorizationUrl({
 				provider: 'authkit',
 				clientId: config.clientId,
@@ -110,7 +112,8 @@ export function createWorkOSAuthSlotAdapter(config: AuthSlotServerConfig): AuthS
 				state,
 				prompt: 'login',
 				maxAge: 0,
-				screenHint: 'sign-in',
+				screenHint: invitationToken ? 'sign-up' : 'sign-in',
+				...(invitationToken ? { invitationToken } : {}),
 				...(loginHint ? { loginHint } : {})
 			}),
 
