@@ -366,7 +366,7 @@ test('signing out while offline says so in the menu that is still open', async (
 	await page.getByRole('menuitem', { name: 'Sign out', exact: true }).click();
 
 	await expect(page.getByRole('menuitem', { name: /^Sign out/ }).getByRole('alert')).toContainText(
-		'needs a connection'
+		'Go online to sign out'
 	);
 });
 
