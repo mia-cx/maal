@@ -17,6 +17,7 @@ import {
 	catalogViewer,
 	collectCatalogIds,
 	knownFoodDisplay,
+	knownGroceries,
 	knownUnitDisplay,
 	unlinkUnknownRows
 } from '$lib/client/local/catalog-usage.js';
@@ -24,6 +25,12 @@ import type { LocalStoreName, MaalDatabase } from '$lib/client/local/database.js
 import { decodeRowsInParts, isDeletedRow } from '$lib/client/local/decode-rows.js';
 import { mapInParts } from '$lib/client/local/in-parts.js';
 import { PortableArchiveError } from '$lib/domain/contracts/errors.js';
+import {
+	GROCERY_STORES,
+	GroceryItemSchema,
+	GroceryMarkSchema,
+	PantryItemSchema
+} from '$lib/domain/groceries/schema.js';
 import {
 	MAX_PICTURE_BYTES,
 	isPictureId,
@@ -38,6 +45,7 @@ import {
 	PortableCheckInsFileSchema,
 	PortableDeletedRecipesFileSchema,
 	PortableDetachedHouseholdsFileSchema,
+	PortableGroceriesFileSchema,
 	PortableHouseholdsFileSchema,
 	PortableManifestSchema,
 	PortableMealsFileSchema,
@@ -89,7 +97,8 @@ export const REQUIRED_PORTABLE_ENTRY_NAMES = [
 export const OPTIONAL_PORTABLE_ENTRY_NAMES = [
 	'deleted-recipes.json',
 	'detached-households.json',
-	'recipe-versions.json'
+	'recipe-versions.json',
+	'groceries.json'
 ] as const;
 
 export const KNOWN_PORTABLE_ENTRY_NAMES = [
@@ -219,6 +228,7 @@ export const PORTABLE_SOURCE_STORES = [
 	'recipeVersions',
 	'meals',
 	'mealCheckIns',
+	...GROCERY_STORES,
 	'pictures',
 	'userAttributions',
 	'units',
@@ -461,11 +471,16 @@ export const buildPortableArchive = async (
 			householdIds
 		)
 	};
+	const storedGroceries = {
+		marks: portableHouseholdRows(source.groceryMarks, householdIds),
+		items: portableHouseholdRows(source.groceryItems, householdIds),
+		pantry: portableHouseholdRows(source.pantryItems, householdIds)
+	};
 	const { isKnown, rows: catalogRows } = exportedCatalog(
 		source,
 		exporterId,
 		new Set(households.map(({ householdId }) => householdId)),
-		[recipes, exportedVersions, meals, storedPreferences]
+		[recipes, exportedVersions, meals, storedPreferences, storedGroceries]
 	);
 	// Decoding fills in what older rows lack, so it goes before the manifest measures the file.
 	const taxonomy = await decodeFile(
@@ -513,6 +528,12 @@ export const buildPortableArchive = async (
 			(row) => knownUnitDisplay(row, isKnown) ?? []
 		)
 	};
+	const groceries = {
+		version: PORTABLE_FILE_VERSION,
+		marks: storedGroceries.marks.flatMap((row) => knownGroceries(row, isKnown) ?? []),
+		items: storedGroceries.items.flatMap((row) => knownGroceries(row, isKnown) ?? []),
+		pantry: storedGroceries.pantry.flatMap((row) => knownGroceries(row, isKnown) ?? [])
+	};
 
 	const referencedUserIds = new Set<string>([
 		exporterId,
@@ -550,6 +571,7 @@ export const buildPortableArchive = async (
 		...(portableVersions.length > 0
 			? { recipeVersions: { version: PORTABLE_FILE_VERSION, versions: portableVersions } }
 			: {}),
+		...(fileCount(groceries) > 0 ? { groceries } : {}),
 		...(memberships.some(({ status }) => status === 'detached')
 			? {
 					detachedHouseholds: {
@@ -580,6 +602,7 @@ export const buildPortableArchive = async (
 		...(content.recipeVersions
 			? ([['recipe-versions.json', content.recipeVersions]] as [string, unknown][])
 			: []),
+		...(content.groceries ? ([['groceries.json', content.groceries]] as [string, unknown][]) : []),
 		...(content.detachedHouseholds
 			? ([['detached-households.json', content.detachedHouseholds]] as [string, unknown][])
 			: [])
@@ -668,6 +691,15 @@ export const buildPortableArchive = async (
 					)
 				}
 			: {}),
+		...(content.groceries
+			? {
+					groceries: await decodeFile(
+						PortableGroceriesFileSchema,
+						content.groceries,
+						'validate groceries export'
+					)
+				}
+			: {}),
 		...(pictures.size > 0 ? { pictures } : {})
 	};
 };
@@ -697,6 +729,9 @@ const withoutDamagedContent = async (
 	const recipeVersions = await decodeRowsInParts(RecipeVersionSchema, source.recipeVersions);
 	const meals = await decodeRowsInParts(StoredMealSchema, source.meals);
 	const mealCheckIns = await decodeRowsInParts(MealCheckInSchema, source.mealCheckIns);
+	const groceryMarks = await decodeRowsInParts(GroceryMarkSchema, source.groceryMarks);
+	const groceryItems = await decodeRowsInParts(GroceryItemSchema, source.groceryItems);
+	const pantryItems = await decodeRowsInParts(PantryItemSchema, source.pantryItems);
 
 	const memberships = exporterMemberships(source, exporterId);
 	const householdIds = new Set(memberships.map(({ householdId }) => householdId));
@@ -750,7 +785,12 @@ const withoutDamagedContent = async (
 				isExporters(reporterUserId) || visibleMealIds.has(mealId ?? '')
 		).length +
 		mealCheckIns.decoded.filter(({ mealId }) => mealId !== null && leftOutMealIds.has(mealId))
-			.length;
+			.length +
+		[...groceryMarks.damaged, ...groceryItems.damaged, ...pantryItems.damaged].filter(
+			(row) =>
+				!isDeletedRow(row) &&
+				(typeof row.householdId !== 'string' || householdIds.has(row.householdId))
+		).length;
 
 	return {
 		source: {
@@ -758,7 +798,10 @@ const withoutDamagedContent = async (
 			recipes: recipes.decoded,
 			recipeVersions: recipeVersions.decoded,
 			meals: meals.decoded.filter(({ id }) => !uncertainCopyIds.has(id)),
-			mealCheckIns: mealCheckIns.decoded
+			mealCheckIns: mealCheckIns.decoded,
+			groceryMarks: groceryMarks.decoded,
+			groceryItems: groceryItems.decoded,
+			pantryItems: pantryItems.decoded
 		},
 		leftOut
 	};
@@ -814,6 +857,9 @@ const archiveEntries = (archive: PortableArchive): [PortableEntryName, unknown][
 		: []),
 	...(archive.recipeVersions
 		? ([['recipe-versions.json', archive.recipeVersions]] as [PortableEntryName, unknown][])
+		: []),
+	...(archive.groceries
+		? ([['groceries.json', archive.groceries]] as [PortableEntryName, unknown][])
 		: [])
 ];
 
@@ -1051,6 +1097,15 @@ export const decodePortableArchive = async (blob: Blob): Promise<PortableArchive
 							PortableRecipeVersionsFileSchema,
 							value('recipe-versions.json'),
 							'decode recipe-versions.json'
+						)
+					}
+				: {}),
+			...(seen.has('groceries.json')
+				? {
+						groceries: await decodeFile(
+							PortableGroceriesFileSchema,
+							value('groceries.json'),
+							'decode groceries.json'
 						)
 					}
 				: {}),

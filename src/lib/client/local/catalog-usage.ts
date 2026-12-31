@@ -161,6 +161,34 @@ export const knownFoodDisplay = <
 		: { ...next, preferredFoodAliasId: null };
 };
 
+/**
+ * A grocery record without links to a food or unit that is not known. A mark or item keeps its own
+ * words. A food at home has none, so it is null without its food.
+ */
+export const knownGroceries = <
+	A extends {
+		readonly foodId: string | null;
+		readonly unitId: string | null;
+		readonly quantity: number | null;
+		readonly label?: string;
+	}
+>(
+	row: A,
+	isKnown: IsKnown
+): A | null => {
+	const has = (id: string | null) => id === null || isKnown(id);
+	if (has(row.foodId) && has(row.unitId)) return row;
+	if (!has(row.foodId) && row.label === undefined) return null;
+	return {
+		...row,
+		foodId: has(row.foodId) ? row.foodId : null,
+		// An amount says nothing without its unit.
+		...(has(row.unitId)
+			? {}
+			: { unitId: null, quantity: null, ...('countedAt' in row ? { countedAt: null } : {}) })
+	};
+};
+
 /** A unit's display preference without an unknown name, or null when its unit is unknown. */
 export const knownUnitDisplay = <
 	A extends {

@@ -99,6 +99,9 @@ const BACKFILL_ENTITY_ORDER: readonly HouseholdSyncEntityKind[] = [
 	'foodWeight',
 	'meal',
 	'meal_check_in',
+	'groceryItem',
+	'groceryMark',
+	'pantryItem',
 	'householdAppliance',
 	'householdFoodDisplayPreference',
 	'householdUnitDisplayPreference'

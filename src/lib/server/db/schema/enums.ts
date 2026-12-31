@@ -37,6 +37,10 @@ export const nutrientValues = [
 ] as const;
 export const mealStatusValues = ['planned', 'cooked', 'skipped'] as const;
 export const mealVerdictValues = ['repeat', 'neutral', 'avoid'] as const;
+export const groceryMarkKindValues = ['purchase', 'choice'] as const;
+export const groceryMarkActionValues = ['bought', 'home', 'list', 'removed', 'undone'] as const;
+export const pantryStatusValues = ['have', 'low', 'out'] as const;
+export const pantryPlaceValues = ['pantry', 'fridge', 'freezer'] as const;
 export const foodPreferenceValues = ['favourite', 'like', 'dislike', 'disallowed'] as const;
 export const householdRoleValues = ['admin', 'member', 'child'] as const;
 export const trialClaimStateValues = ['reserved', 'started', 'rollback_pending'] as const;

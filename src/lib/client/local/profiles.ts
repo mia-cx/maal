@@ -7,6 +7,7 @@ import {
 	UtcInstantSchema,
 	type UtcInstant
 } from '$lib/domain/contracts/primitives.js';
+import { GROCERY_STORES } from '$lib/domain/groceries/schema.js';
 import { ProfileSchema, type Profile } from '$lib/domain/household/contracts.js';
 import { StoredMealSchema, isRecipeFollowingMeal } from '$lib/domain/meals/schema.js';
 import type { CatalogRow } from '$lib/domain/taxonomy/schema.js';
@@ -338,6 +339,7 @@ export const deleteUnusedSubmissions = async (
 			database.userFoodPreferences,
 			database.userFoodDisplayPreferences,
 			database.userUnitDisplayPreferences,
+			...GROCERY_STORES.map((store) => database.table(store)),
 			database.householdFoodDisplayPreferences,
 			database.householdUnitDisplayPreferences
 		].map((table) => table.toArray())
@@ -443,6 +445,7 @@ export const removeProfileFromDevice = async (
 			await database.householdAppliances.where('householdId').equals(householdId).delete();
 			await database.meals.where('householdId').equals(householdId).delete();
 			for (const tableName of [
+				...GROCERY_STORES,
 				'householdFoodDisplayPreferences',
 				'householdUnitDisplayPreferences'
 			] as const) {

@@ -293,6 +293,20 @@ const toFamilyOf = (
 	return from === null || to === null ? null : mapAmount(base, (value) => (value * from) / to);
 };
 
+/** `quantity` of one base unit in another, or null when the food has no weight that links them. */
+export const convertAmount = (
+	quantity: number,
+	from: string,
+	to: string,
+	food: FoodMeasures | undefined,
+	units: MeasurePreferences['units']
+): number | null => {
+	const target = units[to];
+	const converted =
+		target && toFamilyOf({ quantity, quantityMax: null, unitId: from }, target, food, units);
+	return converted?.quantity ?? null;
+};
+
 /** The family to move a food's amount to when its unit is not one the person uses. */
 const familyFor = (
 	source: UnitConversion,
@@ -313,7 +327,16 @@ const familyFor = (
 export const convertMeasure = (
 	measure: Measure,
 	preferences: MeasurePreferences,
-	{ scale = 1, foodId = null }: { scale?: number; foodId?: string | null } = {}
+	{
+		scale = 1,
+		foodId = null,
+		isTotal = false
+	}: {
+		scale?: number;
+		foodId?: string | null;
+		/** No recipe wrote this amount, so 1250 g may become 1.25 kg. */
+		isTotal?: boolean;
+	} = {}
 ): Measure => {
 	const { units } = preferences;
 	const source = units[measure.unitId ?? ''];
@@ -351,7 +374,7 @@ export const convertMeasure = (
 		!isScaled(source) ||
 		(listed.includes(measure.unitId ?? '') && !(isCup(source) && family !== null));
 	// What someone already reads in their own unit stays exactly as the recipe has it.
-	if (keeps && scale === 1) return measure;
+	if (keeps && scale === 1 && !isTotal) return measure;
 	const own = measure.unitId === null ? [] : [[measure.unitId]];
 	return (
 		(!keeps && family !== null ? inFamily(family) : null) ??
@@ -379,8 +402,16 @@ const glyphs: readonly (readonly [number, string])[] = [
 	[7 / 8, '⅞']
 ];
 
-const formatDecimal = (value: number, locale: string): string =>
-	new Intl.NumberFormat(locale, { maximumFractionDigits: 3, useGrouping: false }).format(value);
+/** Making one takes far longer than using it, and a grocery list shows hundreds of amounts. */
+const numberFormats = new Map<string, Intl.NumberFormat>();
+
+const formatDecimal = (value: number, locale: string): string => {
+	const known =
+		numberFormats.get(locale) ??
+		new Intl.NumberFormat(locale, { maximumFractionDigits: 3, useGrouping: false });
+	numberFormats.set(locale, known);
+	return known.format(value);
+};
 
 const formatFraction = (value: number, locale: string): string => {
 	const whole = Math.floor(value + 1e-6);
@@ -427,3 +458,31 @@ export const formatMeasure = (measure: Measure, preferences: MeasurePreferences)
 	]
 		.filter(Boolean)
 		.join(' ');
+
+/** The roundest number that is not less than `quantity`. Nobody buys 6.5 cloves or 473 g. */
+const roundUp = (quantity: number, unit: UnitConversion | undefined): number => {
+	const up = (step: number) => Number((Math.ceil(quantity / step - 1e-6) * step).toFixed(2));
+	if (!unit || !isScaled(unit)) return up(1);
+	if (!isDecimal(unit)) return up(1 / 4);
+	return up(
+		decimalSteps.find((step) => isWithin(up(step), quantity, DECIMAL_TOLERANCE)) ??
+			decimalSteps.at(-1)!
+	);
+};
+
+/** What to buy of an exact total: in a unit this person reads, and never less than the total. */
+export const measureToBuy = (
+	measure: Measure,
+	preferences: MeasurePreferences,
+	foodId: string | null
+): Measure => {
+	const { units, foods } = preferences;
+	const { unitId } = convertMeasure(measure, preferences, { foodId, isTotal: true });
+	const unit = units[unitId ?? ''];
+	const exact = unit && toFamilyOf(measure, unit, foods[foodId ?? ''], units);
+	return {
+		quantity: roundUp(exact ? fromBaseQuantity(exact.quantity, unit) : measure.quantity, unit),
+		quantityMax: null,
+		unitId
+	};
+};

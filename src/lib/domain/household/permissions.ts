@@ -1,5 +1,6 @@
 import { Data } from 'effect';
 
+import { isGroceryEntityKind } from '$lib/domain/groceries/schema.js';
 import { isCatalogEntityKind } from '$lib/domain/taxonomy/schema.js';
 
 import {
@@ -52,11 +53,15 @@ export class CachedPermissionDenied extends Data.TaggedError('CachedPermissionDe
 
 /**
  * The permission a member needs to change a household record of this kind. The Worker refuses by it,
- * and so do this device's commands. Whoever plans the meals also adds the foods and units the
- * household keeps for them (spec §5.5); everything else takes someone who manages the household.
+ * and so do this device's commands. Whoever plans the meals also shops for them (spec §5.6) and adds
+ * the foods and units the household keeps for them (spec §5.5); everything else takes someone who
+ * manages the household.
  */
 export const householdWritePermission = (entityKind: string): 'meals:write' | 'households:write' =>
-	entityKind === 'meal' || entityKind === 'meal_check_in' || isCatalogEntityKind(entityKind)
+	entityKind === 'meal' ||
+	entityKind === 'meal_check_in' ||
+	isGroceryEntityKind(entityKind) ||
+	isCatalogEntityKind(entityKind)
 		? 'meals:write'
 		: 'households:write';
 

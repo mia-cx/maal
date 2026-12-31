@@ -45,7 +45,8 @@ export const decodeRowsInParts = async <A, I, Row>(
 	return splitResults(rows, await mapInParts(rows, (row) => decode(row)));
 };
 
-const isInstant = Schema.is(UtcInstantSchema);
+/** True when a value of a stored row, damaged or not, is a moment in time. */
+export const isInstant = Schema.is(UtcInstantSchema);
 
 /** True when a stored row, damaged or not, is known to be deleted. A damaged `deletedAt` is not proof. */
 export const isDeletedRow = ({ deletedAt }: { readonly deletedAt?: unknown }): boolean =>

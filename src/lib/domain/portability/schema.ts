@@ -1,6 +1,11 @@
 import { Schema } from 'effect';
 
 import { UtcInstantSchema } from '$lib/domain/contracts/primitives.js';
+import {
+	GroceryItemSchema,
+	GroceryMarkSchema,
+	PantryItemSchema
+} from '$lib/domain/groceries/schema.js';
 import { HouseholdApplianceSchema, HouseholdSchema } from '$lib/domain/household/contracts.js';
 import {
 	MealAggregateSchema,
@@ -135,6 +140,14 @@ export const PortableRecipeVersionsFileSchema = Schema.Struct({
 	)
 });
 
+/** The grocery list and what is at home (spec §5.6). */
+export const PortableGroceriesFileSchema = Schema.Struct({
+	...FileVersionFields,
+	marks: Schema.Array(GroceryMarkSchema.pipe(Schema.omit('conflictClocks'))),
+	items: Schema.Array(GroceryItemSchema.pipe(Schema.omit('conflictClocks'))),
+	pantry: Schema.Array(PantryItemSchema.pipe(Schema.omit('conflictClocks')))
+});
+
 export const PortableDetachedHouseholdsFileSchema = Schema.Struct({
 	...FileVersionFields,
 	households: Schema.Array(
@@ -156,6 +169,7 @@ export type PortableTaxonomyFile = typeof PortableTaxonomyFileSchema.Type;
 export type PortablePreferencesFile = typeof PortablePreferencesFileSchema.Type;
 export type PortableDetachedHouseholdsFile = typeof PortableDetachedHouseholdsFileSchema.Type;
 export type PortableRecipeVersionsFile = typeof PortableRecipeVersionsFileSchema.Type;
+export type PortableGroceriesFile = typeof PortableGroceriesFileSchema.Type;
 
 export interface PortableArchive {
 	readonly manifest: PortableManifest;
@@ -170,6 +184,8 @@ export interface PortableArchive {
 	readonly detachedHouseholds?: PortableDetachedHouseholdsFile;
 	/** Absent from archives written before recipe versions existed. */
 	readonly recipeVersions?: PortableRecipeVersionsFile;
+	/** Absent when there are none, and from archives written before the grocery list existed. */
+	readonly groceries?: PortableGroceriesFile;
 	/** The uploaded pictures its recipes and meals show, by ID. Each one is a file of its own. */
 	readonly pictures?: ReadonlyMap<string, Blob>;
 }

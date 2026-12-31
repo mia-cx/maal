@@ -753,6 +753,9 @@ async function cleanupD1() {
 				.filter(Boolean)
 				.join(' OR ') || '0'
 		],
+		['grocery_marks', householdCondition('household_id')],
+		['grocery_items', householdCondition('household_id')],
+		['pantry_items', householdCondition('household_id')],
 		['household_appliances', householdCondition('household_id')],
 		[
 			'household_invites',

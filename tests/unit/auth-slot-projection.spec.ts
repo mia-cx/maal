@@ -18,7 +18,6 @@ import {
 	takeAuthCallbackMarker
 } from '$lib/client/auth-slot-projection.js';
 import { refreshBillingProjection } from '$lib/client/billing.js';
-import { readActiveFeatureFlags } from '$lib/client/feature-previews.js';
 import { openMaalDatabase, type MaalDatabase } from '$lib/client/local/database.js';
 import { detachHouseholdSnapshot, listHouseholdsForProfile } from '$lib/client/local/households.js';
 import {
@@ -142,8 +141,10 @@ const authenticatedResponse = (
 		{ status: 200, headers: { 'content-type': 'application/json' } }
 	);
 
-test('projects feature flags only for the active authenticated slot', async () => {
+test('keeps the feature flags of each person with their own slot', async () => {
 	const database = await openDatabase();
+	const flagsOf = async (slotId: AuthSlotId) =>
+		(await database.authSlots.get(slotId))?.featureFlags;
 	const project = (authSlotId: AuthSlotId, response: Response) =>
 		projectAuthCallback(
 			database,
@@ -158,19 +159,16 @@ test('projects feature flags only for the active authenticated slot', async () =
 	const alice = await project(
 		ALICE_SLOT,
 		authenticatedResponse(ALICE_SLOT, 'user_alice', 'Alice', {
-			featureFlags: ['pantry', 'grocery-rollup']
+			featureFlags: ['beta']
 		})
 	);
 	expect(alice.state).toBe('authenticated');
-	await expect(readActiveFeatureFlags(database)).resolves.toEqual(['pantry', 'grocery-rollup']);
-
 	await project(BOB_SLOT, authenticatedResponse(BOB_SLOT, 'user_bob', 'Bob'));
-	await expect(readActiveFeatureFlags(database)).resolves.toEqual([]);
-	await switchActiveProfile(database, alice.profileId!);
-	await expect(readActiveFeatureFlags(database)).resolves.toEqual(['pantry', 'grocery-rollup']);
+	await expect(flagsOf(ALICE_SLOT)).resolves.toEqual(['beta']);
+	await expect(flagsOf(BOB_SLOT)).resolves.toEqual([]);
 
 	await project(ALICE_SLOT, authenticatedResponse(ALICE_SLOT, 'user_alice', 'Alice'));
-	await expect(readActiveFeatureFlags(database)).resolves.toEqual([]);
+	await expect(flagsOf(ALICE_SLOT)).resolves.toEqual([]);
 });
 
 describe('auth callback marker', () => {

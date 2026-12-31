@@ -12,15 +12,6 @@ test('enters the local-first meal plan through the shared shell', async ({ page 
 	await expect(page).toHaveTitle('Meal plan · Maal');
 	await expect(page.getByTestId('shared-app-shell')).toHaveCount(1);
 	await expect(page.getByTestId('app-sidebar')).toHaveCount(1);
-	const sidebar = page.getByTestId('app-sidebar');
-	await expect(sidebar.getByText('Pantry', { exact: true }).locator('..')).toHaveAttribute(
-		'aria-disabled',
-		'true'
-	);
-	await expect(sidebar.getByText('Grocery list', { exact: true }).locator('..')).toHaveAttribute(
-		'aria-disabled',
-		'true'
-	);
 });
 
 test('reading the homepage installs nothing on the device', async ({ page }) => {
@@ -170,10 +161,15 @@ test('going back from a policy keeps the homepage language', async ({ page }) =>
 	await expect(page).toHaveURL(new URL('/', page.url()).href);
 });
 
-test('keeps previews unavailable and opens signed-out onboarding', async ({ page }) => {
-	for (const path of ['/pantry', '/groceries']) {
+test('asks someone without a profile to sign in, on every screen of a household', async ({
+	page
+}) => {
+	for (const [path, heading] of [
+		['/pantry', 'Sign in to note what you have at home'],
+		['/groceries', 'Sign in to make a grocery list']
+	] as const) {
 		await page.goto(path);
-		await expect(page.getByRole('heading', { name: 'This page isn’t available' })).toBeVisible();
+		await expect(page.getByRole('heading', { name: heading })).toBeVisible();
 	}
 	await page.goto('/onboarding');
 	await expect(page).toHaveTitle('Set up your household · Maal');

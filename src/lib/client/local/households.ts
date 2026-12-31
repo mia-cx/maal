@@ -4,6 +4,7 @@ import { uuidv7 } from 'uuidv7';
 import { loadMealResolution } from '$lib/client/meals/resolution.js';
 import { derivedId } from '$lib/domain/contracts/derived-id.js';
 import { DomainIdSchema, UtcInstantSchema } from '$lib/domain/contracts/primitives.js';
+import { GROCERY_STORES } from '$lib/domain/groceries/schema.js';
 import {
 	HouseholdAppliancePatchSchema,
 	HouseholdApplianceSchema,
@@ -505,6 +506,7 @@ export const endAbsentMemberships = async (
 };
 
 const householdScopedStores = [
+	...GROCERY_STORES,
 	'householdFoodDisplayPreferences',
 	'householdUnitDisplayPreferences'
 ] as const;
@@ -639,12 +641,12 @@ const catalogToCopy = async (
 };
 
 /**
- * Copies a household's meals, check-ins, appliances, and preferences to `to` under new IDs, inside a
- * transaction over every table. Every recipe-following meal becomes a copy of the version it shows
- * now. One whose version is missing is left out, as every view leaves it out. A damaged one, or one
- * whose version a damaged record may decide, is left out too: a copy would keep the wrong recipe for
- * good. The copy gets its own version of the foods, units, and names it uses that the household keeps
- * to itself.
+ * Copies a household's meals, check-ins, grocery list, food at home, appliances, and preferences to
+ * `to` under new IDs, inside a transaction over every table. Every recipe-following meal becomes a
+ * copy of the version it shows now. One whose version is missing is left out, as every view leaves it
+ * out. A damaged one, or one whose version a damaged record may decide, is left out too: a copy would
+ * keep the wrong recipe for good. The copy gets its own version of the foods, units, and names it
+ * uses that the household keeps to itself.
  *
  * `frozenFor` makes the copy a snapshot that nobody else's later changes reach. The shared foods,
  * units, and names in review that it uses are copied too, without a submitter, so they never sync and

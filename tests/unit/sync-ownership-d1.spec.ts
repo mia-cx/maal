@@ -561,6 +561,38 @@ const HOUSEHOLD: Record<string, (household: string, id: string) => Record<string
 			})
 		])
 	),
+	groceryMark: (household, id) => ({
+		...stored(id),
+		householdId: household,
+		mealId: '01990c69-7f00-7000-8000-00000000000a',
+		foodId: 'flour',
+		label: household,
+		kind: 'purchase',
+		action: 'bought',
+		quantity: 500,
+		unitId: 'grams',
+		unitLabel: null
+	}),
+	groceryItem: (household, id) => ({
+		...stored(id),
+		householdId: household,
+		foodId: null,
+		label: household,
+		quantity: null,
+		unitId: null,
+		boughtAt: null
+	}),
+	pantryItem: (household, id) => ({
+		...stored(id),
+		householdId: household,
+		foodId: 'flour',
+		status: household === FAMILY ? 'have' : 'low',
+		place: 'pantry',
+		quantity: null,
+		unitId: null,
+		countedAt: null,
+		boughtAt: null
+	}),
 	householdAppliance: (household, id) => ({
 		...stored(id),
 		householdId: household,
