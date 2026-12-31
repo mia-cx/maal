@@ -13,7 +13,7 @@ You can plan meals on your device for free. A Maal plan lets you sync across dev
 
 Each plan covers one household. A household manager can start it. Only the person who pays can change the plan, cancel it or withdraw.
 
-You need a browser with JavaScript, cookies and storage enabled to get started. Sign in once online to plan offline. Sync, sharing and assistants need an internet connection. Assistants must support MCP.
+You need a browser with JavaScript, cookies and storage enabled to get started. Sign in once online to plan offline. Sync, sharing and assistants need an internet connection. Your assistant must support MCP, the standard Maal uses to connect.
 
 ## Free trial
 
@@ -33,7 +33,7 @@ You can cancel anytime on the plan page. This stops renewal at the end of your t
 
 Deleting a household ends its plan immediately. If you can still withdraw, we treat deletion as a withdrawal and refund you.
 
-After automatic renewal, Dutch law lets you end your plan with at most one month’s notice. If the plan page shows a later end date, email [support@maal.is](mailto:support@maal.is).
+Once a yearly plan has renewed, you can end it at any time with one month’s notice. Email [support@maal.is](mailto:support@maal.is) and we pay back the rest of the year.
 
 We don’t refund unused time unless you withdraw or the law requires a refund.
 
@@ -45,7 +45,7 @@ You can withdraw before your first payment, including during your trial. We also
 
 Choose “Withdraw from contract” on the plan page and confirm. You can save the confirmation. You can also tell us clearly by email or post using the details below. Sending your notice before the deadline is enough.
 
-Your plan ends immediately. We refund the payment that started the 20 days and all later payments for that plan. If more than one period is still open, we count from the earliest. We pay you back without delay, within 14 days of receiving your notice. We use your original payment method and charge no fee.
+Your plan ends immediately. We refund the payment that started the 20 days and every later one. If two periods overlap, the earlier one counts. You get the money without delay, within 14 days of your notice, the way you paid and without a fee.
 
 ## Model withdrawal form
 
@@ -83,17 +83,15 @@ The legal guarantee applies throughout your plan. Maal must work as promised and
 
 Email [support@maal.is](mailto:support@maal.is) with problems or complaints. You can ask for a free fix within a reasonable time and without major inconvenience.
 
-If a fix fails, isn’t feasible or takes too long, you may be entitled to a price reduction. In those cases, you can also end the contract in writing if the problem is more than minor. For a serious problem, you may have these rights immediately.
+If we can’t fix it in a reasonable time, you can pay less or, unless the problem is minor, end the contract in writing. If the problem is serious, you can do this right away. We pay you back within 14 days, including what you paid for the time that’s left.
 
 ## Changes and interruptions
 
-We try to keep Maal reliable but can’t promise it will always be available. Recipes, imports and exports may not work for every source or purpose.
+We try to keep Maal reliable but can’t promise it will always be available. Maal can’t import recipes from every website.
 
 We may change, pause or stop a feature to protect accounts, comply with the law or support browser changes. We’ll explain the change and won’t charge extra for it.
 
-If a change limits how you access or use Maal, you can end the contract for free unless the impact is minor. We must give you reasonable advance notice in a form you can keep. It must explain what changes, when and what your options are.
-
-You have 30 days to end the contract in writing. Count from when you receive the notice or when the change takes effect, whichever is later. This right doesn’t apply if you can keep the unchanged version at no extra cost and it still meets the contract.
+If a change makes Maal noticeably worse for you, we email you well in advance with what changes and when. You can then end the contract in writing, for free, within 30 days of that email or of the change, whichever is later. We pay you back within 14 days for the time that’s left. This doesn’t apply if you can keep the old version at no extra cost and it still works as agreed.
 
 ## Who we are, and how to reach us
 

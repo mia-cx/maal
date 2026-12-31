@@ -12,7 +12,6 @@
 - Sign-in cookies check that you started the sign-in and bring you back to the right profile. They last up to 10 minutes.
 - Session and identity cookies keep profiles separate and let you stay signed in. Each lasts up to 365 days from when we set or renew it.
 - When you connect an assistant, cookies match its request to the account giving permission. They last up to 10 minutes.
-- When you use the keyboard shortcut, a cookie records whether the sidebar is open. It lasts 7 days.
 
 On their own pages, [WorkOS](https://workos.com/legal/privacy) may use cookies to sign you in and [Stripe](https://stripe.com/legal/cookies-policy) may use them for checkout, billing and fraud prevention. Some last until you close your browser. Others stay until they expire or you clear them.
 
@@ -27,10 +26,10 @@ Clearing Maal’s site data removes these copies, including changes you haven’
 
 ## Analytics and marketing
 
-We don’t use nonessential analytics or marketing cookies. If that changes, we’ll update this policy and let you choose whether to accept them where required.
+We don’t use analytics or marketing cookies.
 
 ## Blocking cookies
 
-You can manage cookies in your browser settings. Blocking essential cookies may stop you from signing in, connecting an assistant or paying for a plan. Blocking browser storage can also stop you from switching households or using the planner offline.
+You can manage cookies in your browser settings. Blocking essential cookies may stop you from signing in, connecting an assistant or paying for a plan. Without browser storage, the planner doesn’t open.
 
 For questions about cookies or privacy, email [support@maal.is](mailto:support@maal.is).

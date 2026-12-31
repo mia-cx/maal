@@ -17,7 +17,9 @@ You need an email address to sign in, even if you only plan on one device. WorkO
 
 Our contract with you covers signing you in, protecting your session and giving you household access. WorkOS handles your email address and verification status. It gives us your email, user ID and, if available, your name and profile picture.
 
-Household managers choose members’ roles. We use household names, member lists, roles and invite records to check who can see or change meals. Members get each other’s names, email addresses and profile pictures. We remember which household you select and apply its language, region and other preferences.
+Household managers choose members’ roles. We use household names, member lists, roles and invite records to check who can see or change meals. We remember which household you select and apply its language, region and other preferences.
+
+Members of your household can see each other’s names, email addresses and profile pictures. They can also see its meals, the recipes those meals use, everyone’s check-ins and notes, and who pays. If they connect an assistant, it can see the household’s meals, recipes and check-ins too, with your name but not your email address.
 
 We keep account details while you have an account. If you delete a household, you have 30 days to restore it. Then we start removing its data, including its meal plans and household invite records. Canceling a plan alone doesn’t delete the household.
 
@@ -27,13 +29,15 @@ We keep your personal invite link with your account and record who invited whom 
 
 To set up an account at your request, WorkOS uses your email address to send the invitation. We store a scrambled code instead of the address so we can recognize it if you enter it again. We delete the code when you sign up, or within about 4 days after the last invitation.
 
+If you join the waitlist, WorkOS keeps your email address so we can invite you. We keep it there until the waitlist closes or you ask us to remove it.
+
 ## Recipes and meals
 
 You choose what to add. We use it under our contract with you to organize recipes, plan meals, show your history and make exports. This includes recipes, their sources, meals with and without a date, check-ins, cooking notes and meal statuses. Other household members can add meals and check-ins too.
 
 Recipes stay in your library until you delete them. After 30 days in the bin, Maal removes them when you use the app. You can empty the bin sooner. Earlier versions can stay if a meal or check-in still needs them. Meals stay until deleted. Check-ins can outlast the meal and stay until account or household deletion.
 
-We keep a record of changes to sync devices. Nightly cleanup removes records in batches. Edits qualify for removal after 90 days. For deletions and records of which changes reached us, it’s 365 days.
+To sync your devices, we keep copies of each change, including what you wrote. We start removing edits after 90 days. A recipe you put in the bin can stay in these copies for a year or longer, even after you empty the bin.
 
 ## Recipe pictures
 
@@ -59,13 +63,13 @@ When you add a food, unit or name to the shared list and sync, your households c
 
 ## Assistants
 
-If you connect an assistant, our contract covers giving it the access you choose. Depending on its permissions, it can read or change recipes, meals, check-ins, preferences and household details. It can tell a recipe has a picture but can’t see the picture itself.
+If you connect an assistant, our contract covers giving it the access you choose. Depending on its permissions, it can read or change recipes, meals, check-ins, preferences and household details. It can’t see pictures you uploaded. It does get the web address of a picture from another site.
 
 We keep MCP key labels, permissions and last use so you can review or remove access. Signed-in connections expire after 90 days without renewal. We remove expired and disconnected sign-ins each night. Records of keys you create yourself stay until account deletion, even after you revoke access.
 
 ## Payments
 
-We send Stripe your email, user ID and household ID to start a trial or plan under our contract. Stripe needs a payment method for a paid plan. It handles checkout, payments, subscriptions, invoices and the page where you manage billing. It sends us payment updates. We don’t store full card numbers.
+We send Stripe your email, user ID and household ID to start a trial or plan under our contract. Stripe needs a payment method for a paid plan. It handles checkout, payments, subscriptions, invoices and the page where you manage billing. It sends us payment updates. We don’t store full card numbers. If you hand over billing, the next person who pays may see earlier invoices, including your name, email and billing address.
 
 We use these records to run trials, manage billing and check which plan features you can use.
 
@@ -83,7 +87,7 @@ Maal also checks Stripe’s payment status to give your household the access you
 
 ## Hosting and error reports
 
-Cloudflare hosts Maal, routes requests and runs our code on Cloudflare Workers. We store app data in Cloudflare D1.
+Cloudflare runs Maal and stores its data.
 
 We have a legitimate interest in keeping Maal secure, finding faults and improving reliability. We use server logs, security events and details about requests, errors and delivery of automatic updates from other systems. Cloudflare keeps Workers logs for up to 7 days.
 
@@ -95,7 +99,7 @@ Sentry’s standard limit for errors is 30 or 90 days, depending on the plan. It
 
 ## Data outside the European Economic Area
 
-[WorkOS](https://workos.com/legal/data-processing-addendum) stores account data in the US. It uses the European Commission’s standard contractual clauses where the Commission hasn’t found the protection adequate.
+[WorkOS](https://workos.com/legal/data-processing-addendum) may process account data in the US. It uses the European Commission’s standard contractual clauses where the Commission hasn’t found the protection adequate.
 
 [Stripe](https://stripe.com/legal/dta), [Cloudflare](https://www.cloudflare.com/cloudflare-customer-dpa/) and [Sentry](https://sentry.io/legal/dpa/) may process data outside the European Economic Area, including in the US. This can include access to data stored in the EU.
 
@@ -105,7 +109,7 @@ These three providers use the EU-US Data Privacy Framework for US transfers it c
 
 Go to Account in Settings to delete your account. If you pay for a household, cancel its plan or transfer billing first. If you’re the only manager and the household has other members, make someone else a manager first.
 
-Sync and MCP access stop immediately. For 30 days we remove nothing and you can restore your account. After that we start deleting it and you can’t restore it.
+Sync and MCP access stop immediately. You can restore your account for 30 days. After that we start deleting it and you can’t restore it.
 
 ## What we delete
 
@@ -139,13 +143,11 @@ Deleting your account doesn’t erase copies on devices. Remove your profile on 
 
 ## Your rights and how to reach us
 
-You can export your data in Maal at any time. Email [support@maal.is](mailto:support@maal.is) with privacy questions or to ask for a copy. You can ask us to correct or delete your data or limit how we use it. We may need to check your identity.
+You can export your recipes, meals and preferences in Maal. Email [support@maal.is](mailto:support@maal.is) with privacy questions or for a copy of everything else. You can ask us to correct or delete your data or limit how we use it. We may need to check your identity.
 
-You can ask for a machine-readable copy of data you gave us that we process automatically under our contract or with your consent. Where technically possible, you can ask us to send it directly to another provider.
+You can ask for a machine-readable copy of data you gave us that we process automatically under our contract. Where technically possible, you can ask us to send it directly to another provider.
 
-If we rely on consent, you can withdraw it at any time. This doesn’t affect the lawfulness of earlier use.
-
-We use your messages to provide support under our contract and to meet our legal duty to answer privacy requests. You can complain to the Dutch privacy regulator, the [Autoriteit Persoonsgegevens](https://www.autoriteitpersoonsgegevens.nl/een-tip-of-klacht-indienen-bij-de-ap).
+Microsoft hosts our email. We use your messages to provide support under our contract and to meet our legal duty to answer privacy requests. You can complain to the Dutch privacy regulator, the [Autoriteit Persoonsgegevens](https://www.autoriteitpersoonsgegevens.nl/een-tip-of-klacht-indienen-bij-de-ap).
 
 ## Your right to object
 
