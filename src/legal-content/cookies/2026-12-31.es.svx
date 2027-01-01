@@ -20,11 +20,11 @@ En sus propias páginas, [WorkOS](https://workos.com/legal/privacy) puede usar c
 - Tu idioma se guarda en el dispositivo hasta que lo cambias o borras los datos del sitio.
 - Para funcionar sin conexión, el planificador guarda perfiles, el hogar elegido, ajustes, recetas, comidas e imágenes en una base de datos del navegador. Cerrar sesión no los borra. Al quitar un perfil se borran sus recetas privadas y preferencias. Las comidas compartidas y los datos guardados de los miembros pueden permanecer hasta que borres los datos del sitio.
 - El navegador guarda una copia de la aplicación hasta que una actualización la sustituye. Puede conservar fotos de otros sitios hasta que necesite espacio o quites un perfil.
-- Si Maal no se abre, cuenta las recargas hasta que se abre o cierras la pestaña. Otro ajuste muestra la pantalla de recuperación hasta que vuelves a intentarlo o restableces el planificador.
+- Si no se abre, Maal cuenta las recargas hasta que se abre o cierras la pestaña. Otro ajuste muestra la pantalla «Recuperación de datos» hasta que vuelves a intentarlo o eliminas los datos.
 
 Si borras los datos del sitio de Maal, eliminas estas copias, incluidos los cambios que aún no hayas sincronizado.
 
-## Análisis y publicidad
+## Análisis y marketing
 
 No usamos cookies de análisis ni de marketing.
 

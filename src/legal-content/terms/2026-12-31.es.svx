@@ -33,13 +33,13 @@ Puedes cancelar en cualquier momento en la página Suscripción. Así evitas que
 
 Al eliminar un hogar, su suscripción termina de inmediato. Si todavía puedes desistir del contrato, tratamos la eliminación como un desistimiento y te devolvemos el dinero.
 
-Una vez renovada una suscripción anual, puedes cancelarla en cualquier momento con un mes de preaviso. Escribe a [support@maal.is](mailto:support@maal.is) y te devolvemos el importe del resto del año.
+Una vez renovada una suscripción anual, puedes ponerle fin en cualquier momento con un mes de preaviso. Escribe a [support@maal.is](mailto:support@maal.is) y te devolvemos el importe del resto del año.
 
 No devolvemos el importe del tiempo sin usar, salvo que desistas del contrato o la ley lo exija.
 
 ## Tu derecho de desistimiento
 
-Puedes desistir sin dar ningún motivo. La ley te da 14 días a partir del día siguiente a la celebración del contrato. Si el último día cae en fin de semana o festivo, tienes hasta el final del siguiente día laborable.
+Puedes desistir sin dar ningún motivo. La ley te da 14 días a partir del día siguiente a la celebración del contrato. Si el último día cae en fin de semana o festivo, tienes hasta el final del siguiente día hábil.
 
 Puedes desistir antes del primer pago, incluso durante la prueba. Además, te damos 20 días desde el primer pago. Si cambias de precio, el primer pago al nuevo precio abre otro plazo de 20 días. Una renovación no abre otro plazo.
 
@@ -65,11 +65,11 @@ Puedes usar este formulario, pero no es obligatorio.
 
 ## Tras dos reembolsos
 
-Si tú o tu hogar habéis recibido dos reembolsos por desistimiento, debes escribir a [support@maal.is](mailto:support@maal.is) antes de empezar otra suscripción o prueba. Cuentan los reembolsos por eliminar un hogar. Los de pagos duplicados no cuentan. Puedes seguir desistiendo de un contrato vigente dentro del plazo.
+Si tú o tu hogar habéis recibido dos reembolsos por desistimiento, debes escribir a [support@maal.is](mailto:support@maal.is) antes de empezar otra suscripción o prueba. Cuentan los reembolsos por eliminar un hogar. Los de pagos duplicados no cuentan. Aun así, puedes desistir de un contrato vigente dentro del plazo.
 
 ## Tu cuenta y tu hogar
 
-Al usar Maal aceptas cumplir la ley y proteger tus datos de acceso. Solo puedes acceder a hogares y datos que tengas permiso para usar.
+Al usar Maal aceptas cumplir la ley y proteger tus datos de acceso. Accede solo a los hogares y datos que tengas permiso para usar.
 
 Quienes gestionan el hogar se responsabilizan de los miembros que invitan, de cómo se comparten los enlaces de invitación y de los ajustes del hogar. Si te unes por invitación, los demás miembros pueden ver y gestionar lo que añadas según sus permisos.
 
@@ -83,7 +83,7 @@ La garantía legal de conformidad se aplica durante toda la suscripción. Maal d
 
 Escribe a [support@maal.is](mailto:support@maal.is) si tienes problemas o quejas. Puedes pedir que solucionemos el problema gratis, en un plazo razonable y sin mayores inconvenientes para ti.
 
-Si no podemos solucionarlo en un plazo razonable, tienes derecho a una reducción del precio. También puedes resolver el contrato por escrito, salvo que el problema sea leve. Si es grave, puedes hacerlo de inmediato. Te reembolsamos el dinero en un plazo de 14 días, incluido lo pagado por el tiempo restante.
+Si no podemos solucionarlo en un plazo razonable, tienes derecho a una reducción del precio. También puedes resolver el contrato por escrito, salvo que el problema sea leve. Si es grave, puedes elegir cualquiera de las dos opciones de inmediato. Te reembolsamos el dinero en un plazo de 14 días, incluido lo pagado por el tiempo restante.
 
 ## Cambios e interrupciones
 
@@ -91,7 +91,7 @@ Procuramos que Maal sea fiable, pero no podemos prometer que siempre esté dispo
 
 Podemos cambiar, suspender o retirar una función para proteger cuentas, cumplir la ley o adaptarnos a cambios en los navegadores. Te explicaremos el cambio y no te cobraremos más por él.
 
-Si un cambio empeora de forma apreciable tu experiencia con Maal, te avisamos por correo con suficiente antelación de qué cambia y cuándo. Puedes resolver el contrato por escrito sin coste en los 30 días siguientes al correo o al cambio, lo que ocurra más tarde. Te devolvemos el importe del tiempo restante en un plazo de 14 días. Esto no se aplica si puedes conservar la versión anterior sin coste adicional y sigue funcionando según lo acordado.
+Si un cambio empeora de forma apreciable tu experiencia con Maal, te avisamos por correo electrónico con bastante antelación de qué cambia y cuándo. Puedes resolver el contrato por escrito sin coste en los 30 días siguientes al correo electrónico o al cambio, lo que ocurra más tarde. En un plazo de 14 días te devolvemos el importe del tiempo restante. Esto no se aplica si puedes conservar la versión anterior sin coste adicional y sigue funcionando según lo acordado.
 
 ## Quiénes somos y cómo contactar
 

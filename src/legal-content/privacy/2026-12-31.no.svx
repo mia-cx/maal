@@ -15,7 +15,7 @@ mia.cx driver virksomhet under navnet Maal og bestemmer hvordan og hvorfor vi br
 
 Du trenger en e-postadresse for å logge inn, selv om du bare planlegger på én enhet. WorkOS administrerer kontoer og sender oss opplysninger om innlogging og medlemskap.
 
-For å oppfylle avtalen med deg logger vi deg inn, beskytter økten din og gir deg tilgang til husstanden. WorkOS behandler e-postadressen din og opplysninger om den er bekreftet. Vi får e-postadressen, bruker-ID-en og eventuelt navnet og profilbildet ditt.
+For å oppfylle avtalen med deg logger vi deg inn, beskytter økten din og gir deg tilgang til husstanden. WorkOS behandler e-postadressen din og opplysninger om hvorvidt den er bekreftet. Vi får e-postadressen, bruker-ID-en og eventuelt navnet og profilbildet ditt.
 
 De ansvarlige for husstanden velger medlemmenes roller. Vi bruker navn på husstander, medlemslister, roller og invitasjonsopplysninger for å sjekke hvem som kan se eller endre måltider. Vi husker hvilken husstand du velger, og bruker husstandens språk, region og øvrige preferanser.
 
@@ -33,9 +33,9 @@ Står du på ventelisten, lagrer WorkOS e-postadressen din slik at vi kan invite
 
 ## Oppskrifter og måltider
 
-Du velger hva du legger til. Som avtalt bruker vi det til å organisere oppskrifter, planlegge måltider, vise historikken din og lage eksporter. Det omfatter oppskrifter, kilder, måltider med og uten dato, innsjekkinger, matlagingsnotater og status for måltidene. Andre i husstanden kan også legge til måltider og innsjekkinger.
+Du velger hva du legger til. På grunnlag av avtalen med deg bruker vi det til å organisere oppskrifter, planlegge måltider, vise historikken din og lage eksporter. Det omfatter oppskrifter, kilder, måltider med og uten dato, innsjekkinger, matlagingsnotater og status for måltidene. Andre i husstanden kan også legge til måltider og innsjekkinger.
 
-Oppskrifter blir i samlingen din til du sletter dem. Etter 30 dager i papirkurven fjerner Maal dem når du bruker appen. Du kan tømme papirkurven tidligere. Eldre versjoner kan bli igjen hvis et måltid eller en innsjekking fortsatt trenger dem. Måltider blir til de slettes. Innsjekkinger kan bli etter at måltidet er slettet, til kontoen eller husstanden slettes.
+Oppskrifter blir i samlingen din til du sletter dem. Etter 30 dager sletter Maal arkiverte oppskrifter når du bruker appen. Du kan selv slette dem permanent før det. Eldre versjoner kan bli igjen hvis et måltid eller en innsjekking fortsatt trenger dem. Måltider blir til de slettes. Innsjekkinger kan bli etter at måltidet er slettet, til kontoen eller husstanden slettes.
 
 For å synkronisere enhetene dine lagrer vi kopier av hver endring, også det du skrev. Vi sletter kopier av redigeringer etter 90 dager og av slettinger etter ett år. Sletter du en oppskrift eller et måltid for godt, forsvinner innholdet fra kopiene innen 2 dager, med mindre et måltid eller en innsjekking fortsatt trenger det. Det gjelder også en kopi en enhet sender senere etter å ha vært uten nett.
 
@@ -65,7 +65,7 @@ Legger du til en matvare, en enhet eller et navn i felleslisten og synkroniserer
 
 Kobler du til en agent, gir vi den som en del av avtalen den tilgangen du velger. Avhengig av tillatelsene kan den lese eller endre oppskrifter, måltider, innsjekkinger, preferanser og husstandsopplysninger. Den ser ikke bilder du har lastet opp. Den får nettadressen til bilder fra andre nettsteder.
 
-Vi lagrer navn, tillatelser og siste bruk for MCP-nøkler, slik at du kan gå gjennom eller fjerne tilgang. Tilkoblinger via innlogging utløper etter 90 dager uten fornyelse. Vi fjerner utløpte og frakoblede innlogginger hver natt. Opplysninger om nøkler du lager selv, blir til du sletter kontoen, selv om du trekker tilbake tilgangen.
+Vi lagrer navn, tillatelser og siste bruk for MCP-nøkler, slik at du kan gå gjennom eller fjerne tilgang. Tilkoblinger via innlogging utløper etter 90 dager uten fornyelse. Vi fjerner utløpte og frakoblede innlogginger hver natt. Opplysninger om nøkler du lager selv, blir til du sletter kontoen, selv om du trekker tilbake nøklene.
 
 ## Betalinger
 
@@ -79,9 +79,9 @@ Vi bruker disse opplysningene til å administrere prøveperioder og betalinger o
 
 ## Automatiske kontroller
 
-Maal sjekker bruker-ID-en din og husstandens ID før du starter et abonnement. Har du eller husstanden hatt en prøveperiode, kan du ikke starte en ny. Har du eller husstanden fått to refusjoner ved bruk av angreretten, sperrer Maal for nye abonnementer og prøveperioder. Refusjoner ved sletting av en husstand teller med. Refusjoner for dobbeltbetalinger teller ikke. En refusjon kan telle for deg selv om du overførte betalingen etter at du betalte.
+Maal sjekker bruker-ID-en din og husstandens ID før du starter et abonnement. Har du eller husstanden hatt en prøveperiode, kan du ikke starte en ny. Har du eller husstanden fått to tilbakebetalinger ved bruk av angreretten, sperrer Maal for nye abonnementer og prøveperioder. Tilbakebetalinger ved sletting av en husstand teller med. Tilbakebetalinger for dobbeltbetalinger teller ikke. En tilbakebetaling kan telle for deg selv om du overførte betalingen etter at du betalte.
 
-Vi har en berettiget interesse i å hindre gjentatte gratis prøveperioder og misbruk av refusjoner. Skriv til [support@maal.is](mailto:support@maal.is) for å forklare situasjonen, bestride en avgjørelse og be om at et menneske vurderer den.
+Vi har en berettiget interesse i å hindre gjentatte gratis prøveperioder og misbruk av tilbakebetalinger. Skriv til [support@maal.is](mailto:support@maal.is) for å forklare situasjonen, bestride en avgjørelse og be om at et menneske vurderer den.
 
 Maal sjekker også betalingsstatus hos Stripe for å gi husstanden tilgangen du har betalt for. Ved forsinket betaling eller et abonnement på pause kan tilgangen fortsette i opptil 30 dager.
 
@@ -95,7 +95,7 @@ Sentry lagrer feilrapporter i EU. Rapportene inneholder feiltype, stedet i koden
 
 Nettleseren sender rapporter direkte til Sentry, som derfor kan se IP-adressen din. Vi har satt opp Sentry til å forkaste den uten å lagre den.
 
-Sentry lagrer normalt feil i 30 eller 90 dager avhengig av abonnementet. Sentry sletter sikkerhetskopier innen ytterligere 14 dager.
+Sentry lagrer normalt feil i 30 eller 90 dager avhengig av abonnementet vårt hos Sentry. Sentry sletter sikkerhetskopier innen ytterligere 14 dager.
 
 ## Data utenfor Det europeiske økonomiske samarbeidsområdet
 
@@ -119,7 +119,7 @@ Synkronisering og MCP-tilgang stopper straks. Du kan gjenopprette kontoen i 30 d
 - MCP-nøklene, enhetslisten, medlemskapene i husstander og synkroniseringshistorikken din
 - WorkOS-kontoen din og kundeoppføringen hos Stripe. Bruker andre fortsatt et abonnement du har sagt opp, varer det til den betalte perioden er over. Frem til da beholder Stripe kundeoppføringen uten navnet ditt, kontaktopplysninger eller kort. Bruker ingen andre abonnementet, slutter det straks.
 - Husstander uten andre medlemmer og måltidsplanene deres
-- Matvarer, enheter og navn du har lagt til, som fortsatt er til vurdering og ingen andre bruker
+- Matvarer, enheter og navn du har lagt til, som fortsatt er til vurdering og som ingen andre bruker
 
 ## Dette beholder vi uten navn eller bruker-ID
 
@@ -147,7 +147,7 @@ Du kan eksportere oppskrifter, måltider og preferanser i Maal. Skriv til [suppo
 
 Du kan be om en maskinlesbar kopi av opplysninger du har gitt oss, og som vi behandler automatisk i henhold til avtalen. Der det er teknisk mulig, kan du be oss sende dem direkte til en annen leverandør.
 
-Microsoft drifter e-posten vår. Vi bruker meldingene dine til å gi støtte i henhold til avtalen og oppfylle lovens krav om å svare på personvernhenvendelser. Vi beholder e-postene dine til du ber oss slette dem. Du kan klage til den nederlandske tilsynsmyndigheten for personvern, [Autoriteit Persoonsgegevens](https://www.autoriteitpersoonsgegevens.nl/een-tip-of-klacht-indienen-bij-de-ap).
+Microsoft drifter e-posten vår. Vi bruker meldingene dine til å hjelpe deg i henhold til avtalen og oppfylle lovens krav om å svare på personvernhenvendelser. Vi beholder e-postene dine til du ber oss slette dem. Du kan klage til den nederlandske tilsynsmyndigheten for personvern, [Autoriteit Persoonsgegevens](https://www.autoriteitpersoonsgegevens.nl/een-tip-of-klacht-indienen-bij-de-ap).
 
 ## Retten din til å protestere
 

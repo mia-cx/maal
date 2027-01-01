@@ -33,13 +33,13 @@ Du kan altid opsige abonnementet på siden Abonnement. Så fornys det ikke, når
 
 Sletter du en husstand, stopper abonnementet straks. Kan du stadig fortryde aftalen, regner vi sletningen som brug af fortrydelsesretten og betaler pengene tilbage.
 
-Når et årsabonnement er blevet fornyet, kan du altid opsige det med en måneds varsel. Skriv til [support@maal.is](mailto:support@maal.is), så betaler vi dig tilbage for resten af året.
+Når et årsabonnement er blevet fornyet, kan du altid afslutte det med en måneds varsel. Skriv til [support@maal.is](mailto:support@maal.is), så betaler vi dig tilbage for resten af året.
 
 Vi giver ikke penge tilbage for ubrugt tid, medmindre du fortryder aftalen, eller loven kræver tilbagebetaling.
 
 ## Din fortrydelsesret
 
-Du kan fortryde aftalen uden at give en grund. Efter loven har du 14 dage fra dagen efter, at du indgik aftalen. Falder den sidste dag i en weekend eller på en helligdag, har du til udgangen af næste hverdag.
+Du kan fortryde aftalen uden at give en grund. Efter loven har du 14 dage fra dagen efter, at du indgik aftalen. Falder den sidste dag i en weekend eller på en helligdag, har du til udgangen af næste arbejdsdag.
 
 Du kan fortryde før første betaling, også i prøveperioden. Vi giver dig desuden 20 dage fra første betaling. Efter et prisskift får du igen 20 dage fra første betaling til den nye pris. En fornyelse giver ingen ny frist.
 
@@ -83,7 +83,7 @@ Den lovbestemte reklamationsret gælder i hele abonnementsperioden. Maal skal vi
 
 Skriv til [support@maal.is](mailto:support@maal.is) med problemer eller klager. Du kan kræve, at vi afhjælper problemet gratis inden for rimelig tid og uden væsentlig ulempe for dig.
 
-Kan vi ikke løse problemet inden for rimelig tid, kan du få et afslag i prisen. Du kan også hæve aftalen skriftligt, medmindre manglen er uvæsentlig. Ved en alvorlig mangel kan du gøre det straks. Vi betaler dig tilbage inden for 14 dage, også for den tid, der er tilbage.
+Kan vi ikke løse problemet inden for rimelig tid, kan du få et afslag i prisen. Du kan også hæve aftalen skriftligt, medmindre manglen er uvæsentlig. Ved en alvorlig mangel kan du straks vælge mellem de to muligheder. Vi betaler dig tilbage inden for 14 dage, også for den tid, der er tilbage.
 
 ## Ændringer og afbrydelser
 
@@ -91,7 +91,7 @@ Vi arbejder for, at Maal virker stabilt, men kan ikke love, at du altid har adga
 
 Vi kan ændre en funktion, sætte den på pause eller fjerne den for at beskytte konti, overholde loven eller tilpasse os ændringer i browsere. Vi forklarer ændringen og opkræver ikke ekstra for den.
 
-Bliver Maal mærkbart dårligere for dig, sender vi i god tid en e-mail om, hvad der ændrer sig og hvornår. Du kan så hæve aftalen skriftligt og gratis inden for 30 dage fra e-mailen eller ændringen, alt efter hvad der sker sidst. Vi betaler dig tilbage for den resterende tid inden for 14 dage. Det gælder ikke, hvis du uden ekstra betaling kan beholde den gamle version, og den stadig virker som aftalt.
+Hvis en ændring gør Maal mærkbart dårligere for dig, sender vi dig i god tid en e-mail om, hvad der ændrer sig og hvornår. Du kan så hæve aftalen skriftligt og gratis inden for 30 dage fra e-mailen eller ændringen, alt efter hvad der sker sidst. Inden for 14 dage betaler vi dig tilbage for den resterende tid. Det gælder ikke, hvis du uden ekstra betaling kan beholde den gamle version, og den stadig virker som aftalt.
 
 ## Hvem vi er, og hvordan du kontakter os
 

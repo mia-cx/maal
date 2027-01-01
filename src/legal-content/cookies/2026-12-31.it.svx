@@ -20,7 +20,7 @@ Sulle proprie pagine [WorkOS](https://workos.com/legal/privacy) può usare cooki
 - La lingua rimane sul dispositivo finché non la cambi o cancelli i dati del sito.
 - Per l’uso offline, il planner salva profili, casa selezionata, impostazioni, ricette, pasti e immagini in un database del browser. Restano lì quando esci. Rimuovendo un profilo cancelli le sue ricette private e le sue preferenze. I pasti condivisi e i dati salvati dei membri possono restare finché non cancelli i dati del sito.
 - Il browser conserva una copia dell’app finché un aggiornamento non la sostituisce. Può tenere foto di altri siti finché non serve spazio o rimuovi un profilo.
-- Se Maal non si apre, conta le ricariche della pagina finché non si apre o chiudi la scheda. Un’impostazione separata mostra la schermata di ripristino finché non riprovi o reimposti il planner.
+- Se non si apre, Maal conta quante volte la pagina viene ricaricata finché non si apre o chiudi la scheda. Un’impostazione separata mostra la schermata «Recupero dei dati» finché non riprovi o elimini i dati.
 
 Cancellando i dati del sito di Maal elimini queste copie, comprese le modifiche che non hai ancora sincronizzato.
 

@@ -33,7 +33,7 @@ Du kan når som helst si opp på siden Abonnement. Da fornyes ikke abonnementet 
 
 Sletter du en husstand, slutter abonnementet straks. Har du fortsatt angrerett, regner vi slettingen som bruk av angreretten og betaler deg tilbake.
 
-Når et årsabonnement er fornyet, kan du når som helst si opp med én måneds varsel. Skriv til [support@maal.is](mailto:support@maal.is), så betaler vi deg tilbake for resten av året.
+Når et årsabonnement er fornyet, kan du når som helst avslutte det med én måneds varsel. Skriv til [support@maal.is](mailto:support@maal.is), så betaler vi deg tilbake for resten av året.
 
 Vi betaler ikke tilbake for ubrukt tid med mindre du bruker angreretten eller loven krever det.
 
@@ -45,7 +45,7 @@ Du kan angre før første betaling, også i prøveperioden. Vi gir deg i tillegg
 
 Velg «Angre avtalen» på siden Abonnement og bekreft. Du kan lagre bekreftelsen. Du kan også gi oss tydelig beskjed på e-post eller i brev til adressene nedenfor. Det holder at du sender meldingen før fristen går ut.
 
-Abonnementet slutter straks. Vi refunderer betalingen som startet de 20 dagene, og alle senere betalinger. Overlapper to perioder, gjelder den tidligste. Du får pengene tilbake uten opphold, senest 14 dager etter meldingen din, med samme betalingsmåte og uten gebyr.
+Abonnementet slutter straks. Du får tilbake betalingen som startet de 20 dagene, og alle senere betalinger. Overlapper to perioder, gjelder den tidligste. Du får pengene tilbake uten opphold, senest 14 dager etter meldingen din, med samme betalingsmåte og uten gebyr.
 
 ## Angreskjema
 
@@ -63,13 +63,13 @@ Fyll ut og returner dette skjemaet dersom du ønsker å gå fra avtalen
 - Dato:
 - Forbrukerens/forbrukernes underskrift (dersom papirskjema benyttes)
 
-## Etter to refusjoner
+## Etter to tilbakebetalinger
 
-Har du eller husstanden fått penger tilbake to ganger ved bruk av angreretten, må du skrive til [support@maal.is](mailto:support@maal.is) før du starter et nytt abonnement eller en ny prøveperiode. Refusjoner ved sletting av en husstand teller med. Refusjoner for dobbeltbetalinger teller ikke. Du kan fortsatt angre en løpende avtale innen fristen.
+Har du eller husstanden fått penger tilbake to ganger ved bruk av angreretten, må du skrive til [support@maal.is](mailto:support@maal.is) før du starter et nytt abonnement eller en ny prøveperiode. Tilbakebetalinger ved sletting av en husstand teller med. Tilbakebetalinger for dobbeltbetalinger teller ikke. Du kan fortsatt angre en løpende avtale innen fristen.
 
 ## Kontoen og husstanden din
 
-Når du bruker Maal, godtar du å følge loven og beskytte innloggingsopplysningene dine. Du kan bare åpne husstander og data du har lov til å bruke.
+Når du bruker Maal, godtar du å følge loven og beskytte innloggingsopplysningene dine. Du har bare lov til å åpne husstander og data du har tillatelse til å bruke.
 
 De ansvarlige for husstanden har ansvar for medlemmene de inviterer, hvordan invitasjonslenker deles, og innstillingene for husstanden. Blir du med via en invitasjon, kan andre medlemmer se og administrere det du legger til, avhengig av rettighetene sine.
 
@@ -83,7 +83,7 @@ Den lovfestede reklamasjonsretten gjelder i hele abonnementsperioden. Maal skal 
 
 Skriv til [support@maal.is](mailto:support@maal.is) hvis du har problemer eller klager. Du kan kreve at vi retter feilen gratis innen rimelig tid og uten vesentlig ulempe for deg.
 
-Klarer vi ikke å rette feilen innen rimelig tid, kan du kreve prisavslag. Du kan også heve avtalen skriftlig med mindre mangelen er uvesentlig. Ved en alvorlig mangel kan du gjøre dette straks. Vi betaler deg tilbake innen 14 dager, også det du har betalt for tiden som gjenstår.
+Klarer vi ikke å rette feilen innen rimelig tid, kan du kreve prisavslag. Du kan også heve avtalen skriftlig med mindre mangelen er uvesentlig. Ved en alvorlig mangel kan du velge mellom de to alternativene med en gang. Vi betaler deg tilbake innen 14 dager, også det du har betalt for tiden som gjenstår.
 
 ## Endringer og avbrudd
 
@@ -91,7 +91,7 @@ Vi prøver å holde Maal stabilt, men kan ikke love at det alltid er tilgjengeli
 
 Vi kan endre, sette på pause eller fjerne en funksjon for å beskytte kontoer, følge loven eller tilpasse oss endringer i nettlesere. Vi forklarer endringen og tar ikke ekstra betalt for den.
 
-Blir Maal merkbart dårligere for deg, sender vi deg en e-post i god tid om hva som endres og når. Du kan da heve avtalen skriftlig og kostnadsfritt innen 30 dager etter e-posten eller endringen, avhengig av hva som skjer sist. Vi betaler deg tilbake for tiden som gjenstår innen 14 dager. Dette gjelder ikke hvis du kan beholde den gamle versjonen uten ekstra kostnad og den fortsatt virker som avtalt.
+Hvis en endring gjør Maal merkbart dårligere for deg, sender vi deg en e-post i god tid om hva som endres og når. Du kan da heve avtalen skriftlig og kostnadsfritt innen 30 dager etter e-posten eller endringen, avhengig av hva som skjer sist. Innen 14 dager betaler vi deg tilbake for tiden som gjenstår. Dette gjelder ikke hvis du kan beholde den gamle versjonen uten ekstra kostnad og den fortsatt virker som avtalt.
 
 ## Hvem vi er og hvordan du når oss
 

@@ -21,7 +21,7 @@ Quem gere a casa escolhe as funções dos membros. Usamos os nomes das casas, li
 
 Os membros da casa podem ver os nomes, endereços de e-mail e fotos de perfil uns dos outros. Também veem as refeições da casa, as receitas usadas, os registos e notas de todos e quem paga. Se ligarem um agente, este também pode ver as refeições, receitas e registos da casa com o teu nome, mas sem o teu endereço de e-mail.
 
-Guardamos os dados da conta enquanto a tiveres. Se eliminares uma casa, tens 30 dias para a restaurar. Depois começamos a apagar os dados, incluindo planos de refeições e registos de convites da casa. Cancelar a subscrição por si só não elimina a casa.
+Guardamos os dados da conta enquanto a tiveres. Se eliminares uma casa, tens 30 dias para a recuperar. Depois começamos a apagar os dados, incluindo planos de refeições e registos de convites da casa. Cancelar a subscrição por si só não elimina a casa.
 
 ## Convites
 
@@ -35,7 +35,7 @@ Se entrares na lista de espera, a WorkOS guarda o teu endereço de e-mail para t
 
 Tu escolhes o que adicionas. Ao abrigo do contrato, usamos esses dados para organizar receitas, planear refeições, mostrar o histórico e criar exportações. Incluem receitas, fontes das receitas, refeições com e sem data, registos, notas de cozinha e estados das refeições. Outros membros da casa também podem adicionar refeições e registos.
 
-As receitas ficam na tua coleção até as eliminares. Após 30 dias no lixo, o Maal apaga-as quando usas a aplicação. Podes esvaziar o lixo antes. As versões anteriores podem ficar se uma refeição ou um registo ainda precisar delas. As refeições ficam até serem eliminadas. Os registos podem ficar depois da refeição, até à eliminação da conta ou da casa.
+As receitas ficam na tua coleção até as eliminares. Passados 30 dias, o Maal elimina as receitas arquivadas quando usas a aplicação. Podes eliminá-las mais cedo. As versões anteriores podem ficar se uma refeição ou um registo ainda precisar delas. As refeições ficam até serem eliminadas. Os registos podem ficar mesmo depois de a refeição ser eliminada, até à eliminação da conta ou da casa.
 
 Para sincronizar os dispositivos, guardamos cópias de cada alteração, incluindo o que escreveste. Apagamos as cópias de edições após 90 dias e as de eliminações após um ano. Se apagares de vez uma receita ou refeição, o conteúdo desaparece das cópias no prazo de 2 dias, salvo se uma refeição ou um registo ainda precisar dele. O mesmo se aplica a uma cópia enviada mais tarde por um dispositivo que esteve sem ligação.
 
@@ -59,13 +59,13 @@ Se usares uma imagem de outro site, o navegador pede-a a esse site, que pode ver
 
 Ao abrigo do contrato, usamos as tuas preferências de alimentos e unidades para mostrar os ingredientes que escolhes. Incluem os alimentos que indicas que não podes comer. Não perguntamos porquê nem guardamos o motivo. Mantemos as preferências até as alterares ou removeres ou eliminares a conta.
 
-Se adicionares um alimento, uma unidade ou um nome à lista partilhada e sincronizares, as tuas casas podem usá-lo de imediato. Temos um interesse legítimo em manter a lista correta e por isso revemos as entradas. Quando as aprovamos, qualquer pessoa que use o Maal pode vê-las. As entradas só para uma casa ficam nessa casa. Não as revemos nem mostramos a outras pessoas.
+Se adicionares um alimento, uma unidade ou um nome à lista comum e sincronizares, as tuas casas podem usá-lo de imediato. Temos um interesse legítimo em manter a lista correta e por isso revemos as entradas. Quando as aprovamos, qualquer pessoa que use o Maal pode vê-las. As entradas só para uma casa ficam nessa casa. Não as revemos nem mostramos a outras pessoas.
 
 ## Agentes
 
 Se ligares um agente, o contrato prevê que lhe demos o acesso que escolheres. Conforme as permissões, pode ler ou alterar receitas, refeições, registos, preferências e dados da casa. Não vê as imagens que carregaste. Recebe, porém, o endereço web de uma imagem de outro site.
 
-Guardamos as etiquetas, as permissões e a última utilização das chaves MCP para poderes rever ou retirar o acesso. As ligações com início de sessão expiram ao fim de 90 dias sem renovação. Todas as noites removemos as sessões expiradas e desligadas. Os registos de chaves que crias ficam até eliminares a conta, mesmo depois de revogares o acesso.
+Guardamos as etiquetas, as permissões e a última utilização das chaves MCP para poderes rever ou retirar o acesso. As ligações com início de sessão expiram ao fim de 90 dias sem renovação. Todas as noites removemos as sessões expiradas e desligadas. Os registos de chaves que crias ficam até eliminares a conta, mesmo depois de anulares essas chaves.
 
 ## Pagamentos
 
@@ -79,7 +79,7 @@ Usamos estes registos para gerir os períodos experimentais e a faturação e ve
 
 ## Verificações automáticas
 
-O Maal verifica o teu ID de utilizador e o ID da casa antes de iniciares uma subscrição. Se tu ou a tua casa já tiveram um período experimental, não podes iniciar outro. Se tu ou a tua casa receberam dois reembolsos por retratação, o Maal bloqueia novas subscrições e períodos experimentais. Os reembolsos por eliminação de uma casa contam. Os de pagamentos em duplicado não contam. Um reembolso pode contar para ti mesmo que tenhas transferido a faturação depois de pagar.
+O Maal verifica o teu ID de utilizador e o ID da casa antes de iniciares uma subscrição. Se tu ou a tua casa já tiveram um período experimental, não podes iniciar outro. Se tu ou a tua casa receberam dois reembolsos pelo exercício do direito de livre resolução, o Maal bloqueia novas subscrições e períodos experimentais. Os reembolsos por eliminação de uma casa contam. Os de pagamentos em duplicado não contam. Um reembolso pode contar para ti mesmo que tenhas transferido a faturação depois de pagar.
 
 Temos um interesse legítimo em evitar períodos experimentais gratuitos repetidos e o uso indevido de reembolsos. Podes escrever para [support@maal.is](mailto:support@maal.is) para explicar a tua situação, contestar uma decisão e pedir que uma pessoa a reveja.
 
@@ -95,7 +95,7 @@ A Sentry guarda os relatórios de erros na União Europeia. Incluem o tipo de er
 
 O navegador envia os relatórios diretamente à Sentry, que pode assim ver o teu endereço IP. Configurámos a Sentry para o descartar sem o guardar.
 
-Por norma, a Sentry guarda os erros durante 30 ou 90 dias, conforme o plano. Apaga as cópias de segurança nos 14 dias seguintes.
+Por norma, a Sentry guarda os erros durante 30 ou 90 dias, conforme o nosso plano na Sentry. Apaga as cópias de segurança nos 14 dias seguintes.
 
 ## Dados fora do Espaço Económico Europeu
 
@@ -109,7 +109,7 @@ Estes três fornecedores usam o Quadro de Privacidade de Dados UE-EUA nas transf
 
 Vai a Conta em Definições para eliminares a conta. Se pagas por uma casa, cancela primeiro a subscrição ou transfere a faturação. Se só tu geres a casa e há outros membros, atribui primeiro essa função a outra pessoa.
 
-A sincronização e o acesso por MCP param de imediato. Tens 30 dias para restaurar a conta. Depois começamos a eliminá-la e já não a podes restaurar.
+A sincronização e o acesso por MCP param de imediato. Tens 30 dias para recuperar a conta. Depois começamos a eliminá-la e já não a podes recuperar.
 
 ## O que eliminamos
 
@@ -119,7 +119,7 @@ A sincronização e o acesso por MCP param de imediato. Tens 30 dias para restau
 - As tuas chaves MCP, lista de dispositivos, associações a casas e histórico de sincronização
 - A tua conta WorkOS e o teu registo de cliente na Stripe. Se outras pessoas ainda usarem uma subscrição que cancelaste, mantém-se até ao fim do período pago. Até lá, a Stripe conserva o registo sem o teu nome, contactos ou cartões. Se mais ninguém usar a subscrição, termina de imediato.
 - Casas sem outros membros e os respetivos planos de refeições
-- Alimentos, unidades e nomes que adicionaste e que ainda estão em análise e mais ninguém usa
+- Alimentos, unidades e nomes que adicionaste e que ainda estão em análise e que mais ninguém usa
 
 ## O que guardamos sem o teu nome ou ID de utilizador
 
@@ -131,7 +131,7 @@ A sincronização e o acesso por MCP param de imediato. Tens 30 dias para restau
 
 A lei fiscal obriga-nos a conservar os registos contabilísticos. Também temos um interesse legítimo em guardar registos para verificar pagamentos e resolver litígios. Mantemos o teu ID de utilizador nestes registos durante 7 anos após o ano em que foram criados. Depois apagamos o registo ou retiramos o teu ID.
 
-- Retratações e pagamentos devolvidos porque a casa já tinha uma subscrição
+- Casos em que foi exercido o direito de livre resolução e pagamentos devolvidos porque a casa já tinha uma subscrição
 - Transferências de faturação
 - Eliminações de casas que cancelaram uma subscrição e o montante reembolsado
 

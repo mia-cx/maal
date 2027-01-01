@@ -20,7 +20,7 @@ Op de eigen pagina’s kan [WorkOS](https://workos.com/legal/privacy) cookies ge
 - Je taal blijft op dit apparaat staan tot je die wijzigt of de sitegegevens wist.
 - De planner bewaart profielen, het gekozen huishouden, instellingen, recepten, maaltijden en foto’s in een database in je browser voor offline gebruik. Ook als je uitlogt, blijven ze daar staan. Verwijder je een profiel, dan verdwijnen de privérecepten en voorkeuren van dat profiel. Gedeelde maaltijden en opgeslagen ledengegevens kunnen blijven staan tot je de sitegegevens wist.
 - Je browser bewaart een kopie van de app tot een update die vervangt. Foto’s van andere websites kunnen blijven staan tot de browser ruimte nodig heeft of je een profiel verwijdert.
-- Als Maal niet opent, telt het hoe vaak de pagina opnieuw laadt tot de app opent of je het tabblad sluit. Een aparte instelling toont het herstelscherm tot je het opnieuw probeert of de planner opnieuw instelt.
+- Als Maal niet opent, telt het hoe vaak de pagina opnieuw laadt tot de app opent of je het tabblad sluit. Een aparte instelling toont het scherm Gegevensherstel tot je het opnieuw probeert of de gegevens verwijdert.
 
 Wis je de sitegegevens van Maal, dan verdwijnen deze kopieën, ook wijzigingen die je nog niet hebt gesynchroniseerd.
 

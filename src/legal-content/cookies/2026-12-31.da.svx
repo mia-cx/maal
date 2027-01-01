@@ -20,7 +20,7 @@ På egne sider kan [WorkOS](https://workos.com/legal/privacy) bruge cookies til 
 - Dit sprog bliver på enheden, indtil du ændrer det eller rydder webstedsdata.
 - Madplanen gemmer profiler, den valgte husstand, indstillinger, opskrifter, måltider og billeder i en database i browseren til brug offline. De bliver der, når du logger ud. Fjerner du en profil, slettes dens private opskrifter og præferencer. Delte måltider og gemte medlemsoplysninger kan blive, til du rydder webstedsdata.
 - Browseren gemmer en kopi af appen, indtil en opdatering erstatter den. Den kan gemme billeder fra andre sider, indtil den mangler plads, eller du fjerner en profil.
-- Hvis Maal ikke kan åbne, tæller appen genindlæsninger, til den åbner, eller du lukker fanen. En særskilt indstilling viser gendannelsesskærmen, indtil du prøver igen eller nulstiller madplanen.
+- Hvis Maal ikke kan åbne, tæller appen genindlæsninger, til den åbner, eller du lukker fanen. En særskilt indstilling viser siden Dataredning, indtil du prøver igen eller sletter data.
 
 Rydder du Maals webstedsdata, fjerner du disse kopier, også ændringer, du ikke har synkroniseret.
 

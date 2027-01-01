@@ -13,7 +13,7 @@ mia.cx handelt onder de naam Maal en bepaalt hoe en waarom we je persoonsgegeven
 
 ## Je account en huishouden
 
-Om in te loggen heb je een e-mailadres nodig, ook als je maar op één apparaat plant. WorkOS beheert accounts en stuurt ons gegevens over je aanmelding en lidmaatschappen.
+Om in te loggen heb je een e-mailadres nodig, ook als je maar op één apparaat plant. WorkOS beheert accounts en stuurt ons gegevens over hoe je inlogt en over je lidmaatschappen.
 
 We voeren onze overeenkomst met je uit door je in te loggen, je sessie te beveiligen en je toegang te geven tot je huishouden. WorkOS verwerkt je e-mailadres en verificatiestatus. We krijgen je e-mailadres en gebruikers-ID en, indien beschikbaar, je naam en profielfoto.
 
@@ -27,7 +27,7 @@ We bewaren je accountgegevens zolang je een account hebt. Verwijder je een huish
 
 We bewaren je persoonlijke uitnodigingslink bij je account en leggen via gebruikers-ID’s vast wie wie heeft uitgenodigd. We hebben een gerechtvaardigd belang om het aantal mensen per link te beperken en te begrijpen hoe mensen Maal vinden. Wie je heeft uitgenodigd, ziet je naam.
 
-Om op jouw verzoek een account aan te maken, stuurt WorkOS de uitnodiging naar je e-mailadres. In plaats van het adres bewaren we een onleesbaar gemaakte code. Zo herkennen we het adres als je het opnieuw invoert. We verwijderen de code zodra je je aanmeldt of binnen ongeveer 4 dagen na de laatste uitnodiging.
+Om op jouw verzoek een account aan te maken, stuurt WorkOS de uitnodiging naar je e-mailadres. In plaats van het adres bewaren we een onleesbaar gemaakte code. Zo herkennen we het adres als je het opnieuw invoert. We verwijderen de code zodra je een account maakt of binnen ongeveer 4 dagen na de laatste uitnodiging.
 
 Kom je op de wachtlijst, dan bewaart WorkOS je e-mailadres zodat we je kunnen uitnodigen. We bewaren het daar tot de wachtlijst sluit of je ons vraagt het te verwijderen.
 
@@ -35,7 +35,7 @@ Kom je op de wachtlijst, dan bewaart WorkOS je e-mailadres zodat we je kunnen ui
 
 Jij bepaalt wat je toevoegt. Op grond van onze overeenkomst gebruiken we dat om recepten te ordenen, maaltijden te plannen, je geschiedenis te tonen en bestanden te exporteren. Het gaat om recepten, hun bronnen, maaltijden met en zonder datum, check-ins, kooknotities en de status van maaltijden. Andere leden kunnen ook maaltijden en check-ins toevoegen.
 
-Recepten blijven in je verzameling tot je ze verwijdert. Na 30 dagen in de prullenbak verwijdert Maal ze wanneer je de app gebruikt. Je kunt de prullenbak eerder legen. Eerdere versies kunnen blijven staan als een maaltijd of check-in ze nog nodig heeft. Maaltijden blijven staan tot ze worden verwijderd. Check-ins kunnen langer blijven staan dan de maaltijd, totdat het account of het huishouden wordt verwijderd.
+Recepten blijven in je verzameling tot je ze verwijdert. Maal verwijdert gearchiveerde recepten na 30 dagen, zodra je de app gebruikt. Je kunt ze ook eerder voorgoed verwijderen. Eerdere versies kunnen blijven staan als een maaltijd of check-in ze nog nodig heeft. Maaltijden blijven staan tot ze worden verwijderd. Check-ins kunnen langer blijven staan dan de maaltijd, totdat het account of het huishouden wordt verwijderd.
 
 Om je apparaten te synchroniseren bewaren we kopieën van elke wijziging, inclusief wat je schreef. Kopieën van bewerkingen verwijderen we na 90 dagen en die van verwijderingen na een jaar. Als je een recept of maaltijd definitief verwijdert, verdwijnt de inhoud binnen 2 dagen uit die kopieën, tenzij een maaltijd of check-in die nog nodig heeft. Hetzelfde geldt voor een kopie die een apparaat later verstuurt nadat het offline was.
 
@@ -59,13 +59,13 @@ Gebruik je een foto van een andere website, dan vraagt je browser die daar op. D
 
 Op grond van onze overeenkomst gebruiken we je voorkeuren voor producten en eenheden om de gekozen ingrediënten te tonen. Daar horen ook producten bij waarvan je aangeeft dat je ze niet kunt eten. We vragen niet waarom en slaan de reden niet op. We bewaren je voorkeuren totdat je ze wijzigt of verwijdert of je account verwijdert.
 
-Voeg je een product, eenheid of naam toe aan de gedeelde lijst en synchroniseer je, dan kunnen je huishoudens die meteen gebruiken. We hebben een gerechtvaardigd belang om de lijst correct te houden en controleren daarom de bijdragen. Na goedkeuring ziet iedereen die Maal gebruikt de bijdrage. Wat alleen voor een huishouden is bedoeld, blijft daar. We controleren het niet en laten het aan niemand anders zien.
+Voeg je een product, eenheid of naam toe aan de gezamenlijke lijst en synchroniseer je, dan kunnen je huishoudens die meteen gebruiken. We hebben een gerechtvaardigd belang om de lijst correct te houden en controleren daarom de bijdragen. Na goedkeuring ziet iedereen die Maal gebruikt de bijdrage. Wat alleen voor een huishouden is bedoeld, blijft daar. We controleren het niet en laten het aan niemand anders zien.
 
 ## Agents
 
 Koppel je een agent, dan geven we die op grond van onze overeenkomst de toegang die je kiest. Afhankelijk van de rechten kan de agent recepten, maaltijden, check-ins, voorkeuren en huishoudgegevens lezen of wijzigen. De agent ziet geen foto’s die je hebt geüpload, maar krijgt wel het webadres van een foto van een andere site.
 
-We bewaren de labels, rechten en het laatste gebruik van MCP-sleutels zodat je toegang kunt controleren of intrekken. Verbindingen via een aanmelding verlopen na 90 dagen zonder verlenging. Elke nacht verwijderen we verlopen en verbroken aanmeldingen. Gegevens over zelfgemaakte sleutels blijven tot je je account verwijdert, ook als je de toegang intrekt.
+We bewaren de labels, rechten en het laatste gebruik van MCP-sleutels zodat je toegang kunt controleren of intrekken. Verbindingen via inloggen verlopen na 90 dagen zonder verlenging. Elke nacht verwijderen we verlopen en verbroken verbindingen. Gegevens over sleutels die je zelf maakt, blijven bewaard tot je je account verwijdert, ook als je die sleutels intrekt.
 
 ## Betalingen
 
@@ -95,7 +95,7 @@ Sentry bewaart foutrapporten in de Europese Unie. Ze bevatten het soort fout, de
 
 Je browser stuurt rapporten rechtstreeks naar Sentry. Daardoor kan Sentry je IP-adres zien. We hebben Sentry zo ingesteld dat het je IP-adres weggooit zonder het op te slaan.
 
-Sentry bewaart fouten standaard 30 of 90 dagen, afhankelijk van het abonnement. Back-ups worden binnen nog eens 14 dagen verwijderd.
+Sentry bewaart fouten standaard 30 of 90 dagen, afhankelijk van ons abonnement bij Sentry. Back-ups worden binnen nog eens 14 dagen verwijderd.
 
 ## Gegevens buiten de Europese Economische Ruimte
 
@@ -119,7 +119,7 @@ Synchronisatie en MCP-toegang stoppen meteen. Je kunt je account 30 dagen lang h
 - Je MCP-sleutels, apparatenlijst, lidmaatschappen van huishoudens en synchronisatiegeschiedenis
 - Je WorkOS-account en je klantgegevens bij Stripe. Gebruiken anderen nog een abonnement dat jij hebt opgezegd, dan loopt het door tot het einde van de betaalde periode. Tot dan bewaart Stripe de klantgegevens zonder je naam, contactgegevens of betaalkaarten. Gebruikt niemand anders het abonnement, dan stopt het meteen.
 - Huishoudens zonder andere leden en hun maaltijdplannen
-- Producten, eenheden en namen die je hebt toegevoegd, nog op goedkeuring wachten en door niemand anders worden gebruikt
+- Producten, eenheden en namen die je hebt toegevoegd, die nog op goedkeuring wachten en die niemand anders gebruikt
 
 ## Wat we zonder je naam of gebruikers-ID bewaren
 

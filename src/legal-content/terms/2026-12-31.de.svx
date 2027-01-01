@@ -19,11 +19,11 @@ Zum Start brauchst du einen Browser, in dem JavaScript, Cookies und Datenspeiche
 
 Du kannst ein Abo 30 Tage kostenlos testen, einmal pro Person und einmal pro Haushalt. Eine Zahlungskarte brauchst du dafür nicht. Startest du den Probezeitraum beim Erstellen des Haushalts, gilt der Monatspreis.
 
-Ohne Zahlungsmethode endet dein Abo mit dem Probezeitraum und du zahlst nichts. Hinterlegst du eine, berechnet Stripe am Ende des Probezeitraums den gewählten Preis, sofern du nicht vorher kündigst.
+Ohne Zahlungsart endet dein Abo mit dem Probezeitraum und du zahlst nichts. Hinterlegst du eine, berechnet Stripe am Ende des Probezeitraums den gewählten Preis, sofern du nicht vorher kündigst.
 
 ## Verlängern, wechseln und kündigen
 
-Du entscheidest, ob du wöchentlich, monatlich oder jährlich zahlst. Den Preis siehst du vor der Zahlung. Stripe zeigt dir beim Bezahlen die verfügbaren Zahlungsmethoden. Die Funktionen des Abos stehen dir zur Verfügung, sobald der Probezeitraum beginnt oder Stripe dein Abo bestätigt.
+Du entscheidest, ob du wöchentlich, monatlich oder jährlich zahlst. Den Preis siehst du vor der Zahlung. Stripe zeigt dir beim Bezahlen die verfügbaren Zahlungsarten. Die Funktionen des Abos stehen dir zur Verfügung, sobald der Probezeitraum beginnt oder Stripe dein Abo bestätigt.
 
 Bezahlte Abos verlängern sich automatisch, bis du kündigst. Stripe zieht den Betrag zu Beginn jedes Abrechnungszeitraums ein.
 
@@ -33,19 +33,19 @@ Auf der Seite „Abo“ kannst du jederzeit kündigen. Dann verlängert sich das
 
 Löschst du einen Haushalt, endet sein Abo sofort. Kannst du den Vertrag noch widerrufen, behandeln wir die Löschung als Widerruf und zahlen dir dein Geld zurück.
 
-Nach der ersten Verlängerung eines Jahresabos kannst du jederzeit mit einer Frist von einem Monat kündigen. Schreib an [support@maal.is](mailto:support@maal.is) und wir erstatten dir den Rest des Jahres.
+Nach der ersten Verlängerung eines Jahresabos kannst du es jederzeit mit einer Frist von einem Monat beenden. Schreib an [support@maal.is](mailto:support@maal.is) und wir erstatten dir den Rest des Jahres.
 
 Für ungenutzte Zeit erstatten wir nichts, außer wenn du widerrufst oder das Gesetz eine Erstattung verlangt.
 
 ## Dein Widerrufsrecht
 
-Du kannst den Vertrag ohne Angabe von Gründen widerrufen. Die gesetzliche Frist beträgt 14 Tage und beginnt am Tag nach Vertragsschluss. Fällt der letzte Tag auf ein Wochenende oder einen Feiertag, hast du bis zum Ende des nächsten Werktags Zeit.
+Du kannst den Vertrag ohne Angabe von Gründen widerrufen. Die gesetzliche Frist beträgt 14 Tage und beginnt am Tag nach Vertragsschluss. Fällt der letzte Tag auf ein Wochenende oder einen Feiertag, hast du bis zum Ende des nächsten Arbeitstags Zeit.
 
 Du kannst schon vor der ersten Zahlung widerrufen, auch im Probezeitraum. Außerdem geben wir dir ab der ersten Zahlung 20 Tage Zeit. Nach einem Preiswechsel beginnen mit der ersten Zahlung zum neuen Preis weitere 20 Tage. Bei einer Verlängerung beginnt keine neue Frist.
 
 Wähle auf der Seite „Abo“ die Option „Vertrag widerrufen“ und bestätige den Widerruf. Du kannst die Bestätigung speichern. Du kannst uns deinen Entschluss auch eindeutig per E-Mail oder Post an die unten genannten Adressen mitteilen. Es reicht, wenn du deine Mitteilung vor Ablauf der Frist abschickst.
 
-Dein Abo endet sofort. Wir erstatten die Zahlung, mit der die 20 Tage begonnen haben, und alle späteren Zahlungen. Überschneiden sich zwei Fristen, gilt die frühere. Du bekommst dein Geld unverzüglich, spätestens 14 Tage nach deiner Mitteilung, über dieselbe Zahlungsmethode und ohne Gebühren zurück.
+Dein Abo endet sofort. Wir erstatten die Zahlung, mit der die 20 Tage begonnen haben, und alle späteren Zahlungen. Überschneiden sich zwei Fristen, gilt die frühere. Du bekommst dein Geld unverzüglich, spätestens 14 Tage nach deiner Mitteilung, über dieselbe Zahlungsart und ohne Gebühren zurück.
 
 ## Muster-Widerrufsformular
 
@@ -79,11 +79,11 @@ Du bist für deine Rezepte, Notizen, Essenspläne, Einladungslinks, MCP-Schlüss
 
 ## Wenn Maal nicht funktioniert
 
-Die gesetzliche Gewährleistung gilt während der gesamten Laufzeit deines Abos. Maal muss wie versprochen und wie vernünftigerweise zu erwarten funktionieren. Wir müssen dich über notwendige Updates informieren und sie bereitstellen. Das gilt auch für Sicherheitsupdates.
+Die gesetzliche Gewährleistung gilt während der gesamten Laufzeit deines Abos. Maal muss so funktionieren, wie wir es versprochen haben und wie du es vernünftigerweise erwarten kannst. Wir müssen dich über notwendige Updates informieren und sie bereitstellen. Das gilt auch für Sicherheitsupdates.
 
 Schreib bei Problemen oder Beschwerden an [support@maal.is](mailto:support@maal.is). Du kannst verlangen, dass wir den Fehler kostenlos, innerhalb einer angemessenen Frist und ohne erhebliche Unannehmlichkeiten beheben.
 
-Gelingt das nicht innerhalb einer angemessenen Frist, kannst du den Preis mindern oder, sofern der Mangel nicht geringfügig ist, den Vertrag schriftlich beenden. Bei einem schwerwiegenden Mangel geht das sofort. Wir zahlen dir dein Geld innerhalb von 14 Tagen zurück, einschließlich des Betrags für die verbleibende Zeit.
+Gelingt das nicht innerhalb einer angemessenen Frist, kannst du den Preis mindern oder, sofern der Mangel nicht geringfügig ist, den Vertrag schriftlich beenden. Bei einem schwerwiegenden Mangel kannst du sofort zwischen beiden Möglichkeiten wählen. Wir zahlen dir dein Geld innerhalb von 14 Tagen zurück, einschließlich des Betrags für die verbleibende Zeit.
 
 ## Änderungen und Unterbrechungen
 

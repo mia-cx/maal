@@ -20,7 +20,7 @@ Nas suas próprias páginas, a [WorkOS](https://workos.com/legal/privacy) pode u
 - O teu idioma fica neste dispositivo até o mudares ou limpares os dados do site.
 - Para funcionar sem ligação, o planeador guarda os perfis, a casa escolhida, as definições, as receitas, as refeições e as imagens numa base de dados do navegador. Os dados ficam lá quando terminas sessão. Ao removeres um perfil, apagas as receitas privadas e as preferências desse perfil. As refeições partilhadas e os dados guardados dos membros podem ficar até limpares os dados do site.
 - O navegador guarda uma cópia da aplicação até uma atualização a substituir. Pode guardar fotos de outros sites até precisar de espaço ou removeres um perfil.
-- Se o Maal não abrir, conta as vezes que a página é recarregada até abrir ou fechares o separador. Uma definição separada mostra o ecrã de recuperação até tentares de novo ou repores o planeador.
+- Se não abrir, o Maal conta as vezes que a página é recarregada até abrir ou fechares o separador. Uma definição separada mostra o ecrã «Recuperação de dados» até tentares de novo ou eliminares os dados.
 
 Limpar os dados do site do Maal remove estas cópias, incluindo alterações que ainda não sincronizaste.
 

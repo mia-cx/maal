@@ -20,7 +20,7 @@ På egne sider kan [WorkOS](https://workos.com/legal/privacy) bruke informasjons
 - Språket ditt blir på enheten til du endrer det eller sletter nettstedsdata.
 - Planleggeren lagrer profiler, valgt husstand, innstillinger, oppskrifter, måltider og bilder i en database i nettleseren for bruk uten nett. De blir der når du logger ut. Fjerner du en profil, slettes profilens private oppskrifter og preferanser. Delte måltider og lagrede medlemsopplysninger kan bli til du sletter nettstedsdata.
 - Nettleseren beholder en kopi av appen til en oppdatering erstatter den. Den kan beholde bilder fra andre nettsteder til den trenger plass eller du fjerner en profil.
-- Hvis Maal ikke åpnes, teller appen hvor mange ganger den lastes på nytt, til den åpnes eller du lukker fanen. En egen innstilling viser gjenopprettingsskjermen til du prøver igjen eller tilbakestiller planleggeren.
+- Hvis Maal ikke åpnes, teller appen hvor mange ganger den lastes på nytt, til den åpnes eller du lukker fanen. En egen innstilling viser siden Dataredning til du prøver igjen eller sletter data.
 
 Sletter du nettstedsdata for Maal, fjerner du disse kopiene, også endringer du ikke har synkronisert.
 

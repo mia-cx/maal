@@ -15,7 +15,7 @@ mia.cx driver verksamhet under namnet Maal och bestämmer hur och varför vi anv
 
 Du behöver en e-postadress för att logga in, även om du bara planerar på en enhet. WorkOS hanterar konton och skickar uppgifter om din inloggning och dina medlemskap till oss.
 
-För att fullgöra vårt avtal med dig loggar vi in dig, skyddar din session och ger dig tillgång till hushållet. WorkOS behandlar din e-postadress och uppgifter om huruvida den är verifierad. Vi får din e-postadress, ditt användar-ID och i förekommande fall ditt namn och din profilbild.
+För att fullgöra vårt avtal med dig loggar vi in dig, skyddar din session och ger dig tillgång till hushållet. WorkOS behandlar din e-postadress och uppgift om den är verifierad. Vi får din e-postadress, ditt användar-ID och i förekommande fall ditt namn och din profilbild.
 
 De ansvariga för hushållet väljer medlemmarnas roller. Vi använder hushållsnamn, medlemslistor, roller och uppgifter om inbjudningar för att kontrollera vem som får se eller ändra måltider. Vi minns vilket hushåll du väljer och använder dess språk, region och övriga inställningar.
 
@@ -35,7 +35,7 @@ Ställer du dig på väntelistan sparar WorkOS din e-postadress så att vi kan b
 
 Du väljer vad du lägger till. Enligt vårt avtal använder vi det för att ordna recept, planera måltider, visa din historik och göra exporter. Det gäller recept, deras källor, måltider med och utan datum, incheckningar, matlagningsanteckningar och måltidernas status. Andra i hushållet kan också lägga till måltider och incheckningar.
 
-Recept finns i din samling tills du tar bort dem. Efter 30 dagar i papperskorgen tar Maal bort dem när du använder appen. Du kan tömma papperskorgen tidigare. Äldre versioner kan finnas kvar om en måltid eller incheckning fortfarande behöver dem. Måltider finns kvar tills de tas bort. Incheckningar kan finnas kvar efter måltiden tills kontot eller hushållet tas bort.
+Recept finns i din samling tills du tar bort dem. Efter 30 dagar tar Maal bort arkiverade recept när du använder appen. Du kan också radera dem innan dess. Äldre versioner kan finnas kvar om en måltid eller incheckning fortfarande behöver dem. Måltider finns kvar tills de tas bort. Incheckningar kan finnas kvar även när måltiden har tagits bort, tills kontot eller hushållet tas bort.
 
 För att synka dina enheter sparar vi kopior av varje ändring, även det du skrev. Vi raderar kopior av redigeringar efter 90 dagar och av borttagningar efter ett år. Tar du bort ett recept eller en måltid permanent försvinner innehållet ur kopiorna inom 2 dagar, om ingen måltid eller incheckning behöver det. Detsamma gäller en kopia som en enhet skickar senare efter att ha varit offline.
 
@@ -65,11 +65,11 @@ Lägger du till ett livsmedel, en enhet eller ett namn i den gemensamma listan o
 
 Ansluter du en agent ger vi den enligt vårt avtal den åtkomst du väljer. Beroende på behörigheterna kan den läsa eller ändra recept, måltider, incheckningar, preferenser och hushållsuppgifter. Den ser inte bilder du laddat upp. Den får däremot webbadressen till bilder från andra webbplatser.
 
-Vi sparar MCP-nycklarnas namn, behörigheter och senaste användning så att du kan granska eller ta bort åtkomst. Anslutningar via inloggning löper ut efter 90 dagar utan förnyelse. Vi tar bort utgångna och frånkopplade inloggningar varje natt. Uppgifter om nycklar du skapar själv finns kvar tills kontot tas bort, även om du återkallar åtkomsten.
+Vi sparar MCP-nycklarnas namn, behörigheter och senaste användning så att du kan granska eller ta bort åtkomst. Anslutningar via inloggning löper ut efter 90 dagar utan förnyelse. Vi tar bort utgångna och frånkopplade inloggningar varje natt. Uppgifter om nycklar du skapar själv finns kvar tills kontot tas bort, även om du återkallar nycklarna.
 
 ## Betalningar
 
-För att starta en provperiod eller ett abonnemang enligt vårt avtal skickar vi din e-postadress, ditt användar-ID och hushållets ID till Stripe. Stripe behöver en betalningsmetod för ett betalt abonnemang. Stripe hanterar kassan, betalningar, abonnemang, fakturor och sidan där du hanterar faktureringen. Stripe skickar uppdateringar om betalningar till oss. Vi sparar inte fullständiga kortnummer. Lämnar du över betalningen kan nästa betalare inte se dina fakturor.
+För att starta en provperiod eller ett abonnemang enligt vårt avtal skickar vi din e-postadress, ditt användar-ID och hushållets ID till Stripe. Stripe behöver ett betalsätt för ett betalt abonnemang. Stripe hanterar kassan, betalningar, abonnemang, fakturor och sidan där du hanterar faktureringen. Stripe skickar uppdateringar om betalningar till oss. Vi sparar inte fullständiga kortnummer. Lämnar du över betalningen kan nästa betalare inte se dina fakturor.
 
 Vi använder följande uppgifter för att hantera provperioder och fakturering och kontrollera vilka abonnemangsfunktioner du har tillgång till.
 
@@ -95,7 +95,7 @@ Sentry lagrar felrapporter i EU. Rapporterna innehåller typen av fel, var det u
 
 Webbläsaren skickar rapporter direkt till Sentry som därför kan se din IP-adress. Vi har ställt in Sentry så att IP-adressen kastas utan att sparas.
 
-Sentry sparar normalt fel i 30 eller 90 dagar beroende på abonnemanget. Sentry raderar säkerhetskopior inom ytterligare 14 dagar.
+Sentry sparar normalt fel i 30 eller 90 dagar beroende på vårt abonnemang hos Sentry. Sentry raderar säkerhetskopior inom ytterligare 14 dagar.
 
 ## Uppgifter utanför Europeiska ekonomiska samarbetsområdet
 
@@ -151,4 +151,4 @@ Microsoft sköter vår e-post. Vi använder dina meddelanden för att ge dig sup
 
 ## Din rätt att invända
 
-När vi stödjer oss på ett berättigat intresse kan du när som helst invända. Mejla [support@maal.is](mailto:support@maal.is) och förklara hur det påverkar dig. Vi måste sluta om vi inte kan visa tvingande skäl som väger tyngre än dina rättigheter eller behöver uppgifterna för rättsliga anspråk.
+När vi stödjer oss på ett berättigat intresse kan du när som helst invända. Mejla [support@maal.is](mailto:support@maal.is) och förklara hur det påverkar dig. Vi får bara fortsätta om vi kan visa tvingande berättigade skäl som väger tyngre än dina rättigheter eller om vi behöver uppgifterna för rättsliga anspråk.

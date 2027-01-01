@@ -1,6 +1,6 @@
 <script module lang="ts">
 	export const meta = {
-		title: 'Datenschutz',
+		title: 'Datenschutzerklärung',
 		description: 'Welche Daten Maal nutzt, wer sie sehen kann und was passiert, wenn du dein Konto löschst.',
 		effectiveDate: '2026-12-31',
 		summary: 'Wer deine Daten sieht, wie du eine Kopie bekommst und was wir nach der Kontolöschung behalten.'
@@ -35,7 +35,7 @@ Trägst du dich auf der Warteliste ein, speichert WorkOS deine E-Mail-Adresse, d
 
 Du entscheidest, was du hinzufügst. Wir nutzen diese Daten zur Vertragserfüllung, um Rezepte zu ordnen, Mahlzeiten zu planen, deinen Verlauf anzuzeigen und Exporte zu erstellen. Dazu gehören Rezepte, ihre Quellen, Mahlzeiten mit und ohne Datum, Check-ins, Kochnotizen und der Status der Mahlzeiten. Andere Haushaltsmitglieder können ebenfalls Mahlzeiten und Check-ins hinzufügen.
 
-Rezepte bleiben in deiner Sammlung, bis du sie löschst. Nach 30 Tagen im Papierkorb entfernt Maal sie, sobald du die App nutzt. Du kannst den Papierkorb früher leeren. Ältere Fassungen können bleiben, wenn eine Mahlzeit oder ein Check-in sie noch braucht. Mahlzeiten bleiben bis zur Löschung. Check-ins können länger bleiben als die Mahlzeit, bis das Konto oder der Haushalt gelöscht wird.
+Rezepte bleiben in deiner Sammlung, bis du sie löschst. Maal löscht archivierte Rezepte nach 30 Tagen, sobald du die App nutzt. Du kannst sie auch früher endgültig löschen. Ältere Fassungen können bleiben, wenn eine Mahlzeit oder ein Check-in sie noch braucht. Mahlzeiten bleiben bis zur Löschung. Check-ins können länger bleiben als die Mahlzeit, bis das Konto oder der Haushalt gelöscht wird.
 
 Für die Synchronisierung deiner Geräte speichern wir Kopien jeder Änderung, auch deiner Texte. Kopien von Bearbeitungen löschen wir nach 90 Tagen, Kopien von Löschungen nach einem Jahr. Löschst du ein Rezept oder eine Mahlzeit endgültig, verschwindet der Inhalt innerhalb von 2 Tagen aus diesen Kopien, sofern ihn keine Mahlzeit und kein Check-in mehr braucht. Das gilt auch für Kopien, die ein Gerät erst sendet, wenn es wieder online ist.
 
@@ -57,19 +57,19 @@ Nutzt du ein Bild von einer anderen Website, ruft dein Browser es dort ab. Die W
 
 ## Lebensmittel, Einheiten und Namen
 
-Zur Vertragserfüllung nutzen wir deine Einstellungen für Lebensmittel und Einheiten, um die gewählten Zutaten anzuzeigen. Dazu gehören Lebensmittel, bei denen du angibst, dass du sie nicht essen kannst. Wir fragen nicht nach dem Grund und speichern ihn nicht. Wir behalten deine Einstellungen, bis du sie änderst oder entfernst oder dein Konto löschst.
+Zur Vertragserfüllung nutzen wir deine Vorlieben für Lebensmittel und Einheiten, um die gewählten Zutaten anzuzeigen. Dazu gehören Lebensmittel, bei denen du angibst, dass du sie nicht essen kannst. Wir fragen nicht nach dem Grund und speichern ihn nicht. Wir behalten deine Vorlieben, bis du sie änderst oder entfernst oder dein Konto löschst.
 
 Fügst du der gemeinsamen Liste ein Lebensmittel, eine Einheit oder einen Namen hinzu und synchronisierst, können deine Haushalte den Eintrag sofort nutzen. Wir haben ein berechtigtes Interesse an einer korrekten Liste und prüfen die Einträge deshalb. Nach unserer Freigabe sehen alle, die Maal nutzen, den Eintrag. Einträge nur für den Haushalt bleiben dort. Wir prüfen sie nicht und zeigen sie niemandem sonst.
 
 ## Agenten
 
-Verbindest du einen Agenten, geben wir ihm im Rahmen unseres Vertrags den von dir gewählten Zugriff. Je nach Berechtigung kann er Rezepte, Mahlzeiten, Check-ins, Einstellungen und Haushaltsdaten lesen oder ändern. Hochgeladene Bilder sieht er nicht. Bei Bildern von anderen Websites erhält er die Webadresse.
+Verbindest du einen Agenten, geben wir ihm im Rahmen unseres Vertrags den von dir gewählten Zugriff. Je nach Berechtigung kann er Rezepte, Mahlzeiten, Check-ins, Vorlieben und Haushaltsdaten lesen oder ändern. Hochgeladene Bilder sieht er nicht. Bei Bildern von anderen Websites erhält er die Webadresse.
 
-Wir speichern Bezeichnungen, Berechtigungen und die letzte Nutzung der MCP-Schlüssel, damit du Zugriffe prüfen oder entziehen kannst. Verbindungen über eine Anmeldung laufen ohne Verlängerung nach 90 Tagen ab. Wir entfernen abgelaufene und getrennte Anmeldungen jede Nacht. Daten zu selbst erstellten Schlüsseln bleiben bis zur Kontolöschung, auch wenn du den Zugriff entziehst.
+Wir speichern Bezeichnungen, Berechtigungen und die letzte Nutzung der MCP-Schlüssel, damit du Zugriffe prüfen oder entziehen kannst. Verbindungen über eine Anmeldung laufen ohne Verlängerung nach 90 Tagen ab. Wir entfernen abgelaufene und getrennte Anmeldungen jede Nacht. Daten zu selbst erstellten Schlüsseln bleiben bis zur Kontolöschung, auch wenn du die Schlüssel zurückziehst.
 
 ## Zahlungen
 
-Um gemäß unserem Vertrag einen Probezeitraum oder ein Abo zu starten, übermitteln wir Stripe deine E-Mail-Adresse, Benutzer-ID und Haushalts-ID. Für ein kostenpflichtiges Abo braucht Stripe eine Zahlungsmethode. Stripe übernimmt Kaufabschluss, Zahlungen, Abos, Rechnungen und die Seite zur Verwaltung deiner Abrechnung. Stripe informiert uns über Änderungen bei Zahlungen. Wir speichern keine vollständigen Kartennummern. Überträgst du die Abrechnung, sieht die nächste zahlende Person deine Rechnungen nicht.
+Um gemäß unserem Vertrag einen Probezeitraum oder ein Abo zu starten, übermitteln wir Stripe deine E-Mail-Adresse, Benutzer-ID und Haushalts-ID. Für ein kostenpflichtiges Abo braucht Stripe eine Zahlungsart. Stripe übernimmt Kaufabschluss, Zahlungen, Abos, Rechnungen und die Seite zur Verwaltung deiner Abrechnung. Stripe informiert uns über Änderungen bei Zahlungen. Wir speichern keine vollständigen Kartennummern. Überträgst du die Abrechnung, sieht die nächste zahlende Person deine Rechnungen nicht.
 
 Mit diesen Daten verwalten wir Probezeiträume und Abrechnungen und prüfen, welche Funktionen deines Abos du nutzen kannst.
 
@@ -95,7 +95,7 @@ Sentry speichert Fehlerberichte in der Europäischen Union. Sie enthalten die Fe
 
 Dein Browser sendet Berichte direkt an Sentry. So kann Sentry deine IP-Adresse sehen. Wir haben Sentry so eingestellt, dass es sie verwirft, ohne sie zu speichern.
 
-Die übliche Speicherfrist bei Sentry beträgt je nach Tarif 30 oder 90 Tage. Sicherungskopien löscht Sentry innerhalb weiterer 14 Tage.
+Je nach unserem Tarif speichert Sentry Fehler normalerweise 30 oder 90 Tage. Sicherungskopien löscht Sentry innerhalb weiterer 14 Tage.
 
 ## Daten außerhalb des Europäischen Wirtschaftsraums
 
@@ -113,13 +113,13 @@ Synchronisierung und MCP-Zugriff enden sofort. Du kannst dein Konto 30 Tage lang
 
 ## Was wir löschen
 
-- Deine Rezepte und früheren Fassungen, Einstellungen für Lebensmittel und Einheiten sowie Check-ins
+- Deine Rezepte und früheren Fassungen, Vorlieben für Lebensmittel und Einheiten sowie Check-ins
 - Deine hochgeladenen Bilder, außer denen in Mahlzeiten, die ein Haushalt behält
 - Deinen Einladungslink und deine Benutzer-ID in den Einladungsdaten
 - Deine MCP-Schlüssel, Geräteliste, Haushaltsmitgliedschaften und deinen Synchronisierungsverlauf
 - Dein WorkOS-Konto und deinen Kundeneintrag bei Stripe. Nutzen andere ein von dir gekündigtes Abo noch, läuft es bis zum Ende des bezahlten Zeitraums. Bis dahin behält Stripe den Kundeneintrag ohne Namen, Kontaktdaten oder Zahlungskarten. Nutzt sonst niemand das Abo, endet es sofort.
 - Haushalte ohne weitere Mitglieder und deren Essenspläne
-- Von dir hinzugefügte Lebensmittel, Einheiten und Namen, die wir noch prüfen und sonst niemand nutzt
+- Von dir hinzugefügte Lebensmittel, Einheiten und Namen, die wir noch prüfen und die sonst niemand nutzt
 
 ## Was wir ohne deinen Namen oder deine Benutzer-ID behalten
 
@@ -139,11 +139,11 @@ Das Steuerrecht verpflichtet uns, Buchungsunterlagen aufzubewahren. Wir haben zu
 
 [Stripe](https://stripe.com/privacy) bewahrt Zahlungsdaten zur Betrugsprävention und zur Erfüllung seiner Rechts- und Buchführungspflichten auf. Gelöschte Daten können bis zum Ablauf der Datenbanksicherungen von Cloudflare darin bleiben, höchstens 30 Tage.
 
-Die Kontolöschung entfernt keine Kopien auf Geräten. Entferne dein Profil auf jedem Gerät, um private Rezepte und Einstellungen zu löschen. Dabei werden auch Namen, E-Mail-Adressen und Links zu Profilbildern anderer entfernt, sofern kein anderes Profil dort sie braucht. Geräte von Personen, mit denen du einen Haushalt geteilt hast, können deine entsprechenden Daten und gemeinsame Mahlzeiten behalten, bis diese Personen ihr Profil entfernen.
+Die Kontolöschung entfernt keine Kopien auf Geräten. Entferne dein Profil auf jedem Gerät, um private Rezepte und Vorlieben zu löschen. Dabei werden auch Namen, E-Mail-Adressen und Links zu Profilbildern anderer entfernt, sofern kein anderes Profil dort sie braucht. Geräte von Personen, mit denen du einen Haushalt geteilt hast, können deine entsprechenden Daten und gemeinsame Mahlzeiten behalten, bis diese Personen ihr Profil entfernen.
 
 ## Deine Rechte und wie du uns erreichst
 
-In Maal kannst du deine Rezepte, Mahlzeiten und Einstellungen exportieren. Schreib bei Datenschutzfragen oder für eine Kopie aller weiteren Daten an [support@maal.is](mailto:support@maal.is). Du kannst Berichtigung oder Löschung deiner Daten oder die Einschränkung der Verarbeitung verlangen. Eventuell müssen wir deine Identität prüfen.
+In Maal kannst du deine Rezepte, Mahlzeiten und Vorlieben exportieren. Schreib bei Datenschutzfragen oder für eine Kopie aller weiteren Daten an [support@maal.is](mailto:support@maal.is). Du kannst Berichtigung oder Löschung deiner Daten oder die Einschränkung der Verarbeitung verlangen. Eventuell müssen wir deine Identität prüfen.
 
 Du kannst eine maschinenlesbare Kopie der Daten verlangen, die du uns gegeben hast und die wir zur Vertragserfüllung automatisiert verarbeiten. Soweit technisch möglich, kannst du die direkte Übermittlung an einen anderen Anbieter verlangen.
 

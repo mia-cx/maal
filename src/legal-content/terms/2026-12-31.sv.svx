@@ -19,11 +19,11 @@ För att komma igång behöver du en webbläsare som tillåter JavaScript, kakor
 
 Du kan prova ett abonnemang gratis i 30 dagar, en gång per person och en gång per hushåll. Du behöver inget kort. Startar du provperioden när du skapar ett hushåll gäller månadspriset.
 
-Utan betalningsmetod slutar abonnemanget när provperioden är slut och du betalar ingenting. Lägger du till en betalningsmetod drar Stripe det valda beloppet när provperioden är slut, om du inte säger upp abonnemanget innan dess.
+Utan betalsätt slutar abonnemanget när provperioden är slut och du betalar ingenting. Lägger du till ett betalsätt drar Stripe det valda beloppet när provperioden är slut, om du inte säger upp abonnemanget innan dess.
 
 ## Förnya, byta och säga upp
 
-Du väljer om du vill betala per vecka, månad eller år. Du ser priset innan du betalar. Stripe visar vilka betalningsmetoder som finns i kassan. Du får tillgång till funktionerna när provperioden börjar eller Stripe bekräftar abonnemanget.
+Du väljer om du vill betala per vecka, månad eller år. Du ser priset innan du betalar. Stripe visar vilka betalsätt som finns i kassan. Du får tillgång till funktionerna när provperioden börjar eller Stripe bekräftar abonnemanget.
 
 Betalda abonnemang förnyas automatiskt tills du säger upp dem. Stripe drar beloppet i början av varje betalningsperiod.
 
@@ -31,21 +31,21 @@ Ett prisbyte under provperioden förlänger den inte. Efter provperioden börjar
 
 Du kan när som helst säga upp abonnemanget på sidan Abonnemang. Då förnyas det inte efter provperioden eller den betalda perioden. Om din senaste betalning misslyckades slutar abonnemanget när du säger upp det.
 
-Tar du bort ett hushåll avslutas abonnemanget direkt. Om du fortfarande har ångerrätt räknar vi det som att du ångrar avtalet och betalar tillbaka pengarna.
+Tar du bort ett hushåll avslutas abonnemanget direkt. Om du fortfarande har ångerrätt räknar vi borttagningen som att du ångrar avtalet, och du får pengarna tillbaka.
 
-När ett årsabonnemang har förnyats kan du när som helst säga upp det med en månads uppsägningstid. Mejla [support@maal.is](mailto:support@maal.is) så betalar vi tillbaka för resten av året.
+När ett årsabonnemang har förnyats kan du när som helst avsluta det med en månads uppsägningstid. Mejla [support@maal.is](mailto:support@maal.is) så betalar vi tillbaka för resten av året.
 
-Vi betalar inte tillbaka för oanvänd tid om du inte ångrar avtalet eller lagen kräver återbetalning.
+Vi betalar bara tillbaka för oanvänd tid om du ångrar avtalet eller om lagen kräver det.
 
 ## Din ångerrätt
 
-Du kan ångra avtalet utan att ange något skäl. Enligt lag har du 14 dagar på dig från dagen efter att du ingick avtalet. Infaller sista dagen på en lördag, söndag eller helgdag har du till slutet av nästa vardag.
+Du kan ångra avtalet utan att ange något skäl. Enligt lag har du 14 dagar på dig från dagen efter att du ingick avtalet. Infaller sista dagen på en lördag, söndag eller helgdag har du till slutet av nästa arbetsdag.
 
 Du kan ångra dig före första betalningen, även under provperioden. Vi ger dig dessutom 20 dagar från första betalningen. Efter ett prisbyte får du 20 nya dagar från första betalningen till det nya priset. En förnyelse ger ingen ny ångerfrist.
 
 Välj ”Ångra avtalet” på sidan Abonnemang och bekräfta. Du kan spara bekräftelsen. Du kan också ge oss ett tydligt besked via mejl eller brev till adresserna nedan. Det räcker att du skickar beskedet innan fristen går ut.
 
-Abonnemanget slutar direkt. Vi återbetalar den betalning som inledde de 20 dagarna och alla senare betalningar. Om två perioder överlappar gäller den tidigare. Du får tillbaka pengarna utan dröjsmål, inom 14 dagar från ditt besked, med samma betalningsmetod och utan avgift.
+Abonnemanget slutar direkt. Vi återbetalar den betalning som inledde de 20 dagarna och alla senare betalningar. Om två perioder överlappar gäller den tidigare. Du får tillbaka pengarna utan dröjsmål, inom 14 dagar från ditt besked, med samma betalsätt och utan avgift.
 
 ## Mall för ångerblankett
 
@@ -83,7 +83,7 @@ Den lagstadgade reklamationsrätten gäller under hela abonnemanget. Maal ska fu
 
 Mejla [support@maal.is](mailto:support@maal.is) vid problem eller klagomål. Du kan kräva att vi avhjälper felet kostnadsfritt inom skälig tid och utan väsentlig olägenhet för dig.
 
-Kan vi inte avhjälpa felet inom skälig tid kan du få prisavdrag. Du kan också häva avtalet skriftligen om felet inte är ringa. Är felet allvarligt kan du göra det direkt. Vi betalar tillbaka inom 14 dagar, även det du betalat för tiden som återstår.
+Kan vi inte avhjälpa felet inom skälig tid kan du få prisavdrag. Du kan också häva avtalet skriftligen om felet inte är ringa. Är felet allvarligt kan du välja mellan de två alternativen direkt. Vi betalar tillbaka inom 14 dagar, även det du betalat för tiden som återstår.
 
 ## Ändringar och avbrott
 
@@ -91,7 +91,7 @@ Vi försöker hålla Maal tillförlitligt men kan inte lova att det alltid är t
 
 Vi kan ändra, pausa eller ta bort en funktion för att skydda konton, följa lagen eller anpassa oss till ändringar i webbläsare. Vi förklarar ändringen och tar inte extra betalt för den.
 
-Blir Maal märkbart sämre för dig mejlar vi dig i god tid om vad som ändras och när. Du kan då häva avtalet skriftligen utan kostnad inom 30 dagar från mejlet eller ändringen, beroende på vilket som sker sist. Vi betalar tillbaka för tiden som återstår inom 14 dagar. Det gäller inte om du kan behålla den gamla versionen utan extra kostnad och den fortfarande fungerar enligt avtalet.
+Om en ändring gör Maal märkbart sämre för dig mejlar vi dig i god tid om vad som ändras och när. Du kan då häva avtalet skriftligen utan kostnad inom 30 dagar från mejlet eller ändringen, beroende på vilket som sker sist. Inom 14 dagar betalar vi tillbaka för tiden som återstår. Det gäller inte om du kan behålla den gamla versionen utan extra kostnad och den fortfarande fungerar enligt avtalet.
 
 ## Vilka vi är och hur du når oss
 

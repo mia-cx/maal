@@ -20,7 +20,7 @@ På sina egna sidor kan [WorkOS](https://workos.com/legal/privacy) använda kako
 - Ditt språk finns kvar på enheten tills du ändrar det eller rensar webbplatsdata.
 - Planeraren sparar profiler, valt hushåll, inställningar, recept, måltider och bilder i en databas i webbläsaren för användning offline. De finns kvar när du loggar ut. Tar du bort en profil försvinner profilens privata recept och preferenser. Delade måltider och sparade medlemsuppgifter kan finnas kvar tills du rensar webbplatsdata.
 - Webbläsaren sparar en kopia av appen tills en uppdatering ersätter den. Bilder från andra webbplatser kan finnas kvar tills webbläsaren behöver utrymme eller du tar bort en profil.
-- Om Maal inte går att öppna räknar appen omladdningar tills den öppnas eller du stänger fliken. En separat inställning visar återställningsskärmen tills du försöker igen eller återställer planeraren.
+- Om Maal inte går att öppna räknar appen omladdningar tills den öppnas eller du stänger fliken. En separat inställning visar sidan Dataräddning tills du försöker igen eller rensar data.
 
 När du rensar Maals webbplatsdata försvinner kopiorna, även ändringar som du inte har synkat.
 

@@ -33,7 +33,7 @@ Puoi disdire in qualsiasi momento nella pagina Abbonamento. Così eviti il rinno
 
 Se elimini una casa, l’abbonamento termina subito. Se puoi ancora recedere, consideriamo l’eliminazione come recesso e ti rimborsiamo.
 
-Dopo il primo rinnovo di un abbonamento annuale puoi disdire quando vuoi con un mese di preavviso. Scrivi a [support@maal.is](mailto:support@maal.is) e ti rimborsiamo il resto dell’anno.
+Dopo il primo rinnovo di un abbonamento annuale puoi mettere fine all’abbonamento quando vuoi con un mese di preavviso. Scrivi a [support@maal.is](mailto:support@maal.is) e ti rimborsiamo il resto dell’anno.
 
 Non rimborsiamo il tempo inutilizzato, salvo in caso di recesso o quando lo richiede la legge.
 
@@ -69,7 +69,7 @@ Se tu o la tua casa avete ricevuto due rimborsi per recesso, devi scrivere a [su
 
 ## Il tuo account e la tua casa
 
-Usando Maal ti impegni a rispettare la legge e a proteggere le credenziali di accesso. Puoi accedere solo alle case e ai dati che hai il permesso di usare.
+Usando Maal ti impegni a rispettare la legge e a proteggere le credenziali di accesso. Accedi solo alle case e ai dati che hai il permesso di usare.
 
 Chi gestisce la casa è responsabile dei membri che invita, di come vengono condivisi i link d’invito e delle impostazioni della casa. Se entri su invito, gli altri membri possono vedere e gestire ciò che aggiungi in base ai loro permessi.
 
@@ -83,7 +83,7 @@ La garanzia legale di conformità vale per tutta la durata dell’abbonamento. M
 
 Scrivi a [support@maal.is](mailto:support@maal.is) per problemi o reclami. Puoi chiedere il ripristino gratuito della conformità entro un termine ragionevole e senza notevoli inconvenienti.
 
-Se non riusciamo a risolvere il problema entro un termine ragionevole, puoi ottenere una riduzione del prezzo. Puoi anche risolvere il contratto per iscritto, a meno che il difetto sia lieve. Se è grave puoi farlo subito. Ti rimborsiamo entro 14 giorni, compreso quanto hai pagato per il tempo restante.
+Se non riusciamo a risolvere il problema entro un termine ragionevole, puoi ottenere una riduzione del prezzo. Puoi anche risolvere il contratto per iscritto, a meno che il difetto sia lieve. Se è grave, puoi scegliere subito una delle due soluzioni. Ti rimborsiamo entro 14 giorni, compreso quanto hai pagato per il tempo restante.
 
 ## Modifiche e interruzioni
 
@@ -91,7 +91,7 @@ Cerchiamo di mantenere Maal affidabile, ma non possiamo promettere che sia sempr
 
 Possiamo modificare, sospendere o rimuovere una funzione per proteggere gli account, rispettare la legge o adeguarci ai cambiamenti dei browser. Ti spieghiamo la modifica e non ti addebitiamo costi aggiuntivi.
 
-Se una modifica peggiora sensibilmente l’uso di Maal per te, ti avvisiamo via e-mail con largo anticipo di cosa cambia e quando. Puoi allora risolvere il contratto per iscritto, senza costi, entro 30 giorni dall’e-mail o dalla modifica, a seconda di quale avviene dopo. Ti rimborsiamo il tempo restante entro 14 giorni. Questo non vale se puoi mantenere la vecchia versione senza costi aggiuntivi e funziona ancora come concordato.
+Se una modifica peggiora sensibilmente l’uso di Maal per te, ti avvisiamo via e-mail con largo anticipo di cosa cambia e quando. Puoi allora risolvere il contratto per iscritto, senza costi, entro 30 giorni dall’e-mail o dalla modifica, a seconda di quale avviene dopo. Entro 14 giorni ti rimborsiamo il tempo restante. Questo non vale se puoi mantenere la vecchia versione senza costi aggiuntivi e funziona ancora come concordato.
 
 ## Chi siamo e come contattarci
 

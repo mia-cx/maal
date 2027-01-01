@@ -18,9 +18,9 @@ Auf den eigenen Seiten kann [WorkOS](https://workos.com/legal/privacy) Cookies f
 ## Was dein Browser sonst noch speichert
 
 - Deine Sprache bleibt auf diesem Gerät gespeichert, bis du sie änderst oder die Websitedaten löschst.
-- Für die Offline-Nutzung speichert der Planer Profile, den gewählten Haushalt, Einstellungen, Rezepte, Mahlzeiten und Bilder in einer Browser-Datenbank. Beim Abmelden bleiben sie dort. Entfernst du ein Profil, werden dessen private Rezepte und Einstellungen gelöscht. Geteilte Mahlzeiten und gespeicherte Mitgliedsdaten können bleiben, bis du die Websitedaten löschst.
+- Für die Offline-Nutzung speichert der Planer Profile, den gewählten Haushalt, Einstellungen, Rezepte, Mahlzeiten und Bilder in einer Browser-Datenbank. Beim Abmelden bleiben sie dort. Entfernst du ein Profil, werden dessen private Rezepte und Vorlieben gelöscht. Geteilte Mahlzeiten und gespeicherte Mitgliedsdaten können bleiben, bis du die Websitedaten löschst.
 - Dein Browser behält eine Kopie der App, bis ein Update sie ersetzt. Fotos von anderen Websites kann er behalten, bis er Platz braucht oder du ein Profil entfernst.
-- Wenn Maal nicht startet, zählt es die Ladeversuche, bis es startet oder du den Tab schließt. Eine separate Einstellung zeigt die Wiederherstellung an, bis du es erneut versuchst oder den Planer zurücksetzt.
+- Wenn Maal nicht startet, zählt es die Ladeversuche, bis es startet oder du den Tab schließt. Eine separate Einstellung zeigt die Seite „Datenrettung“ an, bis du es erneut versuchst oder die Daten löschst.
 
 Löschst du die Websitedaten von Maal, verschwinden diese Kopien, auch noch nicht synchronisierte Änderungen.
 

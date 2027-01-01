@@ -21,7 +21,7 @@ Les personnes qui gèrent le foyer choisissent les rôles des membres. Les noms 
 
 Les membres de votre foyer voient les noms, adresses e-mail et photos de profil des autres membres. Ils voient aussi les repas du foyer, les recettes correspondantes, les bilans et notes de chacun et qui paie. S’ils connectent un agent, celui-ci peut aussi voir les repas, recettes et bilans du foyer avec votre nom, mais sans votre adresse e-mail.
 
-Nous gardons les données de votre compte tant qu’il existe. Si vous supprimez un foyer, vous avez 30 jours pour le restaurer. Nous commençons ensuite à supprimer ses données, notamment ses plannings et ses données d’invitation. Résilier l’abonnement ne suffit pas à supprimer le foyer.
+Nous gardons les données de votre compte tant qu’il existe. Si vous supprimez un foyer, vous avez 30 jours pour le récupérer. Nous commençons ensuite à supprimer ses données, notamment ses plannings et ses données d’invitation. Résilier l’abonnement ne suffit pas à supprimer le foyer.
 
 ## Invitations
 
@@ -35,7 +35,7 @@ Si vous vous inscrivez sur la liste d’attente, WorkOS garde votre adresse e-ma
 
 Vous choisissez ce que vous ajoutez. Dans le cadre de notre contrat, nous utilisons ces données pour organiser les recettes, planifier les repas, afficher votre historique et créer des exports. Cela comprend les recettes, leurs sources, les repas datés ou non, les bilans, les notes de cuisine et le statut des repas. Les autres membres peuvent aussi ajouter des repas et des bilans.
 
-Les recettes restent dans votre collection jusqu’à leur suppression. Après 30 jours dans la corbeille, Maal les efface quand vous utilisez l’application. Vous pouvez vider la corbeille plus tôt. Les anciennes versions peuvent rester si un repas ou un bilan en a encore besoin. Les repas restent jusqu’à leur suppression. Les bilans peuvent subsister après un repas, jusqu’à la suppression du compte ou du foyer.
+Les recettes restent dans votre collection jusqu’à leur suppression. Après 30 jours, Maal supprime les recettes archivées quand vous utilisez l’application. Vous pouvez les supprimer plus tôt. Les anciennes versions peuvent rester si un repas ou un bilan en a encore besoin. Les repas restent jusqu’à leur suppression. Les bilans peuvent rester après la suppression du repas, jusqu’à la suppression du compte ou du foyer.
 
 Pour synchroniser vos appareils, nous gardons des copies de chaque changement, y compris de ce que vous avez écrit. Nous effaçons les copies des modifications après 90 jours et celles des suppressions après un an. Si vous supprimez définitivement une recette ou un repas, son contenu disparaît de ces copies sous 2 jours, sauf si un repas ou un bilan en a encore besoin. Il en va de même pour une copie envoyée plus tard par un appareil qui était hors ligne.
 
@@ -65,11 +65,11 @@ Si vous ajoutez un aliment, une unité ou un nom à la liste commune et synchron
 
 Si vous connectez un agent, nous lui donnons l’accès que vous choisissez dans le cadre du contrat. Selon ses autorisations, il peut lire ou modifier recettes, repas, bilans, préférences et informations du foyer. Il ne voit pas les images que vous avez envoyées. Il reçoit toutefois l’adresse web des images provenant d’un autre site.
 
-Nous conservons les libellés, les autorisations et la dernière utilisation des clés MCP pour vous permettre de vérifier ou retirer les accès. Les connexions avec authentification expirent après 90 jours sans renouvellement. Chaque nuit, nous supprimons les connexions expirées ou interrompues. Les données des clés que vous créez restent jusqu’à la suppression du compte, même après révocation de l’accès.
+Nous conservons les libellés, les autorisations et la dernière utilisation des clés MCP pour vous permettre de vérifier ou retirer les accès. Les connexions avec authentification expirent après 90 jours sans renouvellement. Chaque nuit, nous supprimons les connexions expirées ou interrompues. Les données des clés que vous créez restent jusqu’à la suppression du compte, même si vous annulez ces clés.
 
 ## Paiements
 
-Pour démarrer un essai ou un abonnement conformément au contrat, nous transmettons à Stripe votre adresse e-mail, votre identifiant et celui du foyer. Pour un abonnement payant, Stripe a besoin d’un moyen de paiement. Stripe gère le passage en caisse, les paiements, les abonnements, les factures et la page de gestion de la facturation. Stripe nous informe des changements liés aux paiements. Nous ne stockons pas les numéros de carte complets. Si vous transférez la facturation, la prochaine personne qui paie ne voit pas vos factures.
+Pour démarrer un essai ou un abonnement conformément au contrat, nous transmettons à Stripe votre adresse e-mail, votre identifiant et celui du foyer. Pour un abonnement payant, Stripe a besoin d’un moyen de paiement. Stripe gère la page de paiement, les paiements, les abonnements, les factures et la page de gestion de la facturation. Stripe nous informe des changements liés aux paiements. Nous ne stockons pas les numéros de carte complets. Si vous transférez la facturation, la prochaine personne qui paie ne voit pas vos factures.
 
 Ces données nous permettent de gérer les essais et la facturation et de vérifier à quelles fonctions de l’abonnement vous avez accès.
 
@@ -95,7 +95,7 @@ Sentry stocke les rapports d’erreur dans l’Union européenne. Ils indiquent 
 
 Votre navigateur envoie directement les rapports à Sentry, qui peut donc voir votre adresse IP. Nous avons configuré Sentry pour l’écarter sans la stocker.
 
-Sentry conserve normalement les erreurs pendant 30 ou 90 jours selon la formule. Sentry supprime les sauvegardes dans un délai supplémentaire de 14 jours.
+Sentry conserve normalement les erreurs pendant 30 ou 90 jours selon la formule que nous avons choisie. Sentry supprime les sauvegardes dans un délai supplémentaire de 14 jours.
 
 ## Données hors de l’Espace économique européen
 
@@ -107,9 +107,9 @@ Ces trois prestataires utilisent le cadre de protection des données UE-États-U
 
 ## Supprimer votre compte
 
-Ouvrez Compte dans Réglages pour supprimer votre compte. Si vous payez pour un foyer, résiliez l’abonnement ou transférez la facturation au préalable. Si vous êtes seul à gérer un foyer avec d’autres membres, confiez d’abord ce rôle à une autre personne.
+Ouvrez Compte dans Réglages pour supprimer votre compte. Si vous payez pour un foyer, résiliez l’abonnement ou transférez la facturation au préalable. Si votre foyer compte d’autres membres et que vous êtes la seule personne à le gérer, confiez d’abord ce rôle à une autre personne.
 
-La synchronisation et l’accès MCP cessent immédiatement. Vous avez 30 jours pour restaurer votre compte. Ensuite, nous commençons à le supprimer et vous ne pouvez plus le restaurer.
+La synchronisation et l’accès MCP cessent immédiatement. Vous avez 30 jours pour récupérer votre compte. Ensuite, nous commençons à le supprimer et vous ne pouvez plus le récupérer.
 
 ## Ce que nous supprimons
 
@@ -151,4 +151,4 @@ Microsoft héberge notre messagerie. Nous utilisons vos messages pour assurer l�
 
 ## Votre droit d’opposition
 
-Quand nous invoquons un intérêt légitime, vous pouvez vous opposer au traitement à tout moment. Écrivez à [support@maal.is](mailto:support@maal.is) et expliquez les conséquences pour vous. Nous devons arrêter le traitement, sauf si nous démontrons des motifs impérieux qui prévalent sur vos droits ou si les données sont nécessaires pour faire valoir des droits en justice.
+Quand nous invoquons un intérêt légitime, vous pouvez vous opposer au traitement à tout moment. Écrivez à [support@maal.is](mailto:support@maal.is) et expliquez les conséquences pour vous. Nous devons arrêter le traitement, sauf si nous démontrons des motifs impérieux qui prévalent sur vos droits ou si les données sont nécessaires à la constatation, à l’exercice ou à la défense de droits en justice.

@@ -20,7 +20,7 @@ Sur leurs propres pages, [WorkOS](https://workos.com/legal/privacy) peut utilise
 - Votre langue reste sur cet appareil jusqu’à ce que vous la changiez ou effaciez les données du site.
 - Pour fonctionner hors connexion, le planning enregistre les profils, le foyer choisi, les réglages, les recettes, les repas et les images dans une base de données du navigateur. La déconnexion ne les efface pas. Retirer un profil efface ses recettes privées et ses préférences. Les repas partagés et les informations enregistrées sur les membres peuvent rester jusqu’à ce que vous effaciez les données du site.
 - Votre navigateur garde une copie de l’application jusqu’à ce qu’une mise à jour la remplace. Il peut garder les photos d’autres sites jusqu’à ce qu’il ait besoin d’espace ou que vous retiriez un profil.
-- Si Maal ne s’ouvre pas, l’application compte les rechargements jusqu’à son ouverture ou la fermeture de l’onglet. Un réglage distinct affiche l’écran de récupération jusqu’à ce que vous réessayiez ou réinitialisiez le planning.
+- Si Maal ne s’ouvre pas, l’application compte les rechargements jusqu’à son ouverture ou la fermeture de l’onglet. Un réglage distinct affiche l’écran « Récupération des données » jusqu’à ce que vous réessayiez ou supprimiez les données.
 
 Effacer les données du site Maal supprime ces copies, y compris les modifications que vous n’avez pas encore synchronisées.
 

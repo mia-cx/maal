@@ -35,7 +35,7 @@ Skriver du dig på ventelisten, gemmer WorkOS din e-mailadresse, så vi kan invi
 
 Du vælger, hvad du tilføjer. Som led i vores aftale bruger vi det til at organisere opskrifter, planlægge måltider, vise din historik og lave eksporter. Det omfatter opskrifter, deres kilder, måltider med og uden dato, check-ins, noter om madlavning og måltidernes status. Andre i husstanden kan også tilføje måltider og check-ins.
 
-Opskrifter bliver i din samling, indtil du sletter dem. Efter 30 dage i papirkurven fjerner Maal dem, når du bruger appen. Du kan tømme papirkurven før. Tidligere versioner kan blive, hvis et måltid eller et check-in stadig har brug for dem. Måltider bliver, til de slettes. Check-ins kan blive efter måltidet, indtil kontoen eller husstanden slettes.
+Opskrifter bliver i din samling, indtil du sletter dem. Efter 30 dage sletter Maal arkiverede opskrifter, når du bruger appen. Du kan selv slette dem permanent inden da. Tidligere versioner kan blive, hvis et måltid eller et check-in stadig har brug for dem. Måltider bliver, til de slettes. Check-ins kan blive stående, selv efter at måltidet er slettet, indtil kontoen eller husstanden slettes.
 
 For at synkronisere dine enheder gemmer vi kopier af hver ændring, også det du skrev. Vi sletter kopier af redigeringer efter 90 dage og kopier af sletninger efter et år. Sletter du en opskrift eller et måltid permanent, fjerner vi indholdet fra kopierne inden for 2 dage, medmindre et måltid eller et check-in stadig bruger det. Det gælder også en kopi, som en enhed sender senere, fordi den var offline.
 
@@ -65,11 +65,11 @@ Tilføjer du en madvare, enhed eller et navn til den fælles liste og synkronise
 
 Tilslutter du en agent, giver vi den som led i aftalen den adgang, du vælger. Afhængigt af rettighederne kan den læse eller ændre opskrifter, måltider, check-ins, præferencer og husstandsoplysninger. Den ser ikke billeder, du har uploadet. Den får dog webadressen på billeder fra andre hjemmesider.
 
-Vi gemmer navne, rettigheder og seneste brug af MCP-nøgler, så du kan gennemgå eller fjerne adgang. Forbindelser via login udløber efter 90 dage uden fornyelse. Vi fjerner udløbne og afbrudte login hver nat. Oplysninger om nøgler, du selv opretter, bliver indtil kontosletning, også efter du har trukket adgangen tilbage.
+Vi gemmer navne, rettigheder og seneste brug af MCP-nøgler, så du kan gennemgå eller fjerne adgang. Forbindelser via login udløber efter 90 dage uden fornyelse. Vi fjerner udløbne og afbrudte login hver nat. Oplysninger om nøgler, du selv opretter, bliver gemt, indtil du sletter kontoen, også hvis du trækker nøglerne tilbage.
 
 ## Betalinger
 
-For at starte en prøveperiode eller et abonnement som aftalt sender vi Stripe din e-mailadresse, dit bruger-id og husstandens id. Stripe skal bruge en betalingsmetode til et betalt abonnement. Stripe håndterer købet, betalinger, abonnementer, fakturaer og siden, hvor du administrerer betalinger. Stripe sender os nyt om betalinger. Vi gemmer ikke hele kortnumre. Overdrager du betalingen, kan den næste betaler ikke se dine fakturaer.
+Som led i vores aftale sender vi Stripe din e-mailadresse, dit bruger-id og husstandens id for at starte en prøveperiode eller et abonnement. Stripe skal bruge en betalingsmetode til et betalt abonnement. Stripe håndterer købet, betalinger, abonnementer, fakturaer og siden, hvor du administrerer betalinger. Stripe sender os nyt om betalinger. Vi gemmer ikke hele kortnumre. Overdrager du betalingen, kan den næste betaler ikke se dine fakturaer.
 
 Vi bruger disse oplysninger til at administrere prøveperioder og betalinger og tjekke, hvilke abonnementsfunktioner du kan bruge.
 
@@ -81,7 +81,7 @@ Vi bruger disse oplysninger til at administrere prøveperioder og betalinger og 
 
 Maal tjekker dit bruger-id og husstandens id, før du starter et abonnement. Har du eller husstanden haft en prøveperiode, kan du ikke starte en ny. Har du eller husstanden fået to tilbagebetalinger ved brug af fortrydelsesretten, spærrer Maal for nye abonnementer og prøveperioder. Tilbagebetalinger ved sletning af en husstand tæller med. Tilbagebetalinger for dobbeltbetalinger tæller ikke. En tilbagebetaling kan tælle for dig, selv om du overdrog betalingen til en anden, efter du betalte.
 
-Vi har en legitim interesse i at forhindre gentagne gratis prøveperioder og misbrug af tilbagebetalinger. Skriv til [support@maal.is](mailto:support@maal.is) for at forklare din situation, gøre indsigelse mod en afgørelse og bede et menneske gennemgå den.
+Vi har en legitim interesse i at forhindre gentagne gratis prøveperioder og misbrug af tilbagebetalinger. Skriv til [support@maal.is](mailto:support@maal.is) for at forklare din situation, bestride en afgørelse og bede et menneske gennemgå den.
 
 Maal tjekker også betalingsstatus hos Stripe for at give din husstand den adgang, du har betalt for. Ved forsinket betaling eller et abonnement på pause kan adgangen fortsætte i op til 30 dage.
 
@@ -95,7 +95,7 @@ Sentry gemmer fejlrapporter i EU. De indeholder fejltypen, stedet i vores kode, 
 
 Din browser sender rapporter direkte til Sentry, som derfor kan se din IP-adresse. Vi har indstillet Sentry til at kassere den uden at gemme den.
 
-Sentry gemmer normalt fejl i 30 eller 90 dage afhængigt af abonnementet. Sentry sletter sikkerhedskopier inden for yderligere 14 dage.
+Sentry gemmer normalt fejl i 30 eller 90 dage afhængigt af vores abonnement hos Sentry. Sentry sletter sikkerhedskopier inden for yderligere 14 dage.
 
 ## Data uden for Det Europæiske Økonomiske Samarbejdsområde
 
@@ -119,7 +119,7 @@ Synkronisering og MCP-adgang stopper straks. Du kan gendanne kontoen i 30 dage. 
 - Dine MCP-nøgler, din enhedsliste, dine medlemskaber af husstande og din synkroniseringshistorik
 - Din WorkOS-konto og dine kundeoplysninger hos Stripe. Bruger andre stadig et abonnement, du har opsagt, løber det, til den betalte periode slutter. Indtil da gemmer Stripe kundeoplysningerne uden dit navn, kontaktoplysninger eller kort. Bruger ingen andre abonnementet, stopper det straks.
 - Husstande uden andre medlemmer og deres madplaner
-- Madvarer, enheder og navne, som du har tilføjet, og som vi stadig gennemgår, og ingen andre bruger
+- Madvarer, enheder og navne, som du har tilføjet, som vi stadig gennemgår, og som ingen andre bruger
 
 ## Det beholder vi uden dit navn eller bruger-id
 
@@ -147,7 +147,7 @@ Du kan eksportere dine opskrifter, måltider og præferencer i Maal. Skriv til [
 
 Du kan bede om en maskinlæsbar kopi af oplysninger, du har givet os, og som vi behandler automatisk efter vores aftale. Hvor det er teknisk muligt, kan du bede os sende dem direkte til en anden udbyder.
 
-Microsoft står for vores e-mail. Vi bruger dine beskeder til at yde support efter aftalen og opfylde vores lovpligt til at besvare anmodninger om personoplysninger. Vi gemmer dine e-mails, til du beder os slette dem. Du kan klage til den nederlandske datatilsynsmyndighed [Autoriteit Persoonsgegevens](https://www.autoriteitpersoonsgegevens.nl/een-tip-of-klacht-indienen-bij-de-ap).
+Microsoft står for vores e-mail. Vi bruger dine beskeder til at yde support efter aftalen og opfylde vores lovpligt til at besvare anmodninger om personoplysninger. Vi gemmer dine e-mails, til du beder os slette dem. Du kan klage til det nederlandske datatilsyn, [Autoriteit Persoonsgegevens](https://www.autoriteitpersoonsgegevens.nl/een-tip-of-klacht-indienen-bij-de-ap).
 
 ## Din ret til indsigelse
 
