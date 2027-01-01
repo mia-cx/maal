@@ -1610,16 +1610,6 @@ exports[`public MCP contract > snapshots every advertised Effect-derived JSON Sc
           ],
           "type": "string",
         },
-        "reason": {
-          "anyOf": [
-            {
-              "type": "string",
-            },
-            {
-              "type": "null",
-            },
-          ],
-        },
       },
       "required": [
         "foodId",

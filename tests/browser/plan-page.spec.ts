@@ -92,7 +92,7 @@ test.each([360, 1280])(
 		const answers: Record<string, Answer> = { status: () => answer };
 		stubBilling(answers);
 		const screen = await open();
-		await expect.element(screen.getByText(/^Share your meal plan/)).toBeVisible();
+		await expect.element(screen.getByText(/^Connect your own AI agent/)).toBeVisible();
 		const section = screen.container.querySelector('section section')!;
 		const height = section.getBoundingClientRect().height;
 		const week = () => screen.getByText('per week').last().element().getBoundingClientRect().top;

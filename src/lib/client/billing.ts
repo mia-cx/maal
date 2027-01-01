@@ -48,7 +48,7 @@ const post = async <T>(
 	const slotId = await slotForProfile(database, profileId);
 	const response = await fetcher(route(slotId, action), {
 		method,
-		headers: { 'content-type': 'application/json' },
+		headers: { 'content-type': 'application/json', 'accept-language': getLocale() },
 		body: JSON.stringify(body)
 	});
 	if (!response.ok) throw new LocalBillingRequestFailed(await errorTag(response));

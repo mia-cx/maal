@@ -144,11 +144,11 @@
 					<h3>{m.landing_household()}</h3>
 					<PricingTable pricing={data.prices} {signedIn} />
 					<ul>
+						<li>{m.landing_paid_agent()}</li>
 						<li>{m.landing_paid_trial()}</li>
 						<li>{m.landing_paid_price()}</li>
 						<li>{m.landing_paid_sync()}</li>
 						<li>{m.landing_paid_import()}</li>
-						<li>{m.landing_paid_agent()}</li>
 					</ul>
 				</div>
 			</div>

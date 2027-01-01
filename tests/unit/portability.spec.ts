@@ -298,7 +298,6 @@ const seedContent = async (database: MaalDatabase, recipeId = uuidv7()) => {
 		workosUserId: identity.workosUserId,
 		foodId: tomatoFoodId,
 		preference: 'like',
-		reason: 'Good in soup',
 		schemaVersion: 1,
 		revision: 1,
 		createdAt: at(10),
@@ -989,7 +988,6 @@ describe('portable archives', () => {
 			workosUserId: 'user_alice',
 			foodId: food.id,
 			preference: 'like',
-			reason: null,
 			schemaVersion: 1,
 			revision: 1,
 			createdAt: at(10),
@@ -1019,7 +1017,6 @@ describe('portable archives', () => {
 			foodId: uuidv7(),
 			foodName: 'Peanut crisp',
 			preference: 'disallowed' as const,
-			reason: 'Allergy',
 			schemaVersion: 1 as const,
 			revision: 1,
 			createdAt: at(10),
@@ -1039,15 +1036,51 @@ describe('portable archives', () => {
 			await commitPortableImport(database, plan);
 			return database.userFoodPreferences.toArray();
 		};
-		const restored = [
-			{ id: avoided.id, foodId: avoided.foodId, foodName: 'Peanut crisp', reason: 'Allergy' }
-		];
+		const restored = [{ id: avoided.id, foodId: avoided.foodId, foodName: 'Peanut crisp' }];
 
 		// Over the same preference from before it had a name, and on a device without it.
 		await database.userFoodPreferences.update(avoided.id, { foodName: null });
 		await expect(restore()).resolves.toMatchObject(restored);
 		await database.userFoodPreferences.clear();
 		await expect(restore()).resolves.toMatchObject(restored);
+	});
+
+	test('a backup from an app that kept reasons restores the food preference without its reason', async () => {
+		const database = await openDatabase();
+		const { profileId } = await seedContent(database);
+		const archive = await collectPortableArchive(database, profileId, { createdAt: at(13) });
+		const reason = 'Allergy';
+		const older = {
+			...archive,
+			preferences: {
+				...archive.preferences,
+				userFoodPreferences: archive.preferences.userFoodPreferences.map((row) => ({
+					...row,
+					reason
+				}))
+			},
+			manifest: {
+				...archive.manifest,
+				files: archive.manifest.files.map((file) =>
+					file.name === 'preferences.json'
+						? { ...file, bytes: file.bytes + `,"reason":"${reason}"`.length }
+						: file
+				)
+			}
+		};
+		const restored = await decodePortableArchive(await createPortableArchiveBlob(older));
+		const [stored] = await database.userFoodPreferences.toArray();
+
+		// It is the same preference as the one on the device.
+		const { collisions } = await planPortableImport(database, restored, profileId);
+		expect(collisions.filter(({ store }) => store === 'userFoodPreferences')).toEqual([]);
+
+		await database.userFoodPreferences.clear();
+		await commitPortableImport(database, await planPortableImport(database, restored, profileId));
+		const [row, ...others] = await database.userFoodPreferences.toArray();
+		expect(others).toEqual([]);
+		expect(row).toMatchObject({ id: stored!.id, preference: 'like' });
+		expect(row).not.toHaveProperty('reason');
 	});
 
 	test('restoring a backup reuses a name the household kept from someone who left', async () => {
@@ -1567,7 +1600,6 @@ describe('portable archives', () => {
 			workosUserId,
 			foodId: food.id,
 			preference: value,
-			reason: null,
 			schemaVersion: 1 as const,
 			revision: 1,
 			createdAt: at(10),
@@ -1694,7 +1726,6 @@ describe('portable archives', () => {
 			workosUserId: 'user_alice',
 			foodId: tomatoFoodId,
 			preference: 'dislike',
-			reason: null,
 			schemaVersion: 1,
 			revision: 1,
 			createdAt: at(14),
@@ -1775,7 +1806,6 @@ describe('portable archives', () => {
 			workosUserId: 'user_alice',
 			foodId: tomatoFoodId,
 			preference: 'dislike',
-			reason: null,
 			schemaVersion: 1,
 			revision: 1,
 			createdAt: at(10),
@@ -1815,7 +1845,6 @@ describe('portable archives', () => {
 			expect.objectContaining({
 				id: localPreferenceId,
 				preference: 'like',
-				reason: 'Good in soup',
 				updatedAt: archived.updatedAt
 			})
 		]);

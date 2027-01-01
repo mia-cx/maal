@@ -528,8 +528,7 @@ const PERSONAL: Record<string, (owner: string, id: string) => Record<string, unk
 		...stored(id),
 		workosUserId: owner,
 		foodId: 'flour',
-		preference: 'disallowed',
-		reason: owner
+		preference: 'disallowed'
 	}),
 	userFoodDisplayPreference: (owner, id) => ({
 		...stored(id),

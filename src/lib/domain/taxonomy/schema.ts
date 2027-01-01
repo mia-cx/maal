@@ -195,6 +195,10 @@ export const catalogOwner = (row: {
 export const sameCatalogOwner = (left: CatalogOwner | null, right: CatalogOwner | null): boolean =>
 	left?.scopeKind === right?.scopeKind && left?.scopeId === right?.scopeId;
 
+/**
+ * Records from older apps, archives and recovery files can still have a `reason`, which can say
+ * something about someone's health. Decoding drops it, so never read such a record without decoding.
+ */
 export const UserFoodPreferenceSchema = Schema.Struct({
 	...MutableAggregateFields,
 	id: DomainIdSchema,
@@ -207,8 +211,7 @@ export const UserFoodPreferenceSchema = Schema.Struct({
 	foodName: Schema.optional(Schema.NullOr(NonEmptyStringSchema)),
 	/** The household that `foodName` comes from. It decides which agents may read the name. */
 	foodHouseholdId: Schema.optional(Schema.NullOr(NonEmptyStringSchema)),
-	preference: FoodPreferenceValueSchema,
-	reason: Schema.NullOr(NonEmptyStringSchema)
+	preference: FoodPreferenceValueSchema
 });
 export type UserFoodPreference = typeof UserFoodPreferenceSchema.Type;
 

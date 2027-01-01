@@ -7,7 +7,8 @@ import type {
 	PullRequest,
 	PullResponse,
 	PushRequest,
-	PushResponse
+	PushResponse,
+	SyncChange
 } from '$lib/sync/contracts.js';
 import { decodeUserSyncAggregate, isAllowedUserConflictGroup } from '$lib/sync/user-entities.js';
 
@@ -56,6 +57,15 @@ const assertMutationOwner = (
 	}
 };
 
+/**
+ * Older apps refuse a whole page when a food preference in it has no `reason`, so they get an empty
+ * one. Newer apps drop it.
+ */
+const readableByOlderApps = (change: SyncChange): SyncChange =>
+	change.entityKind === 'userFoodPreference'
+		? { ...change, aggregate: { ...(change.aggregate as object), reason: null } }
+		: change;
+
 export const pullUserSync = async (
 	repository: UserSyncRepository,
 	workosUserId: string,
@@ -73,7 +83,7 @@ export const pullUserSync = async (
 	}
 	return {
 		protocolVersion: CURRENT_PROTOCOL_VERSION,
-		changes: [...page.changes],
+		changes: page.changes.map(readableByOlderApps),
 		throughSequence: page.throughSequence,
 		retainedFloor: page.retainedFloor,
 		bootstrapGeneration: page.bootstrapGeneration,
@@ -123,7 +133,7 @@ export const bootstrapUserSync = async (
 	});
 	return {
 		protocolVersion: CURRENT_PROTOCOL_VERSION,
-		aggregates: [...page.aggregates],
+		aggregates: page.aggregates.map(readableByOlderApps),
 		instructions: firstPage
 			? reconciliationInstructions(request.manifest, page.authoritativeIds)
 			: [],

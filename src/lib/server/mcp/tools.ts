@@ -631,12 +631,11 @@ export const tools: readonly ToolDefinition[] = [
 	{
 		name: 'set_food_preference',
 		description:
-			'Create or update the key owner’s preference for one canonical or custom food. Get its foodId from search_foods. Use favourite, like, dislike, or disallowed and optionally record a short reason.',
+			'Create or update the key owner’s preference for one canonical or custom food. Get its foodId from search_foods. Use favourite, like, dislike, or disallowed.',
 		inputSchema: Schema.Struct({
 			...optionalHouseholdInput,
 			foodId: Schema.String,
-			preference: Schema.Literal('favourite', 'like', 'dislike', 'disallowed'),
-			reason: Schema.optional(Schema.NullOr(Schema.String))
+			preference: Schema.Literal('favourite', 'like', 'dislike', 'disallowed')
 		}),
 		annotations: { readOnlyHint: false },
 		handler: async (context, args) => {
@@ -662,7 +661,6 @@ export const tools: readonly ToolDefinition[] = [
 						args.preference === 'disallowed'
 							? args.preference
 							: 'like',
-					reason: args.reason === undefined ? (existing?.reason ?? null) : text(args.reason),
 					schemaVersion: 1,
 					revision: existing?.revision ?? 0,
 					createdAt: existing?.createdAt ?? now,

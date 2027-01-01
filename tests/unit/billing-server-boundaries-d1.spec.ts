@@ -14,6 +14,12 @@ vi.mock('$lib/server/sync/auth.js', () => ({ authenticateSyncSlot }));
 
 import { CURRENT_PROTOCOL_VERSION } from '$lib/domain/contracts/versions.js';
 import {
+	getLocale,
+	getUrlOrigin,
+	overwriteGetLocale,
+	overwriteGetUrlOrigin
+} from '$lib/paraglide/runtime.js';
+import {
 	billingCapabilityIsEnabledAt,
 	projectBillingCapability
 } from '$lib/domain/billing/capability.js';
@@ -140,6 +146,7 @@ const fakeStripe = (
 		paymentMethods?: { id: string; created: number }[];
 		interval?: 'week' | 'month' | 'year';
 		failOn?:
+			| 'checkout.create'
 			| 'subscriptions.update'
 			| 'customers.update'
 			| 'customers.listPaymentMethods'
@@ -985,6 +992,29 @@ describe('trials and promotion codes', () => {
 		}
 	);
 
+	test('a trial sets up invoices in the language of the page that started it', async ({
+		onTestFinished
+	}) => {
+		const locale = getLocale;
+		const origin = getUrlOrigin;
+		onTestFinished(() => {
+			overwriteGetLocale(locale);
+			overwriteGetUrlOrigin(origin);
+		});
+		overwriteGetLocale(() => 'nl');
+		overwriteGetUrlOrigin(() => 'https://trial.test');
+		const { stripe, calls } = fakeStripe();
+		await startMaalTrial({ stripe, repository: new BillingRepository(database), ...billingActor });
+		expect(calls.find(({ method }) => method === 'customers.create')?.args[0]).toMatchObject({
+			preferred_locales: ['nl'],
+			invoice_settings: {
+				footer: expect.stringMatching(
+					/Overeenkomst herroepen[\s\S]*https:\/\/trial\.test\/legal\/terms/
+				)
+			}
+		});
+	});
+
 	test('Stripe’s page names the terms and the right to withdraw, in the language of the app', async () => {
 		await useUpTrial();
 		const { stripe, calls } = fakeStripe();
@@ -997,6 +1027,15 @@ describe('trials and promotion codes', () => {
 			idempotencyKey: 'checkout-terms',
 			locale: 'no'
 		});
+		expect(calls.find(({ method }) => method === 'customers.update')?.args).toMatchObject([
+			'cus_family',
+			{
+				preferred_locales: ['nb'],
+				invoice_settings: {
+					footer: expect.stringMatching(/Angre avtalen[\s\S]*https:\/\/maal\.test\/legal\/terms/)
+				}
+			}
+		]);
 		expect(calls.find(({ method }) => method === 'checkout.create')?.args[0]).toMatchObject({
 			locale: 'nb',
 			custom_text: {
@@ -1006,6 +1045,57 @@ describe('trials and promotion codes', () => {
 				}
 			}
 		});
+	});
+
+	test('retrying a lost checkout in another language reuses the customer but needs a new page key', async () => {
+		await useUpTrial();
+		const { stripe, calls } = fakeStripe(new Map(), { failOn: 'checkout.create' });
+		for (const locale of ['en', 'nl'] as const) {
+			await expect(
+				createMaalCheckout({
+					stripe,
+					repository: new BillingRepository(database),
+					...billingActor,
+					priceId: 'price_monthly',
+					origin: 'https://maal.test',
+					idempotencyKey: 'same-attempt',
+					locale
+				})
+			).rejects.toThrow('stripe checkout.create failed');
+		}
+		const customers = calls.filter(({ method }) => method === 'customers.create');
+		expect(customers[1]?.args).toEqual(customers[0]?.args);
+		const pages = calls.filter(({ method }) => method === 'checkout.create');
+		expect(pages[1]?.args[1]).not.toEqual(pages[0]?.args[1]);
+	});
+
+	test('a former trial customer gets the checkout language before paying again', async () => {
+		await useUpTrial();
+		await insertSubscription({ status: 'canceled', currentPeriodEnd: iso(t0) });
+		const { stripe, calls } = fakeStripe();
+		Object.assign(stripe.customers, {
+			retrieve: async (id: string) => ({
+				id,
+				preferred_locales: ['en'],
+				invoice_settings: { footer: 'Withdraw from contract' }
+			})
+		});
+		await createMaalCheckout({
+			stripe,
+			repository: new BillingRepository(database),
+			...billingActor,
+			priceId: 'price_monthly',
+			origin: 'https://maal.test',
+			idempotencyKey: 'checkout-after-trial',
+			locale: 'de'
+		});
+		expect(calls.find(({ method }) => method === 'customers.update')?.args).toMatchObject([
+			'cus_family',
+			{
+				preferred_locales: ['de'],
+				invoice_settings: { footer: expect.stringContaining('Vertrag widerrufen') }
+			}
+		]);
 	});
 
 	test('someone in a trial still hears their price when it is no longer sold', async () => {

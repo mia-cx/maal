@@ -210,10 +210,7 @@ export const loadEffectiveTaxonomyPreferences = async (
 				)
 		),
 		foodPreferences: Object.fromEntries(
-			tastes.map(({ foodId, preference, reason }) => [
-				foodId,
-				{ preference, ...(reason ? { reason } : {}) }
-			])
+			tastes.map(({ foodId, preference }) => [foodId, { preference }])
 		)
 	};
 };

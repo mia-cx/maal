@@ -18,6 +18,7 @@ import {
 } from '$lib/client/portability/index.js';
 import { createRecipeFromEditor } from '$lib/client/recipes/index.js';
 import type { PortableArchive } from '$lib/domain/portability/schema.js';
+import type { UserFoodPreference } from '$lib/domain/taxonomy/schema.js';
 
 import { signIn } from '../fixtures/local-member.js';
 
@@ -254,8 +255,7 @@ describe('recovery archive reference closure', () => {
 				id: uuidv7(),
 				workosUserId: userId,
 				foodId: missingFood,
-				preference: 'like',
-				reason: null
+				preference: 'like'
 			},
 			{
 				...metadata,
@@ -263,8 +263,9 @@ describe('recovery archive reference closure', () => {
 				workosUserId: userId,
 				foodId: goodFood,
 				preference: 'like',
-				reason: 'Keep this'
-			}
+				// From an older app.
+				reason: 'secret-reason'
+			} as UserFoodPreference
 		]);
 		await source.userFoodDisplayPreferences.put({
 			...metadata,
@@ -378,8 +379,7 @@ describe('recovery archive reference closure', () => {
 				id: uuidv7(),
 				workosUserId: userId,
 				foodId,
-				preference: 'like',
-				reason: null
+				preference: 'like'
 			});
 			const recovery = await exportRecoveryArchives(unreadableStore(source, store));
 			expect(recovery.unreadable).toEqual([store]);

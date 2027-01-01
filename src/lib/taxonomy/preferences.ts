@@ -60,12 +60,7 @@ export const EffectiveTaxonomyPreferencesSchema = Schema.Struct({
 	regionalUnits: byId(Schema.Array(Schema.String)),
 	/** Only the foods that have a weight, a default unit, or a choice of name or unit. */
 	foods: byId(FoodMeasuresSchema),
-	foodPreferences: byId(
-		Schema.Struct({
-			preference: FoodPreferenceValueSchema,
-			reason: Schema.optional(Schema.String)
-		})
-	)
+	foodPreferences: byId(Schema.Struct({ preference: FoodPreferenceValueSchema }))
 });
 export type EffectiveTaxonomyPreferences = typeof EffectiveTaxonomyPreferencesSchema.Type;
 

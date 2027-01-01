@@ -24,7 +24,8 @@ const expectedMigrations = [
 	'0012_plan_switch_and_withdrawal.sql',
 	'0013_referrals.sql',
 	'0014_one_payment_page.sql',
-	'0015_deleted_is_deleted.sql'
+	'0015_deleted_is_deleted.sql',
+	'0016_food_preference_without_reason.sql'
 ];
 
 const run = (persistenceDirectory, args, expectedSuccess = true) => {

@@ -320,7 +320,7 @@ Collapse the current global/user/household table explosion into scoped identitie
 
 #### Preferences
 
-- `food_preferences`: user/food preference and reason
+- `food_preferences`: user/food preference
 - `food_display_preferences`: user-or-household food alias/unit choice by locale
 - `unit_display_preferences`: user-or-household display unit/alias choice by family and locale
 
