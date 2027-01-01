@@ -134,7 +134,8 @@ motion she keeps both paws on the table and watches the dish.
 				paws[1] + side * shift,
 				{ x, y },
 				flank(lift, side * shift, side * turn),
-				strike.extension
+				strike.extension,
+				114 + headY + 39 * Math.sin((side * angle * Math.PI) / 180)
 			),
 			x,
 			y,

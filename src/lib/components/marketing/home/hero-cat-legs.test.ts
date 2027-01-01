@@ -64,20 +64,46 @@ it('still draws a leg when the paw lands exactly on her shoulder', () => {
 	expect(foreleg(167, { x: 158, y: 86 }, flank(6, 0, 0)).outline).not.toContain('NaN');
 });
 
-it('as the paw comes home, the leg draws in until nothing of it sticks out of her body', () => {
+/** Every point of the outline, without the paw itself. */
+const corners = (outline: string) =>
+	outline
+		.match(/-?[\d.]+ -?[\d.]+/g)!
+		.slice(1)
+		.map((point) => point.split(' ').map(Number) as [number, number]);
+
+it('as the paw comes home, the leg draws in until the resting paw covers all that is left', () => {
 	const side = flank(0, 0, 0);
 	const sticksOut = (extension: number) => {
 		const { outline } = foreleg(167, { x: 167, y: table }, side, extension);
-		// The first point is the paw itself.
-		const points = outline
-			.match(/-?[\d.]+ -?[\d.]+/g)!
-			.slice(1)
-			.map((point) => point.split(' ').map(Number));
-		return Math.max(...points.map(([x, y]) => Math.max(x! - side.x, y! - table)));
+		return Math.max(...corners(outline).map(([x, y]) => Math.max(x - side.x, y - table)));
 	};
-	expect(sticksOut(1)).toBeGreaterThan(0);
+	expect(sticksOut(1)).toBeGreaterThan(5);
 	expect(sticksOut(0.5)).toBeLessThan(sticksOut(1));
-	expect(sticksOut(0)).toBeLessThan(0);
+	expect(sticksOut(0)).toBeLessThan(2);
+});
+
+it.each([
+	[130, 120, 0.6],
+	[144, 113, 0.48],
+	[150, 113, 0.36],
+	[155, 124, 0.6]
+])('a leg that folds in from under her chin stays on her side line, paw at %i %i', (x, y, t) => {
+	const side = flank(3, 0, 0);
+	const { outline } = foreleg(167, { x, y }, side, t);
+	const gaps = corners(outline).map(([x, y]) => Math.hypot(x - side.x, y - table));
+	expect(Math.min(...gaps)).toBeLessThan(2.5);
+});
+
+it('the top of a leg beside her never shows on her cheek before her head covers it', () => {
+	const side = flank(6, 0, 0);
+	const jaw = 110;
+	for (let y = 50; y < table; y++) {
+		const { outline, behind } = foreleg(167, { x: 197, y }, side, 1, jaw);
+		if (behind > 0.7) continue;
+		// The two corners where the leg starts, before the curve that runs to the paw.
+		const [, ...top] = outline.match(/L\S+ ([\d.]+)L\S+ ([\d.]+)C[^C]+$/)!;
+		for (const height of top) expect(Number(height)).toBeGreaterThanOrEqual(jaw);
+	}
 });
 
 it('her head comes over a raised leg little by little as the paw moves sideways', () => {

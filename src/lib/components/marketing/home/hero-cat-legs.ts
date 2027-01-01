@@ -2,7 +2,6 @@ import { table } from './hero-cat-motion';
 
 type Point = { x: number; y: number };
 type Flank = ReturnType<typeof flank>;
-type Side = Record<'top' | 'bendTop' | 'handleTop' | 'handleEnd' | 'bendEnd' | 'end', Point>;
 
 export const fraction = (value: number) => Math.max(0, Math.min(1, value));
 
@@ -11,10 +10,10 @@ export const fraction = (value: number) => Math.max(0, Math.min(1, value));
  * under her head with a bent elbow. Going up it stands before her cheek. In between, one shape turns
  * into the other, so a paw that sways never makes the leg jump.
  *
- * `extension` goes to 0 as the paw comes home. The leg then lies within her body, so nothing is left
- * to vanish when it is no longer drawn.
+ * `extension` goes to 0 as the paw comes home. The paw then covers what is left of the leg, so nothing
+ * is seen to vanish when it is no longer drawn. `jaw` is the height of her jaw above the leg.
  */
-export function foreleg(chest: number, paw: Point, flank: Flank, extension = 1) {
+export function foreleg(chest: number, paw: Point, flank: Flank, extension = 1, jaw = 114) {
 	const sideways = fraction(1.4 - ((table - 6 - paw.y) / Math.max(1, paw.x - flank.x + 14)) * 1.2);
 	const low = fraction((paw.y - table + 26) / 10);
 	const folded = fraction((paw.y - 84) / 8) * fraction((chest - paw.x - 6) / 8);
@@ -23,12 +22,20 @@ export function foreleg(chest: number, paw: Point, flank: Flank, extension = 1) 
 	const [up, bent] = [raisedLeg(chest, paw, flank), bentLeg(chest, paw, flank)];
 	// Beside her, the outside of a raised leg is the underside of one that reaches out.
 	const from = beside ? up.points.toReversed() : up.points;
-	const line = from.map((point, i) => {
+	// The top of a bent leg lies behind her cheek, so it only goes up there once her head covers it.
+	const highest = jaw - 50 * fraction((behind - 0.7) / 0.3);
+	const points = from.map((point, i) => {
 		const reached = between(point, bent.points[i]!, behind);
-		const tucked = { x: Math.min(reached.x, flank.x - 10), y: Math.min(reached.y, table - 3) };
-		return write(between(tucked, reached, extension));
+		if (beside && (i === 6 || i === 7)) reached.y = Math.max(reached.y, highest);
+		// Coming home, the leg folds against her side and the edge of the cloth. Its corner stays where
+		// her side meets the cloth, so it never comes loose from her. Above it her own line is enough.
+		const y = Math.min(reached.y, table + 1.5);
+		const above = Math.max(0, table - y);
+		const x = Math.min(reached.x, flank.x - flank.slope * above - Math.min(4, above));
+		return between({ x, y }, reached, extension);
 	});
-	const under = behind === 1 && extension === 1 ? bent.underside : undefined;
+	const line = points.map(write);
+	const under = behind === 1 ? underside(points, flank, paw.y > table - 3) : undefined;
 	const outside = `L${line.slice(5, 8).join('L')}C${line.slice(8, 11).join(' ')}L${line[11]}`;
 	return {
 		// How far her head lies over the leg. At 0 the leg is in front of her cheek.
@@ -37,7 +44,8 @@ export function foreleg(chest: number, paw: Point, flank: Flank, extension = 1) 
 		// What gets a line where the leg is not on her chest.
 		inked: under && outside.replace('L', 'M'),
 		trace: up.trace + (bent.trace - up.trace) * behind,
-		stripes: behind === 1 ? bent.stripes : !behind && up.stripes,
+		// A leg that is almost home is too short for stripes.
+		stripes: extension > 0.7 && (behind === 1 ? bent.stripes : !behind && up.stripes),
 		outline: `M${write(paw)}L${line.slice(0, 2).join('L')}C${line.slice(2, 5).join(' ')}${outside}Z`
 	};
 }
@@ -141,9 +149,14 @@ function bentLeg(chest: number, paw: Point, flank: Flank) {
 	const inside = bones(-1);
 	const outside = bones(1);
 	// Where the leg would leave her chest over the cloth, her flank itself runs on into the leg.
-	const { top, corner } = outside;
-	const leaves = top.x + ((corner.x - top.x) * (table - top.y)) / (corner.y - top.y);
-	const join = fraction((flank.x + 12 - leaves) / 6) * fraction(corner.y - table);
+	const { top, corner, end } = outside;
+	// With her elbow above the cloth, it is her forearm that crosses the edge. Further outside her
+	// flank it then bends well by itself.
+	const [from, to] = corner.y > table ? [top, corner] : [corner, end];
+	const leaves = from.x + ((to.x - from.x) * (table - from.y)) / Math.max(1, to.y - from.y);
+	const low = fraction(corner.y - table);
+	const near = fraction((flank.x + 8 + 4 * low - leaves) / (3 + 3 * low));
+	const join = near * fraction(Math.max(corner.y, end.y) - table);
 	const sweep = 5 + 0.45 * Math.hypot(corner.x - flank.x, corner.y - table);
 	const below = { x: flank.x + sweep * flank.slope, y: table + sweep };
 	const outsideHandle = between(outside.handleTop, below, join);
@@ -157,7 +170,6 @@ function bentLeg(chest: number, paw: Point, flank: Flank) {
 	return {
 		// Over her chest only the forearm gets a line, and it stays open towards the shoulder.
 		trace: 0.6 * fold,
-		underside: underside(inside, flank, paw.y > table - 3),
 		stripes: reach > 45 && `translate(${write(between(elbow, paw, 0.4))}) ${turn} translate(0 -7)`,
 		points: [
 			inside.end,
@@ -189,7 +201,7 @@ const between = (a: Point, b: Point, t: number) => ({
  * over its edge, and the fur between the leg, her side and the cloth is `filled`.
  */
 function underside(
-	{ top, bendTop, handleTop, handleEnd, bendEnd, end }: Side,
+	[end, bendEnd, handleEnd, handleTop, bendTop, top]: Point[],
 	flank: Flank,
 	overCloth: boolean
 ) {
