@@ -7,6 +7,7 @@ import { getLocale, type Locale } from '$lib/paraglide/runtime.js';
 
 import { openCheckoutPage } from './checkout-page.js';
 import { BillingConflictError } from './errors.js';
+import { invoiceSettings, stripeLocale } from './invoice-settings.js';
 import { requireMaalPrice } from './pricing.js';
 import type { BillingRepository } from './repository.js';
 import { openStripeSubscriptions, trialAvailability } from './subscriptions.js';
@@ -87,7 +88,19 @@ export const createMaalCheckout = async (input: {
 	const planPage = `${input.origin}/subscribe?from=${planPlace(input.from)}`;
 	const successUrl = `${planPage}&billing=checkout-success`;
 	const language = input.locale ?? getLocale();
-	const locale = language === 'no' ? 'nb' : language;
+	const locale = stripeLocale(language);
+	// A retry can reuse the customer creation key after a language switch or a change to the terms.
+	// Keep the translated words out of that request. Only update the customer who will pay.
+	const settings = invoiceSettings(language, input.origin);
+	if (
+		!customer ||
+		customer.deleted ||
+		customer.id !== customerId ||
+		customer.preferred_locales?.[0] !== locale ||
+		customer.invoice_settings.footer !== settings.invoice_settings.footer
+	) {
+		await input.stripe.customers.update(customerId, settings);
+	}
 	const metadata = { householdId: input.householdId, workosUserId: input.workosUserId };
 	const url = await openCheckoutPage({
 		stripe: input.stripe,

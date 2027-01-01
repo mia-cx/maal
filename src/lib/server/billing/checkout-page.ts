@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type Stripe from 'stripe';
 
 import { subscriptionIsOpen } from '$lib/domain/billing/capability.js';
@@ -76,8 +77,11 @@ export const openCheckoutPage = async (input: {
 			if (await endPage(stripe, current)) throw new BillingConflictError('already_subscribed');
 		}
 		const page = await stripe.checkout.sessions.create(input.request, {
-			// Stripe answers the same key with the same page, also when that has ended since.
-			idempotencyKey: `${input.idempotencyKey}:${currentId ?? 'first'}`
+			// A retry after a lost response can change the language or the terms. Stripe only
+			// accepts the same parameters for a key, and can replay a page that has since ended.
+			idempotencyKey: createHash('sha256')
+				.update(JSON.stringify([input.idempotencyKey, currentId, input.request]))
+				.digest('hex')
 		});
 		if (await repository.replaceCheckoutPage(householdId, currentId, page.id)) return page.url;
 		// Another request was first. Nobody has the address of this page, unless it is the same request.
