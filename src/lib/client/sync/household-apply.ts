@@ -37,7 +37,7 @@ import {
 	scopeOutbox,
 	syncableRows
 } from './outbox.js';
-import { copyRefusedMeals, refusedMealTables } from './refused-meals.js';
+import { copyRefusedMeals, refusedMealTables, removeGoneVersions } from './refused-meals.js';
 import { noteReinstatement } from './reinstatements.js';
 import {
 	authoritativeId,
@@ -426,6 +426,10 @@ export const applyHouseholdMutationReceipts = async (
 				});
 			}
 			await pruneAcknowledgedOutbox(database, acknowledged);
+			await removeGoneVersions(
+				database,
+				(await database.authSlots.toArray()).map(({ workosUserId }) => workosUserId)
+			);
 			const unresolvedKeys = new Set(
 				(await pendingHouseholdOutbox(database, householdId, [...restorations.values()])).map(
 					(row) => keyFor(row.entityKind, row.aggregateId)

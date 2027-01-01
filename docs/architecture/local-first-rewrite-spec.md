@@ -365,7 +365,9 @@ insert-only in its owner's user audience, so versions never conflict.
   Worker the same way (§7.4), and so is a recipe that comes back from the bin or a purge, when its newest
   version is another one or gone (§8.5).
 - **A refused edit leaves no version.** A content version goes by its recipe's tombstone, like the edit it
-  belongs to (§8.5). When the Worker refuses it, the device removes it too, without a notice of its own.
+  belongs to (§8.5). When the Worker refuses it, or a fresh snapshot says that D1 has it no more, the device
+  removes it too, without a notice of its own. It waits with that while a meal D1 never had follows the recipe,
+  or an unsent check-in names the version, because those can still need it (§8.7).
 
 **Versions are kept while their recipe exists.** The transaction that purges a recipe also deletes its
 versions, but only while no meal follows it or names it as provenance. A version that a check-in pins stays

@@ -595,4 +595,77 @@ describe('a meal planned offline from a recipe that is then deleted for good', (
 			}
 		}
 	);
+
+	/** A phone that plans a meal and checks in on it offline, while a laptop deletes the recipe. */
+	const planWhileDeleted = async (edit?: string) => {
+		const laptop = await openDevice(alice);
+		const { id } = await saveRecipe(laptop, daysAgo(120));
+		await laptop.sync();
+		const phone = await openDevice(alice);
+		await phone.sync();
+		if (edit) await editRecipe(phone, id, edit, daysAgo(20));
+		const meal = await planRecipeAsMeal(phone.database, phone.context, id, { date: '2099-01-01' });
+		await saveMealCheckIn(phone.database, phone.context, meal.id, {
+			status: 'cooked',
+			verdict: 'repeat',
+			reason: 'Lovely'
+		});
+		await permanentlyDeleteRecipe(laptop.database, laptop.recipeContext(), id);
+		await laptop.sync();
+		return { laptop, phone, id, meal };
+	};
+	const retryNow = (device: Device) =>
+		device.database.outbox
+			.filter(({ status }) => status === 'pending')
+			.modify({ nextAttemptAt: daysAgo(1) });
+	const storedMeal = () =>
+		d1
+			.prepare('SELECT title, reason FROM meals m JOIN meal_check_ins c ON c.meal_id = m.id')
+			.first();
+
+	test.each(['user', 'household'])(
+		'keeps showing the edit it was planned from, which D1 refused, when the %s syncs first',
+		async (first) => {
+			const { phone, id, meal } = await planWhileDeleted('Bean stew');
+			const order = [phone.syncUser, phone.syncHousehold];
+			if (first === 'household') order.reverse();
+			for (const sync of order) await sync();
+			expect(await titles(phone.database)).toEqual(new Map([[meal.id, 'Bean stew']]));
+			await retryNow(phone);
+			for (const sync of order) await sync();
+
+			expect(await storedMeal()).toEqual({ title: 'Bean stew', reason: 'Lovely' });
+			expect(await titles(phone.database)).toEqual(new Map([[meal.id, 'Bean stew']]));
+			// Nothing needs the refused version any more, so it is gone here too.
+			const versions = await phone.database.recipeVersions.where('recipeId').equals(id).toArray();
+			expect(JSON.stringify(versions)).not.toContain('Bean stew');
+		}
+	);
+
+	test('goes with its refused version when it is deleted before it was ever sent', async () => {
+		const { phone, id, meal } = await planWhileDeleted('Bean stew');
+		await phone.syncUser();
+		await deleteMeal(phone.database, phone.context, meal.id);
+		await phone.syncHousehold();
+		await retryNow(phone);
+		await phone.sync();
+
+		const versions = await phone.database.recipeVersions.where('recipeId').equals(id).toArray();
+		expect(JSON.stringify(versions)).not.toContain('Bean stew');
+	});
+
+	test('reaches the household after 100 days away, when D1 no longer has the version', async () => {
+		const { laptop, phone, meal } = await planWhileDeleted();
+		// A change that the phone misses and that expires, so it loads everything again.
+		await saveRecipe(laptop);
+		await laptop.sync();
+		await nextNight(100);
+
+		await phone.sync();
+		await retryNow(phone);
+		await phone.sync();
+
+		expect(await storedMeal()).toEqual({ title: 'Sunday soup', reason: 'Lovely' });
+		expect(await titles(phone.database)).toEqual(new Map([[meal.id, 'Sunday soup']]));
+	});
 });
