@@ -1,6 +1,8 @@
 import { JSON_IDS } from '$lib/server/sync/d1-snapshot.js';
 import { recipeUnusedSql } from '$lib/server/sync/recipe-versions.js';
 
+import { BATCH_SIZE, runInBatches } from './batches.js';
+
 export type SyncAudienceKind = 'user' | 'household';
 
 interface ChangeRetentionRow {
@@ -25,16 +27,9 @@ export interface SyncRetentionResult {
 	readonly receiptsDeleted: number;
 	readonly tombstonesDeleted: number;
 	readonly scopesAdvanced: number;
-	/** False when the time was up first. The next run goes on from there. */
+	/** False when the time was up first, or a step failed. The next run goes on from there. */
 	readonly complete: boolean;
 }
-
-/** A change can hold a whole recipe, and D1 stops a query after 30 seconds. */
-const BATCH_SIZE = 1_000;
-
-/** A cron run gets 15 minutes and 10,000 queries, and the rest of the maintenance needs its share. */
-const TIME_LIMIT_MS = 5 * 60_000;
-const MAX_BATCHES = 1_500;
 
 const DAY_MS = 86_400_000;
 
@@ -156,13 +151,20 @@ const removeForgottenVersions = async (
 	batchSize: number
 ): Promise<number> => {
 	const dayAgo = new Date(Date.parse(now) - DAY_MS).toISOString();
+	// Materialized, so each recipe is checked once and not again for every version it has.
 	const forgotten = (columns: string) =>
-		`SELECT ${columns} FROM recipe_versions v
-		 WHERE NOT EXISTS (SELECT 1 FROM recipes WHERE id = v.recipe_id)
-		 AND EXISTS (SELECT 1 FROM sync_entity_versions WHERE audience_kind = 'user'
-		  AND audience_id = v.owner_user_id AND entity_kind = 'recipe' AND entity_id = v.recipe_id)
-		 AND ${recipeUnusedSql('v.recipe_id')}
-		 AND NOT EXISTS (SELECT 1 FROM sync_changes WHERE entity_kind = 'recipeVersion'
+		`WITH gone AS MATERIALIZED (
+		  SELECT DISTINCT recipe_id FROM recipe_versions
+		  WHERE NOT EXISTS (SELECT 1 FROM recipes WHERE id = recipe_versions.recipe_id)
+		 ), forgotten AS MATERIALIZED (
+		  SELECT recipe_id FROM gone WHERE EXISTS (SELECT 1 FROM sync_entity_versions
+		   WHERE audience_kind = 'user' AND entity_kind = 'recipe' AND entity_id = gone.recipe_id
+		   AND audience_id = (SELECT owner_user_id FROM recipe_versions
+		    WHERE recipe_id = gone.recipe_id LIMIT 1))
+		  AND ${recipeUnusedSql('gone.recipe_id')}
+		 )
+		 SELECT ${columns} FROM forgotten CROSS JOIN recipe_versions v ON v.recipe_id = forgotten.recipe_id
+		 WHERE NOT EXISTS (SELECT 1 FROM sync_changes WHERE entity_kind = 'recipeVersion'
 		  AND entity_id = v.id AND received_at > ?1)
 		 ORDER BY v.recipe_id, v.effective_at, v.rowid LIMIT ?2`;
 	const [, versions] = await database.batch([
@@ -202,19 +204,18 @@ const CHANGES_OF_GONE_VERSIONS = `SELECT c.seq FROM sync_changes c
 	AND NOT EXISTS (SELECT 1 FROM recipe_versions WHERE id = c.entity_id)`;
 
 /**
- * Changes from before their record's deletion. A device that missed them only needs that deletion,
- * which comes later in the log, so no floor moves.
+ * Changes from before a deletion of their record. A device that missed them only needs that deletion,
+ * which comes later in the log, so no floor moves. It goes by the log and not by the tombstone, because
+ * a record that came back has none, while its old content must go all the same.
  */
-const CHANGES_BEFORE_DELETION = `SELECT c.seq FROM sync_tombstones t
-	CROSS JOIN sync_changes c ON c.entity_kind = t.entity_kind AND c.entity_id = t.entity_id
-	WHERE c.seq < t.deletion_sequence
-	AND c.audience_kind = t.audience_kind AND c.audience_id = t.audience_id`;
+const CHANGES_BEFORE_DELETION = `SELECT DISTINCT c.seq FROM sync_changes d
+	CROSS JOIN sync_changes c ON c.entity_kind = d.entity_kind AND c.entity_id = d.entity_id
+	WHERE d.audience_kind IN ('user', 'household') AND d.tombstone_expires_at IS NOT NULL
+	AND c.seq < d.seq AND c.audience_kind = d.audience_kind AND c.audience_id = d.audience_id`;
 
 /**
- * Removes what sync no longer needs, batch by batch, until nothing is left or its share of the cron
- * run is over: first what still holds records that were deleted for good, then edits after 90 days,
- * and deletions and receipts after a year. Every batch is complete in itself, so a run can stop
- * behind any of them.
+ * Removes what sync no longer needs: first what still holds records that were deleted for good, then
+ * edits after 90 days, and deletions and receipts after a year.
  */
 export const runScheduledSyncRetention = async (
 	database: D1Database,
@@ -249,25 +250,25 @@ export const runScheduledSyncRetention = async (
 			(count) => count >= batchSize
 		);
 	};
-	/** Each runs one batch and returns whether there can be more. Versions go before their changes. */
-	const steps: readonly (() => Promise<boolean>)[] = [
-		() => removeContent(removeForgottenVersions(database, serverNow, batchSize)),
-		() => removeContent(deleteChanges(database, CHANGES_OF_GONE_VERSIONS, batchSize)),
-		() => removeContent(deleteChanges(database, CHANGES_BEFORE_DELETION, batchSize)),
-		() => prune('user'),
-		() => prune('household')
-	];
-	const deadline = Date.now() + TIME_LIMIT_MS;
-	let batches = 0;
-	for (const step of steps) {
-		let hasMore = true;
-		while (hasMore) {
-			if (batches >= MAX_BATCHES || Date.now() >= deadline) {
-				return { serverNow, ...total, complete: false };
-			}
-			batches += 1;
-			hasMore = await step();
-		}
-	}
-	return { serverNow, ...total, complete: true };
+	const complete = await runInBatches(
+		[
+			// Versions go before the changes that carried them.
+			{
+				name: 'forgotten_versions',
+				run: () => removeContent(removeForgottenVersions(database, serverNow, batchSize))
+			},
+			{
+				name: 'changes_of_gone_versions',
+				run: () => removeContent(deleteChanges(database, CHANGES_OF_GONE_VERSIONS, batchSize))
+			},
+			{
+				name: 'changes_before_deletion',
+				run: () => removeContent(deleteChanges(database, CHANGES_BEFORE_DELETION, batchSize))
+			},
+			{ name: 'user_retention', run: () => prune('user') },
+			{ name: 'household_retention', run: () => prune('household') }
+		],
+		{ minutes: 5, batches: 1_500 }
+	);
+	return { serverNow, ...total, complete };
 };

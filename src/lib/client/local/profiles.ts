@@ -352,26 +352,34 @@ export const deleteUnusedSubmissions = async (
 
 /**
  * Deletes the names, email addresses and picture links of people no profile on this device needs. A
- * profile needs those of its households' members, and of whoever cooked or checked in there.
+ * profile needs those of its households' members and creators, and of whoever cooked or checked in there.
  */
 const forgetPeople = async (database: MaalDatabase): Promise<void> => {
 	const userIds = (await database.profiles.toArray()).map(({ workosUserId }) => workosUserId);
-	const householdIds = (
-		await database.memberships.where('workosUserId').anyOf(userIds).toArray()
-	).map(({ householdId }) => householdId);
-	const [members, meals] = await Promise.all(
-		[database.memberships, database.meals].map((table) =>
-			(table as Table<Record<string, unknown>>).where('householdId').anyOf(householdIds).toArray()
-		)
+	const current = await database.memberships.filter(({ status }) => status !== 'revoked').toArray();
+	const householdIds = new Set(
+		current
+			.filter(({ workosUserId }) => userIds.includes(workosUserId))
+			.map(({ householdId }) => householdId)
 	);
-	const mealIds = new Set(meals!.map(({ id }) => id));
+	const [households, meals] = await Promise.all([
+		database.households.bulkGet([...householdIds]),
+		database.meals
+			.where('householdId')
+			.anyOf([...householdIds])
+			.toArray()
+	]);
+	const mealIds = new Set<unknown>(meals.map(({ id }) => id));
 	const checkIns = await database.mealCheckIns
 		.filter(({ mealId }) => mealIds.has(mealId))
 		.toArray();
 	const needed = new Set<unknown>([
 		...userIds,
-		...members!.map(({ workosUserId }) => workosUserId),
-		...meals!.map(({ plannedCookUserId }) => plannedCookUserId),
+		...current
+			.filter(({ householdId }) => householdIds.has(householdId))
+			.map(({ workosUserId }) => workosUserId),
+		...households.map((household) => household?.createdByUserId),
+		...meals.map(({ plannedCookUserId }) => plannedCookUserId),
 		...checkIns.map(({ reporterUserId }) => reporterUserId)
 	]);
 	await database.userAttributions.filter(({ workosUserId }) => !needed.has(workosUserId)).delete();

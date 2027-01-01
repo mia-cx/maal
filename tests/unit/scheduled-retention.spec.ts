@@ -1,5 +1,5 @@
 import { Miniflare } from 'miniflare';
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import {
 	pruneSyncRetentionBatch,
@@ -334,6 +334,80 @@ describe('scheduled D1 sync retention', () => {
 			receiptsDeleted: 101,
 			tombstonesDeleted: 101
 		});
+	});
+
+	test('checks a deleted recipe once, however many versions one check-in keeps', async () => {
+		await database.batch([
+			database.prepare("INSERT INTO users (workos_user_id) VALUES ('user_alice')"),
+			database.prepare("INSERT INTO households (household_id) VALUES ('org_family')"),
+			database.prepare(
+				`INSERT INTO sync_entity_versions (audience_kind, audience_id, entity_kind, entity_id,
+				 conflict_group, revision, last_sequence, winning_occurred_at, winning_origin_device_id,
+				 winning_mutation_id) VALUES ('user', 'user_alice', 'recipe', 'recipe', 'deletion', 1, 1,
+				 '2026-01-01T00:00:00.000Z', 'device', 'mutation')`
+			),
+			database.prepare(
+				`INSERT INTO meal_check_ins (id, household_id, reporter_user_id, verdict, recipe_version_id)
+				 VALUES ('check-in', 'org_family', 'user_alice', 'repeat', 'version 100')`
+			)
+		]);
+		const addVersions = (from: number, to: number) =>
+			database
+				.prepare(
+					`WITH RECURSIVE n(i) AS (SELECT CAST(?1 AS INTEGER) UNION ALL SELECT i + 1 FROM n WHERE i < ?2)
+					 INSERT INTO recipe_versions (id, owner_user_id, recipe_id, effective_at, recipe)
+					 SELECT 'version ' || i, 'user_alice', 'recipe', printf('%04d', 9999 - i), '{}' FROM n`
+				)
+				.bind(from, to)
+				.run();
+		/** How many rows one night reads. */
+		const rowsRead = async () => {
+			let rows = 0;
+			const count = <R extends { meta: { rows_read: number } }>(result: R): R => {
+				rows += result.meta.rows_read;
+				return result;
+			};
+			const counting = {
+				prepare: (sql: string) => database.prepare(sql),
+				batch: async (statements: D1PreparedStatement[]) =>
+					(await database.batch(statements)).map((result) => count(result as never))
+			} as unknown as D1Database;
+			await runScheduledSyncRetention(counting);
+			return rows;
+		};
+		await addVersions(100, 299);
+		const few = await rowsRead();
+		await addVersions(300, 899);
+		const many = await rowsRead();
+
+		// Four times the versions take about four times the reads, and not sixteen times.
+		expect(many / few).toBeLessThan(6);
+		expect(await database.prepare('SELECT COUNT(*) AS kept FROM recipe_versions').first()).toEqual({
+			kept: 800
+		});
+	});
+
+	test('goes on with the rest when one part of it fails', async () => {
+		const sequence = await insertChange({
+			audienceKind: 'user',
+			audienceId: 'user_alice',
+			mutationId: 'old'
+		});
+		await insertScope('user', 'user_alice', sequence);
+		const failing = {
+			prepare: (sql: string) => {
+				if (sql.includes('meal_check_ins')) throw new Error('D1 stopped this query.');
+				return database.prepare(sql);
+			},
+			batch: (statements: D1PreparedStatement[]) => database.batch(statements)
+		} as unknown as D1Database;
+		const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+		const result = await runScheduledSyncRetention(failing);
+
+		expect(result).toMatchObject({ changesDeleted: 1, complete: false });
+		expect(error).toHaveBeenCalledWith(expect.stringContaining('forgotten_versions'));
+		error.mockRestore();
 	});
 
 	test('goes on in one night until nothing is left that is too old', async () => {

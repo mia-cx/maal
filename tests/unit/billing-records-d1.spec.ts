@@ -1,5 +1,5 @@
 import type { Miniflare } from 'miniflare';
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { BillingRepository } from '$lib/server/billing/index.js';
 import { cleanBillingRecords } from '$lib/server/maintenance/billing-records.js';
@@ -137,6 +137,53 @@ describe('billing records of someone who deleted their account', () => {
 				refunded_amount_minor: null
 			}
 		]);
+	});
+
+	test('of a household deletion that never finished lose who asked, and can still be retried', async () => {
+		await repository.upsertDeletionRequest({
+			householdId: home,
+			requesterUserId: alice,
+			state: 'failed',
+			stripeCancellationId: 'sub_open',
+			requestedAt: paidAt
+		});
+
+		await cleanBillingRecords(database, lastNight);
+		expect(await repository.deletionRequest(home)).toMatchObject({ requesterUserId: alice });
+		await cleanBillingRecords(database, nightAfter);
+
+		expect(await repository.deletionRequest(home)).toMatchObject({
+			requesterUserId: '',
+			state: 'failed',
+			stripeCancellationId: 'sub_open'
+		});
+	});
+
+	test('never ask for a refund again, wherever the cleanup stops', async () => {
+		for (const id of ['sub_1', 'sub_2', 'sub_3']) await withdraw(id, gone, alice);
+		// The same D1, which stops working after a number of deletes.
+		let left = 0;
+		const failing = {
+			prepare: (sql: string) => {
+				if (
+					sql.startsWith('DELETE FROM billing_audit_events WHERE') &&
+					sql.includes('occurred_at')
+				) {
+					if (left === 0) throw new Error('interrupted');
+					left -= 1;
+				}
+				return database.prepare(sql);
+			}
+		} as unknown as D1Database;
+		const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+		for (let night = 0; night < 8; night += 1) {
+			left = 1;
+			await cleanBillingRecords(failing, nightAfter, 1);
+			expect(await repository.pendingWithdrawals()).toEqual([]);
+		}
+		error.mockRestore();
+		expect(await rows('billing_audit_events')).toEqual([]);
 	});
 
 	test('keep counting two refunds for whoever still has an account', async () => {

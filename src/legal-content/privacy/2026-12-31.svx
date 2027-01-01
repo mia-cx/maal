@@ -37,7 +37,7 @@ You choose what to add. We use it under our contract with you to organize recipe
 
 Recipes stay in your library until you delete them. After 30 days in the bin, Maal removes them when you use the app. You can empty the bin sooner. Earlier versions can stay if a meal or check-in still needs them. Meals stay until deleted. Check-ins can outlast the meal and stay until account or household deletion.
 
-To sync your devices, we keep copies of each change, including what you wrote. We delete copies of edits after 90 days and copies of deletions after a year. If you delete a recipe or meal for good, its content leaves these copies within 2 days, unless a meal or check-in still needs it.
+To sync your devices, we keep copies of each change, including what you wrote. We delete copies of edits after 90 days and copies of deletions after a year. If you delete a recipe or meal for good, its content leaves these copies within 2 days, unless a meal or check-in still needs it. The same goes for a copy that an offline device sends later.
 
 ## Recipe pictures
 

@@ -324,7 +324,7 @@ describe('deletion boundaries', () => {
 		});
 	});
 
-	test("deleting a meal queues an outbox row for the deleter's own check-in only", async () => {
+	test('deleting a meal detaches its check-ins here, and sends none of them', async () => {
 		const database = await openDatabase();
 		const recipe = await createRecipeFromEditor(database, recipeContext(), patch('Soup'));
 		const meal = await planRecipeAsMeal(database, mealContext(), recipe.id, { date: '2026-08-22' });
@@ -341,23 +341,17 @@ describe('deletion boundaries', () => {
 
 		await deleteMeal(database, mealContext(at(23)), meal.id);
 
-		const rows = (
-			await database.outbox.filter(({ occurredAt }) => occurredAt === at(23)).toArray()
-		).toSorted((left, right) => left.entityKind.localeCompare(right.entityKind));
+		const rows = await database.outbox.filter(({ occurredAt }) => occurredAt === at(23)).toArray();
 		expect(rows.map(({ entityKind, aggregateId }) => ({ entityKind, aggregateId }))).toEqual([
-			{ entityKind: 'meal', aggregateId: meal.id },
-			{ entityKind: 'meal_check_in', aggregateId: own.checkIn.id }
+			{ entityKind: 'meal', aggregateId: meal.id }
 		]);
-		const ownAfter = Schema.decodeUnknownSync(MealCheckInSchema)(
-			await database.mealCheckIns.get(own.checkIn.id)
-		);
-		expect(ownAfter.mealId).toBeNull();
-		expect(ownAfter.conflictClocks.response?.mutationId).toBe(rows[1]?.mutationId);
-		const bobsAfter = Schema.decodeUnknownSync(MealCheckInSchema)(
-			await database.mealCheckIns.get(bobs.checkIn.id)
-		);
-		expect(bobsAfter.mealId).toBeNull();
-		expect(bobsAfter.conflictClocks.response).toEqual(bobs.checkIn.conflictClocks.response);
+		for (const { checkIn } of [own, bobs]) {
+			const after = Schema.decodeUnknownSync(MealCheckInSchema)(
+				await database.mealCheckIns.get(checkIn.id)
+			);
+			expect(after.mealId).toBeNull();
+			expect(after.conflictClocks.response).toEqual(checkIn.conflictClocks.response);
+		}
 	});
 
 	test('a deleted meal still awaiting acknowledgement is left out of the export', async () => {

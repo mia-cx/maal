@@ -643,22 +643,18 @@ export const deleteMeal = async (
 		new Date(commandTime(context))
 	);
 	const meal = requireMeal(await database.meals.get(mealId), context.householdId, 'delete meal');
-	// Only a check-in's reporter may upload it, so only those get a clock and an outbox row. Other
-	// reporters' check-ins are detached locally; the server nulls their meal reference on delete.
+	// Check-ins are only detached on this device. The server does the same when it deletes the meal, and
+	// sending one would bring it back when it was deleted elsewhere.
 	// A damaged check-in stays as it is, so it cannot keep its meal from being deleted.
-	const { decoded } = decodeRows(
+	const { decoded: checkIns } = decodeRows(
 		MealCheckInSchema,
 		await database.mealCheckIns.where('mealId').equals(mealId).toArray()
 	);
-	const checkIns = decoded.map(({ id, reporterUserId }) => ({
-		id,
-		mutationId: reporterUserId === context.reporterUserId ? uuidv7() : undefined
-	}));
 	// After every change to the meal here, or one that is still to be sent would bring it back.
 	const occurredAt = timeAfter(
 		context,
 		...Object.values(meal.conflictClocks).map((clock) => clock.occurredAt),
-		...decoded.map(({ updatedAt }) => updatedAt)
+		...checkIns.map(({ updatedAt }) => updatedAt)
 	);
 	const result = await executeLocalCommand(database, {
 		authSlotId: context.authSlotId,
@@ -670,19 +666,6 @@ export const deleteMeal = async (
 		operation: 'delete',
 		originDeviceId: context.originDeviceId,
 		occurredAt,
-		additionalMutations: checkIns.flatMap(({ id, mutationId }) =>
-			mutationId === undefined
-				? []
-				: [
-						{
-							mutationId,
-							entityKind: 'meal_check_in',
-							aggregateId: id,
-							conflictGroup: 'response',
-							operation: 'upsert' as const
-						}
-					]
-		),
 		payload: { mealId, conflictGroups: ['deletion'], patch: { deletedAt: occurredAt } },
 		payloadSchema: MealMutationPayloadSchema,
 		writes: [
@@ -699,11 +682,10 @@ export const deleteMeal = async (
 					return synced ? deleted : mealTombstone(deleted, occurredAt);
 				}
 			},
-			...checkIns.map(({ id, mutationId }) => ({
+			...checkIns.map(({ id }) => ({
 				store: 'mealCheckIns' as const,
 				aggregateId: id,
-				mutationId,
-				conflictGroups: mutationId === undefined ? [] : ['response'],
+				conflictGroups: [],
 				schema: MealCheckInSchema,
 				update: (current: unknown) => ({
 					...decode(MealCheckInSchema, current, 'detach deleted meal check-in'),

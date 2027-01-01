@@ -1477,6 +1477,9 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 		if (
 			reinstated &&
 			(decodedIncoming.aggregate.deletedAt !== null ||
+				// Older apps send a check-in again when its meal is deleted. Nobody edited it.
+				(input.mutation.entityKind === 'meal_check_in' &&
+					decodedIncoming.aggregate.mealId === null) ||
 				// Made anew elsewhere, so it only has to be newer than the deletion.
 				(!merges &&
 					!isRecentEdit(input.mutation.occurredAt, input.receivedAt, stalenessThresholdMinutes)))

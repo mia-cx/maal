@@ -332,6 +332,8 @@ again or changed since. Until then `meta` keeps the chosen file, and the next st
 Deleted recipe content is recoverable for 30 days. Restore clears the tombstone through a new mutation.
 Permanent deletion or expiry purges content and retains a minimal sync tombstone for one year. A recent edit
 from another device also brings a deleted recipe back (§8.5).
+When a device empties its bin after the 30 days, the Worker purges the recipe only while it is in D1's bin
+since that same moment. One that was restored, or moved to the bin again later, stays.
 
 Deleting or purging a recipe changes no meal. Its recipe-following meals keep showing its versions, so no
 meal loses its content.
@@ -359,7 +361,7 @@ insert-only in its owner's user audience, so versions never conflict.
   after that newest version, in the same D1 batch as the recipe. The batch commits only while no version
   of the recipe was written since the comparison, so a lost response or a retry never leaves the recipe
   without its version. A recipe change from an MCP tool, which sends no version, is versioned by the
-  Worker the same way (§7.4).
+  Worker the same way (§7.4), and so is a recipe that comes back after a purge deleted its versions (§8.5).
 
 **Versions are kept while their recipe exists.** The transaction that purges a recipe also deletes its
 versions, but only while no meal and no check-in references the recipe: no meal
@@ -452,7 +454,8 @@ the meal back (§8.5).
 `deletedAt`, and conflict clock.
 Verdict is exactly `repeat`, `neutral`, or `avoid`; `(mealId, reporterUserId)` is unique. No rating, review
 title, multi-question review, or stored `cooked` flag is added. Meal deletion nulls the meal reference and
-retains the reporter's historical response.
+retains the reporter's historical response. Each side does that itself, and no device sends the check-in for it.
+The Worker refuses a check-in without a meal when that check-in was deleted.
 
 **The household's own time.** `cookTimeMinutes` is how long cooking took, without preparing. For each recipe, the
 median of the last five that the household reported says how long it takes them, so one odd check-in changes
@@ -666,8 +669,9 @@ tax law asks for 7 years after the year a record was made.
   years. All other rows lose it when the account is deleted. After the 7 years a row is deleted, except the
   withdrawals and transfers that still count for the refund limit: those stay while the household or someone
   who paid there exists, without the ID of anyone whose account is gone.
-- `household_deletion_requests`: the user ID, amount, and Stripe IDs are cleared after the 7 years, or the
-  user ID with the account when no plan was canceled. The household ID and the state stay (§5.5).
+- `household_deletion_requests`: the user ID is cleared after the 7 years, or with the account when no plan was
+  canceled. The amount and Stripe IDs are cleared after the 7 years too, unless the deletion never finished
+  and can still be tried again. The household ID and the state stay (§5.5).
 - `stripe_events`: names nobody. A row is deleted after the 7 years.
 
 The billing owner changes the plan on the plan page, and the Worker stores Stripe's answer in D1 at once:
@@ -982,9 +986,9 @@ Ordinary changes remain 90 days; tombstones remain one year. A cursor below the 
 reintroduced; a never-acknowledged local record remains eligible for backfill.
 
 The nightly cleanup works in batches until nothing is left, for at most 5 minutes, and goes on the next night.
-It first deletes every change from before its record's deletion, and every change with a recipe version that is
-gone (§5.2). The deletion itself stays, so a device that was offline still learns about it, and the floor
-doesn't move. A purged recipe or meal leaves only its marker in that deletion, and a deleted check-in loses its
+It first deletes every change from before a deletion of its record, also when the record came back since, and
+every change with a recipe version that is gone (§5.2). The deletion itself stays, so a device that was offline
+still learns about it, and the floor doesn't move. A step that fails doesn't hold up the others. A purged recipe or meal leaves only its marker in that deletion, and a deleted check-in loses its
 answers. A device that was offline can still send a purged recipe to the bin. That keeps it purged.
 
 ### 8.4 Old-client support

@@ -302,12 +302,12 @@ const editRecipe = (device: Device, recipeId: string, title: string, occurredAt?
 		instructions: [{ id: null, position: 1, text: 'Simmer.' }]
 	});
 
-/** Runs what a migration does to the data again. Its schema change is already in place. */
+/** Runs what a migration does to the data again. Its schema changes are already in place. */
 const rerunMigration = async (name: string) => {
 	const migration = (await readD1MigrationFiles()).find((file) => file.name === name)!;
 	const source = migration.source
 		.split('--> statement-breakpoint')
-		.filter((statement) => !statement.trimStart().startsWith('ALTER TABLE'))
+		.filter((statement) => !/^\s*(ALTER TABLE|CREATE INDEX)/.test(statement))
 		.join('--> statement-breakpoint');
 	await applyD1Migration(d1, { name, source });
 };

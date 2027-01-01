@@ -266,11 +266,18 @@ describe('device-local profile lifecycle', () => {
 		const alice = profile({ workosUserId: 'user_alice' });
 		const bob = profile({ workosUserId: 'user_bob' });
 		await database.profiles.bulkAdd([alice, bob]);
-		await database.households.bulkAdd([household(), household({ householdId: 'org_private' })]);
+		await database.households.bulkAdd([
+			household({ createdByUserId: 'user_creator' }),
+			household({ householdId: 'org_private' }),
+			household({ householdId: 'org_former' })
+		]);
 		await database.memberships.bulkAdd([
 			membership({ workosUserId: 'user_alice' }),
 			membership({ workosUserId: 'user_bob' }),
 			membership({ workosUserId: 'user_housemate' }),
+			membership({ workosUserId: 'user_left', status: 'revoked' }),
+			membership({ workosUserId: 'user_bob', householdId: 'org_former', status: 'revoked' }),
+			membership({ workosUserId: 'user_former_housemate', householdId: 'org_former' }),
 			membership({ workosUserId: 'user_alice', householdId: 'org_private' }),
 			membership({ workosUserId: 'user_friend', householdId: 'org_private' })
 		]);
@@ -297,20 +304,21 @@ describe('device-local profile lifecycle', () => {
 			reporterUserId: 'user_former_member'
 		});
 		await database.userAttributions.bulkAdd(
-			['alice', 'bob', 'housemate', 'friend', 'former_cook', 'former_member', 'stranger'].map(
-				(name) => ({
-					workosUserId: `user_${name}`,
-					displayName: name,
-					email: `${name}@example.test`,
-					profilePictureUrl: `https://pictures.example.test/${name}`
-				})
-			)
+			[
+				...['alice', 'bob', 'housemate', 'friend', 'former_cook', 'former_member', 'stranger'],
+				...['creator', 'left', 'former_housemate']
+			].map((name) => ({
+				workosUserId: `user_${name}`,
+				displayName: name,
+				email: `${name}@example.test`,
+				profilePictureUrl: `https://pictures.example.test/${name}`
+			}))
 		);
 
 		await removeProfileFromDevice(database, alice.profileId);
 		expect(
 			(await database.userAttributions.toArray()).map(({ displayName }) => displayName)
-		).toEqual(['bob', 'former_cook', 'former_member', 'housemate']);
+		).toEqual(['bob', 'creator', 'former_cook', 'former_member', 'housemate']);
 
 		await removeProfileFromDevice(database, bob.profileId);
 		await expect(database.userAttributions.count()).resolves.toBe(0);
