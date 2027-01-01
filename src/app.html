@@ -75,6 +75,30 @@
 		<script>
 			{
 				const texts = JSON.parse(String.raw`%maal.not_opened%`);
+				const missing = new Promise((resolve) => {
+					const check = ({ target }) => target.rel === 'modulepreload' && resolve();
+					addEventListener('error', check, true);
+				});
+				const choice = () => {
+					const requested = new URLSearchParams(location.search).get('language');
+					if (Object.hasOwn(texts, requested)) return requested;
+					try {
+						return localStorage.getItem('maal:language')?.toLowerCase();
+					} catch {
+						// This browser doesn't allow storage.
+					}
+				};
+				if (location.pathname.startsWith('/legal')) {
+					const language = choice();
+					const html = document.documentElement;
+					if (Object.hasOwn(texts, language) && language !== html.lang) {
+						html.classList.add('waiting-for-language');
+						const show = () => html.classList.remove('waiting-for-language');
+						missing.then(show);
+						addEventListener('unhandledrejection', show, { once: true });
+						addEventListener('maal:opened', show, { once: true });
+					}
+				}
 				const style = document.getElementById('not-opened-style');
 				const secondsBefore = [2, 5, 10, 15, 20];
 				// In a browser without storage this stops here, so it can't go on forever.
@@ -85,12 +109,7 @@
 				const say = () => {
 					if (notice) return;
 					// The same order as in hooks.client.ts.
-					const language = [
-						new URLSearchParams(location.search).get('language'),
-						localStorage.getItem('maal:language'),
-						...navigator.languages,
-						'en'
-					]
+					const language = [choice(), ...navigator.languages, 'en']
 						.map((tag) => tag?.split('-')[0].replace(/^n[bn]$/, 'no'))
 						.find((tag) => Object.hasOwn(texts, tag));
 					const text = document.createElement('p');
@@ -107,10 +126,6 @@
 					app.inert = true;
 				};
 
-				const missing = new Promise((resolve) => {
-					const check = ({ target }) => target.rel === 'modulepreload' && resolve();
-					addEventListener('error', check, true);
-				});
 				addEventListener('DOMContentLoaded', async () => {
 					app = document.body.firstElementChild;
 					if (app.childElementCount > 1) return;
