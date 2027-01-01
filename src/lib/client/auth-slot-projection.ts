@@ -316,6 +316,7 @@ const upsertAuthenticatedSlot = async (
 				slot?.planGrants,
 				held.slot?.planGrants
 			),
+			...(metadata.paysForPlan ? { paysForPlan: true } : {}),
 			lastRefreshedAt: metadata.verifiedAt,
 			lastVerifiedAt: metadata.verifiedAt,
 			nextRetryAt: null,

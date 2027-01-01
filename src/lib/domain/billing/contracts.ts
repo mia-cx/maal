@@ -1,6 +1,7 @@
 import { Schema } from 'effect';
 
 import { UtcInstantSchema } from '$lib/domain/contracts/primitives.js';
+import { locales } from '$lib/paraglide/runtime.js';
 
 import { PlanGrantSchema } from './grants.js';
 
@@ -44,13 +45,20 @@ export type BillingCapability = typeof BillingCapabilitySchema.Type;
 export const BillingPriceIntervalSchema = Schema.Literal('week', 'month', 'year');
 export type BillingPriceInterval = typeof BillingPriceIntervalSchema.Type;
 
-export const BillingPriceSchema = Schema.Struct({
-	id: Schema.String,
-	lookupKey: Schema.String,
+/** What a plan costs, and how often. */
+const PlanPriceSchema = Schema.Struct({
 	amountMinor: Schema.NonNegativeInt,
 	currency: Schema.String,
 	interval: BillingPriceIntervalSchema,
 	intervalCount: Schema.Number.pipe(Schema.int(), Schema.positive())
+});
+export type PlanPrice = typeof PlanPriceSchema.Type;
+
+/** A price that is on sale. */
+export const BillingPriceSchema = Schema.Struct({
+	id: Schema.String,
+	lookupKey: Schema.String,
+	...PlanPriceSchema.fields
 });
 export type BillingPrice = typeof BillingPriceSchema.Type;
 
@@ -66,6 +74,8 @@ export const BillingProjectionEnvelopeSchema = Schema.Struct({
 	/** The WorkOS grant the person asking has in this household; left out when there is none. */
 	planGrant: Schema.optional(PlanGrantSchema),
 	prices: Schema.Array(BillingPriceSchema),
+	/** What the running trial costs after it, when `prices` no longer has that. Left out otherwise. */
+	runningPrice: Schema.optional(PlanPriceSchema),
 	trialAvailable: Schema.Boolean,
 	trialUnavailableReason: Schema.NullOr(
 		Schema.Literal('user_already_claimed', 'household_already_claimed', 'already_subscribed')
@@ -86,6 +96,8 @@ export const BillingCheckoutRequestSchema = Schema.Struct({
 	priceId: Schema.String.pipe(Schema.minLength(1)),
 	/** The name of the place that needed the plan. See `plan-places.ts`. */
 	from: Schema.optional(Schema.String),
+	/** The language of the page they come from, for the payment page. */
+	locale: Schema.optional(Schema.Literal(...locales)),
 	idempotencyKey: Schema.String.pipe(Schema.minLength(8), Schema.maxLength(200))
 });
 export const BillingTrialRequestSchema = Schema.Struct({
@@ -107,6 +119,33 @@ export const WithdrawalReceiptSchema = Schema.Struct({
 	refund: Schema.NullOr(RefundSchema)
 });
 export type WithdrawalReceipt = typeof WithdrawalReceiptSchema.Type;
+/** Plans someone pays for and can withdraw from, when nothing brings them to the plan page. */
+export const PlansOutOfReachSchema = Schema.Struct({
+	plans: Schema.Array(
+		Schema.Struct({
+			householdId: Schema.String,
+			householdName: Schema.String,
+			stripeStatus: StripeSubscriptionStatusSchema,
+			withdrawalUntil: Schema.optional(UtcInstantSchema)
+		})
+	)
+});
+export type PlansOutOfReach = typeof PlansOutOfReachSchema.Type;
+export const BillingPortalPageSchema = Schema.Struct({
+	url: Schema.String,
+	/** Their own invoices, when Stripe's page leaves them out because someone else paid there before. */
+	invoices: Schema.optional(
+		Schema.Array(
+			Schema.Struct({
+				url: Schema.String,
+				createdAt: UtcInstantSchema,
+				amountMinor: Schema.Int,
+				currency: Schema.String
+			})
+		)
+	)
+});
+export type BillingPortalPage = typeof BillingPortalPageSchema.Type;
 export const BillingTransferRequestSchema = Schema.Struct({
 	...BillingHouseholdRequestSchema.fields,
 	newSubscriberUserId: Schema.String.pipe(Schema.minLength(1))

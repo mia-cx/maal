@@ -10,10 +10,12 @@
 		joinRemoteHousehold
 	} from '$lib/client/household-administration.js';
 	import type { MaalDatabase } from '$lib/client/local/database.js';
+	import PlanTerms from '$lib/components/billing/plan-terms.svelte';
 	import { intoView } from '$lib/components/into-view.js';
 	import { Button } from '$lib/components/ui/button/index.js';
 	import { Input } from '$lib/components/ui/input/index.js';
 	import WordmarkLogo from '$lib/components/wordmark-logo.svelte';
+	import { MAAL_TRIAL_DAYS } from '$lib/domain/billing/capability.js';
 
 	let {
 		database,
@@ -132,6 +134,13 @@
 					? m.household_create_and_start_trial()
 					: m.household_create()}
 		</Button>
+		{#if standalone}
+			<!-- Its room is there before it is known whether they can have a trial. -->
+			<div class={['grid gap-1', !trialEligible && 'invisible']}>
+				<p class="text-sm">{m.billing_trial_terms({ days: MAAL_TRIAL_DAYS })}</p>
+				<PlanTerms />
+			</div>
+		{/if}
 	</form>
 {/snippet}
 

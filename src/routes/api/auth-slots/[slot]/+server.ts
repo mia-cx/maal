@@ -16,6 +16,7 @@ import {
 	routeSlotId,
 	taggedErrorResponse
 } from '$lib/server/auth-slots';
+import { BillingRepository } from '$lib/server/billing/repository.js';
 import { readStoredMemberships } from '$lib/server/household-administration/memberships.js';
 import type { RequestHandler } from './$types';
 
@@ -71,6 +72,7 @@ export const GET: RequestHandler = async (event) => {
 			});
 		};
 		const households = accountDeletion ? [] : await discover();
+		const paysForPlan = await new BillingRepository(database).paysForPlan(result.user.id, now);
 
 		return metadataResponse({
 			schemaVersion: 1,
@@ -84,6 +86,7 @@ export const GET: RequestHandler = async (event) => {
 			featureFlags: result.featureFlags ?? [],
 			verifiedAt: now,
 			households,
+			...(paysForPlan ? { paysForPlan } : {}),
 			...(accountDeletion
 				? {
 						accountDeletion: {

@@ -1,6 +1,10 @@
 import type Stripe from 'stripe';
 
-import type { BillingPrice, BillingPriceInterval } from '$lib/domain/billing/contracts.js';
+import type {
+	BillingPrice,
+	BillingPriceInterval,
+	PlanPrice
+} from '$lib/domain/billing/contracts.js';
 
 export const MAAL_PRICE_LOOKUP_KEYS = {
 	week: 'maal_weekly_v1',
@@ -58,6 +62,19 @@ export const listMaalPrices = async (
 				['week', 'month', 'year'].indexOf(right.interval)
 		);
 	return prices;
+};
+
+/** What someone pays at a price that may no longer be on sale. */
+export const readPlanPrice = async (stripe: Stripe, priceId: string): Promise<PlanPrice | null> => {
+	const { unit_amount: amountMinor, currency, recurring } = await stripe.prices.retrieve(priceId);
+	return amountMinor !== null && recurring && supportedInterval(recurring.interval)
+		? {
+				amountMinor,
+				currency,
+				interval: recurring.interval,
+				intervalCount: recurring.interval_count
+			}
+		: null;
 };
 
 export const requireMaalPrice = async (

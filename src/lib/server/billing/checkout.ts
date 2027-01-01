@@ -2,10 +2,11 @@ import type Stripe from 'stripe';
 
 import { subscriptionHasStarted } from '$lib/domain/billing/capability.js';
 import { planPlace } from '$lib/domain/billing/plan-places.js';
+import * as m from '$lib/paraglide/messages.js';
+import { getLocale, type Locale } from '$lib/paraglide/runtime.js';
 
 import { openCheckoutPage } from './checkout-page.js';
 import { BillingConflictError } from './errors.js';
-import { requireOwnSubscription } from './plan-changes.js';
 import { requireMaalPrice } from './pricing.js';
 import type { BillingRepository } from './repository.js';
 import { openStripeSubscriptions, trialAvailability } from './subscriptions.js';
@@ -21,6 +22,8 @@ export const createMaalCheckout = async (input: {
 	origin: string;
 	/** What the browser says needed the plan. Only a known name reaches the return address. */
 	from?: string;
+	/** The language of the page they come from. Otherwise the one the request asks for. */
+	locale?: Locale | undefined;
 	idempotencyKey: string;
 	/** See `BillingActor.refundsForgivenOn`. */
 	refundsForgivenOn?: string | undefined;
@@ -83,6 +86,8 @@ export const createMaalCheckout = async (input: {
 	}
 	const planPage = `${input.origin}/subscribe?from=${planPlace(input.from)}`;
 	const successUrl = `${planPage}&billing=checkout-success`;
+	const language = input.locale ?? getLocale();
+	const locale = language === 'no' ? 'nb' : language;
 	const metadata = { householdId: input.householdId, workosUserId: input.workosUserId };
 	const url = await openCheckoutPage({
 		stripe: input.stripe,
@@ -94,10 +99,20 @@ export const createMaalCheckout = async (input: {
 			page.customer === customerId &&
 			page.metadata?.workosUserId === input.workosUserId &&
 			page.metadata.priceId === input.priceId &&
-			page.success_url === successUrl,
+			page.success_url === successUrl &&
+			page.locale === locale,
 		request: {
 			mode: 'subscription',
 			allow_promotion_codes: true,
+			locale,
+			// Stripe puts this right above its button.
+			custom_text: {
+				submit: {
+					message: m
+						.billing_terms({}, { locale: language })
+						.replaceAll(']', `](${input.origin}/legal/terms)`)
+				}
+			},
 			customer: customerId,
 			client_reference_id: input.householdId,
 			line_items: [{ price: input.priceId, quantity: 1 }],
@@ -109,29 +124,6 @@ export const createMaalCheckout = async (input: {
 	});
 	if (!url) throw new BillingCheckoutError();
 	return { url };
-};
-
-/**
- * Opens Stripe's portal for payment methods and invoices. Its settings in Stripe must leave out
- * cancelling and switching, which have Maal's own rules (`docs/operations/staging-cutover.md`).
- */
-export const createMaalPortal = async (input: {
-	stripe: Stripe;
-	repository: BillingRepository;
-	householdId: string;
-	workosUserId: string;
-	origin: string;
-}): Promise<{ url: string }> => {
-	const subscription = await requireOwnSubscription(
-		input.repository,
-		input.householdId,
-		input.workosUserId
-	);
-	const portal = await input.stripe.billingPortal.sessions.create({
-		customer: subscription.stripeCustomerId,
-		return_url: `${input.origin}/subscribe?billing=returned`
-	});
-	return { url: portal.url };
 };
 
 export class BillingCheckoutError extends Error {

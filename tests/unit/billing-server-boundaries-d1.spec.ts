@@ -20,6 +20,7 @@ import {
 import {
 	BillingRepository,
 	createMaalCheckout,
+	createMaalPortal,
 	deleteDepartedCustomers,
 	loadBillingProjection,
 	MAAL_PRICE_LOOKUP_KEYS,
@@ -984,6 +985,59 @@ describe('trials and promotion codes', () => {
 		}
 	);
 
+	test('Stripe’s page names the terms and the right to withdraw, in the language of the app', async () => {
+		await useUpTrial();
+		const { stripe, calls } = fakeStripe();
+		await createMaalCheckout({
+			stripe,
+			repository: new BillingRepository(database),
+			...billingActor,
+			priceId: 'price_monthly',
+			origin: 'https://maal.test',
+			idempotencyKey: 'checkout-terms',
+			locale: 'no'
+		});
+		expect(calls.find(({ method }) => method === 'checkout.create')?.args[0]).toMatchObject({
+			locale: 'nb',
+			custom_text: {
+				submit: {
+					message:
+						'Betalte abonnementer fornyes til du sier dem opp i Maal. [Bruksvilkårene](https://maal.test/legal/terms) gjelder, inkludert angreretten din.'
+				}
+			}
+		});
+	});
+
+	test('someone in a trial still hears their price when it is no longer sold', async () => {
+		await insertSubscription({ status: 'trialing', currentPeriodEnd: iso(t0) });
+		await database
+			.prepare("UPDATE billing_subscriptions SET stripe_price_id = 'price_before'")
+			.run();
+		const { stripe } = fakeStripe();
+		stripe.prices.retrieve = (async (id: string) => ({
+			...price,
+			id,
+			active: false,
+			lookup_key: null,
+			unit_amount: 250
+		})) as unknown as typeof stripe.prices.retrieve;
+
+		const { prices, runningPrice } = await loadBillingProjection({
+			repository: new BillingRepository(database),
+			stripe,
+			...billingActor,
+			billingGrant: undefined
+		});
+
+		expect(prices.map(({ id }) => id)).toEqual(['price_monthly']);
+		expect(runningPrice).toEqual({
+			amountMinor: 250,
+			currency: 'eur',
+			interval: 'month',
+			intervalCount: 1
+		});
+	});
+
 	test('new Checkout sessions accept promotion codes configured on Stripe', async () => {
 		await useUpTrial();
 		const { stripe, calls } = fakeStripe();
@@ -1393,6 +1447,9 @@ describe('billing transfer', () => {
 				{
 					email: '',
 					name: '',
+					phone: '',
+					address: '',
+					shipping: '',
 					invoice_settings: { default_payment_method: '' },
 					metadata: { workosUserId: 'user_bob' }
 				}
@@ -1557,6 +1614,96 @@ describe('billing transfer', () => {
 			event_type: 'billing_payer_cleanup_completed',
 			idempotency_key: `payer-cleanup-completed:sub_a:user_bob:${iso(t0 + 120)}`
 		});
+	});
+});
+
+describe('the page for payment and invoices', () => {
+	const openPortal = async (...payers: (string | null)[]) => {
+		await insertSubscription({ status: 'active', currentPeriodEnd: iso(t0) });
+		const createSession = vi.fn<
+			(request: Stripe.BillingPortal.SessionCreateParams) => Promise<{ url: string }>
+		>(async () => ({ url: 'https://billing.test/session' }));
+		const configurations: { id: string; [field: string]: unknown }[] = [
+			{ id: 'bpc_default', metadata: {}, features: { invoice_history: { enabled: true } } }
+		];
+		const stripe = {
+			invoices: {
+				list: () => ({
+					autoPagingToArray: async () =>
+						payers.map((workosUserId, index) => ({
+							id: `in_${index}`,
+							status: 'paid',
+							created: t0 + index,
+							total: 300,
+							currency: 'eur',
+							hosted_invoice_url: `https://invoice.test/${index}`,
+							parent: {
+								subscription_details: { metadata: workosUserId ? { workosUserId } : null }
+							}
+						}))
+				})
+			},
+			billingPortal: {
+				sessions: { create: createSession },
+				configurations: {
+					list: async () => ({ data: configurations }),
+					create: async (request: Stripe.BillingPortal.ConfigurationCreateParams) => {
+						const created = { id: 'bpc_own', ...request };
+						configurations.push(created);
+						return created;
+					}
+				}
+			}
+		} as unknown as Stripe;
+		const open = () =>
+			createMaalPortal({
+				stripe,
+				repository: new BillingRepository(database),
+				householdId,
+				workosUserId: 'user_alice',
+				origin: 'https://maal.test'
+			});
+		/** What the last page shows of the customer's invoices, by the settings it was opened with. */
+		const pageShowsInvoices = () => {
+			const { configuration = 'bpc_default' } = createSession.mock.lastCall![0];
+			return configurations.find(({ id }) => id === configuration)!.features;
+		};
+		return { open, configurations, pageShowsInvoices };
+	};
+
+	test('is Stripe’s own for someone who paid every invoice', async () => {
+		const portal = await openPortal('user_alice', 'user_alice');
+
+		expect(await portal.open()).toEqual({ url: 'https://billing.test/session' });
+		expect(portal.pageShowsInvoices()).toMatchObject({ invoice_history: { enabled: true } });
+	});
+
+	test.each([
+		{ before: 'user_bob', name: 'someone else paid before' },
+		{ before: null, name: 'nobody knows who paid before' }
+	])('leaves the invoices out when $name, and lists their own', async ({ before }) => {
+		const portal = await openPortal(before, 'user_alice');
+
+		await portal.open();
+		expect(await portal.open()).toEqual({
+			url: 'https://billing.test/session',
+			invoices: [
+				{
+					url: 'https://invoice.test/1',
+					createdAt: iso(t0 + 1),
+					amountMinor: 300,
+					currency: 'eur'
+				}
+			]
+		});
+		expect(portal.pageShowsInvoices()).toMatchObject({
+			invoice_history: { enabled: false },
+			payment_method_update: { enabled: true },
+			subscription_cancel: { enabled: false },
+			subscription_update: { enabled: false }
+		});
+		// Made once, and used again after that.
+		expect(portal.configurations).toHaveLength(2);
 	});
 });
 

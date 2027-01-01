@@ -13,7 +13,7 @@ import type { PlanGrant } from '$lib/domain/billing/grants.js';
 
 import { effectiveGrant } from './entitlement.js';
 import { BillingConflictError, TrialUnavailableError } from './errors.js';
-import { listMaalPrices } from './pricing.js';
+import { listMaalPrices, readPlanPrice } from './pricing.js';
 import type {
 	BillingRepository,
 	BillingSubscriptionRow,
@@ -177,11 +177,18 @@ export const loadBillingProjection = async (input: {
 			workosUserId: input.workosUserId,
 			planSubscriptionId: subscription.stripeSubscriptionId
 		}));
+	// Whoever is in a trial has to read what it costs after it, also when that price left the list.
+	const runningPrice =
+		subscription?.status === 'trialing' &&
+		!prices.some(({ id }) => id === subscription.stripePriceId)
+			? await readPlanPrice(input.stripe, subscription.stripePriceId)
+			: null;
 	return {
 		schemaVersion: 1,
 		capability,
 		planGrant: effectiveGrant(input.billingGrant, deletion?.state ?? null),
 		prices,
+		...(runningPrice ? { runningPrice } : {}),
 		trialAvailable: !alreadySubscribed && availability === 'available',
 		trialUnavailableReason: alreadySubscribed
 			? 'already_subscribed'

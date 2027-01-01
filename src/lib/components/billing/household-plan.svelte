@@ -17,7 +17,9 @@
 	import type { MaalDatabase } from '$lib/client/local/database.js';
 	import BillingPlanPicker from '$lib/components/billing/billing-plan-picker.svelte';
 	import OnlyOnDevice from '$lib/components/billing/only-on-device.svelte';
+	import OwnInvoicesDialog from '$lib/components/billing/own-invoices-dialog.svelte';
 	import { planStatus, whoCanStart } from '$lib/components/billing/plan-context.js';
+	import PlanTerms from '$lib/components/billing/plan-terms.svelte';
 	import PlanWithdrawal from '$lib/components/billing/plan-withdrawal.svelte';
 	import { longDate, moneyText, periodText } from '$lib/components/billing/price-text.js';
 	import DeleteConfirmDialog from '$lib/components/delete-confirm-dialog.svelte';
@@ -30,7 +32,7 @@
 		MAAL_TRIAL_DAYS,
 		subscriptionIsOpen
 	} from '$lib/domain/billing/capability.js';
-	import type { Refund } from '$lib/domain/billing/contracts.js';
+	import type { BillingPortalPage, PlanPrice, Refund } from '$lib/domain/billing/contracts.js';
 	import type { PlanPlace } from '$lib/domain/billing/plan-places.js';
 	import * as m from '$lib/paraglide/messages.js';
 
@@ -84,8 +86,9 @@
 	let awaitsPayment = $state(untrack(() => paid));
 
 	const capability = $derived(plan.capability);
+	const pays = $derived(capability?.subscriberUserId === workosUserId);
 	// The Worker opens the portal only for the billing owner, and only while they can manage.
-	const ownsBilling = $derived(plan.canManage && capability?.subscriberUserId === workosUserId);
+	const ownsBilling = $derived(plan.canManage && pays);
 	/** The stored plan ran out, so the prices probably come next. Their place is kept meanwhile. */
 	const mayHaveEnded = $derived(
 		plan.canManage &&
@@ -101,19 +104,35 @@
 	const switches = $derived(!offersPlan && ownsBilling && capability?.state === 'enabled');
 	const pricing = $derived(plan.canStart || switches ? plan.prices : []);
 	const nextPrice = $derived(plan.prices.find(({ id }) => id === capability?.scheduledPriceId));
+	const priceNow = $derived(
+		plan.prices.find(({ id }) => id === capability?.stripePriceId) ?? plan.runningPrice
+	);
 	const canCancel = $derived(
 		ownsBilling && !!capability?.stripeStatus && subscriptionIsOpen(capability.stripeStatus)
 	);
 	/** They cancelled a plan that still runs, so they can take that back. */
 	const canKeep = $derived(switches && !!capability?.cancelAtPeriodEnd);
 	/** Nobody stores whether there is a payment method yet, so the words are true either way. */
-	const afterTrial = m.billing_after_trial({ button: m.billing_payment_and_invoices() });
+	const afterTrial = (date: string, price: PlanPrice) =>
+		m.billing_after_trial({
+			button: m.billing_payment_and_invoices(),
+			price: moneyText(price),
+			period: periodText(price),
+			date
+		});
+	/** As long as any price and date, to keep room for them. */
+	const longestAfterTrial = afterTrial(longDate('2028-09-30T12:00:00.000Z'), {
+		amountMinor: 9_999,
+		currency: 'eur',
+		interval: 'month',
+		intervalCount: 1
+	});
 	/** What comes after now, for the one who pays. */
 	const outlook = $derived.by(() => {
 		if (capability?.state === 'grace') return m.billing_grace_notice();
 		if (!switches || !capability?.currentPeriodEnd || capability.cancelAtPeriodEnd) return null;
-		if (capability.stripeStatus === 'trialing') return afterTrial;
 		const date = longDate(capability.currentPeriodEnd);
+		if (capability.stripeStatus === 'trialing') return priceNow ? afterTrial(date, priceNow) : null;
 		return nextPrice
 			? m.billing_next_plan({ date, price: moneyText(nextPrice), period: periodText(nextPrice) })
 			: m.billing_switch_starts({ date });
@@ -123,6 +142,8 @@
 	/** The words around the address, which is a link. */
 	const refusal = m.billing_new_plan_refused({ email: supportEmail }).split(supportEmail);
 	let endsNowOpen = $state(false);
+	let invoicesOpen = $state(false);
+	let ownInvoices = $state.raw<NonNullable<BillingPortalPage['invoices']>>([]);
 	/** Keeps the confirmation on screen, whoever the plan belongs to by then. */
 	let withdrew = $state(false);
 	/** They see the prices, and that support has to let them start. A running plan is never refused. */
@@ -202,9 +223,15 @@
 		}
 	};
 
-	const openPortal = async (): Promise<'leaves' | void> => {
+	/** Someone with invoices that Stripe's page leaves out sees those first, unless they go `straight` on. */
+	const openPortal = async ({ straight = false } = {}): Promise<'leaves' | void> => {
 		try {
-			const { url } = await openBillingPortal(database, profileId, householdId);
+			const { url, invoices } = await openBillingPortal(database, profileId, householdId);
+			if (invoices?.length && !straight) {
+				ownInvoices = invoices;
+				invoicesOpen = true;
+				return;
+			}
 			window.location.assign(url);
 			return 'leaves';
 		} catch {
@@ -348,7 +375,7 @@
 			{#if switches}
 				<!-- As tall as the longest of what it can say, so a switch or an answer moves nothing. -->
 				<div class="grid max-w-prose text-base text-pretty *:[grid-area:1/1]">
-					{#each [m.billing_grace_notice(), afterTrial] as text (text)}
+					{#each [m.billing_grace_notice(), longestAfterTrial] as text (text)}
 						<p class="invisible" aria-hidden="true">{text}</p>
 					{/each}
 					<p>{outlook}</p>
@@ -362,25 +389,28 @@
 	</div>
 
 	{#if offersPlan || switches}
-		{#if online && signInHref}
-			{@render insteadOfPrices(m.billing_sign_in_to_choose(), 'signIn')}
-		{:else if online && awaitsPayment}
-			{@render insteadOfPrices(m.billing_opening())}
-		{:else if pricing.length > 0}
-			{@render picker()}
-		{:else if !online}
-			{@render insteadOfPrices(m.billing_start_when_online())}
-		{:else if answer === 'failed'}
-			{@render insteadOfPrices(m.billing_plans_load_failed(), 'tryAgain')}
-		{:else}
-			<div inert aria-hidden="true">{@render picker()}</div>
-			<p class="sr-only" role="status">{m.settings_loading_billing()}</p>
-		{/if}
+		<div class="grid grid-cols-1 gap-5">
+			{#if online && signInHref}
+				{@render insteadOfPrices(m.billing_sign_in_to_choose(), 'signIn')}
+			{:else if online && awaitsPayment}
+				{@render insteadOfPrices(m.billing_opening())}
+			{:else if pricing.length > 0}
+				{@render picker()}
+			{:else if !online}
+				{@render insteadOfPrices(m.billing_start_when_online())}
+			{:else if answer === 'failed'}
+				{@render insteadOfPrices(m.billing_plans_load_failed(), 'tryAgain')}
+			{:else}
+				<div inert aria-hidden="true">{@render picker()}</div>
+				<p class="sr-only" role="status">{m.settings_loading_billing()}</p>
+			{/if}
+			<PlanTerms />
+		</div>
 	{/if}
 
 	{#if ownsBilling}
 		<div class="flex flex-wrap gap-2">
-			<Button variant="secondary" disabled={busy} onclick={() => void run(openPortal)}
+			<Button variant="secondary" disabled={busy} onclick={() => void run(() => openPortal())}
 				>{m.billing_payment_and_invoices()}</Button
 			>
 			<Button
@@ -454,7 +484,7 @@
 	{/if}
 
 	<!-- Last, so nothing moves when the server says that the time for it is over. -->
-	{#if capability && (ownsBilling || withdrew)}
+	{#if capability && (pays || withdrew)}
 		<PlanWithdrawal
 			{database}
 			{profileId}
@@ -480,5 +510,15 @@
 	onconfirm={async () => {
 		await cancelPlan(true);
 		endsNowOpen = false;
+	}}
+/>
+
+<OwnInvoicesDialog
+	bind:open={invoicesOpen}
+	invoices={ownInvoices}
+	ondetails={() => {
+		invoicesOpen = false;
+		// Asked again, because Stripe's address only works for a few minutes.
+		void run(() => openPortal({ straight: true }));
 	}}
 />

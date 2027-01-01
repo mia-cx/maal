@@ -1,7 +1,8 @@
 import { and, eq, gte, or } from 'drizzle-orm';
 
 import { BILLING_GRACE_DAYS } from '$lib/domain/billing/capability.js';
-import type { StripeSubscriptionStatus } from '$lib/domain/billing/contracts.js';
+import type { PlansOutOfReach, StripeSubscriptionStatus } from '$lib/domain/billing/contracts.js';
+import { canWithdraw } from '$lib/domain/billing/withdrawal.js';
 import { pendingAccountDeletion } from '$lib/server/account-deletion/status.js';
 import { getDb } from '$lib/server/db/index.js';
 import {
@@ -241,6 +242,52 @@ export class BillingRepository {
 					.limit(1)
 			)[0] ?? null
 		);
+	}
+
+	/** Whether someone pays for a plan they can still withdraw from, wherever they find the button. */
+	async paysForPlan(workosUserId: string, now: string): Promise<boolean> {
+		const { results } = await this.database
+			.prepare(
+				`SELECT status AS stripeStatus, withdrawal_until AS withdrawalUntil
+				 FROM billing_subscriptions WHERE subscriber_user_id = ?`
+			)
+			.bind(workosUserId)
+			.all<{ stripeStatus: StripeSubscriptionStatus; withdrawalUntil: string | null }>();
+		return results.some((plan) => canWithdraw(plan, Date.parse(now)));
+	}
+
+	/**
+	 * The plans someone pays for and can still withdraw from, when nothing brings them to the plan page:
+	 * they don't manage the household, they left it, or their account is being deleted.
+	 */
+	async plansOutOfReach(workosUserId: string, now: string): Promise<PlansOutOfReach['plans']> {
+		const { results } = await this.database
+			.prepare(
+				`SELECT plan.household_id AS householdId, household.name AS householdName,
+					plan.status AS stripeStatus, plan.withdrawal_until AS withdrawalUntil
+				 FROM billing_subscriptions plan
+				 JOIN households household ON household.household_id = plan.household_id
+				 WHERE plan.subscriber_user_id = ?1
+				 AND (NOT EXISTS (
+					SELECT 1 FROM household_memberships member, json_each(member.permissions) permission
+					WHERE member.household_id = plan.household_id AND member.workos_user_id = ?1
+					AND member.status = 'active' AND permission.value = 'households:write'
+				 ) OR EXISTS (SELECT 1 FROM account_deletion_requests WHERE workos_user_id = ?1))
+				 ORDER BY household.name`
+			)
+			.bind(workosUserId)
+			.all<{
+				householdId: string;
+				householdName: string;
+				stripeStatus: StripeSubscriptionStatus;
+				withdrawalUntil: `${string}Z` | null;
+			}>();
+		return results
+			.map(({ withdrawalUntil, ...plan }) => ({
+				...plan,
+				...(withdrawalUntil ? { withdrawalUntil } : {})
+			}))
+			.filter((plan) => canWithdraw(plan, Date.parse(now)));
 	}
 
 	/**
