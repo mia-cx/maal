@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'svelte';
-import { expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 
@@ -7,6 +7,14 @@ import ScheduleDashboard from '$lib/components/dashboard/schedule-dashboard.svel
 import { dateKey } from '$lib/components/dashboard/schedule-date.js';
 import type { MealCheckInPayload } from '$lib/components/dashboard/schedule-types.js';
 import '../../src/routes/layout.css';
+
+// Always noon, or a meal of 00:20 can't be checked in yet when the tests run just after midnight.
+beforeEach(() => {
+	vi.useFakeTimers({ toFake: ['Date'], now: new Date().setHours(12, 0, 0, 0) });
+});
+afterEach(() => {
+	vi.useRealTimers();
+});
 
 const renderPlan = (props: Partial<ComponentProps<typeof ScheduleDashboard>> = {}) => {
 	const today = dateKey(new Date());
