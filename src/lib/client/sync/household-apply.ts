@@ -37,6 +37,7 @@ import {
 	scopeOutbox,
 	syncableRows
 } from './outbox.js';
+import { copyRefusedMeals, refusedMealTables } from './refused-meals.js';
 import { noteReinstatement } from './reinstatements.js';
 import {
 	authoritativeId,
@@ -377,15 +378,28 @@ export const applyHouseholdMutationReceipts = async (
 	]);
 	await database.transaction(
 		'rw',
-		[...new Set(tables), database.mealCheckIns, database.outbox, database.authSlots],
+		[...new Set([...tables, ...refusedMealTables(database), database.authSlots])],
 		async () => {
 			const restorations = new Map<
 				string,
 				NonNullable<(typeof resolved)[number]['authoritative']>
 			>();
 			const acknowledged: OutboxRecord[] = [];
+			const sentAgain = await copyRefusedMeals(
+				database,
+				new Set(
+					resolved.flatMap(({ receipt, row }) =>
+						row?.entityKind === 'meal' &&
+						'errorCode' in receipt &&
+						receipt.errorCode === 'tombstoned_entity'
+							? [row.aggregateId]
+							: []
+					)
+				),
+				now
+			);
 			for (const { receipt, row, authoritative } of resolved) {
-				if (!row) continue;
+				if (!row || sentAgain.has(row.mutationId)) continue;
 				if (authoritative) {
 					restorations.set(keyFor(authoritative.entityKind, authoritative.entityId), authoritative);
 				}

@@ -95,10 +95,11 @@ import {
 	VERSION_HEAD_SQL,
 	householdsReceivingRecipe,
 	readRecipeVersions,
-	recipeUnusedSql,
+	recipeUnplannedSql,
 	recipeVersionFromRow,
 	recipeVersionRow,
-	sharedVersionStatements
+	sharedVersionStatements,
+	versionUnnamedSql
 } from './recipe-versions.js';
 import { incomingWinsHistoricalConflict, winsMerge, type WinningClock } from './reconciliation.js';
 import { sharedChangeStatements } from './shared-changes.js';
@@ -445,26 +446,28 @@ const emptiesOldBin = async (
 		)
 	);
 	if (!unchanged) return true;
-	// D1 knew a deletion, and the recipe is here all the same. So it was restored, whatever the clocks say.
+	// D1 knew this deletion or a later one, and the recipe is here all the same. So it was restored since,
+	// whatever the clocks say. An earlier one belongs to a trip to the bin that is over.
 	const deletion = await database
 		.prepare(
 			`SELECT 1 FROM sync_changes WHERE entity_kind = 'recipe' AND entity_id = ?
-			 AND audience_kind = 'user' AND audience_id = ? AND operation = 'delete' LIMIT 1`
+			 AND audience_kind = 'user' AND audience_id = ? AND operation = 'delete'
+			 AND occurred_at >= ? LIMIT 1`
 		)
-		.bind(incoming.id, workosUserId)
+		.bind(incoming.id, workosUserId, incoming.deletedAt)
 		.first();
 	return deletion !== null;
 };
 
 /**
  * True when `column` names a version of the purged recipe bound to `?1`, owned by the user bound to
- * `?2`, and no meal and no check-in references the recipe (spec §5.2). A purge deletes those versions
- * in its own batch, so a meal or check-in that commits first keeps them.
+ * `?2`, while no meal references the recipe and no check-in names the version (spec §5.2). A purge
+ * deletes those versions in its own batch, so a meal or check-in that commits first keeps them.
  */
 const unreferencedVersionSql = (
 	column: string
 ): string => `${column} IN (SELECT id FROM recipe_versions WHERE recipe_id = ?1 AND owner_user_id = ?2)
-	AND ${recipeUnusedSql('?1')}`;
+	AND ${recipeUnplannedSql('?1')} AND ${versionUnnamedSql(column)}`;
 
 const normalizedStatements = (
 	database: D1Database,
@@ -494,11 +497,13 @@ const normalizedStatements = (
 			database
 				.prepare(
 					`DELETE FROM sync_entity_versions WHERE audience_kind = 'user' AND audience_id = ?2
-					 AND entity_kind = 'recipeVersion' AND ${unreferencedVersionSql('entity_id')}`
+					 AND entity_kind = 'recipeVersion' AND ${unreferencedVersionSql('sync_entity_versions.entity_id')}`
 				)
 				.bind(recipeId, workosUserId),
 			database
-				.prepare(`DELETE FROM recipe_versions WHERE ${unreferencedVersionSql('id')}`)
+				.prepare(
+					`DELETE FROM recipe_versions WHERE ${unreferencedVersionSql('recipe_versions.id')}`
+				)
 				.bind(recipeId, workosUserId)
 		];
 	}

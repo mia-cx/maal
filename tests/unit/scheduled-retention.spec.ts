@@ -336,7 +336,7 @@ describe('scheduled D1 sync retention', () => {
 		});
 	});
 
-	test('checks a deleted recipe once, however many versions one check-in keeps', async () => {
+	test('checks a deleted recipe once, however many versions one meal keeps', async () => {
 		await database.batch([
 			database.prepare("INSERT INTO users (workos_user_id) VALUES ('user_alice')"),
 			database.prepare("INSERT INTO households (household_id) VALUES ('org_family')"),
@@ -347,8 +347,8 @@ describe('scheduled D1 sync retention', () => {
 				 '2026-01-01T00:00:00.000Z', 'device', 'mutation')`
 			),
 			database.prepare(
-				`INSERT INTO meal_check_ins (id, household_id, reporter_user_id, verdict, recipe_version_id)
-				 VALUES ('check-in', 'org_family', 'user_alice', 'repeat', 'version 100')`
+				`INSERT INTO meals (id, household_id, followed_recipe_id)
+				 VALUES ('meal', 'org_family', 'recipe')`
 			)
 		]);
 		const addVersions = (from: number, to: number) =>

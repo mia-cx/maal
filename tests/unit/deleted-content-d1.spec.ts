@@ -87,7 +87,7 @@ const checkedInMeal = async () => {
 	});
 	await laptop.sync();
 	const [checkIn] = await laptop.database.mealCheckIns.toArray();
-	return { laptop, meal, checkIn: checkIn! };
+	return { laptop, meal, checkIn: checkIn!, recipeId: recipe.id };
 };
 
 /** Sends a check-in as Alice's other device would. */
@@ -172,6 +172,36 @@ describe('what someone deletes for good', () => {
 		await other.sync();
 		expect(await titles(other.database)).toEqual(new Map());
 	});
+
+	test.each(['first', 'last'])(
+		'leaves only the version a check-in names, when the recipe goes %s',
+		async (recipeGoes) => {
+			const { laptop, meal, recipeId } = await checkedInMeal();
+			await editRecipe(laptop, recipeId, 'Bean stew');
+			await laptop.sync();
+			const deletions = [
+				() => permanentlyDeleteRecipe(laptop.database, laptop.recipeContext(), recipeId),
+				() => deleteMeal(laptop.database, laptop.context, meal.id)
+			];
+			if (recipeGoes === 'last') deletions.reverse();
+			for (const remove of deletions) {
+				await remove();
+				await laptop.sync();
+			}
+			await nextNight();
+
+			expect(await tablesWith('Bean stew')).toEqual([]);
+			expect(await tablesWith('Sunday soup')).toEqual(['recipe_versions', 'sync_changes']);
+			expect(
+				await d1
+					.prepare(
+						`SELECT v.recipe ->> '$.title' AS title FROM meal_check_ins c
+						 JOIN recipe_versions v ON v.id = c.recipe_version_id`
+					)
+					.first()
+			).toEqual({ title: 'Sunday soup' });
+		}
+	);
 
 	test('includes what a deleted check-in said', async () => {
 		const { checkIn } = await checkedInMeal();
@@ -502,4 +532,67 @@ describe('a device that empties its bin by itself after a long time', () => {
 			});
 		}
 	});
+
+	test('deletes a recipe that was restored long before it went in the bin offline', async () => {
+		const phone = await openDevice(alice);
+		const { id } = await saveRecipe(phone, daysAgo(90));
+		await deleteRecipe(phone.database, phone.recipeContext(daysAgo(80)), id);
+		await phone.sync();
+		await restoreRecipe(phone.database, phone.recipeContext(daysAgo(70)), id);
+		await phone.sync();
+		await age(70);
+		await deleteRecipe(phone.database, phone.recipeContext(daysAgo(40)), id);
+
+		await runRecipeRetention(phone.database, phone.recipeContext());
+		await phone.sync();
+
+		expect(await d1.prepare('SELECT * FROM recipes').first()).toBeNull();
+		expect(await phone.database.recipes.get(id)).toHaveProperty('purgedAt');
+	});
+});
+
+describe('a meal planned offline from a recipe that is then deleted for good', () => {
+	test.each(['the same device', 'another device'])(
+		'reaches the household with its answer, when %s deleted the recipe',
+		async (where) => {
+			const phone = await openDevice(alice);
+			const { id } = await saveRecipe(phone);
+			await phone.sync();
+			const laptop = await openDevice(alice);
+			await laptop.sync();
+			const meal = await planRecipeAsMeal(phone.database, phone.context, id, {
+				date: '2026-01-01'
+			});
+			await saveMealCheckIn(phone.database, phone.context, meal.id, {
+				status: 'cooked',
+				verdict: 'repeat',
+				reason: 'Lovely'
+			});
+			const deleter = where === 'another device' ? laptop : phone;
+			await permanentlyDeleteRecipe(deleter.database, deleter.recipeContext(), id);
+			await deleter.sync();
+
+			await phone.sync();
+			// The check-in waited for its meal, and has its turn a moment later.
+			await phone.database.outbox
+				.filter(({ status }) => status === 'pending')
+				.modify({ nextAttemptAt: daysAgo(1) });
+			await phone.sync();
+
+			expect(await d1.prepare('SELECT title, status FROM meals').first()).toEqual({
+				title: 'Sunday soup',
+				status: 'cooked'
+			});
+			expect(await d1.prepare('SELECT meal_id, reason FROM meal_check_ins').first()).toEqual({
+				meal_id: meal.id,
+				reason: 'Lovely'
+			});
+			expect(await readUnseenRejections(phone.database)).toEqual([]);
+			const other = await openDevice(bob);
+			await other.sync();
+			for (const device of [phone, other]) {
+				expect(await titles(device.database)).toEqual(new Map([[meal.id, 'Sunday soup']]));
+			}
+		}
+	);
 });

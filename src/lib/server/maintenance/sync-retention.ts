@@ -1,5 +1,5 @@
 import { JSON_IDS } from '$lib/server/sync/d1-snapshot.js';
-import { recipeUnusedSql } from '$lib/server/sync/recipe-versions.js';
+import { recipeUnplannedSql, versionUnnamedSql } from '$lib/server/sync/recipe-versions.js';
 
 import { BATCH_SIZE, runInBatches } from './batches.js';
 
@@ -141,8 +141,8 @@ export const pruneSyncRetentionBatch = async (
 };
 
 /**
- * Deletes the versions of recipes that were deleted for good, once no meal and no check-in shows them.
- * D1 knew such a recipe, and has no row for it any more. A version can arrive shortly before an edit
+ * Deletes the versions of recipes that were deleted for good, once no meal needs the recipe, except the
+ * ones a check-in names. D1 knew such a recipe, and has no row for it any more. A version can arrive shortly before an edit
  * that brings its recipe back (spec §8.5), so one from the past day waits.
  */
 const removeForgottenVersions = async (
@@ -161,10 +161,10 @@ const removeForgottenVersions = async (
 		   WHERE audience_kind = 'user' AND entity_kind = 'recipe' AND entity_id = gone.recipe_id
 		   AND audience_id = (SELECT owner_user_id FROM recipe_versions
 		    WHERE recipe_id = gone.recipe_id LIMIT 1))
-		  AND ${recipeUnusedSql('gone.recipe_id')}
+		  AND ${recipeUnplannedSql('gone.recipe_id')}
 		 )
 		 SELECT ${columns} FROM forgotten CROSS JOIN recipe_versions v ON v.recipe_id = forgotten.recipe_id
-		 WHERE NOT EXISTS (SELECT 1 FROM sync_changes WHERE entity_kind = 'recipeVersion'
+		 WHERE ${versionUnnamedSql('v.id')} AND NOT EXISTS (SELECT 1 FROM sync_changes WHERE entity_kind = 'recipeVersion'
 		  AND entity_id = v.id AND received_at > ?1)
 		 ORDER BY v.recipe_id, v.effective_at, v.rowid LIMIT ?2`;
 	const [, versions] = await database.batch([

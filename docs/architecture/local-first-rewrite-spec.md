@@ -368,10 +368,10 @@ insert-only in its owner's user audience, so versions never conflict.
   belongs to (§8.5). When the Worker refuses it, the device removes it too, without a notice of its own.
 
 **Versions are kept while their recipe exists.** The transaction that purges a recipe also deletes its
-versions, but only while no meal and no check-in references the recipe: no meal
-follows it or names it as provenance, and no check-in pins one of its versions. In D1 that check runs inside
-the purge's own batch, so a meal or check-in that commits first keeps the versions. The nightly maintenance
-deletes the versions of a purged recipe once the last meal and check-in that need them are gone, and those a
+versions, but only while no meal follows it or names it as provenance. A version that a check-in pins stays
+too, but only that one. In D1 that check runs inside
+the purge's own batch, so a meal or check-in that commits first keeps what it needs. The nightly maintenance
+deletes the versions of a purged recipe in the same way once its last meal is gone, and those a
 device uploaded after the purge. A version from the past day waits, because an edit that brings the recipe
 back can follow it (§8.5). A device runs the same
 check in its purge transaction over the versions it holds, but keeps a version that has not uploaded yet,
@@ -1136,8 +1136,9 @@ receiving new versions once no recipe-following meal there follows the recipe.
 - **Order.** User and household scopes sync independently, so a meal can reach D1 before its recipe's
   versions. A meal that starts following a recipe D1 holds no version of gets no receipt, so the device sends it
   again after its recipe sync, and the rest of the request goes through. One that starts following a
-  purged recipe is rejected as `tombstoned_entity`. A meal that already follows a recipe keeps syncing
-  after the recipe is deleted or purged.
+  purged recipe is rejected as `tombstoned_entity`. When D1 never had that meal, its device turns it into a
+  meal copy of the version it shows and sends that, with its check-in, so neither is lost. A meal that
+  already follows a recipe keeps syncing after the recipe is deleted or purged.
 - **Fan-out.** The D1 transaction that commits a version also appends it to every household that holds a
   live recipe-following meal of its recipe and that its owner belongs to. It commits only while those are
   still exactly the households that receive it. A meal that starts
