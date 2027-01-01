@@ -27,8 +27,8 @@ complete. A household subscription adds sync, collaboration, and MCP access.
 - The database tables start from one clean version, for D1 and for the device.
 - The catalog ships 488 foods with weights, and every unit, named in all 10 languages. About 60% of the
   ingredient lines in test recipes find their food ([corrections](https://github.com/mia-cx/maal/issues/229)).
-- The whole app has the new look described in [DESIGN.md](DESIGN.md), and speaks 10 languages. Only the legal
-  pages are English only.
+- The whole app has the new look described in [DESIGN.md](DESIGN.md), and speaks 10 languages, including the legal
+  pages.
 - On staging, errors go to Sentry in the EU. Production needs the steps in the
   [release checklist](https://github.com/mia-cx/maal/issues/219) first.
 
