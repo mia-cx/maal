@@ -172,6 +172,21 @@ test('legal pages remember the chosen language even on a direct visit', async ({
 	await expect(page).toHaveURL(new URL('/nl/', page.url()).href);
 });
 
+test('a policy read in Swedish reopens in Swedish offline', async ({ page, context }) => {
+	await page.goto('/sv/plan');
+	await page.evaluate(async () => navigator.serviceWorker.ready.then(() => undefined));
+	await expect
+		.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller)))
+		.toBe(true);
+
+	await page.goto('/legal/terms');
+	const terms = page.getByRole('heading', { name: 'Din ångerrätt' });
+	await expect(terms).toBeVisible();
+	await context.setOffline(true);
+	await page.reload();
+	await expect(terms).toBeVisible();
+});
+
 test('keeps previews unavailable and opens signed-out onboarding', async ({ page }) => {
 	for (const path of ['/pantry', '/groceries']) {
 		await page.goto(path);

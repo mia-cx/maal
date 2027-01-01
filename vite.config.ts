@@ -157,6 +157,9 @@ export default defineConfig({
 		},
 		tailwindcss(),
 		sveltekit({
+			// Offline the /plan shell also opens at /legal/terms and deeper archive addresses.
+			// Relative scripts would resolve under /legal/ and the router would lose the prefix.
+			paths: { relative: false },
 			extensions: ['.svelte', '.svx'],
 			preprocess: mdsvex({ extensions: ['.svx'] }),
 			compilerOptions: {
