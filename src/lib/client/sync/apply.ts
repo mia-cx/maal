@@ -199,6 +199,7 @@ export const applyUserMutationReceipts = async (
 			...(authoritative ? [database.table(authoritative.store)] : []),
 			...(row && receipt.storedEntityId ? [database.table(storeOf(row))] : [])
 		]),
+		database.recipeVersions,
 		database.outbox
 	]);
 	await database.transaction('rw', [...tables], async () => {
@@ -224,10 +225,16 @@ export const applyUserMutationReceipts = async (
 				continue;
 			}
 			if (!('errorCode' in receipt)) continue;
+			// The version of an edit that was refused too. The notice about that edit says enough, and meals
+			// here must not show a version that no other device has.
+			const refusedWithEdit =
+				row.entityKind === 'recipeVersion' && receipt.errorCode === 'tombstoned_entity';
+			if (refusedWithEdit) await database.recipeVersions.delete(row.aggregateId);
 			await database.outbox.update(receipt.mutationId, {
 				status: 'rejected',
 				rejectionCode: receipt.errorCode,
-				acknowledgedAt: now.toISOString()
+				acknowledgedAt: now.toISOString(),
+				...(refusedWithEdit && { rejectionSeenAt: now.toISOString() as `${string}Z` })
 			});
 		}
 		await pruneAcknowledgedOutbox(database, acknowledged);
@@ -267,22 +274,29 @@ export const applyUserBootstrap = async (
 		async () => {
 			const page = await mergeUserRecords(database, scope, decoded, now);
 			const pending = await pendingUserOutbox(database, workosUserId);
-			const pendingKeys = new Set(pending.map((row) => keyFor(row.entityKind, row.aggregateId)));
+			const pendingByKey = Map.groupBy(pending, (row) => keyFor(row.entityKind, row.aggregateId));
 			const current = await database.syncScopes.get(['user', workosUserId]);
 			for (const [index, aggregate] of decoded.entries()) {
 				// A device that never synced this scope never saw the deletion, so it gets no badge.
 				if (current?.cursor != null) {
 					await noteReinstatement(database, aggregate.store, response.aggregates[index]!, now);
 				}
-				const key = keyFor(aggregate.entityKind, aggregate.entityId);
-				if (!pendingKeys.has(key) || page.gaveKey(aggregate)) {
-					await storeAggregate(database, aggregate.store, aggregate.entityId, aggregate.aggregate);
+				const unsent = pendingByKey.get(keyFor(aggregate.entityKind, aggregate.entityId));
+				if (unsent && !page.gaveKey(aggregate)) {
+					// As with a pull: what comes back if the server refuses the edit.
+					for (const { mutationId } of unsent) {
+						await database.outbox.update(mutationId, {
+							authoritativeSnapshot: aggregate.aggregate
+						});
+					}
+					continue;
 				}
+				await storeAggregate(database, aggregate.store, aggregate.entityId, aggregate.aggregate);
 			}
 			for (const instruction of response.instructions) {
 				if (
 					instruction.action === 'delete_acknowledged_absence' &&
-					!pendingKeys.has(keyFor(instruction.entityKind, instruction.entityId))
+					!pendingByKey.has(keyFor(instruction.entityKind, instruction.entityId))
 				) {
 					await storeAggregate(
 						database,

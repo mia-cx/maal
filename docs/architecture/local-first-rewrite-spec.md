@@ -332,8 +332,9 @@ again or changed since. Until then `meta` keeps the chosen file, and the next st
 Deleted recipe content is recoverable for 30 days. Restore clears the tombstone through a new mutation.
 Permanent deletion or expiry purges content and retains a minimal sync tombstone for one year. A recent edit
 from another device also brings a deleted recipe back (§8.5).
-When a device empties its bin after the 30 days, the Worker purges the recipe only while it is in D1's bin
-since that same moment. One that was restored, or moved to the bin again later, stays.
+When a device empties its bin after the 30 days, the Worker purges the recipe only when nobody used it since
+it went in: it is in D1's bin since that same moment, or D1 never heard of the bin and has had no change since.
+One that was restored, moved to the bin again later, or changed meanwhile stays, and comes back on that device.
 
 Deleting or purging a recipe changes no meal. Its recipe-following meals keep showing its versions, so no
 meal loses its content.
@@ -361,7 +362,10 @@ insert-only in its owner's user audience, so versions never conflict.
   after that newest version, in the same D1 batch as the recipe. The batch commits only while no version
   of the recipe was written since the comparison, so a lost response or a retry never leaves the recipe
   without its version. A recipe change from an MCP tool, which sends no version, is versioned by the
-  Worker the same way (§7.4), and so is a recipe that comes back after a purge deleted its versions (§8.5).
+  Worker the same way (§7.4), and so is a recipe that comes back from the bin or a purge, when its newest
+  version is another one or gone (§8.5).
+- **A refused edit leaves no version.** A content version goes by its recipe's tombstone, like the edit it
+  belongs to (§8.5). When the Worker refuses it, the device removes it too, without a notice of its own.
 
 **Versions are kept while their recipe exists.** The transaction that purges a recipe also deletes its
 versions, but only while no meal and no check-in references the recipe: no meal
@@ -417,7 +421,8 @@ A **meal copy** holds its own content and never changes with a recipe:
   and meal ownership.
 
 On a meal copy, `sourceRecipeId` is provenance only: recipe statistics count the meal, and the meal sheet
-treats it as a recipe meal. Purging the source recipe nulls it, and a meal-copy write that still names a
+treats it as a recipe meal. Purging the source recipe nulls it. D1 and the device each do that themselves, and
+no device sends it, because it is not an edit of the meal. A meal-copy write that still names a
 purged recipe, such as an offline edit or a revival (§8.5), stores null provenance.
 
 **Copy on write.** A recipe-following meal becomes a meal copy, once and for good, on the first edit of a
@@ -471,7 +476,7 @@ date or its recipe, so history shows what was cooked. A check-in record or envel
 decodes to null. The Worker keeps a pin only when it names a version of the recipe the meal has as the check-in
 is stored. One that was already stored also stays once its meal is gone or its recipe is purged. While the
 version has not reached D1, the check-in gets no receipt and the device sends it again later; the rest of the
-push or backfill goes on.
+push or backfill goes on. A version that D1 refused or purged never comes, so the check-in is stored without it.
 
 ### 5.5 Catalog and preferences
 
@@ -1046,6 +1051,9 @@ compares the edit's age with the audience's staleness threshold:
 
 The Worker reads the entity head before it looks for the tombstone, so a deletion that commits in between
 moves the head, fails the guarded write, and the retry decides against that deletion.
+
+What a device does by itself, such as emptying the bin or detaching meals from a purged recipe, is never sent as
+a person's edit. It would look recent, however long the device was away.
 
 The same threshold is the backfill skew window in §8.2, so one household setting decides when a change is
 too old to count as current.

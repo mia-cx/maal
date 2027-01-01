@@ -179,10 +179,7 @@ describe('recipe deletion and meal provenance', () => {
 				entityKind,
 				aggregateId
 			}))
-		).toEqual([
-			{ scopeKind: 'user', entityKind: 'recipe', aggregateId: recipe.id },
-			{ scopeKind: 'household', entityKind: 'meal', aggregateId: kept.id }
-		]);
+		).toEqual([{ scopeKind: 'user', entityKind: 'recipe', aggregateId: recipe.id }]);
 	});
 
 	test('someone who may only read the household still deletes their own recipe for good', async () => {

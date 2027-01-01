@@ -423,16 +423,38 @@ const mergeRecipe = (
 };
 
 /**
- * True when a device empties its bin after 30 days, but the recipe isn't in D1's bin since the same
- * moment: someone restored it, or moved it to the bin again later. The commit's head guard keeps that
- * answer true until the purge lands.
+ * True when a device empties its bin after 30 days, but someone used the recipe since it went in: they
+ * restored it, moved it to the bin again later, or changed it while D1 didn't know that it was in a bin.
+ * The commit's head guard keeps that answer true until the purge lands.
  */
-const emptiesOldBin = (incoming: StoredRecipe, current: unknown): boolean =>
-	!isRecipeAggregate(incoming) &&
-	incoming.purgeReason === 'recovery_expired' &&
-	current !== null &&
-	isRecipeAggregate(current as StoredRecipe) &&
-	(current as StoredRecipe).deletedAt !== incoming.deletedAt;
+const emptiesOldBin = async (
+	database: D1Database,
+	workosUserId: string,
+	incoming: StoredRecipe,
+	current: StoredRecipe | null,
+	versions: readonly VersionRow[]
+): Promise<boolean> => {
+	if (isRecipeAggregate(incoming) || incoming.purgeReason !== 'recovery_expired') return false;
+	if (current === null || !isRecipeAggregate(current)) return false;
+	if (current.deletedAt === incoming.deletedAt) return false;
+	if (current.deletedAt !== null) return true;
+	const binnedAt = Date.parse(incoming.deletedAt ?? '');
+	const unchanged = versions.every((version) =>
+		[version.winning_occurred_at, version.winning_received_at ?? version.winning_occurred_at].every(
+			(instant) => Date.parse(instant) <= binnedAt
+		)
+	);
+	if (!unchanged) return true;
+	// D1 knew a deletion, and the recipe is here all the same. So it was restored, whatever the clocks say.
+	const deletion = await database
+		.prepare(
+			`SELECT 1 FROM sync_changes WHERE entity_kind = 'recipe' AND entity_id = ?
+			 AND audience_kind = 'user' AND audience_id = ? AND operation = 'delete' LIMIT 1`
+		)
+		.bind(incoming.id, workosUserId)
+		.first();
+	return deletion !== null;
+};
 
 /**
  * True when `column` names a version of the purged recipe bound to `?1`, owned by the user bound to
@@ -919,17 +941,20 @@ const unversionedToolChange = (
  * What a device's recipe commit must version (spec §5.2). A device sends its versions ahead of
  * its recipe change, so its own edit is already versioned. Edits from two of the owner's devices
  * can still leave the recipe with content its newest version lacks: a merge by conflict group made
- * content no device versioned, or an older edit won by commit order. A recipe that comes back after a
- * purge can have no version left, because the purge deleted the ones its device sent before.
+ * content no device versioned, or an older edit won by commit order. The same goes for a recipe that
+ * came back: a purge can have deleted the versions its device sent before, and the newest one can be
+ * from an edit that was refused. One that never had a version gets its first when its owner plans it.
  */
 const unversionedDeviceChange = (
 	recipe: RecipeAggregate,
 	incoming: unknown,
 	versions: readonly RecipeVersion[],
-	wasPurged: boolean
+	cameBackFrom: 'bin' | 'purge' | null
 ): UnversionedChange | null => {
 	const newest = newestContentVersion(versions);
-	if (newest === undefined) return wasPurged ? { recipe, after: versions.at(-1) } : null;
+	if (newest === undefined) {
+		return cameBackFrom === 'purge' ? { recipe, after: versions.at(-1) } : null;
+	}
 	if (sameRecipeContent(newest.recipe, recipe)) return null;
 	const mergedByGroup =
 		!isRecipeAggregate(incoming as StoredRecipe) ||
@@ -937,7 +962,16 @@ const unversionedDeviceChange = (
 	const olderWon = versions.some(
 		(version) => version.recipe !== null && sameRecipeContent(version.recipe, recipe)
 	);
-	return mergedByGroup || olderWon ? { recipe, after: newest } : null;
+	return cameBackFrom !== null || mergedByGroup || olderWon ? { recipe, after: newest } : null;
+};
+
+/** Where a commit brings a recipe back from, or null when it was there already or stays deleted. */
+const returnsFrom = (
+	before: StoredRecipe | null,
+	after: RecipeAggregate
+): 'bin' | 'purge' | null => {
+	if (before === null || before.deletedAt === null || after.deletedAt !== null) return null;
+	return isRecipeAggregate(before) ? 'bin' : 'purge';
 };
 
 /** The version a recipe commit adds in its own batch, and what that batch must hold for it. */
@@ -1227,23 +1261,27 @@ export class D1UserSyncRepository implements UserSyncRepository {
 		requireBasis(input.basedOn, versions);
 		// The same version from another device landed since it was found missing.
 		if (isVersion && versions.length > 0) return alreadyStored();
-		// A version is insert-only and never deleted by a device, so it has no tombstone to consult.
-		const activeTombstone = isVersion
-			? null
-			: await this.database
-					.prepare(
-						`SELECT c.payload FROM sync_tombstones t
+		// A version has no tombstone of its own. The one of an edit goes by its recipe's, like that edit, so
+		// a refused edit leaves no version behind. A deletion marker is always welcome.
+		const activeTombstone =
+			isVersion && content === null
+				? null
+				: await this.database
+						.prepare(
+							`SELECT c.payload FROM sync_tombstones t
 				 JOIN sync_changes c ON c.seq = t.deletion_sequence
 				 WHERE t.audience_kind = 'user' AND t.audience_id = ? AND t.entity_kind = ?
 				  AND t.entity_id = ? AND t.expires_at > ?`
-					)
-					.bind(
-						input.actorUserId,
-						input.mutation.entityKind,
-						input.mutation.entityId,
-						input.receivedAt
-					)
-					.first<ActiveTombstoneRow>();
+						)
+						.bind(
+							input.actorUserId,
+							isVersion ? 'recipe' : input.mutation.entityKind,
+							isVersion
+								? (decodedIncoming.aggregate as RecipeVersion).recipeId
+								: input.mutation.entityId,
+							input.receivedAt
+						)
+						.first<ActiveTombstoneRow>();
 		let reinstated = false;
 		if (activeTombstone && input.mutation.operation === 'upsert') {
 			const deletedAggregate = decodeStoredPayload(activeTombstone.payload).payload.aggregate;
@@ -1267,7 +1305,7 @@ export class D1UserSyncRepository implements UserSyncRepository {
 							DEFAULT_STALENESS_THRESHOLD_MINUTES
 						));
 				if (!recentEdit) return rejected('tombstoned_entity');
-				reinstated = true;
+				reinstated = !isVersion;
 			}
 		}
 		// A revived recipe takes the edit's deletion group too, so `deletedAt` clears.
@@ -1313,7 +1351,13 @@ export class D1UserSyncRepository implements UserSyncRepository {
 				);
 		if (
 			isRecipeCommit &&
-			emptiesOldBin(decodedIncoming.aggregate as unknown as StoredRecipe, current)
+			(await emptiesOldBin(
+				this.database,
+				input.actorUserId,
+				decodedIncoming.aggregate as unknown as StoredRecipe,
+				current as StoredRecipe | null,
+				versions
+			))
 		) {
 			return rejected('historical_loser');
 		}
@@ -1354,7 +1398,10 @@ export class D1UserSyncRepository implements UserSyncRepository {
 							input,
 							decodedResult.aggregate as RecipeAggregate,
 							decodedIncoming.aggregate,
-							current !== null && !isRecipeAggregate(current as StoredRecipe)
+							returnsFrom(
+								current as StoredRecipe | null,
+								decodedResult.aggregate as RecipeAggregate
+							)
 						)
 					: null;
 		const added = committed?.version ?? null;
@@ -1543,14 +1590,14 @@ export class D1UserSyncRepository implements UserSyncRepository {
 		input: UserCommitInput,
 		recipe: RecipeAggregate,
 		incoming: unknown,
-		wasPurged: boolean
+		cameBackFrom: 'bin' | 'purge' | null
 	): Promise<CommittedVersion> {
 		const recipeId = input.mutation.entityId;
 		const versionHead = await readCommitGuard(this.database, VERSION_HEAD_SQL, recipeId);
 		const versions = (await readRecipeVersions(this.database, [recipeId])).toSorted(byEffect);
 		const missing = input.versionsRecipe
 			? unversionedToolChange(recipe, versions)
-			: unversionedDeviceChange(recipe, incoming, versions, wasPurged);
+			: unversionedDeviceChange(recipe, incoming, versions, cameBackFrom);
 		if (missing === null) return { version: null, householdIds: [], guards: [versionHead] };
 		const effectiveAt =
 			missing.after !== undefined && justAfter(missing.after.effectiveAt) > input.receivedAt

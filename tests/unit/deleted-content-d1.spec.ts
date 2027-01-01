@@ -3,7 +3,12 @@ import 'fake-indexeddb/auto';
 import { uuidv7 } from 'uuidv7';
 import { describe, expect, test } from 'vitest';
 
-import { deleteMeal, planRecipeAsMeal, saveMealCheckIn } from '$lib/client/meals/index.js';
+import {
+	deleteMeal,
+	planRecipeAsMeal,
+	saveMealCheckIn,
+	updateMealHeader
+} from '$lib/client/meals/index.js';
 import {
 	deleteRecipe,
 	permanentlyDeleteRecipe,
@@ -24,7 +29,8 @@ import {
 	openDevice,
 	rerunMigration,
 	saveRecipe,
-	titles
+	titles,
+	type Device
 } from './meal-recipe-test-helpers.js';
 
 const daysAgo = (days: number) =>
@@ -46,12 +52,22 @@ const tablesWith = async (text: string): Promise<string[]> => {
 	return found.sort();
 };
 
+/** Makes everything that is in D1 arrive some days earlier. */
+const age = (days: number) =>
+	d1.batch(
+		[
+			['sync_changes', 'received_at'],
+			['sync_entity_versions', 'winning_received_at']
+		].map(([table, column]) =>
+			d1
+				.prepare(`UPDATE ${table} SET ${column} = strftime('%Y-%m-%dT%H:%M:%fZ', ${column}, ?)`)
+				.bind(`-${days} day`)
+		)
+	);
+
 /** The nightly cleanup, some days after everything so far arrived. */
 const nextNight = async (days = 1) => {
-	await d1
-		.prepare(`UPDATE sync_changes SET received_at = strftime('%Y-%m-%dT%H:%M:%fZ', received_at, ?)`)
-		.bind(`-${days} day`)
-		.run();
+	await age(days);
 	await runScheduledSyncRetention(d1);
 };
 
@@ -326,5 +342,164 @@ describe('a recipe that came back', () => {
 		const other = await openDevice(bob);
 		await other.sync();
 		expect(await titles(other.database)).toEqual(new Map([[meal.id, 'Sunday soup']]));
+	});
+
+	test('is planned as the library shows it, also after an old edit of it was refused', async () => {
+		const laptop = await openDevice(alice);
+		const { id } = await saveRecipe(laptop, daysAgo(40));
+		await laptop.sync();
+		const [phone, tablet] = [await openDevice(alice), await openDevice(alice)];
+		await phone.sync();
+		await deleteRecipe(laptop.database, laptop.recipeContext(), id);
+		await laptop.sync();
+		await tablet.sync();
+		await permanentlyDeleteRecipe(laptop.database, laptop.recipeContext(), id);
+		await laptop.sync();
+		await editRecipe(phone, id, 'Old bean stew', daysAgo(20));
+		await phone.sync();
+
+		await restoreRecipe(tablet.database, tablet.recipeContext(), id);
+		await tablet.sync();
+		for (const device of [tablet, phone]) {
+			await device.sync();
+			const meal = await planRecipeAsMeal(device.database, device.context, id, {
+				date: '2099-01-01'
+			});
+			expect(await device.database.recipes.get(id)).toMatchObject({ title: 'Sunday soup' });
+			expect((await titles(device.database)).get(meal.id)).toBe('Sunday soup');
+		}
+		await nextNight();
+		await nextNight();
+		expect(await tablesWith('Old bean stew')).toEqual([]);
+	});
+
+	test('takes a check-in that names a version the deletion destroyed', async () => {
+		const laptop = await openDevice(alice);
+		const { id } = await saveRecipe(laptop, daysAgo(40));
+		await deleteRecipe(laptop.database, laptop.recipeContext(), id);
+		await laptop.sync();
+		const phone = await openDevice(alice);
+		await phone.sync();
+		await permanentlyDeleteRecipe(laptop.database, laptop.recipeContext(), id);
+		await laptop.sync();
+
+		await restoreRecipe(phone.database, phone.recipeContext(), id);
+		const meal = await planRecipeAsMeal(phone.database, phone.context, id, {
+			date: new Date().toISOString().slice(0, 10)
+		});
+		await saveMealCheckIn(phone.database, phone.context, meal.id, {
+			status: 'cooked',
+			verdict: 'repeat',
+			reason: 'Lovely'
+		});
+		await phone.sync();
+
+		expect(
+			await d1.prepare('SELECT reason, recipe_version_id FROM meal_check_ins').first()
+		).toEqual({ reason: 'Lovely', recipe_version_id: null });
+		expect((await titles(phone.database)).get(meal.id)).toBe('Sunday soup');
+	});
+});
+
+describe('a device that empties its bin by itself after a long time', () => {
+	const nameMeal = (device: Device, mealId: string, title: string) =>
+		updateMealHeader(device.database, device.context, mealId, {
+			title,
+			description: null,
+			cookTimeMinutes: null
+		});
+
+	/** A recipe in the bin on both devices for 31 days, with two meals that hold a copy of it. */
+	const binWithMeals = async () => {
+		const laptop = await openDevice(alice);
+		const { id } = await saveRecipe(laptop, daysAgo(60));
+		await laptop.syncUser();
+		const [dinner, lunch] = [
+			await planRecipeAsMeal(laptop.database, laptop.context, id, { date: '2099-01-01' }),
+			await planRecipeAsMeal(laptop.database, laptop.context, id, { date: '2099-01-02' })
+		];
+		for (const meal of [dinner, lunch]) await nameMeal(laptop, meal.id, 'Sup');
+		await deleteRecipe(laptop.database, laptop.recipeContext(daysAgo(31)), id);
+		await laptop.sync();
+		const phone = await openDevice(alice);
+		await phone.sync();
+		return { laptop, phone, id, dinner, lunch };
+	};
+
+	test.each(['accepted', 'refused'])(
+		'changes no meal made from the recipe, when D1 %s it',
+		async (answer) => {
+			const { laptop, phone, id, dinner, lunch } = await binWithMeals();
+			if (answer === 'refused') {
+				await restoreRecipe(laptop.database, laptop.recipeContext(), id);
+			}
+			await nameMeal(laptop, dinner.id, 'Soup');
+			await deleteMeal(laptop.database, laptop.context, lunch.id);
+			await laptop.sync();
+
+			await runRecipeRetention(phone.database, phone.recipeContext());
+			await phone.sync();
+
+			expect((await d1.prepare('SELECT id, title FROM meals').all()).results).toEqual([
+				{ id: dinner.id, title: 'Soup' }
+			]);
+			const recipe = await d1.prepare('SELECT deleted_at FROM recipes').first();
+			expect(recipe).toEqual(answer === 'refused' ? { deleted_at: null } : null);
+			for (const device of [phone, laptop]) {
+				await device.sync();
+				expect(await titles(device.database)).toEqual(new Map([[dinner.id, 'Soup']]));
+			}
+		}
+	);
+
+	test('shows what D1 has when that refuses a change, also after 100 days away', async () => {
+		const laptop = await openDevice(alice);
+		const binned = await saveRecipe(laptop, daysAgo(140));
+		const edited = await saveRecipe(laptop, daysAgo(140));
+		await deleteRecipe(laptop.database, laptop.recipeContext(daysAgo(110)), binned.id);
+		await laptop.sync();
+		const phone = await openDevice(alice);
+		await phone.sync();
+		await editRecipe(phone, edited.id, 'Old bean stew', daysAgo(105));
+		await restoreRecipe(laptop.database, laptop.recipeContext(daysAgo(101)), binned.id);
+		await permanentlyDeleteRecipe(laptop.database, laptop.recipeContext(daysAgo(101)), edited.id);
+		await laptop.sync();
+		await nextNight(100);
+
+		await runRecipeRetention(phone.database, phone.recipeContext());
+		await phone.sync();
+
+		expect(await phone.database.recipes.get(binned.id)).toMatchObject({
+			title: 'Sunday soup',
+			deletedAt: null
+		});
+		expect(await phone.database.recipes.get(edited.id)).toHaveProperty('purgedAt');
+	});
+
+	test('deletes a recipe that it put in the bin offline, unless someone used it since', async () => {
+		const laptop = await openDevice(alice);
+		const forgotten = await saveRecipe(laptop, daysAgo(60));
+		const changed = await saveRecipe(laptop, daysAgo(60));
+		await laptop.sync();
+		const phone = await openDevice(alice);
+		await phone.sync();
+		await age(60);
+		for (const { id } of [forgotten, changed]) {
+			await deleteRecipe(phone.database, phone.recipeContext(daysAgo(40)), id);
+		}
+		await editRecipe(laptop, changed.id, 'Bean stew', daysAgo(10));
+		await laptop.sync();
+
+		await runRecipeRetention(phone.database, phone.recipeContext());
+		await phone.sync();
+		await laptop.sync();
+
+		for (const device of [phone, laptop]) {
+			expect(await device.database.recipes.get(forgotten.id)).toHaveProperty('purgedAt');
+			expect(await device.database.recipes.get(changed.id)).toMatchObject({
+				title: 'Bean stew',
+				deletedAt: null
+			});
+		}
 	});
 });
