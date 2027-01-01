@@ -1,26 +1,52 @@
-import { json } from '@sveltejs/kit';
+import { json, type RequestEvent } from '@sveltejs/kit';
 
-import { BillingHouseholdRequestSchema } from '$lib/domain/billing/contracts.js';
 import {
+	BillingHouseholdRequestSchema,
+	type PlansOutOfReach
+} from '$lib/domain/billing/contracts.js';
+import {
+	BillingAuthorizationError,
 	BillingRepository,
 	billingErrorResponse,
 	createStripeClient,
 	readBillingRequest,
-	requireBillingActor,
 	withdrawFromPlan
 } from '$lib/server/billing/index.js';
+import { signedInUserId } from '$lib/server/signed-in-user.js';
 import type { RequestHandler } from './$types';
+
+/**
+ * Withdrawing is a right of whoever pays. So it asks for no role or membership, and still works while
+ * their account is being deleted.
+ */
+const requireSignedIn = async (event: RequestEvent) => {
+	const database = event.platform?.env.DB;
+	if (!database) throw new BillingAuthorizationError('storage_unavailable');
+	const workosUserId = await signedInUserId(event);
+	if (!workosUserId) throw new BillingAuthorizationError('reauth_required');
+	return { workosUserId, repository: new BillingRepository(database) };
+};
+
+/** The plans they can withdraw from when nothing brings them to the plan page. */
+export const GET: RequestHandler = async (event) => {
+	try {
+		const { workosUserId, repository } = await requireSignedIn(event);
+		return json({
+			plans: await repository.plansOutOfReach(workosUserId, new Date().toISOString())
+		} satisfies PlansOutOfReach);
+	} catch (cause) {
+		return billingErrorResponse(cause);
+	}
+};
 
 export const POST: RequestHandler = async (event) => {
 	try {
-		const input = await readBillingRequest(event.request, BillingHouseholdRequestSchema);
-		const actor = await requireBillingActor(event, input.householdId);
+		const { householdId } = await readBillingRequest(event.request, BillingHouseholdRequestSchema);
 		return json(
 			await withdrawFromPlan({
+				...(await requireSignedIn(event)),
 				stripe: createStripeClient(event.platform?.env),
-				repository: new BillingRepository(event.platform!.env.DB),
-				householdId: input.householdId,
-				workosUserId: actor.workosUserId,
+				householdId,
 				now: new Date().toISOString()
 			})
 		);

@@ -69,7 +69,7 @@ We keep MCP key labels, permissions and last use so you can review or remove acc
 
 ## Payments
 
-We send Stripe your email, user ID and household ID to start a trial or plan under our contract. Stripe needs a payment method for a paid plan. It handles checkout, payments, subscriptions, invoices and the page where you manage billing. It sends us payment updates. We don’t store full card numbers. If you hand over billing, the next person who pays may see earlier invoices, including your name, email and billing address.
+We send Stripe your email, user ID and household ID to start a trial or plan under our contract. Stripe needs a payment method for a paid plan. It handles checkout, payments, subscriptions, invoices and the page where you manage billing. It sends us payment updates. We don’t store full card numbers. If you hand over billing, the next person who pays can’t see your invoices.
 
 We use these records to run trials, manage billing and check which plan features you can use.
 

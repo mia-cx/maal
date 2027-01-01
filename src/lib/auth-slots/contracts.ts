@@ -35,7 +35,9 @@ export const AuthenticatedAuthSlotMetadata = Schema.Struct({
 	freshAuthentication: Schema.optional(Schema.Literal(true)),
 	pinResetNonce: Schema.optional(AuthSlotId),
 	households: Schema.optional(Schema.Array(HouseholdDiscoveryEntrySchema)),
-	accountDeletion: Schema.optional(AccountDeletionSchema)
+	accountDeletion: Schema.optional(AccountDeletionSchema),
+	/** They pay for a plan they can still withdraw from, also without its household. Left out otherwise. */
+	paysForPlan: Schema.optional(Schema.Literal(true))
 });
 export type AuthenticatedAuthSlotMetadata = typeof AuthenticatedAuthSlotMetadata.Type;
 

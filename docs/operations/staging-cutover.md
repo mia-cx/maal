@@ -262,6 +262,20 @@ mode, under **Settings → Billing → Customer portal**:
 The fields are those of the
 [portal configuration](https://docs.stripe.com/api/customer_portal/configurations/object).
 
+A customer stays the same when someone else takes over the billing. When its invoices name another payer, Maal
+opens the portal with a second configuration, without invoice history, and lists the person's own invoices
+itself. Maal makes that configuration the first time it needs it, with `maal: without_invoices` in its metadata.
+Leave it as it is.
+
+### Check in the sandbox
+
+1. Pay, hand the billing over to a second manager, and sign in as them. "Payment and invoices" opens Stripe's
+   page at once, without any invoice, and without the name, email, address and phone of the first payer.
+2. Let the plan renew with a [test clock](https://docs.stripe.com/billing/testing/test-clocks). "Payment and
+   invoices" now lists only the renewal in Maal, and "Payment details" opens Stripe's page.
+3. As the first payer of another household, "Payment and invoices" still shows every invoice at Stripe.
+4. Add a card during a trial. Write down what Stripe's page says about the price and the date.
+
 ### Stripe emails
 
 Under **Settings → Billing → Subscriptions and emails** and **Settings → Customer emails**, turn on the emails

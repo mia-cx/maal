@@ -8,6 +8,7 @@ export * from './entitlement.js';
 export * from './errors.js';
 export * from './http.js';
 export * from './plan-changes.js';
+export * from './portal.js';
 export * from './pricing.js';
 export * from './repository.js';
 export * from './stripe.js';

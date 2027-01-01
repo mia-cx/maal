@@ -29,6 +29,8 @@ export interface AuthSlotRecord {
 	 * A grant has no expiry; the Worker checks every request, and a refusal removes it.
 	 */
 	planGrants?: Readonly<Record<string, PlanGrant>>;
+	/** What the Worker said at the last sign-in or launch. See `AuthenticatedAuthSlotMetadata`. */
+	paysForPlan?: boolean;
 	lastRefreshedAt: UtcInstant | null;
 	lastVerifiedAt: UtcInstant | null;
 	nextRetryAt: UtcInstant | null;

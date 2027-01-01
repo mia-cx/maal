@@ -6,13 +6,18 @@ import { setPlanGrant } from '$lib/client/plan-grants.js';
 import { claimPlanTurn, takePlanTurn } from '$lib/client/plan-turns.js';
 import { billingCapabilityWasPreviouslyPaid } from '$lib/domain/billing/capability.js';
 import {
+	BillingPortalPageSchema,
 	BillingProjectionEnvelopeSchema,
+	PlansOutOfReachSchema,
 	WithdrawalReceiptSchema,
 	type BillingCapability,
+	type BillingPortalPage,
 	type BillingProjectionEnvelope,
+	type PlansOutOfReach,
 	type WithdrawalReceipt
 } from '$lib/domain/billing/contracts.js';
 import type { PlanPlace } from '$lib/domain/billing/plan-places.js';
+import { getLocale } from '$lib/paraglide/runtime.js';
 
 type Fetch = typeof globalThis.fetch;
 
@@ -84,6 +89,7 @@ export const applyBillingProjection = async (
 					decodeVersion: decoded.schemaVersion,
 					value: {
 						prices: decoded.prices,
+						runningPrice: decoded.runningPrice ?? null,
 						trialAvailable: decoded.trialAvailable,
 						trialUnavailableReason: decoded.trialUnavailableReason,
 						newPlanRefused: decoded.newPlanRefused ?? false,
@@ -249,7 +255,7 @@ export const beginCheckout = async (
 			database,
 			profileId,
 			'checkout',
-			{ householdId, priceId, from, idempotencyKey: crypto.randomUUID() },
+			{ householdId, priceId, from, locale: getLocale(), idempotencyKey: crypto.randomUUID() },
 			'POST',
 			fetcher
 		);
@@ -279,13 +285,16 @@ export const beginTrial = (
 		fetcher
 	);
 
-export const openBillingPortal = (
+/** Opens Stripe's page for payment methods. `invoices` are theirs, when that page can't show them. */
+export const openBillingPortal = async (
 	database: MaalDatabase,
 	profileId: string,
 	householdId: string,
 	fetcher?: Fetch
-): Promise<{ url: string }> =>
-	post(database, profileId, 'portal', { householdId }, 'POST', fetcher);
+): Promise<BillingPortalPage> =>
+	Schema.decodeUnknownSync(BillingPortalPageSchema)(
+		await post(database, profileId, 'portal', { householdId }, 'POST', fetcher)
+	);
 
 export const transferBillingOwner = (
 	database: MaalDatabase,
@@ -326,6 +335,17 @@ export const withdrawFromPlan = async (
 	Schema.decodeUnknownSync(WithdrawalReceiptSchema)(
 		await post(database, profileId, 'withdrawal', { householdId }, 'POST', fetcher)
 	);
+
+/** The plans this person can withdraw from without a plan page: see `PlansOutOfReachSchema`. */
+export const readPlansOutOfReach = async (
+	database: MaalDatabase,
+	profileId: string,
+	fetcher: Fetch = globalThis.fetch
+): Promise<PlansOutOfReach['plans']> => {
+	const response = await fetcher(route(await slotForProfile(database, profileId), 'withdrawal'));
+	if (!response.ok) throw new LocalBillingRequestFailed(await errorTag(response));
+	return Schema.decodeUnknownSync(PlansOutOfReachSchema)(await response.json()).plans;
+};
 
 /** Deletes the household and ends its plan. Returns what is paid back, if anything. */
 export const requestHouseholdDeletion = async (

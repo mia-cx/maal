@@ -28,6 +28,7 @@
 	import { mcpKeyErrorMessage, mcpKeyLabelError } from '$lib/components/settings/mcp-key-errors.js';
 	import McpSettingsSection from '$lib/components/settings/mcp-settings-section.svelte';
 	import { pinChangeErrorMessage } from '$lib/components/settings/pin-errors.js';
+	import PlansOutOfReach from '$lib/components/settings/plans-out-of-reach.svelte';
 	import ReferralSection from '$lib/components/settings/referral-section.svelte';
 	import SecuritySettingsSection from '$lib/components/settings/security-settings-section.svelte';
 	import SettingsCategoryNav from '$lib/components/settings/settings-category-nav.svelte';
@@ -37,6 +38,7 @@
 	import SignInPlace from '$lib/components/sign-in-place.svelte';
 	import * as Dialog from '$lib/components/ui/dialog/index.js';
 	import { householdHasPlan } from '$lib/domain/billing/capability.js';
+	import { canWithdraw } from '$lib/domain/billing/withdrawal.js';
 	import * as m from '$lib/paraglide/messages';
 	import type { Profile } from '$lib/domain/household/contracts.js';
 	import {
@@ -67,6 +69,8 @@
 		activeSlot: AuthSlotRecord | null;
 		mcpHouseholds: SettingsHousehold[];
 		mcpPaidAccess: boolean;
+		/** They pay for a plan they can still withdraw from, as far as this device knows. */
+		paysForPlan: boolean;
 	};
 
 	let { database }: { database: MaalDatabase } = $props();
@@ -79,7 +83,8 @@
 		activeProfile: null,
 		activeSlot: null,
 		mcpHouseholds: [],
-		mcpPaidAccess: false
+		mcpPaidAccess: false,
+		paysForPlan: false
 	});
 	let viewLoaded = $state(false);
 	let categoryNav = $state<HTMLElement | null>(null);
@@ -153,7 +158,8 @@
 				activeProfile: null,
 				activeSlot: null,
 				mcpHouseholds: [],
-				mcpPaidAccess: false
+				mcpPaidAccess: false,
+				paysForPlan: false
 			};
 		}
 		const [activeSlot, memberships, households, capabilities] = await Promise.all([
@@ -186,7 +192,15 @@
 			activeProfile,
 			activeSlot: activeSlot ?? null,
 			mcpHouseholds,
-			mcpPaidAccess
+			mcpPaidAccess,
+			// The stored plan too: one that started since the last launch is not in the session yet.
+			paysForPlan:
+				activeSlot?.paysForPlan === true ||
+				capabilities.some(
+					(capability) =>
+						capability.subscriberUserId === activeProfile.workosUserId &&
+						canWithdraw(capability, Date.now())
+				)
 		};
 	};
 
@@ -528,6 +542,10 @@
 							slot={view.activeSlot}
 							signInHref={reauthHref}
 						/>
+						<!-- Last, so nothing moves when it comes. Asking to delete the account can bring one. -->
+						{#key `${view.activeSlot.authSlotId}:${view.activeSlot.accountRecoverableUntil}`}
+							<PlansOutOfReach {database} profile={view.activeProfile} pays={view.paysForPlan} />
+						{/key}
 					{/if}
 				{:else if activeCategory === 'security' && view.activeProfile}
 					<SecuritySettingsSection

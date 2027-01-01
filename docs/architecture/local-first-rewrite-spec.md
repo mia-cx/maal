@@ -687,7 +687,13 @@ The billing owner changes the plan on the plan page, and the Worker stores Strip
   first payment there is no end. Withdrawing ends the plan and refunds in full every payment for that
   subscription since the period started, never one for another subscription of the same customer.
   The statement is stored first, the nightly maintenance finishes what stopped halfway, and a payment that
-  lands later is refunded too. The only other refund is for a double payment, below.
+  lands later is refunded too. The only other refund is for a double payment, below. It needs no role or
+  membership, and works while the account is being deleted. For a payer who isn't an active manager, the button is
+  under Account in the settings. The settings only ask the Worker about it when the session answer said
+  `paysForPlan` or this device stores a plan the person pays for, so free use makes no request.
+- **Invoices after a transfer:** the Stripe customer stays, so its invoices can name an earlier payer. Stripe
+  copies the subscription's metadata onto each invoice when it is finalized, which says who paid it. When any
+  names someone else, the portal opens without invoice history and Maal lists the person's own.
 - **After two refunds:** checkout and trials refuse a new plan with `refunded_twice`, for the person in any
   household and for the household whoever pays. Withdrawals that paid money back count from when they are
   submitted, also those from deleting a household, and also for someone who paid and then handed the plan
@@ -700,7 +706,7 @@ The billing owner changes the plan on the plan page, and the Worker stores Strip
 A household is paid for once:
 
 - **One payment page:** `households.checkout_session_id` names Stripe's newest payment page (a Checkout
-  Session) for the household. The same person with the same price gets that page again while it is open.
+  Session) for the household. The same person with the same price and language gets that page again while it is open.
   Anyone else, or another price, ends it first (`checkout.sessions.expire`) and gets a new one. The Worker
   gives out an address only after D1 names its page, with a compare-and-swap on the page from before. So of
   two requests at the same moment, one page stays. If someone already paid on the page, checkout refuses with
