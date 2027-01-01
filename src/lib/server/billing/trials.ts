@@ -2,9 +2,11 @@ import type Stripe from 'stripe';
 
 import { MAAL_TRIAL_DAYS, projectBillingCapability } from '$lib/domain/billing/capability.js';
 import type { BillingCapability } from '$lib/domain/billing/contracts.js';
+import { getLocale, getUrlOrigin } from '$lib/paraglide/runtime.js';
 
 import { endCheckoutPage } from './checkout-page.js';
 import { TrialUnavailableError } from './errors.js';
+import { invoiceSettings } from './invoice-settings.js';
 import { decodeMaalPrice, MAAL_PRICE_LOOKUP_KEYS, requireMaalPrice } from './pricing.js';
 import type { BillingRepository, SubscriptionProjectionWrite } from './repository.js';
 import { createStripeClient, stripeProductId } from './stripe.js';
@@ -110,6 +112,7 @@ export const startMaalTrial = async (input: {
 		const customer = await input.stripe.customers.create(
 			{
 				email: input.email,
+				...invoiceSettings(getLocale(), getUrlOrigin()),
 				metadata: { householdId: input.householdId, workosUserId: input.workosUserId }
 			},
 			{ idempotencyKey: `maal-trial-customer:${claimId}` }

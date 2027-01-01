@@ -32,6 +32,7 @@ import {
 	separateSnapshots
 } from '$lib/client/local/households.js';
 import { LocalProfileMissing, markProfileReauthRequired } from '$lib/client/local/profiles.js';
+import { getLocale } from '$lib/paraglide/runtime.js';
 
 const LegacyHouseholdMembershipResponseSchema = Schema.Struct({
 	schemaVersion: Schema.Literal(1),
@@ -313,7 +314,12 @@ export const createRemoteHousehold = async (
 		'create household',
 		{
 			method: 'POST',
-			headers: { 'content-type': 'application/json', 'idempotency-key': idempotencyKey },
+			headers: {
+				'content-type': 'application/json',
+				'idempotency-key': idempotencyKey,
+				// The trial follows the page, even when the profile has a different language.
+				'accept-language': getLocale()
+			},
 			body: JSON.stringify(input)
 		},
 		CreateResponseSchema,
