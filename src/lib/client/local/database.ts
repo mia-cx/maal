@@ -48,9 +48,9 @@ import { getMaalDatabaseName } from './database-name.js';
 /**
  * Version 2 adds uploaded pictures and the indexes that find the records using them. Version 3 adds
  * `foodNames` and `unitNames`, for the shipped names that were rows in `foodAliases` and
- * `unitAliases` before.
+ * `unitAliases` before. Version 4 clears the reasons that food preferences had.
  */
-export const CURRENT_DATABASE_VERSION = 3 as const;
+export const CURRENT_DATABASE_VERSION = 4 as const;
 
 /**
  * Every index here serves a query or a uniqueness rule. Add one together with the query that needs
@@ -100,6 +100,11 @@ export { getMaalDatabaseName };
 
 const nowUtc = (): `${string}Z` => new Date().toISOString() as `${string}Z`;
 
+const dropReason = (preference: unknown): void => {
+	if (typeof preference === 'object' && preference !== null)
+		Reflect.deleteProperty(preference, 'reason');
+};
+
 export class MaalDatabase extends Dexie {
 	meta!: Table<MetaRecord, string>;
 	profiles!: Table<ProfileRecord, string>;
@@ -138,18 +143,25 @@ export class MaalDatabase extends Dexie {
 	constructor(environment: string) {
 		super(getMaalDatabaseName(environment));
 
-		this.version(CURRENT_DATABASE_VERSION)
+		this.version(3)
 			.stores(DATABASE_STORES)
-			.upgrade(async (transaction) => {
-				const meta = transaction.table<MetaRecord, string>('meta');
-				await meta.put({
-					key: 'databaseVersion',
-					value: CURRENT_DATABASE_VERSION,
-					updatedAt: nowUtc()
-				});
-				// Installs the catalog again, in the background, which moves the food names to their new store.
-				await meta.delete('taxonomySeedVersion');
+			// Installs the catalog again, in the background, which moves the food names to their new store.
+			.upgrade((transaction) => transaction.table('meta').delete('taxonomySeedVersion'));
+		this.version(CURRENT_DATABASE_VERSION).upgrade(async (transaction) => {
+			await transaction.table<MetaRecord, string>('meta').put({
+				key: 'databaseVersion',
+				value: CURRENT_DATABASE_VERSION,
+				updatedAt: nowUtc()
 			});
+			await transaction.table('userFoodPreferences').toCollection().modify(dropReason);
+			await transaction
+				.table<OutboxRecord, string>('outbox')
+				.filter(({ entityKind }) => entityKind === 'userFoodPreference')
+				.modify((row) => {
+					for (const copy of [row.payload, row.snapshot, row.authoritativeSnapshot])
+						dropReason(copy);
+				});
+		});
 
 		this.on('populate', (transaction) => {
 			const timestamp = nowUtc();

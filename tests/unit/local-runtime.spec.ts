@@ -194,6 +194,31 @@ describe('shared device database', () => {
 		await expect(reopened.meta.get('deviceId')).resolves.toMatchObject({ key: 'deviceId' });
 	});
 
+	test('clears the reasons of food preferences, also in changes that still have to sync', async () => {
+		const environment = environmentName();
+		const older = new Dexie(getMaalDatabaseName(environment));
+		databaseNames.add(older.name);
+		older.version(3).stores(DATABASE_STORES);
+		const preference = { id: 'peanut', workosUserId: 'user_alice', preference: 'disallowed' };
+		const withReason = { ...preference, reason: 'Allergy' };
+		const checkIn = { mutationId: 'check-in', entityKind: 'mealCheckIn' };
+		const change = { mutationId: 'preference', entityKind: 'userFoodPreference' };
+		await older.table('userFoodPreferences').put(withReason);
+		await older.table('outbox').bulkPut([
+			{ ...change, payload: withReason, snapshot: withReason, authoritativeSnapshot: withReason },
+			{ ...checkIn, payload: { reason: 'Too salty' } }
+		]);
+		older.close();
+
+		const database = await openDatabase(environment);
+
+		await expect(database.userFoodPreferences.toArray()).resolves.toEqual([preference]);
+		await expect(database.outbox.orderBy('mutationId').toArray()).resolves.toEqual([
+			{ ...checkIn, payload: { reason: 'Too salty' } },
+			{ ...change, payload: preference, snapshot: preference, authoritativeSnapshot: preference }
+		]);
+	});
+
 	test('closes an older connection when another tab opens a newer schema', async () => {
 		const environment = environmentName();
 		const database = await openDatabase(environment);

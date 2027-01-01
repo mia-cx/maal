@@ -76,7 +76,7 @@ is unique. Recipe deletion never deletes a meal or check-in.
 | `food_aliases`             | Food-owned alias with scope, locale, optional source domain, and locale-default flag.          |
 | `units`                    | Global, user, or household scope; family/base unit, conversion factor/offset, canonical label. |
 | `unit_aliases`             | Unit-owned singular/plural aliases with scope, locale, source domain, and default flag.        |
-| `food_preferences`         | User/food preference and reason.                                                               |
+| `food_preferences`         | User/food preference.                                                                          |
 | `food_display_preferences` | User-or-household food alias/unit choice by locale.                                            |
 | `unit_display_preferences` | User-or-household unit/alias choice by family and locale.                                      |
 

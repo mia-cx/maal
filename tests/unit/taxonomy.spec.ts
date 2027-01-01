@@ -451,8 +451,7 @@ describe('offline taxonomy commands and lossless round trips', () => {
 				id: uuidv7(),
 				workosUserId: 'user_alice',
 				foodId: 'tomatoes',
-				preference: 'favourite',
-				reason: 'Sunday sauce'
+				preference: 'favourite'
 			},
 			userFoodDisplayPreference: {
 				id: uuidv7(),
@@ -648,14 +647,10 @@ describe('query-time resolution and affine conversion', () => {
 			id: uuidv7(),
 			workosUserId: 'user_alice',
 			foodId: 'tomatoes',
-			preference: 'dislike',
-			reason: 'Too acidic'
+			preference: 'dislike'
 		});
 		await expect.poll(() => values.at(-1)).toBe('dislike');
-		expect(get(live).foodPreferences.tomatoes).toEqual({
-			preference: 'dislike',
-			reason: 'Too acidic'
-		});
+		expect(get(live).foodPreferences.tomatoes).toEqual({ preference: 'dislike' });
 		unsubscribe();
 	});
 });

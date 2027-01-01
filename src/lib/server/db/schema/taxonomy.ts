@@ -229,7 +229,6 @@ export const userFoodPreferences = sqliteTable(
 		/** That household. It has no foreign key either: D1 may not know it, and it can be gone. */
 		foodHouseholdId: text('food_household_id'),
 		preference: text('preference', { enum: foodPreferenceValues }).notNull(),
-		reason: text('reason'),
 		...mutableColumns()
 	},
 	(table) => [

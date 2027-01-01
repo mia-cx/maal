@@ -99,8 +99,7 @@ const avoid = (device: Device, foodId: string) =>
 		id: uuidv7(),
 		workosUserId: alice.userId,
 		foodId,
-		preference: 'disallowed',
-		reason: 'Allergy'
+		preference: 'disallowed'
 	});
 
 const addName = (device: Device, foodId: string, alias: string) =>
@@ -147,7 +146,8 @@ const isLive = async (table: 'recipes' | 'meals', id: string) =>
 		.first()) !== null;
 
 const avoided = async () =>
-	(await d1.prepare('SELECT food_id, food_name, reason FROM user_food_preferences').all()).results;
+	(await d1.prepare('SELECT food_id, food_name, preference FROM user_food_preferences').all())
+		.results;
 
 describe('what the server doesn’t know', () => {
 	test('a food someone can’t eat reaches it, and so does what comes after', async () => {
@@ -158,7 +158,7 @@ describe('what the server doesn’t know', () => {
 		await device.sync();
 
 		await expect(avoided()).resolves.toEqual([
-			{ food_id: crisp, food_name: 'Peanut crisp', reason: 'Allergy' }
+			{ food_id: crisp, food_name: 'Peanut crisp', preference: 'disallowed' }
 		]);
 		await expect(inD1('recipes', recipe.id)).resolves.toBe(true);
 	});
@@ -200,7 +200,7 @@ describe('what the server doesn’t know', () => {
 		await syncOften(restored);
 
 		await expect(avoided()).resolves.toEqual([
-			{ food_id: crisp, food_name: 'Peanut crisp', reason: 'Allergy' }
+			{ food_id: crisp, food_name: 'Peanut crisp', preference: 'disallowed' }
 		]);
 		await expect(inD1('recipes', recipe.id)).resolves.toBe(true);
 	});
@@ -652,29 +652,32 @@ describe('a backfill that waited', () => {
 
 	test('still goes when the record gave its place to one from another device', async () => {
 		const crisp = uuidv7();
-		const note = async (device: Device, reason: string, occurredAt: `${string}Z`) => {
+		const note = async (
+			device: Device,
+			preference: 'dislike' | 'disallowed',
+			occurredAt: `${string}Z`
+		) => {
 			await holdFood(device, crisp, 'Crisp', { householdId });
 			await upsertTaxonomyRecord({ ...contextOf(device), occurredAt }, 'userFoodPreference', {
 				id: uuidv7(),
 				workosUserId: alice.userId,
 				foodId: crisp,
-				preference: 'disallowed',
-				reason
+				preference
 			});
 		};
 		const { device } = await deviceWithWaiting(async (phone) => {
-			await note(phone, 'Severe allergy', minutesAgo(10));
+			await note(phone, 'disallowed', minutesAgo(10));
 			// The food itself is not what this is about.
 			await phone.database.foods.clear();
 			await phone.database.foodAliases.clear();
 		});
 		const laptop = await openDevice(alice);
-		await note(laptop, 'Allergy', minutesAgo(300));
+		await note(laptop, 'dislike', minutesAgo(300));
 		await laptop.syncUser();
 
 		await syncOften(device);
 
-		await expect(avoided()).resolves.toMatchObject([{ reason: 'Severe allergy' }]);
+		await expect(avoided()).resolves.toMatchObject([{ preference: 'disallowed' }]);
 		await expect(readUnseenRejections(device.database)).resolves.toEqual([]);
 	});
 

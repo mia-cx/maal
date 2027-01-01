@@ -17,7 +17,7 @@ import {
 	schemaFingerprint
 } from './d1-test-migrations.js';
 
-const SCHEMA_FINGERPRINT = 'c9bc6d80bd580a50d768c08311f70073820f4b1630b512227752de62663e2358';
+const SCHEMA_FINGERPRINT = '664f84f905a204dcac25892d5c4744d24cb426bd9962b952659b8a94b748d9db';
 
 const instances: Miniflare[] = [];
 
@@ -50,7 +50,8 @@ describe('rewrite D1 migration baseline', () => {
 			'0012_plan_switch_and_withdrawal.sql',
 			'0013_referrals.sql',
 			'0014_one_payment_page.sql',
-			'0015_deleted_is_deleted.sql'
+			'0015_deleted_is_deleted.sql',
+			'0016_food_preference_without_reason.sql'
 		]);
 
 		const database = await createDatabase();
@@ -186,7 +187,7 @@ describe('rewrite D1 migration baseline', () => {
 							database
 								.prepare(
 									`SELECT name, type, "notnull", dflt_value, pk
-								FROM pragma_table_info('${table}') WHERE name <> 'food_household_id'
+								FROM pragma_table_info('${table}') WHERE name NOT IN ('food_household_id', 'reason')
 								ORDER BY name`
 								)
 								.all(),
@@ -271,11 +272,13 @@ describe('rewrite D1 migration baseline', () => {
 				)
 			);
 		const [before, shapeBefore] = [await rows(), await shape()];
-		// The preference that has a name also gets the household it comes from.
+		// The preference that has a name also gets the household it comes from. A later migration takes
+		// the reasons out.
 		const after = {
 			...before,
 			user_food_preferences: before.user_food_preferences.map((row: { id: string }) => ({
 				...row,
+				reason: undefined,
 				food_household_id: row.id === 'p1' ? 'home' : null
 			}))
 		};
@@ -301,6 +304,54 @@ describe('rewrite D1 migration baseline', () => {
 			...Object.fromEntries(tables.map((table) => [table, []])),
 			user_food_preferences: [expect.objectContaining({ id: 'p2' })],
 			recipe_ingredients: [expect.objectContaining({ id: 'kept' })]
+		});
+	});
+
+	test('takes the reasons out of food preferences and keeps everything else', async () => {
+		const database = await createDatabase();
+		const migrations = await readD1MigrationFiles();
+		const at = migrations.findIndex(({ name }) => name.includes('_without_reason'));
+		await applyD1Migrations(database, migrations.slice(0, at));
+		const values = ['favourite', 'like', 'dislike', 'disallowed'];
+		const logged = (preference: string, reason: object) =>
+			JSON.stringify({ schemaVersion: 1, payload: { aggregate: { preference, ...reason } } });
+		const log = (id: string, kind: string, payload: string) =>
+			database
+				.prepare(
+					`INSERT INTO sync_changes (mutation_id, actor_user_id, origin_device_id, audience_kind,
+					  audience_id, entity_kind, entity_id, conflict_group, operation, resulting_revision,
+					  occurred_at, received_at, payload)
+					 VALUES (?1, 'alice', 'phone', 'user', 'alice', ?2, ?1, 'row', 'upsert', 1, ?3, ?3, ?4)`
+				)
+				.bind(id, kind, '2026-01-02T00:00:00.000Z', payload);
+		await database.batch([
+			database.prepare("INSERT INTO users (workos_user_id) VALUES ('alice')"),
+			...values.map((value) =>
+				database
+					.prepare(
+						`INSERT INTO user_food_preferences (id, workos_user_id, food_id, preference, reason)
+						 VALUES (?1, 'alice', ?1, ?1, 'Allergy')`
+					)
+					.bind(value)
+			),
+			log('preference', 'userFoodPreference', logged('disallowed', { reason: 'Allergy' })),
+			log('other', 'somethingElse', logged('like', { reason: 'Its own' }))
+		]);
+		const rows = async () =>
+			(await database.prepare('SELECT * FROM user_food_preferences ORDER BY id').all()).results;
+		const before = await rows();
+
+		await applyD1Migrations(database, migrations.slice(at));
+
+		expect(before.map(({ preference }) => preference)).toEqual(values.toSorted());
+		await expect(rows()).resolves.toEqual(before.map((row) => ({ ...row, reason: undefined })));
+		await expect(
+			database.prepare('SELECT payload FROM sync_changes ORDER BY seq').all()
+		).resolves.toMatchObject({
+			results: [
+				{ payload: logged('disallowed', {}) },
+				{ payload: logged('like', { reason: 'Its own' }) }
+			]
 		});
 	});
 
