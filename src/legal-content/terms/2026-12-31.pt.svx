@@ -1,0 +1,104 @@
+<script module lang="ts">
+	export const meta = {
+		title: 'Termos de utilização',
+		description: 'O que aceitas ao usar o Maal, como se renovam as subscrições e quando podes receber um reembolso.',
+		effectiveDate: '2026-12-31',
+		summary: 'Quando pagas, como cancelar a subscrição ou exercer o direito de livre resolução e o que fazer se o Maal não funcionar.'
+	};
+</script>
+
+## O que inclui a subscrição
+
+Podes planear refeições gratuitamente no teu dispositivo. Com uma subscrição do Maal podes sincronizar dispositivos, partilhar com a tua casa e ligar agentes.
+
+Cada subscrição abrange uma casa. Quem gere a casa pode iniciá-la. Só quem paga pode alterar ou cancelar a subscrição ou exercer o direito de livre resolução.
+
+Para começar, precisas de um navegador que permita JavaScript, cookies e armazenamento. Inicia sessão uma vez com ligação à internet para poderes planear sem ligação. Para sincronizar, partilhar e usar agentes precisas de internet. O agente tem de ser compatível com MCP, a norma que o Maal usa para se ligar.
+
+## Período experimental gratuito
+
+Podes experimentar uma subscrição gratuitamente durante 30 dias, uma vez por pessoa e uma vez por casa. Não precisas de cartão. Se começares o período experimental ao criar uma casa, aplica-se o preço mensal.
+
+Sem um método de pagamento, a subscrição termina no fim do período experimental e não pagas nada. Se adicionares um, a Stripe cobra o preço escolhido no fim desse período, a menos que canceles antes.
+
+## Renovar, mudar e cancelar
+
+Escolhes se pagas por semana, mês ou ano. Vês o preço antes de pagar. A Stripe mostra os métodos de pagamento disponíveis ao finalizar a compra. As funções da subscrição ficam disponíveis quando começa o período experimental ou quando a Stripe confirma a subscrição.
+
+As subscrições pagas renovam-se automaticamente até as cancelares. A Stripe cobra no início de cada período de faturação.
+
+Mudar de preço durante o período experimental não o prolonga. Depois do período experimental, a mudança entra em vigor no fim do período que já pagaste.
+
+Podes cancelar a qualquer momento na página Subscrição. Assim, a subscrição não se renova no fim do período experimental ou do período pago. Se o último pagamento falhou, a subscrição termina quando cancelas.
+
+Se eliminares uma casa, a subscrição termina de imediato. Se ainda tiveres direito de livre resolução, consideramos que o exerceste ao eliminar a casa e devolvemos-te o dinheiro.
+
+Depois da primeira renovação de uma subscrição anual, podes pôr-lhe fim a qualquer momento com um mês de antecedência. Escreve para [support@maal.is](mailto:support@maal.is) e devolvemos-te o valor do resto do ano.
+
+Não reembolsamos o tempo por usar, salvo se exerceres o direito de livre resolução ou a lei o exigir.
+
+## O teu direito de livre resolução
+
+Podes exercer o direito de livre resolução, também chamado direito de retratação, sem indicar o motivo. Por lei, tens 14 dias a contar do dia seguinte ao da celebração do contrato. Se o último dia calhar num fim de semana ou feriado, tens até ao fim do dia útil seguinte.
+
+Podes exercer este direito antes do primeiro pagamento, mesmo durante o período experimental. Damos-te ainda 20 dias a contar do primeiro pagamento. Se mudares de preço, o primeiro pagamento ao novo preço dá início a mais 20 dias. A renovação não inicia um novo prazo.
+
+Escolhe «Retratar-se do contrato» na página Subscrição e confirma. Podes guardar a confirmação. Também podes comunicar-nos claramente a tua decisão por e-mail ou por carta para os contactos abaixo. Basta enviares a comunicação antes de terminar o prazo.
+
+A subscrição termina de imediato. Reembolsamos o pagamento que iniciou os 20 dias e todos os seguintes. Se dois períodos se sobrepuserem, conta o que começou primeiro. Recebes o dinheiro sem demora, no prazo de 14 dias após a tua comunicação, pelo mesmo método de pagamento e sem custos.
+
+## Modelo de formulário de retractação
+
+Podes usar este formulário, mas não é obrigatório.
+
+(só deve preencher e devolver o presente formulário se quiser retractar-se do contrato)
+
+- Para mia.cx (Maal), Carel Beukerhof 22I, 6866 DJ Heelsum, Países Baixos, [support@maal.is](mailto:support@maal.is):
+- Pela presente comunico/comunicamos (\*) que me retracto/nos retractamos (\*) do meu/nosso (\*) contrato de compra e venda relativo ao seguinte bem/para a prestação do seguinte serviço (\*)
+- Solicitado em (\*) /recebido em (\*)
+- Nome do(s) consumidor(es)
+- Endereço do(s) consumidor(es)
+- Assinatura do(s) consumidor(es) (só no caso de o presente formulário ser notificado em papel)
+- Data
+
+(\*) Riscar o que não interessa.
+
+## Depois de dois reembolsos
+
+Se tu ou a tua casa receberem dois reembolsos pelo exercício do direito de livre resolução, tens de escrever para [support@maal.is](mailto:support@maal.is) antes de iniciares outra subscrição ou período experimental. Os reembolsos por eliminação de uma casa contam. Os de pagamentos em duplicado não contam. Mesmo assim, podes exercer o direito de livre resolução dentro do prazo se o contrato estiver em vigor.
+
+## A tua conta e a tua casa
+
+Ao usares o Maal, aceitas cumprir a lei e proteger os teus dados de acesso. Acede apenas às casas e aos dados que tens autorização para usar.
+
+Quem gere a casa é responsável pelos membros que convida, pela forma como se partilham os links de convite e pelas definições da casa. Se entrares por convite, os outros membros podem ver e gerir o que adicionas conforme as suas permissões.
+
+## O que adicionas
+
+És responsável pelas tuas receitas, notas, planos de refeições, links de convite, chaves MCP para agentes e tudo o que adicionas. Carrega apenas conteúdos que tenhas o direito de usar ou partilhar.
+
+## Se o Maal não funcionar
+
+A garantia legal de conformidade aplica-se durante toda a subscrição. O Maal tem de funcionar como prometido e como podes razoavelmente esperar. Temos de te informar das atualizações necessárias e de as disponibilizar, incluindo as de segurança.
+
+Escreve para [support@maal.is](mailto:support@maal.is) em caso de problemas ou reclamações. Podes pedir a reposição da conformidade sem custos, num prazo razoável e sem grandes inconvenientes para ti.
+
+Se não resolvermos o problema num prazo razoável, podes obter uma redução do preço. Podes também resolver o contrato por escrito, salvo se o problema for menor. Se for grave, podes escolher qualquer uma das duas opções de imediato. Reembolsamos-te no prazo de 14 dias, incluindo o que pagaste pelo tempo que falta.
+
+## Alterações e interrupções
+
+Procuramos manter o Maal fiável, mas não podemos prometer que esteja sempre disponível. O Maal não consegue importar receitas de todos os sites.
+
+Podemos alterar, suspender ou deixar de oferecer uma função para proteger contas, cumprir a lei ou acompanhar alterações nos navegadores. Explicamos a alteração e não cobramos mais por ela.
+
+Se uma alteração piorar de forma percetível a tua utilização do Maal, avisamos-te por e-mail com bastante antecedência do que muda e quando. Podes então resolver o contrato por escrito e sem custos no prazo de 30 dias após o e-mail ou a alteração, conforme o que ocorrer mais tarde. No prazo de 14 dias, devolvemos-te o valor do tempo restante. Isto não se aplica se puderes manter a versão anterior sem custos adicionais e esta continuar a funcionar como acordado.
+
+## Quem somos e como nos contactar
+
+Maal é um nome comercial da mia.cx, uma empresa em nome individual (eenmanszaak) nos Países Baixos. Quando pagas uma subscrição, é à mia.cx que a compras.
+
+- **Morada:** Carel Beukerhof 22I, 6866 DJ Heelsum, Países Baixos
+- **Número da Câmara de Comércio (KvK):** 83419233
+- **Número de IVA:** NL003816158B23
+- **E-mail:** [support@maal.is](mailto:support@maal.is), também para dúvidas sobre estes termos
+- **Telefone:** [+31 6 4036 2794](tel:+31640362794)

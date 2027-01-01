@@ -1,0 +1,35 @@
+<script module lang="ts">
+	export const meta = {
+		title: 'Informativa sui cookie',
+		description: 'Come Maal, WorkOS e Stripe usano i cookie e cosa succede se li blocchi.',
+		effectiveDate: '2026-12-31',
+		summary: 'Perché usiamo i cookie e come gestirli nel browser.'
+	};
+</script>
+
+## Cookie sul dispositivo
+
+- I cookie di accesso verificano che sia tu ad aver avviato l’accesso e ti riportano al profilo giusto. Durano fino a 10 minuti.
+- I cookie di sessione e di identità tengono separati i profili e mantengono attivo l’accesso. Ciascuno dura fino a 365 giorni da quando lo impostiamo o rinnoviamo.
+- Quando colleghi un agente, i cookie associano la richiesta all’account che dà il permesso. Durano fino a 10 minuti.
+
+Sulle proprie pagine [WorkOS](https://workos.com/legal/privacy) può usare cookie per l’accesso e [Stripe](https://stripe.com/legal/cookies-policy) per completare l’acquisto, gestire la fatturazione e prevenire frodi. Alcuni durano fino a quando chiudi il browser. Altri restano finché non scadono o li elimini.
+
+## Cos’altro salva il browser
+
+- La lingua rimane sul dispositivo finché non la cambi o cancelli i dati del sito.
+- Per l’uso offline, il planner salva profili, casa selezionata, impostazioni, ricette, pasti e immagini in un database del browser. Restano lì quando esci. Rimuovendo un profilo cancelli le sue ricette private e le sue preferenze. I pasti condivisi e i dati salvati dei membri possono restare finché non cancelli i dati del sito.
+- Il browser conserva una copia dell’app finché un aggiornamento non la sostituisce. Può tenere foto di altri siti finché non serve spazio o rimuovi un profilo.
+- Se non si apre, Maal conta quante volte la pagina viene ricaricata finché non si apre o chiudi la scheda. Un’impostazione separata mostra la schermata «Recupero dei dati» finché non riprovi o elimini i dati.
+
+Cancellando i dati del sito di Maal elimini queste copie, comprese le modifiche che non hai ancora sincronizzato.
+
+## Analisi e marketing
+
+Non usiamo cookie di analisi o di marketing.
+
+## Bloccare i cookie
+
+Puoi gestire i cookie nelle impostazioni del browser. Bloccare i cookie necessari può impedirti di accedere, collegare un agente o pagare un abbonamento. Senza archiviazione nel browser il planner non si apre.
+
+Per domande sui cookie o sulla privacy scrivi a [support@maal.is](mailto:support@maal.is).

@@ -162,7 +162,8 @@
 			<a href="mailto:support@maal.is">support@maal.is</a>
 			<a href="https://github.com/mia-cx/maal">GitHub</a>
 		</div>
-		<nav aria-label={m.landing_legal()}>
+		<!-- Policies follow the reader's saved language, which can differ from this homepage. -->
+		<nav aria-label={m.landing_legal()} data-sveltekit-reload>
 			<a href={resolve('legal/privacy')}>{m.landing_privacy()}</a>
 			<a href={resolve('legal/terms')}>{m.landing_terms()}</a>
 			<a href={resolve('legal/cookies')}>{m.landing_cookies()}</a>

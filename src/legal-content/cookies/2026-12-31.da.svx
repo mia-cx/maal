@@ -1,0 +1,35 @@
+<script module lang="ts">
+	export const meta = {
+		title: 'Cookiepolitik',
+		description: 'Hvordan Maal, WorkOS og Stripe bruger cookies, og hvad der sker, hvis du blokerer dem.',
+		effectiveDate: '2026-12-31',
+		summary: 'Hvorfor vi bruger cookies, og hvordan du styrer dem i din browser.'
+	};
+</script>
+
+## Cookies på din enhed
+
+- Login-cookies tjekker, at det var dig, der startede login, og fører dig tilbage til den rigtige profil. De gælder i op til 10 minutter.
+- Sessions- og identitetscookies holder profiler adskilt og lader dig forblive logget ind. Hver cookie gælder i op til 365 dage fra det tidspunkt, hvor vi sætter eller fornyer den.
+- Når du tilslutter en agent, knytter cookies dens anmodning til den konto, der giver tilladelse. De gælder i op til 10 minutter.
+
+På egne sider kan [WorkOS](https://workos.com/legal/privacy) bruge cookies til login og [Stripe](https://stripe.com/legal/cookies-policy) til betaling, fakturering og forebyggelse af svindel. Nogle cookies forsvinder, når du lukker browseren. Andre bliver, til de udløber, eller du sletter dem.
+
+## Hvad browseren ellers gemmer
+
+- Dit sprog bliver på enheden, indtil du ændrer det eller rydder webstedsdata.
+- Madplanen gemmer profiler, den valgte husstand, indstillinger, opskrifter, måltider og billeder i en database i browseren til brug offline. De bliver der, når du logger ud. Fjerner du en profil, slettes dens private opskrifter og præferencer. Delte måltider og gemte medlemsoplysninger kan blive, til du rydder webstedsdata.
+- Browseren gemmer en kopi af appen, indtil en opdatering erstatter den. Den kan gemme billeder fra andre sider, indtil den mangler plads, eller du fjerner en profil.
+- Hvis Maal ikke kan åbne, tæller appen genindlæsninger, til den åbner, eller du lukker fanen. En særskilt indstilling viser siden Dataredning, indtil du prøver igen eller sletter data.
+
+Rydder du Maals webstedsdata, fjerner du disse kopier, også ændringer, du ikke har synkroniseret.
+
+## Analyse og markedsføring
+
+Vi bruger ikke cookies til analyse eller markedsføring.
+
+## Blokering af cookies
+
+Du kan styre cookies i browserens indstillinger. Blokerer du nødvendige cookies, kan det forhindre dig i at logge ind, tilslutte en agent eller betale for et abonnement. Uden lagring i browseren kan madplanen ikke åbne.
+
+Skriv til [support@maal.is](mailto:support@maal.is), hvis du har spørgsmål om cookies eller privatliv.

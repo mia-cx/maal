@@ -40,12 +40,8 @@ export const languagesInHeader = (header: string | null): string[] =>
 		.toSorted((left, right) => right.weight - left.weight)
 		.map(({ tag }) => tag);
 
-/**
- * Whether a page shows the person's own language. The homepage has an address per language instead,
- * and the legal pages exist in English only.
- */
-export const followsPerson = (pathname: string): boolean =>
-	pathname !== '/' && !/^\/legal(?:\/|$)/.test(pathname);
+/** Only the homepage has a separate address for each language. */
+export const followsPerson = (pathname: string): boolean => pathname !== '/';
 
 /**
  * Where a translated address leads: `/nl/plan` is the planner in Dutch. Only the homepage has real

@@ -1,0 +1,104 @@
+<script module lang="ts">
+	export const meta = {
+		title: 'Brugsvilkår',
+		description: 'Hvad du accepterer, når du bruger Maal, hvordan abonnementet fornys, og hvornår du kan få pengene tilbage.',
+		effectiveDate: '2026-12-31',
+		summary: 'Hvornår du betaler, hvordan du opsiger abonnementet eller fortryder aftalen, og hvad du kan gøre, hvis Maal ikke virker.'
+	};
+</script>
+
+## Hvad abonnementet dækker
+
+Du kan planlægge måltider gratis på din enhed. Med et Maal-abonnement kan du synkronisere mellem enheder, dele med din husstand og tilslutte agenter.
+
+Hvert abonnement dækker én husstand. En ansvarlig for husstanden kan oprette det. Kun den, der betaler, kan ændre eller opsige abonnementet eller fortryde aftalen.
+
+For at komme i gang skal du bruge en browser, der tillader JavaScript, cookies og lagring. Log ind én gang online for at planlægge offline. Synkronisering, deling og agenter kræver internet. Din agent skal understøtte MCP, som er den standard, Maal bruger til at oprette forbindelse.
+
+## Gratis prøveperiode
+
+Du kan prøve et abonnement gratis i 30 dage, én gang pr. person og én gang pr. husstand. Du behøver ikke et betalingskort. Starter du prøveperioden, når du opretter en husstand, gælder månedsprisen.
+
+Uden en betalingsmetode stopper abonnementet, når prøveperioden slutter, og du betaler ikke noget. Tilføjer du en, trækker Stripe den valgte pris ved prøveperiodens udløb, medmindre du opsiger abonnementet inden da.
+
+## Fornyelse, skift og opsigelse
+
+Du vælger, om du vil betale pr. uge, måned eller år. Du ser prisen, før du betaler. Stripe viser de mulige betalingsmetoder ved betaling. Du får adgang til abonnementets funktioner, når prøveperioden starter, eller Stripe bekræfter abonnementet.
+
+Betalte abonnementer fornys automatisk, indtil du opsiger dem. Stripe trækker beløbet ved begyndelsen af hver betalingsperiode.
+
+Et prisskift under prøveperioden forlænger den ikke. Efter prøveperioden træder et skift i kraft, når den periode, du har betalt for, slutter.
+
+Du kan altid opsige abonnementet på siden Abonnement. Så fornys det ikke, når prøveperioden eller den betalte periode slutter. Mislykkedes din seneste betaling, stopper abonnementet, når du opsiger det.
+
+Sletter du en husstand, stopper abonnementet straks. Kan du stadig fortryde aftalen, regner vi sletningen som brug af fortrydelsesretten og betaler pengene tilbage.
+
+Når et årsabonnement er blevet fornyet, kan du altid afslutte det med en måneds varsel. Skriv til [support@maal.is](mailto:support@maal.is), så betaler vi dig tilbage for resten af året.
+
+Vi giver ikke penge tilbage for ubrugt tid, medmindre du fortryder aftalen, eller loven kræver tilbagebetaling.
+
+## Din fortrydelsesret
+
+Du kan fortryde aftalen uden at give en grund. Efter loven har du 14 dage fra dagen efter, at du indgik aftalen. Falder den sidste dag i en weekend eller på en helligdag, har du til udgangen af næste arbejdsdag.
+
+Du kan fortryde før første betaling, også i prøveperioden. Vi giver dig desuden 20 dage fra første betaling. Efter et prisskift får du igen 20 dage fra første betaling til den nye pris. En fornyelse giver ingen ny frist.
+
+Vælg ”Fortryd aftale” på siden Abonnement, og bekræft. Du kan gemme bekræftelsen. Du kan også give os klar besked via e-mail eller brev til adresserne nedenfor. Det er nok, at du sender beskeden, før fristen udløber.
+
+Dit abonnement stopper straks. Vi tilbagebetaler den betaling, der startede de 20 dage, og alle senere betalinger. Overlapper to frister, gælder den tidligste. Du får pengene tilbage uden forsinkelse, senest 14 dage efter din besked, med samme betalingsmetode og uden gebyr.
+
+## Standardfortrydelsesformular
+
+Du kan bruge formularen, men det er frivilligt.
+
+(denne formular udfyldes og returneres kun, hvis fortrydelsesretten gøres gældende)
+
+- Til mia.cx (Maal), Carel Beukerhof 22I, 6866 DJ Heelsum, Nederlandene, [support@maal.is](mailto:support@maal.is):
+- Jeg/vi (\*) meddeler herved, at jeg/vi (\*) ønsker at gøre fortrydelsesretten gældende i forbindelse med min/vores (\*) købsaftale om følgende varer (\*) /levering af følgende tjenesteydelser (\*)
+- Bestilt den (\*) /modtaget den (\*)
+- Forbrugerens navn (Forbrugernes navne)
+- Forbrugerens adresse (Forbrugernes adresse)
+- Forbrugerens underskrift (Forbrugernes underskrifter) (kun hvis formularens indhold meddeles på papir)
+- Dato
+
+(\*) Det ikke-relevante udstreges.
+
+## Efter to tilbagebetalinger
+
+Har du eller din husstand fået penge tilbage to gange ved brug af fortrydelsesretten, skal du skrive til [support@maal.is](mailto:support@maal.is), før du starter et nyt abonnement eller en ny prøveperiode. Tilbagebetalinger ved sletning af en husstand tæller med. Tilbagebetalinger for dobbeltbetalinger tæller ikke. Du kan stadig fortryde en eksisterende aftale inden fristen.
+
+## Din konto og husstand
+
+Når du bruger Maal, accepterer du at følge loven og passe på dine loginoplysninger. Du må kun åbne husstande og data, du har tilladelse til at bruge.
+
+De ansvarlige for husstanden har ansvaret for de medlemmer, de inviterer, for hvordan invitationslinks deles, og for husstandens indstillinger. Bliver du medlem via en invitation, kan andre medlemmer se og administrere det, du tilføjer, alt efter deres rettigheder.
+
+## Det du tilføjer
+
+Du har ansvaret for dine opskrifter, noter, madplaner, invitationslinks, MCP-nøgler til agenter og alt andet, du tilføjer. Upload kun indhold, du har ret til at bruge eller dele.
+
+## Hvis Maal ikke virker
+
+Den lovbestemte reklamationsret gælder i hele abonnementsperioden. Maal skal virke som lovet og som du med rimelighed kan forvente. Vi skal oplyse dig om nødvendige opdateringer og stille dem til rådighed, også sikkerhedsopdateringer.
+
+Skriv til [support@maal.is](mailto:support@maal.is) med problemer eller klager. Du kan kræve, at vi afhjælper problemet gratis inden for rimelig tid og uden væsentlig ulempe for dig.
+
+Kan vi ikke løse problemet inden for rimelig tid, kan du få et afslag i prisen. Du kan også hæve aftalen skriftligt, medmindre manglen er uvæsentlig. Ved en alvorlig mangel kan du straks vælge mellem de to muligheder. Vi betaler dig tilbage inden for 14 dage, også for den tid, der er tilbage.
+
+## Ændringer og afbrydelser
+
+Vi arbejder for, at Maal virker stabilt, men kan ikke love, at du altid har adgang. Maal kan ikke importere opskrifter fra alle hjemmesider.
+
+Vi kan ændre en funktion, sætte den på pause eller fjerne den for at beskytte konti, overholde loven eller tilpasse os ændringer i browsere. Vi forklarer ændringen og opkræver ikke ekstra for den.
+
+Hvis en ændring gør Maal mærkbart dårligere for dig, sender vi dig i god tid en e-mail om, hvad der ændrer sig og hvornår. Du kan så hæve aftalen skriftligt og gratis inden for 30 dage fra e-mailen eller ændringen, alt efter hvad der sker sidst. Inden for 14 dage betaler vi dig tilbage for den resterende tid. Det gælder ikke, hvis du uden ekstra betaling kan beholde den gamle version, og den stadig virker som aftalt.
+
+## Hvem vi er, og hvordan du kontakter os
+
+Maal er et handelsnavn for mia.cx, en enkeltmandsvirksomhed (eenmanszaak) i Nederlandene. Når du betaler for et abonnement, køber du det af mia.cx.
+
+- **Adresse:** Carel Beukerhof 22I, 6866 DJ Heelsum, Nederlandene
+- **Nummer i det nederlandske handelskammer (KvK):** 83419233
+- **Momsnummer:** NL003816158B23
+- **E-mail:** [support@maal.is](mailto:support@maal.is), også ved spørgsmål om disse vilkår
+- **Telefon:** [+31 6 4036 2794](tel:+31640362794)

@@ -1,0 +1,104 @@
+<script module lang="ts">
+	export const meta = {
+		title: 'Conditions d’utilisation',
+		description: 'Ce que vous acceptez en utilisant Maal, comment votre abonnement se renouvelle et quand vous pouvez obtenir un remboursement.',
+		effectiveDate: '2026-12-31',
+		summary: 'Quand payer, comment résilier votre abonnement ou vous rétracter et que faire si Maal ne fonctionne pas.'
+	};
+</script>
+
+## Ce que comprend l’abonnement
+
+Vous pouvez planifier vos repas gratuitement sur votre appareil. Un abonnement à Maal permet de synchroniser vos appareils, de partager avec votre foyer et de connecter des agents.
+
+Chaque abonnement couvre un seul foyer. Une personne qui gère le foyer peut le souscrire. Seule la personne qui paie peut modifier ou résilier l’abonnement ou se rétracter.
+
+Pour commencer, votre navigateur doit autoriser JavaScript, les cookies et le stockage. Connectez-vous une fois en ligne pour planifier hors connexion. La synchronisation, le partage et les agents nécessitent une connexion internet. Votre agent doit prendre en charge MCP, la norme de connexion de Maal.
+
+## Essai gratuit
+
+Vous pouvez essayer l’abonnement gratuitement pendant 30 jours, une seule fois par personne et une seule fois par foyer. Vous n’avez pas besoin de carte bancaire. Si vous commencez l’essai en créant un foyer, le tarif mensuel s’applique.
+
+Sans moyen de paiement, l’abonnement prend fin avec l’essai et vous ne payez rien. Si vous en ajoutez un, Stripe prélève le montant choisi à la fin de l’essai, sauf résiliation préalable.
+
+## Renouvellement, changement et résiliation
+
+Vous choisissez de payer à la semaine, au mois ou à l’année. Vous voyez le prix avant de payer. Stripe affiche les moyens de paiement disponibles au moment de régler. Les fonctions de l’abonnement sont disponibles dès le début de l’essai ou dès que Stripe confirme l’abonnement.
+
+Les abonnements payants se renouvellent automatiquement jusqu’à leur résiliation. Stripe prélève le montant au début de chaque période de facturation.
+
+Changer de tarif pendant l’essai ne le prolonge pas. Après l’essai, le changement prend effet à la fin de la période déjà payée.
+
+Vous pouvez résilier à tout moment sur la page Abonnement. Le renouvellement s’arrête alors à la fin de l’essai ou de la période payée. Si votre dernier paiement a échoué, l’abonnement prend fin dès la résiliation.
+
+Supprimer un foyer met immédiatement fin à son abonnement. Si vous pouvez encore vous rétracter, nous considérons la suppression comme une rétractation et vous remboursons.
+
+Après le premier renouvellement d’un abonnement annuel, vous pouvez y mettre fin à tout moment avec un mois de préavis. Écrivez à [support@maal.is](mailto:support@maal.is) et nous vous rembourserons le reste de l’année.
+
+Nous ne remboursons pas le temps inutilisé, sauf en cas de rétractation ou d’obligation légale.
+
+## Votre droit de rétractation
+
+Vous pouvez vous rétracter sans donner de motif. La loi vous accorde 14 jours à compter du lendemain de la conclusion du contrat. Si le dernier jour tombe un week-end ou un jour férié, vous avez jusqu’à la fin du jour ouvrable suivant.
+
+Vous pouvez vous rétracter avant votre premier paiement, y compris pendant l’essai. Nous vous accordons aussi 20 jours à compter du premier paiement. Après un changement de tarif, le premier paiement au nouveau tarif ouvre un nouveau délai de 20 jours. Un renouvellement n’ouvre pas de nouveau délai.
+
+Sur la page Abonnement, choisissez « Renoncer au contrat » et confirmez. Vous pouvez enregistrer la confirmation. Vous pouvez aussi nous le dire clairement par e-mail ou par courrier aux coordonnées ci-dessous. Il suffit d’envoyer votre notification avant la fin du délai.
+
+Votre abonnement prend fin immédiatement. Nous remboursons le paiement qui a ouvert le délai de 20 jours et tous les suivants. Si deux délais se chevauchent, celui qui a commencé en premier s’applique. Vous récupérez votre argent sans délai, dans les 14 jours suivant votre notification, par le même moyen de paiement et sans frais.
+
+## Modèle de formulaire de rétractation
+
+Vous pouvez utiliser ce formulaire, mais ce n’est pas obligatoire.
+
+(Veuillez compléter et renvoyer le présent formulaire uniquement si vous souhaitez vous rétracter du contrat)
+
+- À l’attention de mia.cx (Maal), Carel Beukerhof 22I, 6866 DJ Heelsum, Pays-Bas, [support@maal.is](mailto:support@maal.is):
+- Je/Nous (\*) vous notifie/notifions (\*) par la présente ma/notre (\*) rétractation du contrat portant sur la vente du bien (\*) /pour la prestation de service (\*) ci-dessous
+- Commandé le (\*) /reçu le (\*)
+- Nom du (des) consommateur(s)
+- Adresse du (des) consommateur(s)
+- Signature du (des) consommateur(s) (uniquement en cas de notification du présent formulaire sur papier)
+- Date
+
+(\*) Biffez la mention inutile.
+
+## Après deux remboursements
+
+Si vous ou votre foyer avez obtenu deux remboursements pour rétractation, vous devez écrire à [support@maal.is](mailto:support@maal.is) avant de commencer un autre abonnement ou essai. Les remboursements liés à la suppression d’un foyer comptent. Ceux liés à un double paiement ne comptent pas. Vous pouvez toujours vous rétracter dans les délais pour un abonnement en cours.
+
+## Votre compte et votre foyer
+
+En utilisant Maal, vous vous engagez à respecter la loi et à protéger vos identifiants. Accédez uniquement aux foyers et aux données que vous avez le droit d’utiliser.
+
+Les personnes qui gèrent le foyer sont responsables des membres qu’elles invitent, du partage des liens d’invitation et des réglages du foyer. Si vous rejoignez un foyer sur invitation, les autres membres peuvent voir et gérer vos ajouts selon leurs autorisations.
+
+## Ce que vous ajoutez
+
+Vous êtes responsable de vos recettes, notes, plannings, liens d’invitation, clés MCP pour les agents et de tout autre ajout. N’envoyez que des contenus que vous avez le droit d’utiliser ou de partager.
+
+## Si Maal ne fonctionne pas
+
+La garantie légale de conformité s’applique pendant tout votre abonnement. Maal doit fonctionner comme promis et comme vous pouvez raisonnablement vous y attendre. Nous devons vous informer des mises à jour nécessaires et vous les fournir, y compris les mises à jour de sécurité.
+
+Écrivez à [support@maal.is](mailto:support@maal.is) pour signaler un problème ou faire une réclamation. Vous pouvez demander une mise en conformité gratuite dans un délai raisonnable et sans inconvénient majeur.
+
+Si nous n’y parvenons pas dans un délai raisonnable, vous pouvez obtenir une réduction du prix. Vous pouvez aussi résoudre le contrat par écrit, sauf si le défaut est mineur. En cas de défaut grave, vous pouvez choisir immédiatement l’une ou l’autre solution. Nous vous remboursons sous 14 jours, y compris la somme payée pour la période restante.
+
+## Changements et interruptions
+
+Nous veillons à la fiabilité de Maal, mais ne pouvons pas garantir sa disponibilité permanente. Maal ne peut pas importer des recettes depuis tous les sites.
+
+Nous pouvons modifier, suspendre ou retirer une fonction pour protéger les comptes, respecter la loi ou nous adapter aux évolutions des navigateurs. Nous vous expliquons le changement sans vous facturer de supplément.
+
+Si un changement dégrade sensiblement votre utilisation de Maal, nous vous prévenons bien à l’avance par e-mail de sa nature et de sa date. Vous pouvez alors mettre fin au contrat par écrit, sans frais, dans les 30 jours suivant l’e-mail ou le changement, selon la date la plus tardive. Sous 14 jours, nous vous remboursons la période restante. Cela ne s’applique pas si vous pouvez conserver l’ancienne version sans frais supplémentaires et qu’elle fonctionne toujours comme convenu.
+
+## Qui nous sommes et comment nous joindre
+
+Maal est un nom commercial de mia.cx, une entreprise individuelle (eenmanszaak) aux Pays-Bas. Quand vous payez un abonnement, vous l’achetez à mia.cx.
+
+- **Adresse :** Carel Beukerhof 22I, 6866 DJ Heelsum, Pays-Bas
+- **Numéro à la Chambre de commerce (KvK) :** 83419233
+- **Numéro de TVA :** NL003816158B23
+- **E-mail :** [support@maal.is](mailto:support@maal.is), y compris pour vos questions sur ces conditions
+- **Téléphone :** [+31 6 4036 2794](tel:+31640362794)

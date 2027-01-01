@@ -1,0 +1,35 @@
+<script module lang="ts">
+	export const meta = {
+		title: 'Cookiepolicy',
+		description: 'Hur Maal, WorkOS och Stripe använder kakor och vad som händer om du blockerar dem.',
+		effectiveDate: '2026-12-31',
+		summary: 'Varför vi använder kakor och hur du hanterar dem i webbläsaren.'
+	};
+</script>
+
+## Kakor på din enhet
+
+- Inloggningskakor kontrollerar att det var du som startade inloggningen och tar dig tillbaka till rätt profil. De gäller i upp till 10 minuter.
+- Sessions- och identitetskakor håller isär profiler och låter dig förbli inloggad. Varje kaka gäller i upp till 365 dagar från det att vi sparar eller förnyar den.
+- När du ansluter en agent kopplar kakor ihop agentens begäran med kontot som ger tillstånd. De gäller i upp till 10 minuter.
+
+På sina egna sidor kan [WorkOS](https://workos.com/legal/privacy) använda kakor för inloggning och [Stripe](https://stripe.com/legal/cookies-policy) för köp, fakturering och för att förebygga bedrägerier. Vissa finns kvar tills du stänger webbläsaren. Andra finns kvar tills de löper ut eller du tar bort dem.
+
+## Vad webbläsaren mer sparar
+
+- Ditt språk finns kvar på enheten tills du ändrar det eller rensar webbplatsdata.
+- Planeraren sparar profiler, valt hushåll, inställningar, recept, måltider och bilder i en databas i webbläsaren för användning offline. De finns kvar när du loggar ut. Tar du bort en profil försvinner profilens privata recept och preferenser. Delade måltider och sparade medlemsuppgifter kan finnas kvar tills du rensar webbplatsdata.
+- Webbläsaren sparar en kopia av appen tills en uppdatering ersätter den. Bilder från andra webbplatser kan finnas kvar tills webbläsaren behöver utrymme eller du tar bort en profil.
+- Om Maal inte går att öppna räknar appen omladdningar tills den öppnas eller du stänger fliken. En separat inställning visar sidan Dataräddning tills du försöker igen eller rensar data.
+
+När du rensar Maals webbplatsdata försvinner kopiorna, även ändringar som du inte har synkat.
+
+## Analys och marknadsföring
+
+Vi använder inga kakor för analys eller marknadsföring.
+
+## Blockera kakor
+
+Du kan hantera kakor i webbläsarens inställningar. Blockerar du nödvändiga kakor kan det hindra dig från att logga in, ansluta en agent eller betala för ett abonnemang. Utan lagring i webbläsaren går det inte att öppna planeraren.
+
+Mejla [support@maal.is](mailto:support@maal.is) om du har frågor om kakor eller integritet.

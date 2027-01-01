@@ -1,0 +1,104 @@
+<script module lang="ts">
+	export const meta = {
+		title: 'Användarvillkor',
+		description: 'Vad du går med på när du använder Maal, hur abonnemang förnyas och när du kan få pengarna tillbaka.',
+		effectiveDate: '2026-12-31',
+		summary: 'När du betalar, hur du säger upp abonnemanget eller ångrar avtalet och vad du kan göra om Maal inte fungerar.'
+	};
+</script>
+
+## Vad som ingår i abonnemanget
+
+Du kan planera måltider gratis på din enhet. Med ett Maal-abonnemang kan du synka mellan enheter, dela med hushållet och ansluta agenter.
+
+Varje abonnemang gäller ett hushåll. En ansvarig för hushållet kan teckna det. Bara den som betalar kan ändra eller säga upp abonnemanget eller ångra avtalet.
+
+För att komma igång behöver du en webbläsare som tillåter JavaScript, kakor och lagring. Logga in en gång med internetanslutning för att kunna planera offline. För att synka, dela och använda agenter behöver du internet. Din agent måste ha stöd för MCP, den standard Maal använder för anslutningen.
+
+## Gratis provperiod
+
+Du kan prova ett abonnemang gratis i 30 dagar, en gång per person och en gång per hushåll. Du behöver inget kort. Startar du provperioden när du skapar ett hushåll gäller månadspriset.
+
+Utan betalsätt slutar abonnemanget när provperioden är slut och du betalar ingenting. Lägger du till ett betalsätt drar Stripe det valda beloppet när provperioden är slut, om du inte säger upp abonnemanget innan dess.
+
+## Förnya, byta och säga upp
+
+Du väljer om du vill betala per vecka, månad eller år. Du ser priset innan du betalar. Stripe visar vilka betalsätt som finns i kassan. Du får tillgång till funktionerna när provperioden börjar eller Stripe bekräftar abonnemanget.
+
+Betalda abonnemang förnyas automatiskt tills du säger upp dem. Stripe drar beloppet i början av varje betalningsperiod.
+
+Ett prisbyte under provperioden förlänger den inte. Efter provperioden börjar ett byte gälla när perioden du betalat för tar slut.
+
+Du kan när som helst säga upp abonnemanget på sidan Abonnemang. Då förnyas det inte efter provperioden eller den betalda perioden. Om din senaste betalning misslyckades slutar abonnemanget när du säger upp det.
+
+Tar du bort ett hushåll avslutas abonnemanget direkt. Om du fortfarande har ångerrätt räknar vi borttagningen som att du ångrar avtalet, och du får pengarna tillbaka.
+
+När ett årsabonnemang har förnyats kan du när som helst avsluta det med en månads uppsägningstid. Mejla [support@maal.is](mailto:support@maal.is) så betalar vi tillbaka för resten av året.
+
+Vi betalar bara tillbaka för oanvänd tid om du ångrar avtalet eller om lagen kräver det.
+
+## Din ångerrätt
+
+Du kan ångra avtalet utan att ange något skäl. Enligt lag har du 14 dagar på dig från dagen efter att du ingick avtalet. Infaller sista dagen på en lördag, söndag eller helgdag har du till slutet av nästa arbetsdag.
+
+Du kan ångra dig före första betalningen, även under provperioden. Vi ger dig dessutom 20 dagar från första betalningen. Efter ett prisbyte får du 20 nya dagar från första betalningen till det nya priset. En förnyelse ger ingen ny ångerfrist.
+
+Välj ”Ångra avtalet” på sidan Abonnemang och bekräfta. Du kan spara bekräftelsen. Du kan också ge oss ett tydligt besked via mejl eller brev till adresserna nedan. Det räcker att du skickar beskedet innan fristen går ut.
+
+Abonnemanget slutar direkt. Vi återbetalar den betalning som inledde de 20 dagarna och alla senare betalningar. Om två perioder överlappar gäller den tidigare. Du får tillbaka pengarna utan dröjsmål, inom 14 dagar från ditt besked, med samma betalsätt och utan avgift.
+
+## Mall för ångerblankett
+
+Du får använda blanketten, men det är frivilligt.
+
+(Blanketten ska fyllas i och återsändas bara om du vill frånträda avtalet)
+
+- Till mia.cx (Maal), Carel Beukerhof 22I, 6866 DJ Heelsum, Nederländerna, [support@maal.is](mailto:support@maal.is):
+- Jag/Vi (\*) meddelar härmed att jag/vi (\*) frånträder mitt/vårt (\*) köpeavtal avseende följande varor (\*) /tjänster (\*)
+- Beställdes den (\*) /mottogs den (\*)
+- Konsumentens/konsumenternas namn:
+- Konsumentens/konsumenternas adress:
+- Konsumentens/konsumenternas underskrift (endast om denna blankett meddelas på papper)
+- Datum:
+
+(\*) Stryk det som inte är tillämpligt.
+
+## Efter två återbetalningar
+
+Har du eller ditt hushåll fått tillbaka pengar två gånger genom att använda ångerrätten måste du mejla [support@maal.is](mailto:support@maal.is) innan du startar ett nytt abonnemang eller en ny provperiod. Återbetalningar när ett hushåll tas bort räknas med. Återbetalningar för dubbla betalningar räknas inte. Du kan fortfarande ångra ett pågående avtal inom ångerfristen.
+
+## Ditt konto och hushåll
+
+När du använder Maal går du med på att följa lagen och skydda dina inloggningsuppgifter. Du får bara öppna hushåll och uppgifter som du har tillstånd att använda.
+
+De ansvariga för hushållet ansvarar för vilka de bjuder in, hur inbjudningslänkar delas och hushållets inställningar. Går du med via en inbjudan kan andra medlemmar se och hantera det du lägger till, beroende på deras behörigheter.
+
+## Det du lägger till
+
+Du ansvarar för dina recept, anteckningar, matplaner, inbjudningslänkar, MCP-nycklar för agenter och allt annat du lägger till. Ladda bara upp innehåll du har rätt att använda eller dela.
+
+## Om Maal inte fungerar
+
+Den lagstadgade reklamationsrätten gäller under hela abonnemanget. Maal ska fungera som utlovat och som du rimligen kan förvänta dig. Vi måste informera dig om nödvändiga uppdateringar och ge dig tillgång till dem, även säkerhetsuppdateringar.
+
+Mejla [support@maal.is](mailto:support@maal.is) vid problem eller klagomål. Du kan kräva att vi avhjälper felet kostnadsfritt inom skälig tid och utan väsentlig olägenhet för dig.
+
+Kan vi inte avhjälpa felet inom skälig tid kan du få prisavdrag. Du kan också häva avtalet skriftligen om felet inte är ringa. Är felet allvarligt kan du välja mellan de två alternativen direkt. Vi betalar tillbaka inom 14 dagar, även det du betalat för tiden som återstår.
+
+## Ändringar och avbrott
+
+Vi försöker hålla Maal tillförlitligt men kan inte lova att det alltid är tillgängligt. Maal kan inte importera recept från alla webbplatser.
+
+Vi kan ändra, pausa eller ta bort en funktion för att skydda konton, följa lagen eller anpassa oss till ändringar i webbläsare. Vi förklarar ändringen och tar inte extra betalt för den.
+
+Om en ändring gör Maal märkbart sämre för dig mejlar vi dig i god tid om vad som ändras och när. Du kan då häva avtalet skriftligen utan kostnad inom 30 dagar från mejlet eller ändringen, beroende på vilket som sker sist. Inom 14 dagar betalar vi tillbaka för tiden som återstår. Det gäller inte om du kan behålla den gamla versionen utan extra kostnad och den fortfarande fungerar enligt avtalet.
+
+## Vilka vi är och hur du når oss
+
+Maal är ett företagsnamn som används av mia.cx, en enskild firma (eenmanszaak) i Nederländerna. När du betalar för ett abonnemang köper du det av mia.cx.
+
+- **Adress:** Carel Beukerhof 22I, 6866 DJ Heelsum, Nederländerna
+- **Nummer hos nederländska handelskammaren (KvK):** 83419233
+- **Momsregistreringsnummer:** NL003816158B23
+- **E-post:** [support@maal.is](mailto:support@maal.is), även för frågor om villkoren
+- **Telefon:** [+31 6 4036 2794](tel:+31640362794)

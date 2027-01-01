@@ -1,0 +1,154 @@
+<script module lang="ts">
+	export const meta = {
+		title: 'Privacybeleid',
+		description: 'Welke gegevens Maal gebruikt, wie ze kan zien en wat er gebeurt als je je account verwijdert.',
+		effectiveDate: '2026-12-31',
+		summary: 'Wie je gegevens kan zien, hoe je een kopie krijgt en wat we bewaren als je je account verwijdert.'
+	};
+</script>
+
+## Wie verantwoordelijk is
+
+mia.cx handelt onder de naam Maal en bepaalt hoe en waarom we je persoonsgegevens gebruiken. Je bereikt ons via [support@maal.is](mailto:support@maal.is), [+31 6 4036 2794](tel:+31640362794) of Carel Beukerhof 22I, 6866 DJ Heelsum, Nederland.
+
+## Je account en huishouden
+
+Om in te loggen heb je een e-mailadres nodig, ook als je maar op één apparaat plant. WorkOS beheert accounts en stuurt ons gegevens over hoe je inlogt en over je lidmaatschappen.
+
+We voeren onze overeenkomst met je uit door je in te loggen, je sessie te beveiligen en je toegang te geven tot je huishouden. WorkOS verwerkt je e-mailadres en verificatiestatus. We krijgen je e-mailadres en gebruikers-ID en, indien beschikbaar, je naam en profielfoto.
+
+Beheerders kiezen de rollen van de leden. Met de namen van huishoudens, ledenlijsten, rollen en uitnodigingsgegevens controleren we wie maaltijden mag zien of wijzigen. We onthouden welk huishouden je kiest en gebruiken de taal, regio en andere voorkeuren van dat huishouden.
+
+Leden van je huishouden zien elkaars naam, e-mailadres en profielfoto. Ook zien ze de maaltijden van het huishouden, de bijbehorende recepten, ieders check-ins en notities en wie betaalt. Koppelen ze een agent, dan kan die ook de maaltijden, recepten en check-ins van het huishouden zien, met je naam maar zonder je e-mailadres.
+
+We bewaren je accountgegevens zolang je een account hebt. Verwijder je een huishouden, dan kun je het 30 dagen lang herstellen. Daarna beginnen we de gegevens te verwijderen, waaronder de maaltijdplannen en uitnodigingsgegevens van het huishouden. Alleen je abonnement opzeggen verwijdert het huishouden niet.
+
+## Uitnodigingen
+
+We bewaren je persoonlijke uitnodigingslink bij je account en leggen via gebruikers-ID’s vast wie wie heeft uitgenodigd. We hebben een gerechtvaardigd belang om het aantal mensen per link te beperken en te begrijpen hoe mensen Maal vinden. Wie je heeft uitgenodigd, ziet je naam.
+
+Om op jouw verzoek een account aan te maken, stuurt WorkOS de uitnodiging naar je e-mailadres. In plaats van het adres bewaren we een onleesbaar gemaakte code. Zo herkennen we het adres als je het opnieuw invoert. We verwijderen de code zodra je een account maakt of binnen ongeveer 4 dagen na de laatste uitnodiging.
+
+Kom je op de wachtlijst, dan bewaart WorkOS je e-mailadres zodat we je kunnen uitnodigen. We bewaren het daar tot de wachtlijst sluit of je ons vraagt het te verwijderen.
+
+## Recepten en maaltijden
+
+Jij bepaalt wat je toevoegt. Op grond van onze overeenkomst gebruiken we dat om recepten te ordenen, maaltijden te plannen, je geschiedenis te tonen en bestanden te exporteren. Het gaat om recepten, hun bronnen, maaltijden met en zonder datum, check-ins, kooknotities en de status van maaltijden. Andere leden kunnen ook maaltijden en check-ins toevoegen.
+
+Recepten blijven in je verzameling tot je ze verwijdert. Maal verwijdert gearchiveerde recepten na 30 dagen, zodra je de app gebruikt. Je kunt ze ook eerder voorgoed verwijderen. Eerdere versies kunnen blijven staan als een maaltijd of check-in ze nog nodig heeft. Maaltijden blijven staan tot ze worden verwijderd. Check-ins kunnen langer blijven staan dan de maaltijd, totdat het account of het huishouden wordt verwijderd.
+
+Om je apparaten te synchroniseren bewaren we kopieën van elke wijziging, inclusief wat je schreef. Kopieën van bewerkingen verwijderen we na 90 dagen en die van verwijderingen na een jaar. Als je een recept of maaltijd definitief verwijdert, verdwijnt de inhoud binnen 2 dagen uit die kopieën, tenzij een maaltijd of check-in die nog nodig heeft. Hetzelfde geldt voor een kopie die een apparaat later verstuurt nadat het offline was.
+
+## Foto’s bij recepten
+
+Onze overeenkomst omvat het tonen van foto’s die je aan recepten toevoegt. Voordat je apparaat iets verstuurt, maakt het een kleinere kopie zonder locatie, datum, cameragegevens of andere fotogegevens. Maal bewaart alleen die kopie.
+
+Zonder abonnement blijft de foto op je apparaat. Met een abonnement slaan we hem op in Cloudflare R2. Zo zien jij en je huishouden de foto bij recepten en maaltijden op verschillende apparaten.
+
+Alleen jij en de huidige leden van een huishouden dat de foto gebruikt, kunnen hem openen. Een huishouden gebruikt een foto als een maaltijd die toont of het bijbehorende recept volgt. Dat geldt ook voor foto’s van eerdere versies van het recept.
+
+Vervang je een foto, dan blijft de oude bij de eerdere versie van het recept. Verlaat je een huishouden, dan houdt het de foto’s die bij de maaltijden staan.
+
+Elke nacht verwijderen we foto’s uit Cloudflare R2 zodra geen enkel recept, eerdere receptversie of maaltijd ze nog gebruikt. We wachten minstens 7 dagen na het uploaden.
+
+Je export bevat de foto’s van je recepten en maaltijden. Het bestand is niet versleuteld. We krijgen geen kopie.
+
+Gebruik je een foto van een andere website, dan vraagt je browser die daar op. Die website kan je IP-adres zien.
+
+## Producten, eenheden en namen
+
+Op grond van onze overeenkomst gebruiken we je voorkeuren voor producten en eenheden om de gekozen ingrediënten te tonen. Daar horen ook producten bij waarvan je aangeeft dat je ze niet kunt eten. We vragen niet waarom en slaan de reden niet op. We bewaren je voorkeuren totdat je ze wijzigt of verwijdert of je account verwijdert.
+
+Voeg je een product, eenheid of naam toe aan de gezamenlijke lijst en synchroniseer je, dan kunnen je huishoudens die meteen gebruiken. We hebben een gerechtvaardigd belang om de lijst correct te houden en controleren daarom de bijdragen. Na goedkeuring ziet iedereen die Maal gebruikt de bijdrage. Wat alleen voor een huishouden is bedoeld, blijft daar. We controleren het niet en laten het aan niemand anders zien.
+
+## Agents
+
+Koppel je een agent, dan geven we die op grond van onze overeenkomst de toegang die je kiest. Afhankelijk van de rechten kan de agent recepten, maaltijden, check-ins, voorkeuren en huishoudgegevens lezen of wijzigen. De agent ziet geen foto’s die je hebt geüpload, maar krijgt wel het webadres van een foto van een andere site.
+
+We bewaren de labels, rechten en het laatste gebruik van MCP-sleutels zodat je toegang kunt controleren of intrekken. Verbindingen via inloggen verlopen na 90 dagen zonder verlenging. Elke nacht verwijderen we verlopen en verbroken verbindingen. Gegevens over sleutels die je zelf maakt, blijven bewaard tot je je account verwijdert, ook als je die sleutels intrekt.
+
+## Betalingen
+
+Om volgens onze overeenkomst een proefperiode of abonnement te starten, sturen we Stripe je e-mailadres, gebruikers-ID en huishoud-ID. Stripe heeft voor een betaald abonnement een betaalmethode nodig. Stripe verzorgt het afrekenen, betalingen, abonnementen, facturen en de pagina waar je je betalingen beheert. Stripe houdt ons op de hoogte van betalingen. We slaan geen volledige kaartnummers op. Als je de betaling overdraagt, ziet de volgende betaler je facturen niet.
+
+Met deze gegevens beheren we proefperiodes en betalingen en controleren we welke abonnementsfuncties je kunt gebruiken.
+
+- De klant-, abonnements-, product- en prijs-ID’s van Stripe en de status van proefperiode en abonnement
+- Sessies waarin je afrekent of je betalingen beheert
+- Gegevens over de automatische betaalberichten van Stripe
+
+## Automatische controles
+
+Voordat je een abonnement start, controleert Maal je gebruikers-ID en huishoud-ID. Heb jij of heeft je huishouden al een proefperiode gehad, dan kun je er geen meer starten. Na twee terugbetalingen wegens herroeping voor jou of je huishouden blokkeert Maal nieuwe abonnementen en proefperiodes. Terugbetalingen bij het verwijderen van een huishouden tellen mee. Die voor dubbele betalingen niet. Een terugbetaling kan voor jou meetellen, ook als je na het betalen de betaling hebt overgedragen.
+
+We hebben een gerechtvaardigd belang om herhaalde gratis proefperiodes en misbruik van terugbetalingen te voorkomen. Mail naar [support@maal.is](mailto:support@maal.is) om je situatie uit te leggen, een besluit aan te vechten en een beoordeling door een persoon te vragen.
+
+Maal controleert ook de betaalstatus bij Stripe om je huishouden de toegang te geven waarvoor je hebt betaald. Bij een betalingsachterstand of een gepauzeerd abonnement kan de toegang nog maximaal 30 dagen doorlopen.
+
+## Hosting en foutmeldingen
+
+Maal draait bij Cloudflare. Daar staan ook de gegevens.
+
+We hebben een gerechtvaardigd belang om Maal veilig te houden, fouten op te sporen en de betrouwbaarheid te verbeteren. We gebruiken serverlogboeken, beveiligingsgebeurtenissen en gegevens over verzoeken, fouten en de bezorging van automatische updates uit andere systemen. Cloudflare bewaart logboeken van Workers maximaal 7 dagen.
+
+Sentry bewaart foutrapporten in de Europese Unie. Ze bevatten het soort fout, de plek in onze code, het soort pagina dat je bezocht en de versie van Maal. We sturen Sentry geen naam, e-mailadres, recepten of maaltijdplannen van jou.
+
+Je browser stuurt rapporten rechtstreeks naar Sentry. Daardoor kan Sentry je IP-adres zien. We hebben Sentry zo ingesteld dat het je IP-adres weggooit zonder het op te slaan.
+
+Sentry bewaart fouten standaard 30 of 90 dagen, afhankelijk van ons abonnement bij Sentry. Back-ups worden binnen nog eens 14 dagen verwijderd.
+
+## Gegevens buiten de Europese Economische Ruimte
+
+[WorkOS](https://workos.com/legal/data-processing-addendum) kan accountgegevens in de VS verwerken. Waar de Europese Commissie het beschermingsniveau niet als passend heeft erkend, gebruikt WorkOS de standaardcontractbepalingen van de Commissie.
+
+[Stripe](https://stripe.com/legal/dta), [Cloudflare](https://www.cloudflare.com/cloudflare-customer-dpa/) en [Sentry](https://sentry.io/legal/dpa/) kunnen gegevens buiten de Europese Economische Ruimte verwerken, ook in de VS. Daaronder kan ook toegang vallen tot gegevens die in de EU zijn opgeslagen.
+
+Deze drie aanbieders gebruiken het EU-US Data Privacy Framework voor doorgiften naar de VS die daaronder vallen. De Commissie vindt die bescherming passend. Ze gebruiken waar nodig standaardcontractbepalingen. Mail naar [support@maal.is](mailto:support@maal.is) voor een kopie van de waarborgen.
+
+## Je account verwijderen
+
+Ga naar Account in Instellingen om je account te verwijderen. Betaal je voor een huishouden, zeg dan eerst het abonnement op of draag de betaling over. Ben je de enige beheerder en zijn er andere leden, maak dan eerst iemand anders beheerder.
+
+Synchronisatie en MCP-toegang stoppen meteen. Je kunt je account 30 dagen lang herstellen. Daarna beginnen we het te verwijderen en kun je het niet meer herstellen.
+
+## Wat we verwijderen
+
+- Je recepten en eerdere versies, voorkeuren voor producten en eenheden en check-ins
+- Foto’s die je hebt geüpload, behalve die in maaltijden die een huishouden houdt
+- Je uitnodigingslink en je gebruikers-ID in uitnodigingsgegevens
+- Je MCP-sleutels, apparatenlijst, lidmaatschappen van huishoudens en synchronisatiegeschiedenis
+- Je WorkOS-account en je klantgegevens bij Stripe. Gebruiken anderen nog een abonnement dat jij hebt opgezegd, dan loopt het door tot het einde van de betaalde periode. Tot dan bewaart Stripe de klantgegevens zonder je naam, contactgegevens of betaalkaarten. Gebruikt niemand anders het abonnement, dan stopt het meteen.
+- Huishoudens zonder andere leden en hun maaltijdplannen
+- Producten, eenheden en namen die je hebt toegevoegd, die nog op goedkeuring wachten en die niemand anders gebruikt
+
+## Wat we zonder je naam of gebruikers-ID bewaren
+
+- Maaltijden in huishoudens die je deelde. Heeft iemand een maaltijd gepland met jouw recept, dan houdt het huishouden een eigen kopie met de foto.
+- Producten, eenheden en namen die we hebben goedgekeurd of die iemand anders nog gebruikt.
+- Een vermelding dat je iemand hebt uitgenodigd of zelf bent uitgenodigd, zolang de ander een account heeft.
+
+## Wat we met je gebruikers-ID bewaren
+
+De belastingwet verplicht ons onze administratie te bewaren. We hebben ook een gerechtvaardigd belang om betalingen te controleren en geschillen op te lossen. We bewaren je gebruikers-ID in de volgende gegevens 7 jaar lang na afloop van het jaar waarin ze zijn vastgelegd. Daarna verwijderen we de gegevens of halen we je gebruikers-ID eruit.
+
+- Herroepingen en betalingen die we teruggaven omdat het huishouden al een abonnement had
+- Overdrachten van de betaling
+- Verwijderingen van huishoudens waardoor een abonnement stopte en het bedrag dat we teruggaven
+
+## Andere kopieën van je gegevens
+
+[Stripe](https://stripe.com/privacy) bewaart betaalgegevens om fraude te voorkomen en aan wettelijke en boekhoudkundige verplichtingen te voldoen. Verwijderde gegevens kunnen in databaseback-ups van Cloudflare blijven staan tot die verlopen, maximaal 30 dagen.
+
+Je account verwijderen wist geen kopieën op apparaten. Verwijder je profiel op elk apparaat om je privérecepten en voorkeuren te wissen. Daarmee wis je ook de namen, e-mailadressen en links naar profielfoto’s van anderen, tenzij een ander profiel op dat apparaat ze nodig heeft. Apparaten van mensen met wie je een huishouden deelde, kunnen die gegevens van jou en gedeelde maaltijden bewaren tot zij hun eigen profiel verwijderen.
+
+## Je rechten en hoe je ons bereikt
+
+Je kunt je recepten, maaltijden en voorkeuren in Maal exporteren. Mail naar [support@maal.is](mailto:support@maal.is) met privacyvragen of voor een kopie van alle overige gegevens. Je kunt ons vragen je gegevens te corrigeren of te wissen of de verwerking te beperken. Mogelijk moeten we je identiteit controleren.
+
+Je kunt een machineleesbare kopie vragen van gegevens die je ons gaf en die we op grond van onze overeenkomst automatisch verwerken. Als het technisch mogelijk is, kun je ons vragen die rechtstreeks naar een andere aanbieder te sturen.
+
+Microsoft verzorgt onze e-mail. We gebruiken je berichten om je volgens onze overeenkomst te helpen en te voldoen aan onze wettelijke plicht om privacyverzoeken te beantwoorden. We bewaren je e-mails tot je ons vraagt ze te verwijderen. Je kunt een klacht indienen bij de Nederlandse privacytoezichthouder, de [Autoriteit Persoonsgegevens](https://www.autoriteitpersoonsgegevens.nl/een-tip-of-klacht-indienen-bij-de-ap).
+
+## Je recht van bezwaar
+
+Als we ons baseren op een gerechtvaardigd belang, kun je altijd bezwaar maken. Mail naar [support@maal.is](mailto:support@maal.is) en leg uit wat dit voor jou betekent. We moeten stoppen, tenzij we dwingende redenen kunnen aantonen die zwaarder wegen dan je rechten of we de gegevens nodig hebben voor rechtsvorderingen.

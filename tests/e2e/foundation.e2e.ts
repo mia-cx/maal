@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 test('enters the local-first meal plan through the shared shell', async ({ page }) => {
 	await page.goto('/');
@@ -153,21 +153,102 @@ test('links from legal pages to the live pricing section', async ({ page }) => {
 	await expect(page.getByRole('heading', { name: 'Free on one device' })).toBeInViewport();
 });
 
-test('going back from a policy keeps the homepage language', async ({ page }) => {
+test.describe('the terms before startup', () => {
+	test.use({ locale: 'en-US', serviceWorkers: 'block' });
+
+	const entry = '**/_app/immutable/entry/start.*.js';
+
+	const holdScripts = async (page: Page) => {
+		const scripts = Promise.withResolvers<void>();
+		const requested = page.waitForRequest(entry);
+		await page.route(entry, async (route) => {
+			await scripts.promise;
+			await route.continue();
+		});
+		await page.goto('/legal/terms', { waitUntil: 'domcontentloaded' });
+		await requested;
+		return scripts.resolve;
+	};
+
+	test('the terms are readable before the app loads', async ({ page }) => {
+		const release = await holdScripts(page);
+		await expect(page.getByRole('heading', { name: 'What a plan covers' })).toBeVisible();
+		release();
+	});
+
+	test('a reader who chose Dutch sees Dutch from the first frame', async ({ page }) => {
+		await page.addInitScript(() => {
+			localStorage.setItem('maal:language', 'nl');
+			const check = () => {
+				const heading = document.querySelector('h1');
+				if (heading?.checkVisibility({ visibilityProperty: true })) {
+					document.documentElement.dataset.firstHeading = heading.innerText;
+					return;
+				}
+				requestAnimationFrame(check);
+			};
+			requestAnimationFrame(check);
+		});
+		const release = await holdScripts(page);
+		await expect(page.locator('h1')).toHaveText('Terms of Use');
+		await expect(page.locator('h1')).toBeHidden();
+		release();
+		await expect(page.locator('html')).toHaveAttribute('data-first-heading', 'Gebruiksvoorwaarden');
+		await expect(
+			page.getByRole('heading', { name: 'Wat je met een abonnement kunt' })
+		).toBeVisible();
+	});
+
+	test('the server’s copy remains readable if the scripts fail', async ({ page }) => {
+		await page.addInitScript(() => localStorage.setItem('maal:language', 'nl'));
+		await page.route(entry, (route) => route.abort());
+		await page.goto('/legal/terms');
+		await expect(page.getByRole('heading', { name: 'What a plan covers' })).toBeVisible();
+	});
+});
+
+test('legal pages remember the chosen language even on a direct visit', async ({ page }) => {
 	await page.goto('/nl/');
-	// Before the page runs, the link opens the policy as a new page, which doesn't know the language.
+	// Wait for the homepage to remember the language before following the link.
 	await expect(page.locator('.home')).toHaveAttribute('style', /--arrow/);
 	await page.getByRole('link', { name: 'Privacybeleid' }).click();
 	await expect(page).toHaveURL(/\/legal\/privacy$/);
-	await page.getByRole('link', { name: 'Back home' }).click();
+	await page.getByRole('link', { name: 'Terug naar de homepage' }).click();
 	await expect(page).toHaveURL(/\/nl\/$/);
 	await page.reload();
 	await expect(page.getByRole('heading', { level: 1 })).toContainText('De maaltijdplanner voor');
 
-	// Someone who opens the policy directly has not picked a language.
+	// The English homepage has its own language, even on a device that remembers Dutch.
+	await page.goto('/');
+	await expect(page.locator('.home')).toHaveAttribute('style', /--arrow/);
+	await page.getByRole('link', { name: 'Privacy Policy' }).click();
+	await expect(page.getByRole('heading', { name: 'Wie verantwoordelijk is' })).toBeVisible();
+	await page.getByRole('contentinfo').getByRole('link', { name: 'Gebruiksvoorwaarden' }).click();
+	await expect(page.getByRole('heading', { name: 'Wat je met een abonnement kunt' })).toBeVisible();
+	await page.getByRole('link', { name: 'Terug naar de homepage' }).click();
+	await expect(page).toHaveURL(/\/nl\/$/);
+
+	// The server sees English, but the device remembers Dutch.
 	await page.goto('/legal/privacy');
-	await page.getByRole('link', { name: 'Back home' }).click();
-	await expect(page).toHaveURL(new URL('/', page.url()).href);
+	await expect(page.locator('html')).toHaveAttribute('lang', 'nl');
+	await expect(page.getByRole('heading', { name: 'Wie verantwoordelijk is' })).toBeVisible();
+	await page.getByRole('link', { name: 'Terug naar de homepage' }).click();
+	await expect(page).toHaveURL(new URL('/nl/', page.url()).href);
+});
+
+test('a policy read in Swedish reopens in Swedish offline', async ({ page, context }) => {
+	await page.goto('/sv/plan');
+	await page.evaluate(async () => navigator.serviceWorker.ready.then(() => undefined));
+	await expect
+		.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller)))
+		.toBe(true);
+
+	await page.goto('/legal/terms');
+	const terms = page.getByRole('heading', { name: 'Din ångerrätt' });
+	await expect(terms).toBeVisible();
+	await context.setOffline(true);
+	await page.reload();
+	await expect(terms).toBeVisible();
 });
 
 test('keeps previews unavailable and opens signed-out onboarding', async ({ page }) => {

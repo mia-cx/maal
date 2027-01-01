@@ -1,0 +1,104 @@
+<script module lang="ts">
+	export const meta = {
+		title: 'Nutzungsbedingungen',
+		description: 'Was du mit der Nutzung von Maal vereinbarst, wie sich Abos verlängern und wann du Geld zurückbekommst.',
+		effectiveDate: '2026-12-31',
+		summary: 'Wann du zahlst, wie du kündigst oder widerrufst und was du tun kannst, wenn Maal nicht funktioniert.'
+	};
+</script>
+
+## Was dein Abo umfasst
+
+Auf deinem Gerät kannst du kostenlos Mahlzeiten planen. Mit einem Maal-Abo kannst du deine Geräte synchronisieren, Inhalte mit deinem Haushalt teilen und Agenten verbinden.
+
+Jedes Abo gilt für einen Haushalt. Wer den Haushalt verwaltet, kann es abschließen. Nur wer zahlt, kann das Abo ändern oder kündigen oder den Vertrag widerrufen.
+
+Zum Start brauchst du einen Browser, in dem JavaScript, Cookies und Datenspeicherung aktiviert sind. Melde dich einmal online an, um offline zu planen. Für die Synchronisierung, das Teilen und die Agenten brauchst du Internet. Dein Agent muss MCP unterstützen, den Standard, mit dem Maal die Verbindung herstellt.
+
+## Kostenloser Probezeitraum
+
+Du kannst ein Abo 30 Tage kostenlos testen, einmal pro Person und einmal pro Haushalt. Eine Zahlungskarte brauchst du dafür nicht. Startest du den Probezeitraum beim Erstellen des Haushalts, gilt der Monatspreis.
+
+Ohne Zahlungsart endet dein Abo mit dem Probezeitraum und du zahlst nichts. Hinterlegst du eine, berechnet Stripe am Ende des Probezeitraums den gewählten Preis, sofern du nicht vorher kündigst.
+
+## Verlängern, wechseln und kündigen
+
+Du entscheidest, ob du wöchentlich, monatlich oder jährlich zahlst. Den Preis siehst du vor der Zahlung. Stripe zeigt dir beim Bezahlen die verfügbaren Zahlungsarten. Die Funktionen des Abos stehen dir zur Verfügung, sobald der Probezeitraum beginnt oder Stripe dein Abo bestätigt.
+
+Bezahlte Abos verlängern sich automatisch, bis du kündigst. Stripe zieht den Betrag zu Beginn jedes Abrechnungszeitraums ein.
+
+Ein Preiswechsel während des Probezeitraums verlängert diesen nicht. Danach gilt ein neuer Preis ab Ende des bereits bezahlten Zeitraums.
+
+Auf der Seite „Abo“ kannst du jederzeit kündigen. Dann verlängert sich das Abo nach dem Probezeitraum oder dem bezahlten Zeitraum nicht mehr. Ist deine letzte Zahlung fehlgeschlagen, endet das Abo mit der Kündigung.
+
+Löschst du einen Haushalt, endet sein Abo sofort. Kannst du den Vertrag noch widerrufen, behandeln wir die Löschung als Widerruf und zahlen dir dein Geld zurück.
+
+Nach der ersten Verlängerung eines Jahresabos kannst du es jederzeit mit einer Frist von einem Monat beenden. Schreib an [support@maal.is](mailto:support@maal.is) und wir erstatten dir den Rest des Jahres.
+
+Für ungenutzte Zeit erstatten wir nichts, außer wenn du widerrufst oder das Gesetz eine Erstattung verlangt.
+
+## Dein Widerrufsrecht
+
+Du kannst den Vertrag ohne Angabe von Gründen widerrufen. Die gesetzliche Frist beträgt 14 Tage und beginnt am Tag nach Vertragsschluss. Fällt der letzte Tag auf ein Wochenende oder einen Feiertag, hast du bis zum Ende des nächsten Arbeitstags Zeit.
+
+Du kannst schon vor der ersten Zahlung widerrufen, auch im Probezeitraum. Außerdem geben wir dir ab der ersten Zahlung 20 Tage Zeit. Nach einem Preiswechsel beginnen mit der ersten Zahlung zum neuen Preis weitere 20 Tage. Bei einer Verlängerung beginnt keine neue Frist.
+
+Wähle auf der Seite „Abo“ die Option „Vertrag widerrufen“ und bestätige den Widerruf. Du kannst die Bestätigung speichern. Du kannst uns deinen Entschluss auch eindeutig per E-Mail oder Post an die unten genannten Adressen mitteilen. Es reicht, wenn du deine Mitteilung vor Ablauf der Frist abschickst.
+
+Dein Abo endet sofort. Wir erstatten die Zahlung, mit der die 20 Tage begonnen haben, und alle späteren Zahlungen. Überschneiden sich zwei Fristen, gilt die frühere. Du bekommst dein Geld unverzüglich, spätestens 14 Tage nach deiner Mitteilung, über dieselbe Zahlungsart und ohne Gebühren zurück.
+
+## Muster-Widerrufsformular
+
+Du kannst dieses Formular verwenden, musst es aber nicht.
+
+(Wenn Sie den Vertrag widerrufen wollen, dann füllen Sie bitte dieses Formular aus und senden Sie es zurück)
+
+- An mia.cx (Maal), Carel Beukerhof 22I, 6866 DJ Heelsum, Niederlande, [support@maal.is](mailto:support@maal.is):
+- Hiermit widerrufe(n) ich/wir (\*) den von mir/uns (\*) abgeschlossenen Vertrag über den Kauf der folgenden Waren (\*) /die Erbringung der folgenden Dienstleistung (\*)
+- Bestellt am (\*) /erhalten am (\*)
+- Name des/der Verbraucher(s)
+- Anschrift des/der Verbraucher(s)
+- Unterschrift des/der Verbraucher(s) (nur bei Mitteilung auf Papier)
+- Datum
+
+(\*) Unzutreffendes streichen.
+
+## Nach zwei Erstattungen
+
+Hast du oder hat dein Haushalt zweimal wegen eines Widerrufs Geld zurückbekommen, musst du vor einem weiteren Abo oder Probezeitraum an [support@maal.is](mailto:support@maal.is) schreiben. Erstattungen nach dem Löschen eines Haushalts zählen mit, Erstattungen für doppelte Zahlungen nicht. Einen bestehenden Vertrag kannst du weiterhin fristgerecht widerrufen.
+
+## Dein Konto und dein Haushalt
+
+Mit der Nutzung von Maal verpflichtest du dich, die Gesetze einzuhalten und deine Anmeldedaten zu schützen. Du darfst nur auf Haushalte und Daten zugreifen, für die du eine Berechtigung hast.
+
+Wer einen Haushalt verwaltet, ist für die eingeladenen Mitglieder, die Weitergabe von Einladungslinks und die Haushaltseinstellungen verantwortlich. Trittst du auf Einladung bei, können andere Mitglieder je nach Berechtigung deine Beiträge sehen und verwalten.
+
+## Deine Inhalte
+
+Du bist für deine Rezepte, Notizen, Essenspläne, Einladungslinks, MCP-Schlüssel für Agenten und alles Weitere verantwortlich, was du hinzufügst. Lade nur Inhalte hoch, die du nutzen oder teilen darfst.
+
+## Wenn Maal nicht funktioniert
+
+Die gesetzliche Gewährleistung gilt während der gesamten Laufzeit deines Abos. Maal muss so funktionieren, wie wir es versprochen haben und wie du es vernünftigerweise erwarten kannst. Wir müssen dich über notwendige Updates informieren und sie bereitstellen. Das gilt auch für Sicherheitsupdates.
+
+Schreib bei Problemen oder Beschwerden an [support@maal.is](mailto:support@maal.is). Du kannst verlangen, dass wir den Fehler kostenlos, innerhalb einer angemessenen Frist und ohne erhebliche Unannehmlichkeiten beheben.
+
+Gelingt das nicht innerhalb einer angemessenen Frist, kannst du den Preis mindern oder, sofern der Mangel nicht geringfügig ist, den Vertrag schriftlich beenden. Bei einem schwerwiegenden Mangel kannst du sofort zwischen beiden Möglichkeiten wählen. Wir zahlen dir dein Geld innerhalb von 14 Tagen zurück, einschließlich des Betrags für die verbleibende Zeit.
+
+## Änderungen und Unterbrechungen
+
+Wir bemühen uns um einen zuverlässigen Betrieb, können aber nicht versprechen, dass Maal immer verfügbar ist. Maal kann nicht von jeder Website Rezepte importieren.
+
+Wir können Funktionen ändern, aussetzen oder einstellen, um Konten zu schützen, gesetzliche Vorgaben einzuhalten oder auf Änderungen bei Browsern zu reagieren. Wir erklären die Änderung und berechnen dafür nichts zusätzlich.
+
+Wenn Maal durch eine Änderung für dich spürbar schlechter wird, teilen wir dir frühzeitig per E-Mail mit, was sich wann ändert. Du kannst den Vertrag dann innerhalb von 30 Tagen nach der E-Mail oder der Änderung kostenlos schriftlich beenden. Es zählt der spätere Zeitpunkt. Den Betrag für die verbleibende Zeit erstatten wir innerhalb von 14 Tagen. Das gilt nicht, wenn du die alte Version ohne Mehrkosten weiter nutzen kannst und sie wie vereinbart funktioniert.
+
+## Wer wir sind und wie du uns erreichst
+
+Maal ist ein Handelsname von mia.cx, einem niederländischen Einzelunternehmen (eenmanszaak). Dein kostenpflichtiges Abo kaufst du bei mia.cx.
+
+- **Anschrift:** Carel Beukerhof 22I, 6866 DJ Heelsum, Niederlande
+- **Handelskammernummer (KvK):** 83419233
+- **Umsatzsteuer-ID:** NL003816158B23
+- **E-Mail:** [support@maal.is](mailto:support@maal.is), auch bei Fragen zu diesen Bedingungen
+- **Telefon:** [+31 6 4036 2794](tel:+31640362794)
