@@ -63,6 +63,12 @@ complete. A household subscription adds sync, collaboration, and MCP access.
 - **No refunds for unused time.** A cancelled plan runs until the paid period ends, and a switch starts then. The only
   exception is the legal 14-day right to change your mind. After getting money back twice, a new plan needs an email
   to support.
+- **Connecting your own AI assistant through MCP is the main reason to pay**, before sync and sharing. Whatever describes
+  the plan names it first.
+- **Stripe sends every email about payments.** Maal sends none of its own. What the law wants people to keep is at the
+  bottom of the invoice.
+- **Maal remembers which foods someone can't have, never why.**
+- **The legal pages come in all ten languages.**
 - **People can delete their own account in v1.**
 - **After the first release, migrations only go forward.**
 - **Sending a list to a store and comparing prices are free for everyone.** One index serves everybody, and
