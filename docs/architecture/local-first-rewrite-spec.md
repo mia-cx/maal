@@ -169,7 +169,9 @@ units, whatever their role there. Without a plan or grant, nothing syncs.
 - **Remove from this device:** confirm, offer export, revoke the slot, remove private recipes/preferences and
   all pending mutations owned by that profile. Shared household aggregates remain if another local member can
   access them. The versions of a removed recipe that a remaining household's live recipe-following meal
-  follows stay (§5.2), so the meal keeps showing them, offline and in free use too.
+  follows stay (§5.2), so the meal keeps showing them, offline and in free use too. Names, email addresses and
+  picture links of people stay only when a remaining profile shares a household with them, or a meal or
+  check-in there names them.
 - **Member leaves or is revoked:** the household's recipe-following meals of the leaver's recipes become
   meal copies of the version each shows, so a household only ever follows its current members' recipes.
   The Worker writes the copies in the same D1 batch that ends the membership, guarded so that a household
@@ -230,8 +232,8 @@ units, whatever their role there. Without a plan or grant, nothing syncs.
   members have not pulled name the person. Every device of that household then bootstraps. A household left
   without members goes to the household purge. Their catalog rows in review go too, unless another person's
   record or a remaining household uses them. Rows that stay lose their submitter. Afterwards only
-  `billing_trial_claims`, `billing_audit_events`, and `household_deletion_requests` with a canceled
-  subscription still hold the user ID, as the privacy policy says.
+  `billing_audit_events` that say who paid, and `household_deletion_requests` with a canceled subscription,
+  still hold the user ID, until 7 years after the year they were made (§7.3).
   A cancelled plan that other members still use runs until its paid period ends. Until then its Stripe
   customer stays, without the name, email, address, phone, payment methods or user ID. The nightly maintenance
   deletes it once Stripe ended the plan. No checkout uses that customer again.
@@ -330,6 +332,9 @@ again or changed since. Until then `meta` keeps the chosen file, and the next st
 Deleted recipe content is recoverable for 30 days. Restore clears the tombstone through a new mutation.
 Permanent deletion or expiry purges content and retains a minimal sync tombstone for one year. A recent edit
 from another device also brings a deleted recipe back (§8.5).
+When a device empties its bin after the 30 days, the Worker purges the recipe only when nobody used it since
+it went in: it is in D1's bin since that same moment, or D1 never heard of the bin and has had no change since.
+One that was restored, moved to the bin again later, or changed meanwhile stays, and comes back on that device.
 
 Deleting or purging a recipe changes no meal. Its recipe-following meals keep showing its versions, so no
 meal loses its content.
@@ -357,15 +362,23 @@ insert-only in its owner's user audience, so versions never conflict.
   after that newest version, in the same D1 batch as the recipe. The batch commits only while no version
   of the recipe was written since the comparison, so a lost response or a retry never leaves the recipe
   without its version. A recipe change from an MCP tool, which sends no version, is versioned by the
-  Worker the same way (§7.4).
+  Worker the same way (§7.4), and so is a recipe that comes back from the bin or a purge, when its newest
+  version is another one or gone (§8.5).
+- **A refused edit leaves no version.** A content version goes by its recipe's tombstone, like the edit it
+  belongs to (§8.5). When the Worker refuses it, or a fresh snapshot says that D1 has it no more, the device
+  removes it too, without a notice of its own. It waits with that while a meal D1 never had follows the recipe,
+  or an unsent check-in names the version, because those can still need it (§8.7).
 
-**Versions are kept.** V1 never collects versions. The one deletion is a purge's: the transaction that purges
-a recipe also deletes its versions, but only while no meal and no check-in references the recipe: no meal
-follows it or names it as provenance, and no check-in pins one of its versions. In D1 that check runs inside
-the purge's own batch, so a meal or check-in that commits first keeps the versions. A device runs the same
+**Versions are kept while their recipe exists.** The transaction that purges a recipe also deletes its
+versions, but only while no meal follows it or names it as provenance. A version that a check-in pins stays
+too, but only that one. In D1 that check runs inside
+the purge's own batch, so a meal or check-in that commits first keeps what it needs. The nightly maintenance
+deletes the versions of a purged recipe in the same way once its last meal is gone, and those a
+device uploaded after the purge. A version from the past day waits, because an edit that brings the recipe
+back can follow it (§8.5). A device runs the same
 check in its purge transaction over the versions it holds, but keeps a version that has not uploaded yet,
 such as the purge's own deletion marker, and uploads it: meals on other devices can keep the recipe's
-versions in D1, and only the Worker's purge decides which it deletes. Nothing syncs a version's deletion.
+versions in D1, and only the Worker decides which it deletes. Nothing syncs a version's deletion.
 
 ### 5.3 Meal
 
@@ -410,7 +423,8 @@ A **meal copy** holds its own content and never changes with a recipe:
   and meal ownership.
 
 On a meal copy, `sourceRecipeId` is provenance only: recipe statistics count the meal, and the meal sheet
-treats it as a recipe meal. Purging the source recipe nulls it, and a meal-copy write that still names a
+treats it as a recipe meal. Purging the source recipe nulls it. D1 and the device each do that themselves, and
+no device sends it, because it is not an edit of the meal. A meal-copy write that still names a
 purged recipe, such as an offline edit or a revival (§8.5), stores null provenance.
 
 **Copy on write.** A recipe-following meal becomes a meal copy, once and for good, on the first edit of a
@@ -447,7 +461,8 @@ the meal back (§8.5).
 `deletedAt`, and conflict clock.
 Verdict is exactly `repeat`, `neutral`, or `avoid`; `(mealId, reporterUserId)` is unique. No rating, review
 title, multi-question review, or stored `cooked` flag is added. Meal deletion nulls the meal reference and
-retains the reporter's historical response.
+retains the reporter's historical response. Each side does that itself, and no device sends the check-in for it.
+The Worker refuses a check-in without a meal when that check-in was deleted.
 
 **The household's own time.** `cookTimeMinutes` is how long cooking took, without preparing. For each recipe, the
 median of the last five that the household reported says how long it takes them, so one odd check-in changes
@@ -463,7 +478,7 @@ date or its recipe, so history shows what was cooked. A check-in record or envel
 decodes to null. The Worker keeps a pin only when it names a version of the recipe the meal has as the check-in
 is stored. One that was already stored also stays once its meal is gone or its recipe is purged. While the
 version has not reached D1, the check-in gets no receipt and the device sends it again later; the rest of the
-push or backfill goes on.
+push or backfill goes on. A version that D1 refused or purged never comes, so the check-in is stored without it.
 
 ### 5.5 Catalog and preferences
 
@@ -651,6 +666,20 @@ It remains because WorkOS membership mutations and D1 invite-use compensation mu
   one row when it is submitted, one when it is settled, and one when a payment that was on its way went back.
   A double payment is one row when it is found, one when its plan ended, and one with what went back. Every
   subscription that was a household's plan has one row too.
+
+The nightly maintenance ends what these tables keep (`src/lib/server/maintenance/billing-records.ts`). Dutch
+tax law asks for 7 years after the year a record was made.
+
+- `billing_trial_claims`: once the account is deleted, the claim's own ID takes the place of the user ID. The
+  household's claim stays as long as the household. A claim goes when neither exists any more.
+- `billing_audit_events`: withdrawals, billing transfers, and double payments keep the user ID for the 7
+  years. All other rows lose it when the account is deleted. After the 7 years a row is deleted, except the
+  withdrawals and transfers that still count for the refund limit: those stay while the household or someone
+  who paid there exists, without the ID of anyone whose account is gone.
+- `household_deletion_requests`: the user ID is cleared after the 7 years, or with the account when no plan was
+  canceled. The amount and Stripe IDs are cleared after the 7 years too, unless the deletion never finished
+  and can still be tried again. The household ID and the state stay (§5.5).
+- `stripe_events`: names nobody. A row is deleted after the 7 years.
 
 The billing owner changes the plan on the plan page, and the Worker stores Stripe's answer in D1 at once:
 
@@ -969,6 +998,12 @@ Ordinary changes remain 90 days; tombstones remain one year. A cursor below the 
 `bootstrap_required`. A server-acknowledged local ID absent from the authoritative snapshot is deleted, not
 reintroduced; a never-acknowledged local record remains eligible for backfill.
 
+The nightly cleanup works in batches until nothing is left, for at most 5 minutes, and goes on the next night.
+It first deletes every change from before a deletion of its record, also when the record came back since, and
+every change with a recipe version that is gone (§5.2). The deletion itself stays, so a device that was offline
+still learns about it, and the floor doesn't move. A step that fails doesn't hold up the others. A purged recipe or meal leaves only its marker in that deletion, and a deleted check-in loses its
+answers. A device that was offline can still send a purged recipe to the bin. That keeps it purged.
+
 ### 8.4 Old-client support
 
 This section is design only. Nothing here is built until a production deployment exists.
@@ -1018,6 +1053,9 @@ compares the edit's age with the audience's staleness threshold:
 
 The Worker reads the entity head before it looks for the tombstone, so a deletion that commits in between
 moves the head, fails the guarded write, and the retry decides against that deletion.
+
+What a device does by itself, such as emptying the bin or detaching meals from a purged recipe, is never sent as
+a person's edit. It would look recent, however long the device was away.
 
 The same threshold is the backfill skew window in §8.2, so one household setting decides when a change is
 too old to count as current.
@@ -1100,8 +1138,9 @@ receiving new versions once no recipe-following meal there follows the recipe.
 - **Order.** User and household scopes sync independently, so a meal can reach D1 before its recipe's
   versions. A meal that starts following a recipe D1 holds no version of gets no receipt, so the device sends it
   again after its recipe sync, and the rest of the request goes through. One that starts following a
-  purged recipe is rejected as `tombstoned_entity`. A meal that already follows a recipe keeps syncing
-  after the recipe is deleted or purged.
+  purged recipe is rejected as `tombstoned_entity`. When D1 never had that meal, its device turns it into a
+  meal copy of the version it shows and sends that, with its check-in, so neither is lost. A meal that
+  already follows a recipe keeps syncing after the recipe is deleted or purged.
 - **Fan-out.** The D1 transaction that commits a version also appends it to every household that holds a
   live recipe-following meal of its recipe and that its owner belongs to. It commits only while those are
   still exactly the households that receive it. A meal that starts

@@ -1,5 +1,5 @@
 import { Miniflare } from 'miniflare';
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import {
 	pruneSyncRetentionBatch,
@@ -195,20 +195,15 @@ describe('scheduled D1 sync retention', () => {
 		await insertExpiringMetadata('household', 'org_family', householdSequence, 'household');
 
 		const serverNow = await readD1ServerNow(database);
-		const results = await runScheduledSyncRetention(database, 10);
+		const result = await runScheduledSyncRetention(database, 10);
 
 		expect(serverNow).toMatch(/^\d{4}-\d{2}-\d{2}T.*Z$/);
-		expect(
-			results.map(({ audienceKind, changesDeleted, receiptsDeleted, tombstonesDeleted }) => [
-				audienceKind,
-				changesDeleted,
-				receiptsDeleted,
-				tombstonesDeleted
-			])
-		).toEqual([
-			['user', 1, 1, 1],
-			['household', 1, 1, 1]
-		]);
+		expect(result).toMatchObject({
+			changesDeleted: 2,
+			receiptsDeleted: 2,
+			tombstonesDeleted: 2,
+			complete: true
+		});
 		await expect(
 			database.prepare('SELECT COUNT(*) AS count FROM sync_changes').first<{ count: number }>()
 		).resolves.toEqual({ count: 0 });
@@ -334,12 +329,115 @@ describe('scheduled D1 sync retention', () => {
 		}
 		await insertScope('user', 'user_alice', sequence);
 
-		const [userResult] = await runScheduledSyncRetention(database);
-
-		expect(userResult).toMatchObject({
+		expect(await runScheduledSyncRetention(database)).toMatchObject({
 			changesDeleted: 101,
 			receiptsDeleted: 101,
 			tombstonesDeleted: 101
 		});
+	});
+
+	test('checks a deleted recipe once, however many versions one meal keeps', async () => {
+		await database.batch([
+			database.prepare("INSERT INTO users (workos_user_id) VALUES ('user_alice')"),
+			database.prepare("INSERT INTO households (household_id) VALUES ('org_family')"),
+			database.prepare(
+				`INSERT INTO sync_entity_versions (audience_kind, audience_id, entity_kind, entity_id,
+				 conflict_group, revision, last_sequence, winning_occurred_at, winning_origin_device_id,
+				 winning_mutation_id) VALUES ('user', 'user_alice', 'recipe', 'recipe', 'deletion', 1, 1,
+				 '2026-01-01T00:00:00.000Z', 'device', 'mutation')`
+			),
+			database.prepare(
+				`INSERT INTO meals (id, household_id, followed_recipe_id)
+				 VALUES ('meal', 'org_family', 'recipe')`
+			)
+		]);
+		const addVersions = (from: number, to: number) =>
+			database
+				.prepare(
+					`WITH RECURSIVE n(i) AS (SELECT CAST(?1 AS INTEGER) UNION ALL SELECT i + 1 FROM n WHERE i < ?2)
+					 INSERT INTO recipe_versions (id, owner_user_id, recipe_id, effective_at, recipe)
+					 SELECT 'version ' || i, 'user_alice', 'recipe', printf('%04d', 9999 - i), '{}' FROM n`
+				)
+				.bind(from, to)
+				.run();
+		/** How many rows one night reads. */
+		const rowsRead = async () => {
+			let rows = 0;
+			const count = <R extends { meta: { rows_read: number } }>(result: R): R => {
+				rows += result.meta.rows_read;
+				return result;
+			};
+			const counting = {
+				prepare: (sql: string) => database.prepare(sql),
+				batch: async (statements: D1PreparedStatement[]) =>
+					(await database.batch(statements)).map((result) => count(result as never))
+			} as unknown as D1Database;
+			await runScheduledSyncRetention(counting);
+			return rows;
+		};
+		await addVersions(100, 299);
+		const few = await rowsRead();
+		await addVersions(300, 899);
+		const many = await rowsRead();
+
+		// Four times the versions take about four times the reads, and not sixteen times.
+		expect(many / few).toBeLessThan(6);
+		expect(await database.prepare('SELECT COUNT(*) AS kept FROM recipe_versions').first()).toEqual({
+			kept: 800
+		});
+	});
+
+	test('goes on with the rest when one part of it fails', async () => {
+		const sequence = await insertChange({
+			audienceKind: 'user',
+			audienceId: 'user_alice',
+			mutationId: 'old'
+		});
+		await insertScope('user', 'user_alice', sequence);
+		const failing = {
+			prepare: (sql: string) => {
+				if (sql.includes('meal_check_ins')) throw new Error('D1 stopped this query.');
+				return database.prepare(sql);
+			},
+			batch: (statements: D1PreparedStatement[]) => database.batch(statements)
+		} as unknown as D1Database;
+		const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+		const result = await runScheduledSyncRetention(failing);
+
+		expect(result).toMatchObject({ changesDeleted: 1, complete: false });
+		expect(error).toHaveBeenCalledWith(expect.stringContaining('forgotten_versions'));
+		error.mockRestore();
+	});
+
+	test('goes on in one night until nothing is left that is too old', async () => {
+		const audiences = [
+			['user', 'user_alice'],
+			['user', 'user_bob'],
+			['household', 'org_family']
+		] as const;
+		const latest = new Map<string, number>();
+		for (let index = 0; index < 8; index += 1) {
+			for (const [audienceKind, audienceId] of audiences) {
+				const suffix = `${audienceId}_${index}`;
+				const sequence = await insertChange({ audienceKind, audienceId, mutationId: suffix });
+				await insertExpiringMetadata(audienceKind, audienceId, sequence, suffix);
+				latest.set(audienceId, sequence);
+			}
+		}
+		for (const [audienceKind, audienceId] of audiences) {
+			await insertScope(audienceKind, audienceId, latest.get(audienceId)!);
+		}
+
+		await runScheduledSyncRetention(database, 3);
+
+		for (const table of ['sync_changes', 'sync_mutation_receipts', 'sync_tombstones']) {
+			expect((await database.prepare(`SELECT * FROM ${table}`).all()).results).toEqual([]);
+		}
+		// Every device that missed one of them loads everything again.
+		const { results } = await database
+			.prepare('SELECT audience_id, earliest_retained_sequence AS floor FROM sync_scope_state')
+			.all<{ audience_id: string; floor: number }>();
+		expect(new Map(results.map(({ audience_id, floor }) => [audience_id, floor]))).toEqual(latest);
 	});
 });

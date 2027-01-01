@@ -425,7 +425,7 @@ const bootstrapShared = (readerUserId = bob) =>
 	);
 
 describe('purging a deleted account', () => {
-	test('leaves the person in billing records only, and their household keeps its meals', async () => {
+	test('leaves the person nowhere when they never paid, and their household keeps its meals', async () => {
 		const { meal } = await seedAlice();
 		const cursor = (await pullShared(0)).throughSequence;
 		await requestAccountDeletion(database, alice, requestedAt);
@@ -434,7 +434,7 @@ describe('purging a deleted account', () => {
 		const result = await maintain(fakes);
 
 		expect(result).toMatchObject({ accountsPurged: 1, accountsFailed: 0, householdsPurged: 1 });
-		expect(await tablesNaming(alice)).toEqual(['billing_trial_claims']);
+		expect(await tablesNaming(alice)).toEqual([]);
 		expect(fakes.users).toEqual(new Set([bob]));
 		expect(fakes.customers.size).toBe(0);
 		expect(JSON.stringify(fakes.subscriptionMetadata)).not.toContain(alice);

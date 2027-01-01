@@ -19,6 +19,7 @@ import {
 } from '$lib/sync/contracts.js';
 
 import { pruneAcknowledgedOutbox, recordServerChanges, scopeOutbox } from './outbox.js';
+import { goneVersion, refusedMealTables, removeGoneVersions } from './refused-meals.js';
 import { noteReinstatement } from './reinstatements.js';
 import {
 	authoritativeId,
@@ -199,7 +200,7 @@ export const applyUserMutationReceipts = async (
 			...(authoritative ? [database.table(authoritative.store)] : []),
 			...(row && receipt.storedEntityId ? [database.table(storeOf(row))] : [])
 		]),
-		database.outbox
+		...refusedMealTables(database)
 	]);
 	await database.transaction('rw', [...tables], async () => {
 		const restorations = new Map<string, NonNullable<(typeof resolved)[number]['authoritative']>>();
@@ -224,13 +225,22 @@ export const applyUserMutationReceipts = async (
 				continue;
 			}
 			if (!('errorCode' in receipt)) continue;
-			await database.outbox.update(receipt.mutationId, {
-				status: 'rejected',
-				rejectionCode: receipt.errorCode,
-				acknowledgedAt: now.toISOString()
-			});
+			// The version of an edit that was refused too.
+			const isGoneVersion =
+				row.entityKind === 'recipeVersion' && receipt.errorCode === 'tombstoned_entity';
+			await database.outbox.update(
+				receipt.mutationId,
+				isGoneVersion
+					? goneVersion(now)
+					: {
+							status: 'rejected',
+							rejectionCode: receipt.errorCode,
+							acknowledgedAt: now.toISOString()
+						}
+			);
 		}
 		await pruneAcknowledgedOutbox(database, acknowledged);
+		await removeGoneVersions(database, [workosUserId]);
 		const unresolvedKeys = new Set(
 			(await pendingUserOutbox(database, workosUserId)).map((row) =>
 				keyFor(row.entityKind, row.aggregateId)
@@ -258,8 +268,7 @@ export const applyUserBootstrap = async (
 	await database.transaction(
 		'rw',
 		[
-			...new Set(tables),
-			database.outbox,
+			...new Set([...tables, ...refusedMealTables(database)]),
 			database.authSlots,
 			database.syncScopes,
 			database.reinstatements
@@ -267,31 +276,45 @@ export const applyUserBootstrap = async (
 		async () => {
 			const page = await mergeUserRecords(database, scope, decoded, now);
 			const pending = await pendingUserOutbox(database, workosUserId);
-			const pendingKeys = new Set(pending.map((row) => keyFor(row.entityKind, row.aggregateId)));
+			const pendingByKey = Map.groupBy(pending, (row) => keyFor(row.entityKind, row.aggregateId));
 			const current = await database.syncScopes.get(['user', workosUserId]);
 			for (const [index, aggregate] of decoded.entries()) {
 				// A device that never synced this scope never saw the deletion, so it gets no badge.
 				if (current?.cursor != null) {
 					await noteReinstatement(database, aggregate.store, response.aggregates[index]!, now);
 				}
-				const key = keyFor(aggregate.entityKind, aggregate.entityId);
-				if (!pendingKeys.has(key) || page.gaveKey(aggregate)) {
-					await storeAggregate(database, aggregate.store, aggregate.entityId, aggregate.aggregate);
+				const unsent = pendingByKey.get(keyFor(aggregate.entityKind, aggregate.entityId));
+				if (unsent && !page.gaveKey(aggregate)) {
+					// As with a pull: what comes back if the server refuses the edit.
+					for (const { mutationId } of unsent) {
+						await database.outbox.update(mutationId, {
+							authoritativeSnapshot: aggregate.aggregate
+						});
+					}
+					continue;
 				}
+				await storeAggregate(database, aggregate.store, aggregate.entityId, aggregate.aggregate);
 			}
 			for (const instruction of response.instructions) {
+				const { action, entityKind, entityId } = instruction;
 				if (
-					instruction.action === 'delete_acknowledged_absence' &&
-					!pendingKeys.has(keyFor(instruction.entityKind, instruction.entityId))
+					action !== 'delete_acknowledged_absence' ||
+					pendingByKey.has(keyFor(entityKind, entityId))
 				) {
-					await storeAggregate(
-						database,
-						USER_SYNC_ENTITY_DESCRIPTORS[instruction.entityKind].store,
-						instruction.entityId,
-						undefined
-					);
+					continue;
 				}
+				if (entityKind === 'recipeVersion') {
+					await database.outbox
+						.where('aggregateId')
+						.equals(entityId)
+						.filter((row) => row.entityKind === entityKind)
+						.modify(goneVersion(now));
+					continue;
+				}
+				const { store } = USER_SYNC_ENTITY_DESCRIPTORS[entityKind];
+				await storeAggregate(database, store, entityId, undefined);
 			}
+			await removeGoneVersions(database, [workosUserId]);
 			await page.showNewer();
 			await recordServerChanges(
 				database,

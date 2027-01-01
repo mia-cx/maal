@@ -17,7 +17,7 @@ import {
 	schemaFingerprint
 } from './d1-test-migrations.js';
 
-const SCHEMA_FINGERPRINT = '4ee3a02124369e63892e135a61338d7576dbe3dfd52acbde009ba0aac77182f9';
+const SCHEMA_FINGERPRINT = 'c9bc6d80bd580a50d768c08311f70073820f4b1630b512227752de62663e2358';
 
 const instances: Miniflare[] = [];
 
@@ -49,16 +49,17 @@ describe('rewrite D1 migration baseline', () => {
 			'0011_mcp_client_owner.sql',
 			'0012_plan_switch_and_withdrawal.sql',
 			'0013_referrals.sql',
-			'0014_one_payment_page.sql'
+			'0014_one_payment_page.sql',
+			'0015_deleted_is_deleted.sql'
 		]);
 
 		const database = await createDatabase();
 		await applyD1Migrations(database, migrations);
 
 		await expect(schemaFingerprint(database)).resolves.toEqual({
-			objects: 154,
+			objects: 156,
 			tables: 56,
-			indexes: 98,
+			indexes: 100,
 			sha256: SCHEMA_FINGERPRINT
 		});
 	});

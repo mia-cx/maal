@@ -143,9 +143,9 @@ export const executeRecipeCommands = async (
 };
 
 /**
- * Removes a purged recipe's versions from this device, unless a meal or check-in here still
- * references the recipe (spec §5.2). A version still waiting to upload, such as the purge's own
- * deletion marker, stays and uploads: meals on other devices can keep the recipe's versions in D1,
+ * Removes a purged recipe's versions from this device, unless a meal here still references the recipe
+ * (spec §5.2). A version that a check-in names stays too, and so does one still waiting to upload, such
+ * as the purge's own deletion marker: meals on other devices can keep the recipe's versions in D1,
  * and only the Worker's purge decides which it deletes. Run it in the purge's transaction.
  */
 export const removePurgedRecipeVersions = async (
@@ -156,12 +156,12 @@ export const removePurgedRecipeVersions = async (
 		(await database.recipeVersions.where('recipeId').equals(recipeId).primaryKeys()).map(String)
 	);
 	if (ids.size === 0) return;
-	const referenced =
-		(await database.meals.where('sourceRecipeId').equals(recipeId).count()) > 0 ||
-		(await database.mealCheckIns
-			.filter((row) => ids.has(String((row as { recipeVersionId?: unknown }).recipeVersionId)))
-			.count()) > 0;
-	if (referenced) return;
+	if ((await database.meals.where('sourceRecipeId').equals(recipeId).count()) > 0) return;
+	const named = new Set(
+		(await database.mealCheckIns.toArray()).map((row) =>
+			String((row as { recipeVersionId?: unknown }).recipeVersionId)
+		)
+	);
 	const unsent = new Set(
 		(
 			await database.outbox
@@ -173,7 +173,9 @@ export const removePurgedRecipeVersions = async (
 				.toArray()
 		).map(({ aggregateId }) => String(aggregateId))
 	);
-	await database.recipeVersions.bulkDelete([...ids].filter((id) => !unsent.has(id)));
+	await database.recipeVersions.bulkDelete(
+		[...ids].filter((id) => !unsent.has(id) && !named.has(id))
+	);
 };
 
 export const readStoredRecipeVersions = (

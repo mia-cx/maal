@@ -643,22 +643,18 @@ export const deleteMeal = async (
 		new Date(commandTime(context))
 	);
 	const meal = requireMeal(await database.meals.get(mealId), context.householdId, 'delete meal');
-	// Only a check-in's reporter may upload it, so only those get a clock and an outbox row. Other
-	// reporters' check-ins are detached locally; the server nulls their meal reference on delete.
+	// Check-ins are only detached on this device. The server does the same when it deletes the meal, and
+	// sending one would bring it back when it was deleted elsewhere.
 	// A damaged check-in stays as it is, so it cannot keep its meal from being deleted.
-	const { decoded } = decodeRows(
+	const { decoded: checkIns } = decodeRows(
 		MealCheckInSchema,
 		await database.mealCheckIns.where('mealId').equals(mealId).toArray()
 	);
-	const checkIns = decoded.map(({ id, reporterUserId }) => ({
-		id,
-		mutationId: reporterUserId === context.reporterUserId ? uuidv7() : undefined
-	}));
 	// After every change to the meal here, or one that is still to be sent would bring it back.
 	const occurredAt = timeAfter(
 		context,
 		...Object.values(meal.conflictClocks).map((clock) => clock.occurredAt),
-		...decoded.map(({ updatedAt }) => updatedAt)
+		...checkIns.map(({ updatedAt }) => updatedAt)
 	);
 	const result = await executeLocalCommand(database, {
 		authSlotId: context.authSlotId,
@@ -670,19 +666,6 @@ export const deleteMeal = async (
 		operation: 'delete',
 		originDeviceId: context.originDeviceId,
 		occurredAt,
-		additionalMutations: checkIns.flatMap(({ id, mutationId }) =>
-			mutationId === undefined
-				? []
-				: [
-						{
-							mutationId,
-							entityKind: 'meal_check_in',
-							aggregateId: id,
-							conflictGroup: 'response',
-							operation: 'upsert' as const
-						}
-					]
-		),
 		payload: { mealId, conflictGroups: ['deletion'], patch: { deletedAt: occurredAt } },
 		payloadSchema: MealMutationPayloadSchema,
 		writes: [
@@ -699,11 +682,10 @@ export const deleteMeal = async (
 					return synced ? deleted : mealTombstone(deleted, occurredAt);
 				}
 			},
-			...checkIns.map(({ id, mutationId }) => ({
+			...checkIns.map(({ id }) => ({
 				store: 'mealCheckIns' as const,
 				aggregateId: id,
-				mutationId,
-				conflictGroups: mutationId === undefined ? [] : ['response'],
+				conflictGroups: [],
 				schema: MealCheckInSchema,
 				update: (current: unknown) => ({
 					...decode(MealCheckInSchema, current, 'detach deleted meal check-in'),
@@ -715,65 +697,37 @@ export const deleteMeal = async (
 	return decode(StoredMealSchema, result.aggregates[0], 'decode deleted meal');
 };
 
-/** The command that nulls the provenance of a meal copy whose recipe is purged (spec §5.3). */
-const provenanceDetachCommand = (
-	context: Omit<MealCommandContext, 'householdId'>,
-	meal: LiveMeal
-): LocalCommand => ({
-	authSlotId: context.authSlotId,
-	scopeKind: 'household',
-	scopeId: meal.householdId,
-	entityKind: 'meal',
-	aggregateId: meal.id,
-	conflictGroup: 'header',
-	operation: 'upsert',
-	originDeviceId: context.originDeviceId,
-	occurredAt: commandTime(context),
-	payload: { mealId: meal.id, conflictGroups: ['header'], patch: { sourceRecipeId: null } },
-	payloadSchema: MealMutationPayloadSchema,
-	writes: [
-		{
-			store: 'meals',
-			aggregateId: meal.id,
-			conflictGroups: ['header'],
-			schema: StoredMealSchema,
-			update: (current) => ({
-				...requireMeal(current, meal.householdId, 'detach recipe provenance'),
-				sourceRecipeId: null
-			})
-		}
-	]
-});
-
 /**
- * Builds the commands that null `sourceRecipeId` on every live meal copy of a purged recipe, across
- * the households the recipe owner (`reporterUserId`) belongs to. Recipe-following meals keep their
- * recipe and its versions (spec §5.2). Deleted meals are skipped: their content is on its way out
- * and they cannot be edited. So are damaged ones. Commit these with the purge in one transaction.
+ * Nulls `sourceRecipeId` on every live meal copy of a purged recipe, across the households its owner
+ * belongs to. Recipe-following meals keep their recipe and its versions (spec §5.2). Deleted meals are
+ * skipped, because their content is on its way out, and so are damaged ones. Run it in the purge's
+ * transaction.
+ *
+ * It only changes this device. D1 does the same when it takes the purge, and nobody edited these meals:
+ * sent as an edit, it could bring back a deleted meal, or undo what someone else changed.
  */
-export const recipeProvenanceDetachCommands = async (
+export const detachRecipeProvenance = async (
 	database: MaalDatabase,
-	context: Omit<MealCommandContext, 'householdId'>,
+	ownerUserId: string,
 	recipeId: string
-): Promise<LocalCommand[]> => {
+): Promise<void> => {
 	// Purging your own recipe is yours to do, but not every household is yours to change. A meal copy
 	// holds its content, so where you may only read, it just keeps the purged recipe's ID.
 	const households = new Set(
 		(
 			await database.memberships
 				.where('workosUserId')
-				.equals(context.reporterUserId)
+				.equals(ownerUserId)
 				.filter((membership) => hasCachedPermission(membership, householdWritePermission('meal')))
 				.toArray()
 		).map(({ householdId }) => householdId)
 	);
-	return decodeRows(
+	const { decoded } = decodeRows(
 		StoredMealSchema,
 		await database.meals.where('sourceRecipeId').equals(recipeId).toArray()
-	)
-		.decoded.filter(
-			(meal): meal is MealAggregate =>
-				isMealAggregate(meal) && meal.deletedAt === null && households.has(meal.householdId)
-		)
-		.map((meal) => provenanceDetachCommand(context, meal));
+	);
+	const copies = decoded.filter(
+		(meal) => isMealAggregate(meal) && meal.deletedAt === null && households.has(meal.householdId)
+	);
+	for (const { id } of copies) await database.meals.update(id, { sourceRecipeId: null });
 };

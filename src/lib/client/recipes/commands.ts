@@ -5,8 +5,8 @@ import { householdAccessTables, type LocalCommand } from '$lib/client/local/comm
 import type { MaalDatabase } from '$lib/client/local/database.js';
 import { decodeRows, isDeletedRow } from '$lib/client/local/decode-rows.js';
 import {
+	detachRecipeProvenance,
 	planMealCommand,
-	recipeProvenanceDetachCommands,
 	type MealCommandContext,
 	type PlanMealOptions
 } from '$lib/client/meals/commands.js';
@@ -717,18 +717,9 @@ const purgeRecipe = async (
 	// The recoverable delete keeps meal-copy provenance so a restore brings the history back; only
 	// the purge severs it, together with the content, in the same transaction. Recipe-following
 	// meals keep their recipe and its versions (spec §5.2).
-	const detach = await recipeProvenanceDetachCommands(
-		database,
-		{
-			authSlotId: context.authSlotId,
-			reporterUserId: context.ownerUserId,
-			originDeviceId: context.originDeviceId,
-			occurredAt: purgedAt
-		},
-		recipeId
-	);
 	const [result] = await database.transaction('rw', purgeStores(database), async () => {
-		const results = await executeRecipeCommands(database, [purge, ...detach]);
+		const results = await executeRecipeCommands(database, [purge]);
+		await detachRecipeProvenance(database, context.ownerUserId, recipeId);
 		await removePurgedRecipeVersions(database, recipeId);
 		return results;
 	});

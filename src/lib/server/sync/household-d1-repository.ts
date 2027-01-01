@@ -971,6 +971,14 @@ const tombstoneStatement = (
 			deletion.expiresAt
 		);
 
+/** What a deleted check-in says: nothing. A check-in always has a verdict. */
+const EMPTY_CHECK_IN = {
+	verdict: 'neutral',
+	cookTimeMinutes: null,
+	reason: null,
+	recipeVersionId: null
+} as const satisfies Partial<MealCheckIn>;
+
 /** What is left of a deleted meal. */
 const mealPurge = (input: {
 	readonly householdId: string;
@@ -1469,6 +1477,9 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 		if (
 			reinstated &&
 			(decodedIncoming.aggregate.deletedAt !== null ||
+				// Older apps send a check-in again when its meal is deleted. Nobody edited it.
+				(input.mutation.entityKind === 'meal_check_in' &&
+					decodedIncoming.aggregate.mealId === null) ||
 				// Made anew elsewhere, so it only has to be newer than the deletion.
 				(!merges &&
 					!isRecentEdit(input.mutation.occurredAt, input.receivedAt, stalenessThresholdMinutes)))
@@ -1548,6 +1559,7 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 								? { createdByUserId: (current as Household).createdByUserId }
 								: {}),
 							...(isCheckIn ? { recipeVersionId: cooked.recipeVersionId } : {}),
+							...(isCheckIn && tombstoneExpiresAt !== null ? EMPTY_CHECK_IN : {}),
 							revision,
 							updatedAt: input.mutation.occurredAt,
 							conflictClocks: {
@@ -1792,7 +1804,8 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 	/**
 	 * The recipe version a check-in is stored with (spec §5.4): the one it names, when its meal can
 	 * show that one. A meal that follows a recipe waits for a version of it that has not arrived, so
-	 * the device retries. Any other name is left out, unless the check-in was stored with it and its
+	 * the device retries. One that D1 answered about and doesn't have was refused, or went with a purge,
+	 * and never comes. Any other name is left out, unless the check-in was stored with it and its
 	 * meal has gone since, or lost its recipe. The guard holds while the meal has the recipe this was
 	 * decided for.
 	 */
@@ -1809,7 +1822,12 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 				`SELECT m.followed_recipe_id AS follows, m.source_recipe_id AS copied,
 				 v.recipe_id AS versioned, v.recipe IS NOT NULL AS shows,
 				 EXISTS (SELECT 1 FROM meal_check_ins c WHERE c.id = ?1 AND c.household_id = ?4
-				  AND c.recipe_version_id = ?3 AND (?2 IS NULL OR c.meal_id = ?2)) AS stored
+				  AND c.recipe_version_id = ?3 AND (?2 IS NULL OR c.meal_id = ?2)) AS stored,
+				 v.id IS NULL AND EXISTS (SELECT 1 FROM sync_mutation_receipts r
+				  WHERE r.audience_kind = 'user' AND r.audience_id = COALESCE(
+				   (SELECT owner_user_id FROM recipes WHERE id = m.followed_recipe_id),
+				   (SELECT owner_user_id FROM recipe_versions WHERE recipe_id = m.followed_recipe_id LIMIT 1))
+				  AND r.entity_kind = 'recipeVersion' AND r.entity_id = ?3) AS gone
 				 FROM (SELECT 1) LEFT JOIN meals m ON m.id = ?2 AND m.household_id = ?4
 				 LEFT JOIN recipe_versions v ON v.id = ?3`
 			)
@@ -1820,10 +1838,11 @@ export class D1HouseholdSyncRepository implements HouseholdSyncRepository {
 				versioned: string | null;
 				shows: number;
 				stored: number;
+				gone: number;
 			}>();
 		if (!row) return { recipeVersionId: null, guards: [] };
-		const { follows, copied, versioned, shows, stored } = row;
-		if (follows !== null && versioned === null && deletedAt === null) {
+		const { follows, copied, versioned, shows, stored, gone } = row;
+		if (follows !== null && versioned === null && gone === 0 && deletedAt === null) {
 			throw new ServerSyncUnavailable({
 				code: RECIPE_VERSION_PENDING,
 				message: 'The recipe version this check-in names is not in D1 yet.'

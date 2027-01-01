@@ -182,9 +182,18 @@ const openDevice = async (
 		stale: false,
 		source: 'stripe-d1'
 	});
+	/** Over HTTP, the device gets its own error for a cursor that is too old. */
+	const answering = async <Page>(pull: Promise<Page>): Promise<Page> => {
+		try {
+			return await pull;
+		} catch (error) {
+			if (error instanceof ServerSyncBootstrapRequired) throw new SyncBootstrapRequired(error);
+			throw error;
+		}
+	};
 	const users = new D1UserSyncRepository(database);
 	const userTransport: UserSyncTransport = {
-		pull: async (_slot, request) => pullUserSync(users, member.userId, request),
+		pull: async (_slot, request) => answering(pullUserSync(users, member.userId, request)),
 		push: overHttp((request) => pushUserSync(users, member.userId, request)),
 		bootstrap: async (_slot, request) => bootstrapUserSync(users, member.userId, request),
 		backfill: overHttp((request) => backfillUserSync(users, member.userId, request))
@@ -195,13 +204,7 @@ const openDevice = async (
 	const householdTransport: HouseholdSyncTransport = {
 		pull: async (_slot, request) => {
 			traffic.pages += 1;
-			try {
-				return await pullHouseholdSync(households, householdId, request);
-			} catch (error) {
-				// Over HTTP, the device gets its own error for this.
-				if (error instanceof ServerSyncBootstrapRequired) throw new SyncBootstrapRequired(error);
-				throw error;
-			}
+			return answering(pullHouseholdSync(households, householdId, request));
 		},
 		push: overHttp(async (request) => {
 			const answer = await pushHouseholdSync(households, householdId, member.userId, request);
@@ -302,12 +305,12 @@ const editRecipe = (device: Device, recipeId: string, title: string, occurredAt?
 		instructions: [{ id: null, position: 1, text: 'Simmer.' }]
 	});
 
-/** Runs what a migration does to the data again. Its schema change is already in place. */
+/** Runs what a migration does to the data again. Its schema changes are already in place. */
 const rerunMigration = async (name: string) => {
 	const migration = (await readD1MigrationFiles()).find((file) => file.name === name)!;
 	const source = migration.source
 		.split('--> statement-breakpoint')
-		.filter((statement) => !statement.trimStart().startsWith('ALTER TABLE'))
+		.filter((statement) => !/^\s*(ALTER TABLE|CREATE INDEX)/.test(statement))
 		.join('--> statement-breakpoint');
 	await applyD1Migration(d1, { name, source });
 };

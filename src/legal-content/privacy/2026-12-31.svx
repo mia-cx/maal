@@ -37,7 +37,7 @@ You choose what to add. We use it under our contract with you to organize recipe
 
 Recipes stay in your library until you delete them. After 30 days in the bin, Maal removes them when you use the app. You can empty the bin sooner. Earlier versions can stay if a meal or check-in still needs them. Meals stay until deleted. Check-ins can outlast the meal and stay until account or household deletion.
 
-To sync your devices, we keep copies of each change, including what you wrote. We start removing edits after 90 days. A recipe you put in the bin can stay in these copies for a year or longer, even after you empty the bin.
+To sync your devices, we keep copies of each change, including what you wrote. We delete copies of edits after 90 days and copies of deletions after a year. If you delete a recipe or meal for good, its content leaves these copies within 2 days, unless a meal or check-in still needs it. The same goes for a copy that an offline device sends later.
 
 ## Recipe pictures
 
@@ -129,17 +129,17 @@ Sync and MCP access stop immediately. You can restore your account for 30 days. 
 
 ## What we keep with your user ID
 
-Tax law requires us to keep accounting records. We also keep records to check payments, settle disputes and enforce the trial and refund limits. Those are our legitimate interests. The following records have no automatic deletion date.
+Tax law requires us to keep accounting records. We also have a legitimate interest in keeping records to check payments and settle disputes. We keep your user ID in these records for 7 years after the year they were made. Then we delete the record or take your user ID out.
 
-- Which household you started a free trial for and when
-- Billing changes, including trials, withdrawals, billing transfers and household deletions
+- Withdrawals, and payments we returned because the household already had a plan
+- Billing transfers
 - Household deletions that canceled a plan and how much we refunded
 
 ## Other copies of your data
 
 [Stripe](https://stripe.com/privacy) keeps payment records for fraud prevention and to meet its legal and accounting obligations. Deleted data can stay in Cloudflare’s database backups until they expire, up to 30 days.
 
-Deleting your account doesn’t erase copies on devices. Remove your profile on each device to clear your private recipes and preferences. Shared meals and saved member details can remain. Names, email addresses and profile picture links have no automatic expiry on those devices.
+Deleting your account doesn’t erase copies on devices. Remove your profile on each device to clear your private recipes and preferences. That also clears the names, email addresses and profile picture links of other people, unless another profile there needs them. Devices of people you shared a household with can keep yours, and shared meals, until they remove their own profile.
 
 ## Your rights and how to reach us
 

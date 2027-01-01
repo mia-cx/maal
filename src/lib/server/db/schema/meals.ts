@@ -327,6 +327,9 @@ export const mealCheckIns = sqliteTable(
 		index('meal_check_ins_household_idx').on(table.householdId),
 		index('meal_check_ins_reporter_idx').on(table.reporterUserId),
 		index('meal_check_ins_deleted_idx').on(table.deletedAt),
+		index('meal_check_ins_version_idx')
+			.on(table.recipeVersionId)
+			.where(sql`${table.recipeVersionId} IS NOT NULL`),
 		enumCheck('meal_check_ins_verdict_check', table.verdict, mealVerdictValues),
 		check('meal_check_ins_cook_time_positive', nullablePositive(table.cookTimeMinutes)),
 		check('meal_check_ins_revision_positive', sql`${table.revision} > 0`)

@@ -149,6 +149,17 @@ export const loadMealResolution = async (
 	});
 };
 
+/**
+ * True when no meal references the recipe with this ID. Once it is purged, it then only needs the
+ * versions that check-ins name: see {@link versionUnnamedSql} (spec §5.2).
+ */
+export const recipeUnplannedSql = (recipeId: string): string =>
+	`NOT EXISTS (SELECT 1 FROM meals WHERE followed_recipe_id = ${recipeId} OR source_recipe_id = ${recipeId})`;
+
+/** True when no check-in names the version with this ID. Give the column with its table. */
+export const versionUnnamedSql = (versionId: string): string =>
+	`NOT EXISTS (SELECT 1 FROM meal_check_ins WHERE recipe_version_id = ${versionId})`;
+
 /** The newest sequence of any version of the recipe bound to `?` in its owner's user audience. */
 export const VERSION_HEAD_SQL = `(SELECT COALESCE(MAX(v.last_sequence), 0) FROM sync_entity_versions v
 	JOIN recipe_versions r ON r.id = v.entity_id
