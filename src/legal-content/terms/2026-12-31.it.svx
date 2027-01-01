@@ -1,0 +1,104 @@
+<script module lang="ts">
+	export const meta = {
+		title: 'Condizioni d’uso',
+		description: 'Cosa accetti usando Maal, come si rinnovano gli abbonamenti e quando puoi ottenere un rimborso.',
+		effectiveDate: '2026-12-31',
+		summary: 'Quando paghi, come disdire l’abbonamento o recedere dal contratto e cosa fare se Maal non funziona.'
+	};
+</script>
+
+## Cosa comprende l’abbonamento
+
+Puoi pianificare i pasti gratis sul tuo dispositivo. Con un abbonamento a Maal puoi sincronizzare più dispositivi, condividere contenuti con la tua casa e collegare agenti.
+
+Ogni abbonamento vale per una casa. Può attivarlo chi gestisce la casa. Solo chi paga può cambiare o disdire l’abbonamento o recedere dal contratto.
+
+Per iniziare ti serve un browser con JavaScript, cookie e archiviazione abilitati. Accedi una volta online per pianificare offline. Per sincronizzare, condividere e usare gli agenti serve internet. Il tuo agente deve supportare MCP, lo standard che Maal usa per collegarsi.
+
+## Prova gratuita
+
+Puoi provare un abbonamento gratis per 30 giorni, una volta per persona e una volta per casa. Non serve una carta. Se inizi la prova quando crei una casa, si applica il prezzo mensile.
+
+Senza un metodo di pagamento l’abbonamento termina con la prova e non paghi nulla. Se ne aggiungi uno, Stripe ti addebita il prezzo scelto al termine della prova, salvo disdetta anticipata.
+
+## Rinnovo, cambio e disdetta
+
+Scegli se pagare a settimana, al mese o all’anno. Vedi il prezzo prima di pagare. Stripe mostra i metodi di pagamento disponibili al momento dell’acquisto. Le funzioni dell’abbonamento si attivano quando inizia la prova o quando Stripe conferma l’abbonamento.
+
+Gli abbonamenti a pagamento si rinnovano automaticamente fino alla disdetta. Stripe ti addebita l’importo all’inizio di ogni periodo di fatturazione.
+
+Cambiare prezzo durante la prova non la prolunga. Dopo la prova, il cambio ha effetto alla fine del periodo già pagato.
+
+Puoi disdire in qualsiasi momento nella pagina Abbonamento. Così eviti il rinnovo al termine della prova o del periodo pagato. Se l’ultimo pagamento non è andato a buon fine, l’abbonamento termina alla disdetta.
+
+Se elimini una casa, l’abbonamento termina subito. Se puoi ancora recedere, consideriamo l’eliminazione come recesso e ti rimborsiamo.
+
+Dopo il primo rinnovo di un abbonamento annuale puoi disdire quando vuoi con un mese di preavviso. Scrivi a [support@maal.is](mailto:support@maal.is) e ti rimborsiamo il resto dell’anno.
+
+Non rimborsiamo il tempo inutilizzato, salvo in caso di recesso o quando lo richiede la legge.
+
+## Il tuo diritto di recesso
+
+Puoi recedere senza indicare il motivo. Per legge hai 14 giorni a partire dal giorno successivo alla conclusione del contratto. Se l’ultimo giorno cade nel fine settimana o in un giorno festivo, hai tempo fino alla fine del giorno lavorativo successivo.
+
+Puoi recedere prima del primo pagamento, anche durante la prova. Ti diamo inoltre 20 giorni dal primo pagamento. Se cambi prezzo, dal primo pagamento al nuovo prezzo hai altri 20 giorni. Il rinnovo non fa ripartire il termine.
+
+Scegli «Recedi dal contratto» nella pagina Abbonamento e conferma. Puoi salvare la conferma. Puoi anche comunicarci chiaramente la tua decisione per e-mail o per posta ai recapiti qui sotto. Basta inviare la comunicazione prima della scadenza.
+
+L’abbonamento termina subito. Ti rimborsiamo il pagamento che ha fatto partire i 20 giorni e tutti quelli successivi. Se due periodi si sovrappongono, vale quello iniziato prima. Ricevi i soldi senza ritardo, entro 14 giorni dalla tua comunicazione, con lo stesso metodo di pagamento e senza spese.
+
+## Modulo di recesso tipo
+
+Puoi usare questo modulo, ma non è obbligatorio.
+
+(compilare e restituire il presente modulo solo se si desidera recedere dal contratto)
+
+- Destinatario mia.cx (Maal), Carel Beukerhof 22I, 6866 DJ Heelsum, Paesi Bassi, [support@maal.is](mailto:support@maal.is):
+- Con la presente io/noi (\*) notifichiamo il recesso dal mio/nostro (\*) contratto di vendita dei seguenti beni/servizi (\*)
+- Ordinato il (\*) /ricevuto il (\*)
+- Nome del/dei consumatore(i)
+- Indirizzo del/dei consumatore(i)
+- Firma del/dei consumatore(i) (solo se il presente modulo è notificato in versione cartacea)
+- Data
+
+(\*) Cancellare la dicitura inutile.
+
+## Dopo due rimborsi
+
+Se tu o la tua casa avete ricevuto due rimborsi per recesso, devi scrivere a [support@maal.is](mailto:support@maal.is) prima di iniziare un altro abbonamento o un’altra prova. Contano i rimborsi per l’eliminazione di una casa. Quelli per doppi pagamenti non contano. Puoi ancora recedere da un contratto in corso entro il termine previsto.
+
+## Il tuo account e la tua casa
+
+Usando Maal ti impegni a rispettare la legge e a proteggere le credenziali di accesso. Puoi accedere solo alle case e ai dati che hai il permesso di usare.
+
+Chi gestisce la casa è responsabile dei membri che invita, di come vengono condivisi i link d’invito e delle impostazioni della casa. Se entri su invito, gli altri membri possono vedere e gestire ciò che aggiungi in base ai loro permessi.
+
+## Cosa aggiungi
+
+Sei responsabile di ricette, note, piani dei pasti, link d’invito, chiavi MCP per gli agenti e di tutto ciò che aggiungi. Carica solo contenuti che hai il diritto di usare o condividere.
+
+## Se Maal non funziona
+
+La garanzia legale di conformità vale per tutta la durata dell’abbonamento. Maal deve funzionare come promesso e come puoi ragionevolmente aspettarti. Dobbiamo informarti degli aggiornamenti necessari e fornirteli, compresi quelli di sicurezza.
+
+Scrivi a [support@maal.is](mailto:support@maal.is) per problemi o reclami. Puoi chiedere il ripristino gratuito della conformità entro un termine ragionevole e senza notevoli inconvenienti.
+
+Se non riusciamo a risolvere il problema entro un termine ragionevole, puoi ottenere una riduzione del prezzo. Puoi anche risolvere il contratto per iscritto, a meno che il difetto sia lieve. Se è grave puoi farlo subito. Ti rimborsiamo entro 14 giorni, compreso quanto hai pagato per il tempo restante.
+
+## Modifiche e interruzioni
+
+Cerchiamo di mantenere Maal affidabile, ma non possiamo promettere che sia sempre disponibile. Maal non può importare ricette da tutti i siti.
+
+Possiamo modificare, sospendere o rimuovere una funzione per proteggere gli account, rispettare la legge o adeguarci ai cambiamenti dei browser. Ti spieghiamo la modifica e non ti addebitiamo costi aggiuntivi.
+
+Se una modifica peggiora sensibilmente l’uso di Maal per te, ti avvisiamo via e-mail con largo anticipo di cosa cambia e quando. Puoi allora risolvere il contratto per iscritto, senza costi, entro 30 giorni dall’e-mail o dalla modifica, a seconda di quale avviene dopo. Ti rimborsiamo il tempo restante entro 14 giorni. Questo non vale se puoi mantenere la vecchia versione senza costi aggiuntivi e funziona ancora come concordato.
+
+## Chi siamo e come contattarci
+
+Maal è un nome commerciale di mia.cx, una ditta individuale (eenmanszaak) nei Paesi Bassi. Quando paghi un abbonamento, lo acquisti da mia.cx.
+
+- **Indirizzo:** Carel Beukerhof 22I, 6866 DJ Heelsum, Paesi Bassi
+- **Numero della Camera di commercio (KvK):** 83419233
+- **Partita IVA:** NL003816158B23
+- **E-mail:** [support@maal.is](mailto:support@maal.is), anche per domande su queste condizioni
+- **Telefono:** [+31 6 4036 2794](tel:+31640362794)

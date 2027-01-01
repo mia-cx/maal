@@ -1,4 +1,5 @@
 <script lang="ts">
+	import * as m from '$lib/paraglide/messages';
 	import { resolve } from '$app/paths';
 	import Anchor from '$lib/components/marketing/anchor.svelte';
 	import WordmarkLogo from '$lib/components/wordmark-logo.svelte';
@@ -19,7 +20,7 @@
 					class="gap-0.5 font-bold text-muted-foreground"
 					href="https://github.com/mia-cx/maal"
 				>
-					Contribute to Maal
+					{m.legal_contribute()}
 				</Anchor>
 			</div>
 			<div class="mt-4 flex flex-wrap items-center gap-8">
@@ -28,7 +29,7 @@
 						<Anchor
 							class="inline-flex size-9 items-center justify-center text-muted-foreground md:size-7"
 							href="https://github.com/mia-cx/maal"
-							aria-label="Maal on GitHub"
+							aria-label={m.legal_github()}
 							showIcon={false}
 						>
 							<GithubIcon class="block size-6 md:size-5" />
@@ -39,19 +40,19 @@
 		</section>
 
 		<section>
-			<h2 class="font-semibold">Sitemap</h2>
+			<h2 class="font-semibold">{m.legal_sitemap()}</h2>
 			<ul class="mt-2 space-y-1 text-muted-foreground">
 				<li>
-					<Anchor href={landingHref('')}>Home</Anchor>
+					<Anchor href={landingHref('')}>{m.legal_home_link()}</Anchor>
 				</li>
 				<li>
-					<Anchor href={landingHref('#pricing')}>Pricing</Anchor>
+					<Anchor href={landingHref('#pricing')}>{m.landing_pricing()}</Anchor>
 				</li>
 			</ul>
 		</section>
 
 		<section>
-			<h2 class="font-semibold">Support</h2>
+			<h2 class="font-semibold">{m.legal_support()}</h2>
 			<p class="mt-2 text-muted-foreground">
 				Maal<br />
 				<Anchor href="mailto:support@maal.is">support@maal.is</Anchor><br />
@@ -60,9 +61,9 @@
 
 		<div class="flex flex-wrap gap-x-4 gap-y-2 text-sm text-muted-foreground md:col-span-4">
 			<span>© {year} Maal</span>
-			<Anchor href={resolve('legal/privacy')} showIcon={false}>Privacy Policy</Anchor>
-			<Anchor href={resolve('legal/terms')} showIcon={false}>Terms of Use</Anchor>
-			<Anchor href={resolve('legal/cookies')} showIcon={false}>Cookie Policy</Anchor>
+			<Anchor href={resolve('legal/privacy')} showIcon={false}>{m.landing_privacy()}</Anchor>
+			<Anchor href={resolve('legal/terms')} showIcon={false}>{m.landing_terms()}</Anchor>
+			<Anchor href={resolve('legal/cookies')} showIcon={false}>{m.landing_cookies()}</Anchor>
 		</div>
 	</div>
 </footer>

@@ -1,0 +1,154 @@
+<script module lang="ts">
+	export const meta = {
+		title: 'Política de privacidade',
+		description: 'Que dados o Maal usa, quem os pode ver e o que acontece quando eliminas a tua conta.',
+		effectiveDate: '2026-12-31',
+		summary: 'Quem pode ver os teus dados, como obter uma cópia e o que guardamos quando eliminas a conta.'
+	};
+</script>
+
+## Responsável pelo tratamento
+
+A mia.cx opera com o nome Maal e decide como e por que motivo usamos os teus dados pessoais. Podes contactar-nos por [support@maal.is](mailto:support@maal.is), pelo número [+31 6 4036 2794](tel:+31640362794) ou pela morada Carel Beukerhof 22I, 6866 DJ Heelsum, Países Baixos.
+
+## A tua conta e a tua casa
+
+Precisas de um endereço de e-mail para iniciar sessão, mesmo que só planeies num dispositivo. A WorkOS gere as contas e envia-nos dados sobre o início de sessão e as casas a que pertences.
+
+Para cumprir o nosso contrato contigo, permitimos que inicies sessão, protegemos a sessão e damos-te acesso à casa. A WorkOS trata o teu endereço de e-mail e o respetivo estado de verificação. Envia-nos o endereço, o ID de utilizador e, se disponíveis, o nome e a foto de perfil.
+
+Quem gere a casa escolhe as funções dos membros. Usamos os nomes das casas, listas de membros, funções e registos de convites para verificar quem pode ver ou alterar refeições. Memorizamos a casa que escolhes e aplicamos o idioma, a região e as restantes preferências dessa casa.
+
+Os membros da casa podem ver os nomes, endereços de e-mail e fotos de perfil uns dos outros. Também veem as refeições da casa, as receitas usadas, os registos e notas de todos e quem paga. Se ligarem um agente, este também pode ver as refeições, receitas e registos da casa com o teu nome, mas sem o teu endereço de e-mail.
+
+Guardamos os dados da conta enquanto a tiveres. Se eliminares uma casa, tens 30 dias para a restaurar. Depois começamos a apagar os dados, incluindo planos de refeições e registos de convites da casa. Cancelar a subscrição por si só não elimina a casa.
+
+## Convites
+
+Guardamos o teu link pessoal de convite com a conta e registamos quem convidou quem pelo ID de utilizador. Temos um interesse legítimo em limitar o número de pessoas que entram por cada link e perceber como encontram o Maal. Quem te convidou pode ver o teu nome.
+
+Para criar uma conta a teu pedido, a WorkOS usa o teu endereço de e-mail para enviar o convite. Em vez do endereço, guardamos um código ilegível que permite reconhecê-lo se o voltares a introduzir. Apagamos o código quando te registas ou no prazo de cerca de 4 dias após o último convite.
+
+Se entrares na lista de espera, a WorkOS guarda o teu endereço de e-mail para te podermos convidar. Mantemo-lo lá até a lista fechar ou nos pedires para o retirar.
+
+## Receitas e refeições
+
+Tu escolhes o que adicionas. Ao abrigo do contrato, usamos esses dados para organizar receitas, planear refeições, mostrar o histórico e criar exportações. Incluem receitas, fontes das receitas, refeições com e sem data, registos, notas de cozinha e estados das refeições. Outros membros da casa também podem adicionar refeições e registos.
+
+As receitas ficam na tua coleção até as eliminares. Após 30 dias no lixo, o Maal apaga-as quando usas a aplicação. Podes esvaziar o lixo antes. As versões anteriores podem ficar se uma refeição ou um registo ainda precisar delas. As refeições ficam até serem eliminadas. Os registos podem ficar depois da refeição, até à eliminação da conta ou da casa.
+
+Para sincronizar os dispositivos, guardamos cópias de cada alteração, incluindo o que escreveste. Apagamos as cópias de edições após 90 dias e as de eliminações após um ano. Se apagares de vez uma receita ou refeição, o conteúdo desaparece das cópias no prazo de 2 dias, salvo se uma refeição ou um registo ainda precisar dele. O mesmo se aplica a uma cópia enviada mais tarde por um dispositivo que esteve sem ligação.
+
+## Imagens das receitas
+
+O contrato abrange a apresentação das imagens que adicionas às receitas. Antes de enviar seja o que for, o dispositivo cria uma cópia mais pequena sem localização, data, dados da câmara ou outras informações da foto. O Maal guarda apenas a cópia.
+
+Sem subscrição, a imagem fica no teu dispositivo. Com subscrição, guardamo-la no Cloudflare R2. Assim, tu e a tua casa podem vê-la nas receitas e refeições em vários dispositivos.
+
+Só tu e os membros atuais de uma casa que use a imagem a podem abrir. Uma casa usa a imagem se uma refeição a mostrar ou seguir a receita a que pertence. Isto inclui imagens de versões anteriores da receita.
+
+Se substituíres uma imagem, a antiga fica com a versão anterior da receita. Se saíres de uma casa, a casa mantém as imagens que as refeições mostram.
+
+Todas as noites apagamos do Cloudflare R2 as imagens que já não são usadas por nenhuma receita, versão anterior ou refeição. Esperamos pelo menos 7 dias após o carregamento.
+
+A exportação inclui imagens das tuas receitas e refeições. O ficheiro não está cifrado. Não recebemos uma cópia.
+
+Se usares uma imagem de outro site, o navegador pede-a a esse site, que pode ver o teu endereço IP.
+
+## Alimentos, unidades e nomes
+
+Ao abrigo do contrato, usamos as tuas preferências de alimentos e unidades para mostrar os ingredientes que escolhes. Incluem os alimentos que indicas que não podes comer. Não perguntamos porquê nem guardamos o motivo. Mantemos as preferências até as alterares ou removeres ou eliminares a conta.
+
+Se adicionares um alimento, uma unidade ou um nome à lista partilhada e sincronizares, as tuas casas podem usá-lo de imediato. Temos um interesse legítimo em manter a lista correta e por isso revemos as entradas. Quando as aprovamos, qualquer pessoa que use o Maal pode vê-las. As entradas só para uma casa ficam nessa casa. Não as revemos nem mostramos a outras pessoas.
+
+## Agentes
+
+Se ligares um agente, o contrato prevê que lhe demos o acesso que escolheres. Conforme as permissões, pode ler ou alterar receitas, refeições, registos, preferências e dados da casa. Não vê as imagens que carregaste. Recebe, porém, o endereço web de uma imagem de outro site.
+
+Guardamos as etiquetas, as permissões e a última utilização das chaves MCP para poderes rever ou retirar o acesso. As ligações com início de sessão expiram ao fim de 90 dias sem renovação. Todas as noites removemos as sessões expiradas e desligadas. Os registos de chaves que crias ficam até eliminares a conta, mesmo depois de revogares o acesso.
+
+## Pagamentos
+
+Para iniciar um período experimental ou uma subscrição ao abrigo do contrato, enviamos à Stripe o teu e-mail, o ID de utilizador e o ID da casa. A Stripe precisa de um método de pagamento para uma subscrição paga. Gere a finalização da compra, pagamentos, subscrições, faturas e a página onde geres a faturação. Envia-nos atualizações sobre pagamentos. Não guardamos números de cartão completos. Se transferires a faturação, a próxima pessoa a pagar não vê as tuas faturas.
+
+Usamos estes registos para gerir os períodos experimentais e a faturação e verificar que funções da subscrição podes usar.
+
+- IDs da Stripe de cliente, subscrição, produto e preço e estado do período experimental e da subscrição
+- Sessões em que finalizas a compra ou geres a faturação
+- Detalhes das atualizações automáticas da Stripe sobre pagamentos
+
+## Verificações automáticas
+
+O Maal verifica o teu ID de utilizador e o ID da casa antes de iniciares uma subscrição. Se tu ou a tua casa já tiveram um período experimental, não podes iniciar outro. Se tu ou a tua casa receberam dois reembolsos por retratação, o Maal bloqueia novas subscrições e períodos experimentais. Os reembolsos por eliminação de uma casa contam. Os de pagamentos em duplicado não contam. Um reembolso pode contar para ti mesmo que tenhas transferido a faturação depois de pagar.
+
+Temos um interesse legítimo em evitar períodos experimentais gratuitos repetidos e o uso indevido de reembolsos. Podes escrever para [support@maal.is](mailto:support@maal.is) para explicar a tua situação, contestar uma decisão e pedir que uma pessoa a reveja.
+
+O Maal também verifica o estado do pagamento na Stripe para dar à casa o acesso que pagaste. Se houver um pagamento em atraso ou a subscrição estiver em pausa, o acesso pode continuar até 30 dias.
+
+## Alojamento e relatórios de erros
+
+A Cloudflare aloja o Maal e guarda os dados.
+
+Temos um interesse legítimo em manter o Maal seguro, detetar falhas e melhorar a fiabilidade. Usamos registos do servidor, eventos de segurança e dados sobre pedidos, erros e entrega de atualizações automáticas de outros sistemas. A Cloudflare guarda os registos de Workers até 7 dias.
+
+A Sentry guarda os relatórios de erros na União Europeia. Incluem o tipo de erro, onde ocorreu no nosso código, o tipo de página que visitaste e a versão do Maal. Não enviamos à Sentry o teu nome, e-mail, receitas ou planos de refeições.
+
+O navegador envia os relatórios diretamente à Sentry, que pode assim ver o teu endereço IP. Configurámos a Sentry para o descartar sem o guardar.
+
+Por norma, a Sentry guarda os erros durante 30 ou 90 dias, conforme o plano. Apaga as cópias de segurança nos 14 dias seguintes.
+
+## Dados fora do Espaço Económico Europeu
+
+A [WorkOS](https://workos.com/legal/data-processing-addendum) pode tratar dados da conta nos EUA. Quando a Comissão Europeia não reconheceu um nível de proteção adequado, a WorkOS usa as cláusulas contratuais-tipo da Comissão.
+
+A [Stripe](https://stripe.com/legal/dta), a [Cloudflare](https://www.cloudflare.com/cloudflare-customer-dpa/) e a [Sentry](https://sentry.io/legal/dpa/) podem tratar dados fora do Espaço Económico Europeu, incluindo nos EUA. Isto pode incluir o acesso a dados guardados na UE.
+
+Estes três fornecedores usam o Quadro de Privacidade de Dados UE-EUA nas transferências para os EUA que este abrange. A Comissão considera a proteção adequada. Usam cláusulas contratuais-tipo quando necessário. Escreve para [support@maal.is](mailto:support@maal.is) para obter uma cópia das garantias.
+
+## Eliminar a tua conta
+
+Vai a Conta em Definições para eliminares a conta. Se pagas por uma casa, cancela primeiro a subscrição ou transfere a faturação. Se só tu geres a casa e há outros membros, atribui primeiro essa função a outra pessoa.
+
+A sincronização e o acesso por MCP param de imediato. Tens 30 dias para restaurar a conta. Depois começamos a eliminá-la e já não a podes restaurar.
+
+## O que eliminamos
+
+- As tuas receitas e versões anteriores, preferências de alimentos e unidades e registos de refeições
+- Imagens que carregaste, exceto as de refeições que uma casa mantém
+- O teu link de convite e o teu ID de utilizador nos registos de convites
+- As tuas chaves MCP, lista de dispositivos, associações a casas e histórico de sincronização
+- A tua conta WorkOS e o teu registo de cliente na Stripe. Se outras pessoas ainda usarem uma subscrição que cancelaste, mantém-se até ao fim do período pago. Até lá, a Stripe conserva o registo sem o teu nome, contactos ou cartões. Se mais ninguém usar a subscrição, termina de imediato.
+- Casas sem outros membros e os respetivos planos de refeições
+- Alimentos, unidades e nomes que adicionaste e que ainda estão em análise e mais ninguém usa
+
+## O que guardamos sem o teu nome ou ID de utilizador
+
+- Refeições em casas que partilhaste. Se alguém planeou uma refeição com a tua receita, a casa guarda a sua própria cópia com a imagem.
+- Alimentos, unidades e nomes que aprovámos ou que outra pessoa ainda usa.
+- O registo de que convidaste alguém ou recebeste um convite, enquanto a outra pessoa tiver conta.
+
+## O que guardamos com o teu ID de utilizador
+
+A lei fiscal obriga-nos a conservar os registos contabilísticos. Também temos um interesse legítimo em guardar registos para verificar pagamentos e resolver litígios. Mantemos o teu ID de utilizador nestes registos durante 7 anos após o ano em que foram criados. Depois apagamos o registo ou retiramos o teu ID.
+
+- Retratações e pagamentos devolvidos porque a casa já tinha uma subscrição
+- Transferências de faturação
+- Eliminações de casas que cancelaram uma subscrição e o montante reembolsado
+
+## Outras cópias dos teus dados
+
+A [Stripe](https://stripe.com/privacy) guarda registos de pagamentos para prevenir fraudes e cumprir obrigações legais e contabilísticas. Os dados apagados podem ficar nas cópias de segurança da base de dados da Cloudflare até expirarem, no máximo 30 dias.
+
+Eliminar a conta não apaga as cópias nos dispositivos. Remove o teu perfil em cada dispositivo para apagar receitas privadas e preferências. Isto também apaga nomes, endereços de e-mail e ligações para fotos de perfil de outras pessoas, salvo se outro perfil nesse dispositivo precisar deles. Os dispositivos de pessoas com quem partilhaste uma casa podem manter esses dados sobre ti e refeições partilhadas até removerem o próprio perfil.
+
+## Os teus direitos e como nos contactar
+
+Podes exportar as tuas receitas, refeições e preferências no Maal. Escreve para [support@maal.is](mailto:support@maal.is) com questões sobre privacidade ou para pedir uma cópia de tudo o resto. Podes pedir a retificação ou o apagamento dos dados ou a limitação do tratamento. Podemos precisar de verificar a tua identidade.
+
+Podes pedir uma cópia em formato de leitura automática dos dados que nos forneceste e que tratamos automaticamente ao abrigo do contrato. Quando for tecnicamente possível, podes pedir-nos que os enviemos diretamente a outro fornecedor.
+
+A Microsoft aloja o nosso e-mail. Usamos as tuas mensagens para prestar o apoio previsto no contrato e cumprir a obrigação legal de responder a pedidos de privacidade. Guardamos os teus e-mails até nos pedires para os apagar. Podes apresentar uma reclamação à autoridade neerlandesa de proteção de dados, a [Autoriteit Persoonsgegevens](https://www.autoriteitpersoonsgegevens.nl/een-tip-of-klacht-indienen-bij-de-ap).
+
+## O teu direito de oposição
+
+Quando nos baseamos num interesse legítimo, podes opor-te a qualquer momento. Escreve para [support@maal.is](mailto:support@maal.is) e explica como isso te afeta. Temos de parar, exceto se demonstrarmos motivos imperiosos que prevaleçam sobre os teus direitos ou precisarmos dos dados para declarar, exercer ou defender direitos em processos judiciais.

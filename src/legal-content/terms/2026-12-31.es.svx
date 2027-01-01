@@ -1,0 +1,104 @@
+<script module lang="ts">
+	export const meta = {
+		title: 'Condiciones de uso',
+		description: 'Qué aceptas al usar Maal, cómo se renuevan las suscripciones y cuándo puedes recuperar el dinero.',
+		effectiveDate: '2026-12-31',
+		summary: 'Cuándo pagas, cómo cancelar la suscripción o desistir del contrato y qué hacer si Maal no funciona.'
+	};
+</script>
+
+## Qué incluye la suscripción
+
+Puedes planificar comidas gratis en tu dispositivo. Con una suscripción a Maal puedes sincronizar varios dispositivos, compartir contenido con tu hogar y conectar agentes.
+
+Cada suscripción cubre un hogar. Puede iniciarla quien gestione el hogar. Solo quien paga puede cambiar o cancelar la suscripción o desistir del contrato.
+
+Para empezar, necesitas un navegador que permita JavaScript, las cookies y el almacenamiento. Inicia sesión una vez con conexión para planificar sin ella. Para sincronizar, compartir y usar agentes necesitas internet. Tu agente debe ser compatible con MCP, el estándar que usa Maal para conectarse.
+
+## Prueba gratuita
+
+Puedes probar una suscripción gratis durante 30 días, una vez por persona y una vez por hogar. No necesitas tarjeta. Si empiezas la prueba al crear un hogar, se aplica el precio mensual.
+
+Si no añades un método de pago, la suscripción termina con la prueba y no pagas nada. Si lo añades, Stripe te cobra el precio elegido al terminar la prueba, salvo que canceles antes.
+
+## Renovar, cambiar y cancelar
+
+Eliges si pagas por semana, mes o año. Ves el precio antes de pagar. Stripe muestra los métodos de pago disponibles al finalizar la compra. Puedes usar las funciones de la suscripción cuando empieza la prueba o cuando Stripe confirma la suscripción.
+
+Las suscripciones de pago se renuevan automáticamente hasta que las canceles. Stripe te cobra al comienzo de cada periodo de facturación.
+
+Cambiar de precio durante la prueba no la alarga. Después de la prueba, el cambio se aplica al terminar el periodo que ya has pagado.
+
+Puedes cancelar en cualquier momento en la página Suscripción. Así evitas que se renueve al acabar la prueba o el periodo pagado. Si falló el último pago, la suscripción termina cuando la cancelas.
+
+Al eliminar un hogar, su suscripción termina de inmediato. Si todavía puedes desistir del contrato, tratamos la eliminación como un desistimiento y te devolvemos el dinero.
+
+Una vez renovada una suscripción anual, puedes cancelarla en cualquier momento con un mes de preaviso. Escribe a [support@maal.is](mailto:support@maal.is) y te devolvemos el importe del resto del año.
+
+No devolvemos el importe del tiempo sin usar, salvo que desistas del contrato o la ley lo exija.
+
+## Tu derecho de desistimiento
+
+Puedes desistir sin dar ningún motivo. La ley te da 14 días a partir del día siguiente a la celebración del contrato. Si el último día cae en fin de semana o festivo, tienes hasta el final del siguiente día laborable.
+
+Puedes desistir antes del primer pago, incluso durante la prueba. Además, te damos 20 días desde el primer pago. Si cambias de precio, el primer pago al nuevo precio abre otro plazo de 20 días. Una renovación no abre otro plazo.
+
+Elige «Desistir del contrato» en la página Suscripción y confirma. Puedes guardar la confirmación. También puedes comunicárnoslo claramente por correo electrónico o postal a las direcciones que figuran más abajo. Basta con enviar el aviso antes de que venza el plazo.
+
+La suscripción termina de inmediato. Te devolvemos el pago que inició los 20 días y todos los posteriores. Si coinciden dos plazos, cuenta el que empezó antes. Recibes el dinero sin demora, dentro de los 14 días siguientes a tu aviso, por el mismo medio de pago y sin comisiones.
+
+## Modelo de formulario de desistimiento
+
+Puedes usar este formulario, pero no es obligatorio.
+
+(solo debe cumplimentar y enviar el presente formulario si desea desistir del contrato)
+
+- A la atención de mia.cx (Maal), Carel Beukerhof 22I, 6866 DJ Heelsum, Países Bajos, [support@maal.is](mailto:support@maal.is):
+- Por la presente le comunico/comunicamos (\*) que desisto de mi/desistimos de nuestro (\*) contrato de venta del siguiente bien/prestación del siguiente servicio (\*)
+- Pedido el/recibido el (\*)
+- Nombre del consumidor o de los consumidores
+- Dirección del consumidor o de los consumidores
+- Firma del consumidor o de los consumidores (solo si el presente formulario se presenta en papel)
+- Fecha
+
+(\*) Táchese lo que no proceda.
+
+## Tras dos reembolsos
+
+Si tú o tu hogar habéis recibido dos reembolsos por desistimiento, debes escribir a [support@maal.is](mailto:support@maal.is) antes de empezar otra suscripción o prueba. Cuentan los reembolsos por eliminar un hogar. Los de pagos duplicados no cuentan. Puedes seguir desistiendo de un contrato vigente dentro del plazo.
+
+## Tu cuenta y tu hogar
+
+Al usar Maal aceptas cumplir la ley y proteger tus datos de acceso. Solo puedes acceder a hogares y datos que tengas permiso para usar.
+
+Quienes gestionan el hogar se responsabilizan de los miembros que invitan, de cómo se comparten los enlaces de invitación y de los ajustes del hogar. Si te unes por invitación, los demás miembros pueden ver y gestionar lo que añadas según sus permisos.
+
+## Lo que añades
+
+Eres responsable de tus recetas, notas, planes de comidas, enlaces de invitación, claves MCP para agentes y todo lo demás que añadas. Sube solo contenido que tengas derecho a usar o compartir.
+
+## Si Maal no funciona
+
+La garantía legal de conformidad se aplica durante toda la suscripción. Maal debe funcionar como prometemos y como puedes esperar razonablemente. Debemos informarte de las actualizaciones necesarias y facilitártelas, incluidas las de seguridad.
+
+Escribe a [support@maal.is](mailto:support@maal.is) si tienes problemas o quejas. Puedes pedir que solucionemos el problema gratis, en un plazo razonable y sin mayores inconvenientes para ti.
+
+Si no podemos solucionarlo en un plazo razonable, tienes derecho a una reducción del precio. También puedes resolver el contrato por escrito, salvo que el problema sea leve. Si es grave, puedes hacerlo de inmediato. Te reembolsamos el dinero en un plazo de 14 días, incluido lo pagado por el tiempo restante.
+
+## Cambios e interrupciones
+
+Procuramos que Maal sea fiable, pero no podemos prometer que siempre esté disponible. Maal no puede importar recetas de todos los sitios web.
+
+Podemos cambiar, suspender o retirar una función para proteger cuentas, cumplir la ley o adaptarnos a cambios en los navegadores. Te explicaremos el cambio y no te cobraremos más por él.
+
+Si un cambio empeora de forma apreciable tu experiencia con Maal, te avisamos por correo con suficiente antelación de qué cambia y cuándo. Puedes resolver el contrato por escrito sin coste en los 30 días siguientes al correo o al cambio, lo que ocurra más tarde. Te devolvemos el importe del tiempo restante en un plazo de 14 días. Esto no se aplica si puedes conservar la versión anterior sin coste adicional y sigue funcionando según lo acordado.
+
+## Quiénes somos y cómo contactar
+
+Maal es un nombre comercial de mia.cx, una empresa individual (eenmanszaak) de los Países Bajos. Cuando pagas una suscripción, se la compras a mia.cx.
+
+- **Dirección:** Carel Beukerhof 22I, 6866 DJ Heelsum, Países Bajos
+- **Número de la Cámara de Comercio (KvK):** 83419233
+- **Número de IVA:** NL003816158B23
+- **Correo electrónico:** [support@maal.is](mailto:support@maal.is), también para consultas sobre estas condiciones
+- **Teléfono:** [+31 6 4036 2794](tel:+31640362794)

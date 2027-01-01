@@ -142,6 +142,19 @@ export default defineConfig({
 		}
 	},
 	plugins: [
+		{
+			name: 'legal-translations',
+			apply: 'build',
+			// Give the service worker a way to cache translations only when someone reads them.
+			outputOptions(options) {
+				const names = options.chunkFileNames;
+				if (this.environment.name !== 'client' || typeof names !== 'function') return;
+				options.chunkFileNames = (chunk) =>
+					/\/legal-content\/[^/]+\/[\d-]+\.[a-z]{2}\.svx$/.test(chunk.facadeModuleId ?? '')
+						? '_app/immutable/legal/[hash].js'
+						: names(chunk);
+			}
+		},
 		tailwindcss(),
 		sveltekit({
 			extensions: ['.svelte', '.svx'],

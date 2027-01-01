@@ -1,0 +1,154 @@
+<script module lang="ts">
+	export const meta = {
+		title: 'Personvernerklæring',
+		description: 'Hvilke opplysninger Maal bruker, hvem som kan se dem, og hva som skjer når du sletter kontoen din.',
+		effectiveDate: '2026-12-31',
+		summary: 'Hvem som kan se opplysningene dine, hvordan du får en kopi, og hva vi beholder når du sletter kontoen.'
+	};
+</script>
+
+## Hvem som er behandlingsansvarlig
+
+mia.cx driver virksomhet under navnet Maal og bestemmer hvordan og hvorfor vi bruker personopplysningene dine. Du når oss på [support@maal.is](mailto:support@maal.is), [+31 6 4036 2794](tel:+31640362794) eller Carel Beukerhof 22I, 6866 DJ Heelsum, Nederland.
+
+## Kontoen og husstanden din
+
+Du trenger en e-postadresse for å logge inn, selv om du bare planlegger på én enhet. WorkOS administrerer kontoer og sender oss opplysninger om innlogging og medlemskap.
+
+For å oppfylle avtalen med deg logger vi deg inn, beskytter økten din og gir deg tilgang til husstanden. WorkOS behandler e-postadressen din og opplysninger om den er bekreftet. Vi får e-postadressen, bruker-ID-en og eventuelt navnet og profilbildet ditt.
+
+De ansvarlige for husstanden velger medlemmenes roller. Vi bruker navn på husstander, medlemslister, roller og invitasjonsopplysninger for å sjekke hvem som kan se eller endre måltider. Vi husker hvilken husstand du velger, og bruker husstandens språk, region og øvrige preferanser.
+
+Medlemmer av husstanden ser hverandres navn, e-postadresser og profilbilder. De ser også husstandens måltider, oppskriftene som brukes i dem, alles innsjekkinger og notater og hvem som betaler. Kobler de til en agent, kan den også se husstandens måltider, oppskrifter og innsjekkinger med navnet ditt, men uten e-postadressen din.
+
+Vi lagrer kontoopplysningene så lenge du har en konto. Sletter du en husstand, har du 30 dager på å gjenopprette den. Deretter begynner vi å fjerne dataene, blant annet måltidsplaner og opplysninger om invitasjoner til husstanden. Å si opp abonnementet sletter ikke i seg selv husstanden.
+
+## Invitasjoner
+
+Vi lagrer den personlige invitasjonslenken på kontoen din og registrerer med bruker-ID hvem som inviterte hvem. Vi har en berettiget interesse i å begrense hvor mange som slipper inn med hver lenke, og forstå hvordan folk finner Maal. Den som inviterte deg, kan se navnet ditt.
+
+For å opprette en konto på din forespørsel sender WorkOS invitasjonen til e-postadressen din. I stedet for adressen lagrer vi en uleselig kode, slik at vi kjenner igjen adressen om du skriver den inn igjen. Vi sletter koden når du registrerer deg, eller innen omtrent 4 dager etter siste invitasjon.
+
+Står du på ventelisten, lagrer WorkOS e-postadressen din slik at vi kan invitere deg. Vi beholder den der til ventelisten stenger eller du ber oss fjerne den.
+
+## Oppskrifter og måltider
+
+Du velger hva du legger til. Som avtalt bruker vi det til å organisere oppskrifter, planlegge måltider, vise historikken din og lage eksporter. Det omfatter oppskrifter, kilder, måltider med og uten dato, innsjekkinger, matlagingsnotater og status for måltidene. Andre i husstanden kan også legge til måltider og innsjekkinger.
+
+Oppskrifter blir i samlingen din til du sletter dem. Etter 30 dager i papirkurven fjerner Maal dem når du bruker appen. Du kan tømme papirkurven tidligere. Eldre versjoner kan bli igjen hvis et måltid eller en innsjekking fortsatt trenger dem. Måltider blir til de slettes. Innsjekkinger kan bli etter at måltidet er slettet, til kontoen eller husstanden slettes.
+
+For å synkronisere enhetene dine lagrer vi kopier av hver endring, også det du skrev. Vi sletter kopier av redigeringer etter 90 dager og av slettinger etter ett år. Sletter du en oppskrift eller et måltid for godt, forsvinner innholdet fra kopiene innen 2 dager, med mindre et måltid eller en innsjekking fortsatt trenger det. Det gjelder også en kopi en enhet sender senere etter å ha vært uten nett.
+
+## Bilder til oppskrifter
+
+Avtalen vår dekker visning av bilder du legger til i oppskrifter. Før enheten sender noe, lager den en mindre kopi uten sted, dato, kameraopplysninger eller andre bildedata. Maal beholder bare kopien.
+
+Uten abonnement blir bildet på enheten din. Med abonnement lagrer vi det i Cloudflare R2. Da kan du og husstanden se det i oppskrifter og måltider på tvers av enheter.
+
+Bare du og nåværende medlemmer av en husstand som bruker bildet, kan åpne det. Husstanden bruker bildet hvis et måltid viser det eller følger oppskriften det hører til. Dette omfatter også bilder fra eldre versjoner av oppskriften.
+
+Bytter du bilde, blir det gamle med den tidligere oppskriftsversjonen. Forlater du en husstand, beholder den bildene som vises i måltidene.
+
+Hver natt sletter vi bilder fra Cloudflare R2 når ingen oppskrifter, tidligere oppskriftsversjoner eller måltider lenger bruker dem. Vi venter minst 7 dager etter opplasting.
+
+Eksporten inneholder bilder fra oppskriftene og måltidene dine. Filen er ikke kryptert. Vi får ingen kopi.
+
+Bruker du et bilde fra et annet nettsted, henter nettleseren det derfra. Nettstedet kan se IP-adressen din.
+
+## Matvarer, enheter og navn
+
+Som en del av avtalen bruker vi preferansene dine for matvarer og enheter til å vise ingrediensene du velger. Det omfatter matvarer du merker som noe du ikke kan spise. Vi spør ikke hvorfor og lagrer ikke grunnen. Vi beholder preferansene til du endrer eller fjerner dem eller sletter kontoen.
+
+Legger du til en matvare, en enhet eller et navn i felleslisten og synkroniserer, kan husstandene dine bruke bidraget straks. Vi har en berettiget interesse i at listen er riktig, og går derfor gjennom bidragene. Når vi godkjenner et bidrag, kan alle som bruker Maal, se det. Det som bare legges til for husstanden, blir der. Vi vurderer det ikke og viser det ikke til andre.
+
+## Agenter
+
+Kobler du til en agent, gir vi den som en del av avtalen den tilgangen du velger. Avhengig av tillatelsene kan den lese eller endre oppskrifter, måltider, innsjekkinger, preferanser og husstandsopplysninger. Den ser ikke bilder du har lastet opp. Den får nettadressen til bilder fra andre nettsteder.
+
+Vi lagrer navn, tillatelser og siste bruk for MCP-nøkler, slik at du kan gå gjennom eller fjerne tilgang. Tilkoblinger via innlogging utløper etter 90 dager uten fornyelse. Vi fjerner utløpte og frakoblede innlogginger hver natt. Opplysninger om nøkler du lager selv, blir til du sletter kontoen, selv om du trekker tilbake tilgangen.
+
+## Betalinger
+
+For å starte en prøveperiode eller et abonnement i tråd med avtalen sender vi Stripe e-postadressen din, bruker-ID-en og husstandens ID. Stripe trenger en betalingsmåte for et betalt abonnement. Stripe håndterer kjøpet, betalinger, abonnementer, fakturaer og siden der du administrerer betalingen. Stripe sender oss oppdateringer om betalingene. Vi lagrer ikke hele kortnumre. Overfører du betalingen, ser ikke den neste betaleren fakturaene dine.
+
+Vi bruker disse opplysningene til å administrere prøveperioder og betalinger og sjekke hvilke abonnementsfunksjoner du kan bruke.
+
+- Stripes ID-er for kunde, abonnement, produkt og pris og status for prøveperiode og abonnement
+- Økter der du gjennomfører et kjøp eller administrerer betalingen
+- Opplysninger om automatiske betalingsmeldinger fra Stripe
+
+## Automatiske kontroller
+
+Maal sjekker bruker-ID-en din og husstandens ID før du starter et abonnement. Har du eller husstanden hatt en prøveperiode, kan du ikke starte en ny. Har du eller husstanden fått to refusjoner ved bruk av angreretten, sperrer Maal for nye abonnementer og prøveperioder. Refusjoner ved sletting av en husstand teller med. Refusjoner for dobbeltbetalinger teller ikke. En refusjon kan telle for deg selv om du overførte betalingen etter at du betalte.
+
+Vi har en berettiget interesse i å hindre gjentatte gratis prøveperioder og misbruk av refusjoner. Skriv til [support@maal.is](mailto:support@maal.is) for å forklare situasjonen, bestride en avgjørelse og be om at et menneske vurderer den.
+
+Maal sjekker også betalingsstatus hos Stripe for å gi husstanden tilgangen du har betalt for. Ved forsinket betaling eller et abonnement på pause kan tilgangen fortsette i opptil 30 dager.
+
+## Drift og feilrapporter
+
+Cloudflare drifter Maal og lagrer dataene.
+
+Vi har en berettiget interesse i å holde Maal trygt, finne feil og gjøre driften mer pålitelig. Vi bruker serverlogger, sikkerhetshendelser og opplysninger om forespørsler, feil og levering av automatiske oppdateringer fra andre systemer. Cloudflare beholder Workers-logger i opptil 7 dager.
+
+Sentry lagrer feilrapporter i EU. Rapportene inneholder feiltype, stedet i koden, hvilken type side du besøkte, og Maal-versjonen. Vi sender ikke navnet ditt, e-postadressen din, oppskriftene eller måltidsplanene dine til Sentry.
+
+Nettleseren sender rapporter direkte til Sentry, som derfor kan se IP-adressen din. Vi har satt opp Sentry til å forkaste den uten å lagre den.
+
+Sentry lagrer normalt feil i 30 eller 90 dager avhengig av abonnementet. Sentry sletter sikkerhetskopier innen ytterligere 14 dager.
+
+## Data utenfor Det europeiske økonomiske samarbeidsområdet
+
+[WorkOS](https://workos.com/legal/data-processing-addendum) kan behandle kontoopplysninger i USA. Der Europakommisjonen ikke har fastslått at beskyttelsesnivået er tilstrekkelig, bruker WorkOS Kommisjonens standard personvernbestemmelser.
+
+[Stripe](https://stripe.com/legal/dta), [Cloudflare](https://www.cloudflare.com/cloudflare-customer-dpa/) og [Sentry](https://sentry.io/legal/dpa/) kan behandle data utenfor Det europeiske økonomiske samarbeidsområdet, blant annet i USA. Det kan omfatte tilgang til data lagret i EU.
+
+Disse tre leverandørene bruker EU-US Data Privacy Framework for overføringer til USA som ordningen dekker. Kommisjonen anser beskyttelsen som tilstrekkelig. Leverandørene bruker standard personvernbestemmelser der det trengs. Skriv til [support@maal.is](mailto:support@maal.is) for å få en kopi av garantiene.
+
+## Slette kontoen din
+
+Gå til Konto i Innstillinger for å slette kontoen. Betaler du for en husstand, må du først si opp abonnementet eller overføre betalingen. Er du eneste ansvarlige og husstanden har flere medlemmer, må du først gjøre en annen til ansvarlig.
+
+Synkronisering og MCP-tilgang stopper straks. Du kan gjenopprette kontoen i 30 dager. Deretter begynner vi å slette den, og du kan ikke lenger gjenopprette den.
+
+## Dette sletter vi
+
+- Oppskriftene dine og tidligere versjoner, preferanser for matvarer og enheter og innsjekkinger
+- Bilder du har lastet opp, bortsett fra bilder i måltider en husstand beholder
+- Invitasjonslenken din og bruker-ID-en din i invitasjonsopplysninger
+- MCP-nøklene, enhetslisten, medlemskapene i husstander og synkroniseringshistorikken din
+- WorkOS-kontoen din og kundeoppføringen hos Stripe. Bruker andre fortsatt et abonnement du har sagt opp, varer det til den betalte perioden er over. Frem til da beholder Stripe kundeoppføringen uten navnet ditt, kontaktopplysninger eller kort. Bruker ingen andre abonnementet, slutter det straks.
+- Husstander uten andre medlemmer og måltidsplanene deres
+- Matvarer, enheter og navn du har lagt til, som fortsatt er til vurdering og ingen andre bruker
+
+## Dette beholder vi uten navn eller bruker-ID
+
+- Måltider i husstander du delte med andre. Har noen planlagt et måltid fra oppskriften din, beholder husstanden sin egen kopi med bildet.
+- Matvarer, enheter og navn vi har godkjent, eller som andre fortsatt bruker.
+- En registrering av at du inviterte noen eller ble invitert, så lenge den andre har en konto.
+
+## Dette beholder vi med bruker-ID-en din
+
+Skattereglene krever at vi oppbevarer regnskapsmateriale. Vi har også en berettiget interesse i å lagre opplysninger for å kontrollere betalinger og løse tvister. Vi beholder bruker-ID-en din i disse opplysningene i 7 år etter året de ble registrert. Så sletter vi oppføringen eller fjerner bruker-ID-en din.
+
+- Bruk av angreretten og betalinger vi returnerte fordi husstanden allerede hadde abonnement
+- Overføringer av betalingsansvar
+- Slettinger av husstander som avsluttet et abonnement, og beløpet vi refunderte
+
+## Andre kopier av opplysningene dine
+
+[Stripe](https://stripe.com/privacy) beholder betalingsopplysninger for å hindre svindel og oppfylle krav i lov og regnskapsregler. Slettede data kan ligge i sikkerhetskopier av Cloudflares database til de utløper, i opptil 30 dager.
+
+Å slette kontoen fjerner ikke kopier på enheter. Fjern profilen din på hver enhet for å slette private oppskrifter og preferanser. Det fjerner også andres navn, e-postadresser og lenker til profilbilder, med mindre en annen profil der trenger dem. Enheter som tilhører folk du delte husstand med, kan beholde de samme opplysningene om deg og delte måltider til de fjerner sin egen profil.
+
+## Rettighetene dine og hvordan du når oss
+
+Du kan eksportere oppskrifter, måltider og preferanser i Maal. Skriv til [support@maal.is](mailto:support@maal.is) med spørsmål om personvern eller for å få en kopi av alt annet. Du kan be oss rette eller slette opplysningene dine eller begrense behandlingen. Vi må kanskje sjekke identiteten din.
+
+Du kan be om en maskinlesbar kopi av opplysninger du har gitt oss, og som vi behandler automatisk i henhold til avtalen. Der det er teknisk mulig, kan du be oss sende dem direkte til en annen leverandør.
+
+Microsoft drifter e-posten vår. Vi bruker meldingene dine til å gi støtte i henhold til avtalen og oppfylle lovens krav om å svare på personvernhenvendelser. Vi beholder e-postene dine til du ber oss slette dem. Du kan klage til den nederlandske tilsynsmyndigheten for personvern, [Autoriteit Persoonsgegevens](https://www.autoriteitpersoonsgegevens.nl/een-tip-of-klacht-indienen-bij-de-ap).
+
+## Retten din til å protestere
+
+Når vi bygger på en berettiget interesse, kan du når som helst protestere. Skriv til [support@maal.is](mailto:support@maal.is) og forklar hvordan det påvirker deg. Vi må stoppe med mindre vi kan påvise tvingende grunner som går foran rettighetene dine, eller trenger opplysningene for rettskrav.

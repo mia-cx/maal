@@ -57,7 +57,7 @@ If you use a picture from another website, your browser asks that site for it. T
 
 ## Foods, units and names
 
-We use your food and unit preferences under our contract to show the ingredients you choose. We keep them until you change or remove them or delete your account.
+We use your food and unit preferences under our contract to show the ingredients you choose. Your preferences include foods you mark as ones you can’t have. We don’t ask why or store the reason. We keep your preferences until you change or remove them or delete your account.
 
 When you add a food, unit or name to the shared list and sync, your households can use it right away. We have a legitimate interest in keeping that list accurate, so we review entries. Once we approve one, everyone using Maal can see it. Household-only entries stay with the household. We don’t review them or show them to anyone else.
 
@@ -147,7 +147,7 @@ You can export your recipes, meals and preferences in Maal. Email [support@maal.
 
 You can ask for a machine-readable copy of data you gave us that we process automatically under our contract. Where technically possible, you can ask us to send it directly to another provider.
 
-Microsoft hosts our email. We use your messages to provide support under our contract and to meet our legal duty to answer privacy requests. You can complain to the Dutch privacy regulator, the [Autoriteit Persoonsgegevens](https://www.autoriteitpersoonsgegevens.nl/een-tip-of-klacht-indienen-bij-de-ap).
+Microsoft hosts our email. We use your messages to provide support under our contract and to meet our legal duty to answer privacy requests. We keep your emails until you ask us to delete them. You can complain to the Dutch privacy regulator, the [Autoriteit Persoonsgegevens](https://www.autoriteitpersoonsgegevens.nl/een-tip-of-klacht-indienen-bij-de-ap).
 
 ## Your right to object
 

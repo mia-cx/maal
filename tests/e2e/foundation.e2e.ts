@@ -153,21 +153,23 @@ test('links from legal pages to the live pricing section', async ({ page }) => {
 	await expect(page.getByRole('heading', { name: 'Free on one device' })).toBeInViewport();
 });
 
-test('going back from a policy keeps the homepage language', async ({ page }) => {
+test('legal pages remember the chosen language even on a direct visit', async ({ page }) => {
 	await page.goto('/nl/');
-	// Before the page runs, the link opens the policy as a new page, which doesn't know the language.
+	// Wait for the homepage to remember the language before following the link.
 	await expect(page.locator('.home')).toHaveAttribute('style', /--arrow/);
 	await page.getByRole('link', { name: 'Privacybeleid' }).click();
 	await expect(page).toHaveURL(/\/legal\/privacy$/);
-	await page.getByRole('link', { name: 'Back home' }).click();
+	await page.getByRole('link', { name: 'Terug naar de homepage' }).click();
 	await expect(page).toHaveURL(/\/nl\/$/);
 	await page.reload();
 	await expect(page.getByRole('heading', { level: 1 })).toContainText('De maaltijdplanner voor');
 
-	// Someone who opens the policy directly has not picked a language.
+	// The server sees English, but the device remembers Dutch.
 	await page.goto('/legal/privacy');
-	await page.getByRole('link', { name: 'Back home' }).click();
-	await expect(page).toHaveURL(new URL('/', page.url()).href);
+	await expect(page.locator('html')).toHaveAttribute('lang', 'nl');
+	await expect(page.locator('.legal-content')).toContainText('Wie verantwoordelijk is');
+	await page.getByRole('link', { name: 'Terug naar de homepage' }).click();
+	await expect(page).toHaveURL(new URL('/nl/', page.url()).href);
 });
 
 test('keeps previews unavailable and opens signed-out onboarding', async ({ page }) => {

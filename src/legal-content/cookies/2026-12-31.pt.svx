@@ -1,0 +1,35 @@
+<script module lang="ts">
+	export const meta = {
+		title: 'Política de cookies',
+		description: 'Como o Maal, a WorkOS e a Stripe usam cookies e o que acontece se os bloqueares.',
+		effectiveDate: '2026-12-31',
+		summary: 'Porque usamos cookies e como os podes gerir no navegador.'
+	};
+</script>
+
+## Cookies no teu dispositivo
+
+- Os cookies de início de sessão confirmam que foste tu a iniciar o processo e levam-te de volta ao perfil certo. Duram até 10 minutos.
+- Os cookies de sessão e de identidade mantêm os perfis separados e a tua sessão iniciada. Cada um dura até 365 dias a partir do momento em que o colocamos ou renovamos.
+- Quando ligas um agente, os cookies associam o pedido à conta que dá permissão. Duram até 10 minutos.
+
+Nas suas próprias páginas, a [WorkOS](https://workos.com/legal/privacy) pode usar cookies para iniciares sessão e a [Stripe](https://stripe.com/legal/cookies-policy) para finalizar compras, gerir a faturação e prevenir fraudes. Alguns duram até fechares o navegador. Outros ficam até expirarem ou os apagares.
+
+## O que mais o navegador guarda
+
+- O teu idioma fica neste dispositivo até o mudares ou limpares os dados do site.
+- Para funcionar sem ligação, o planeador guarda os perfis, a casa escolhida, as definições, as receitas, as refeições e as imagens numa base de dados do navegador. Os dados ficam lá quando terminas sessão. Ao removeres um perfil, apagas as receitas privadas e as preferências desse perfil. As refeições partilhadas e os dados guardados dos membros podem ficar até limpares os dados do site.
+- O navegador guarda uma cópia da aplicação até uma atualização a substituir. Pode guardar fotos de outros sites até precisar de espaço ou removeres um perfil.
+- Se o Maal não abrir, conta as vezes que a página é recarregada até abrir ou fechares o separador. Uma definição separada mostra o ecrã de recuperação até tentares de novo ou repores o planeador.
+
+Limpar os dados do site do Maal remove estas cópias, incluindo alterações que ainda não sincronizaste.
+
+## Análise e marketing
+
+Não usamos cookies de análise ou marketing.
+
+## Bloquear cookies
+
+Podes gerir os cookies nas definições do navegador. Bloquear cookies essenciais pode impedir-te de iniciar sessão, ligar um agente ou pagar uma subscrição. Sem armazenamento no navegador, o planeador não abre.
+
+Para questões sobre cookies ou privacidade, escreve para [support@maal.is](mailto:support@maal.is).

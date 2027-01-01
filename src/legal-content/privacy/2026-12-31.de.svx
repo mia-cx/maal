@@ -1,0 +1,154 @@
+<script module lang="ts">
+	export const meta = {
+		title: 'Datenschutz',
+		description: 'Welche Daten Maal nutzt, wer sie sehen kann und was passiert, wenn du dein Konto löschst.',
+		effectiveDate: '2026-12-31',
+		summary: 'Wer deine Daten sieht, wie du eine Kopie bekommst und was wir nach der Kontolöschung behalten.'
+	};
+</script>
+
+## Wer verantwortlich ist
+
+mia.cx tritt unter dem Namen Maal auf und entscheidet, wie und warum wir deine personenbezogenen Daten verarbeiten. Du erreichst uns unter [support@maal.is](mailto:support@maal.is), [+31 6 4036 2794](tel:+31640362794) oder Carel Beukerhof 22I, 6866 DJ Heelsum, Niederlande.
+
+## Dein Konto und dein Haushalt
+
+Zum Anmelden brauchst du eine E-Mail-Adresse, auch wenn du nur auf einem Gerät planst. WorkOS verwaltet die Konten und schickt uns Angaben zu deiner Anmeldung und deinen Mitgliedschaften.
+
+Zur Erfüllung unseres Vertrags melden wir dich an, schützen deine Sitzung und geben dir Zugang zum Haushalt. WorkOS verarbeitet deine E-Mail-Adresse und den Status ihrer Bestätigung. Wir erhalten deine E-Mail-Adresse, deine Benutzer-ID und, falls vorhanden, deinen Namen und dein Profilbild.
+
+Wer den Haushalt verwaltet, legt die Rollen der Mitglieder fest. Anhand der Haushaltsnamen, Mitgliederlisten, Rollen und Einladungsdaten prüfen wir, wer Mahlzeiten sehen oder ändern darf. Wir merken uns den gewählten Haushalt und übernehmen seine Sprache, Region und weiteren Einstellungen.
+
+Die Mitglieder deines Haushalts sehen gegenseitig ihre Namen, E-Mail-Adressen und Profilbilder. Sie sehen auch die Mahlzeiten des Haushalts, die zugehörigen Rezepte, die Check-ins und Notizen aller Mitglieder und wer zahlt. Verbinden sie einen Agenten, sieht auch er die Mahlzeiten, Rezepte und Check-ins des Haushalts, mit deinem Namen, aber ohne deine E-Mail-Adresse.
+
+Wir speichern deine Kontodaten, solange du ein Konto hast. Einen gelöschten Haushalt kannst du 30 Tage lang wiederherstellen. Danach beginnen wir, seine Daten zu löschen, einschließlich der Essenspläne und Einladungsdaten. Eine Kündigung allein löscht den Haushalt nicht.
+
+## Einladungen
+
+Wir speichern deinen persönlichen Einladungslink bei deinem Konto und halten anhand der Benutzer-IDs fest, wer wen eingeladen hat. Wir haben ein berechtigtes Interesse daran, die Zahl der Beitritte pro Link zu begrenzen und zu verstehen, wie Menschen Maal finden. Wer dich eingeladen hat, sieht deinen Namen.
+
+Um auf deinen Wunsch ein Konto einzurichten, sendet WorkOS die Einladung an deine E-Mail-Adresse. Statt der Adresse speichern wir einen unkenntlich gemachten Code, damit wir die Adresse bei erneuter Eingabe erkennen. Wir löschen den Code bei deiner Registrierung oder innerhalb von etwa 4 Tagen nach der letzten Einladung.
+
+Trägst du dich auf der Warteliste ein, speichert WorkOS deine E-Mail-Adresse, damit wir dich einladen können. Wir belassen sie dort, bis die Warteliste schließt oder du uns um Löschung bittest.
+
+## Rezepte und Mahlzeiten
+
+Du entscheidest, was du hinzufügst. Wir nutzen diese Daten zur Vertragserfüllung, um Rezepte zu ordnen, Mahlzeiten zu planen, deinen Verlauf anzuzeigen und Exporte zu erstellen. Dazu gehören Rezepte, ihre Quellen, Mahlzeiten mit und ohne Datum, Check-ins, Kochnotizen und der Status der Mahlzeiten. Andere Haushaltsmitglieder können ebenfalls Mahlzeiten und Check-ins hinzufügen.
+
+Rezepte bleiben in deiner Sammlung, bis du sie löschst. Nach 30 Tagen im Papierkorb entfernt Maal sie, sobald du die App nutzt. Du kannst den Papierkorb früher leeren. Ältere Fassungen können bleiben, wenn eine Mahlzeit oder ein Check-in sie noch braucht. Mahlzeiten bleiben bis zur Löschung. Check-ins können länger bleiben als die Mahlzeit, bis das Konto oder der Haushalt gelöscht wird.
+
+Für die Synchronisierung deiner Geräte speichern wir Kopien jeder Änderung, auch deiner Texte. Kopien von Bearbeitungen löschen wir nach 90 Tagen, Kopien von Löschungen nach einem Jahr. Löschst du ein Rezept oder eine Mahlzeit endgültig, verschwindet der Inhalt innerhalb von 2 Tagen aus diesen Kopien, sofern ihn keine Mahlzeit und kein Check-in mehr braucht. Das gilt auch für Kopien, die ein Gerät erst sendet, wenn es wieder online ist.
+
+## Rezeptbilder
+
+Unser Vertrag umfasst die Anzeige der Bilder, die du Rezepten hinzufügst. Vor dem Senden erstellt dein Gerät eine kleinere Kopie ohne Standort, Datum, Kameraangaben oder sonstige Fotodaten. Maal behält nur die Kopie.
+
+Ohne Abo bleibt das Bild auf deinem Gerät. Mit Abo speichern wir es in Cloudflare R2. So sehen du und dein Haushalt es bei Rezepten und Mahlzeiten auf allen Geräten.
+
+Nur du und die aktuellen Mitglieder eines Haushalts, der das Bild nutzt, können es öffnen. Ein Haushalt nutzt es, wenn eine Mahlzeit das Bild zeigt oder dem zugehörigen Rezept folgt. Dazu gehören auch Bilder früherer Rezeptfassungen.
+
+Ersetzt du ein Bild, bleibt das alte bei der früheren Rezeptfassung. Verlässt du einen Haushalt, behält er die Bilder seiner Mahlzeiten.
+
+Jede Nacht löschen wir Bilder aus Cloudflare R2, sobald kein Rezept, keine frühere Rezeptfassung und keine Mahlzeit sie mehr nutzt. Wir warten mindestens 7 Tage nach dem Hochladen.
+
+Dein Export enthält die Bilder deiner Rezepte und Mahlzeiten. Die Datei ist nicht verschlüsselt. Wir erhalten keine Kopie.
+
+Nutzt du ein Bild von einer anderen Website, ruft dein Browser es dort ab. Die Website kann deine IP-Adresse sehen.
+
+## Lebensmittel, Einheiten und Namen
+
+Zur Vertragserfüllung nutzen wir deine Einstellungen für Lebensmittel und Einheiten, um die gewählten Zutaten anzuzeigen. Dazu gehören Lebensmittel, bei denen du angibst, dass du sie nicht essen kannst. Wir fragen nicht nach dem Grund und speichern ihn nicht. Wir behalten deine Einstellungen, bis du sie änderst oder entfernst oder dein Konto löschst.
+
+Fügst du der gemeinsamen Liste ein Lebensmittel, eine Einheit oder einen Namen hinzu und synchronisierst, können deine Haushalte den Eintrag sofort nutzen. Wir haben ein berechtigtes Interesse an einer korrekten Liste und prüfen die Einträge deshalb. Nach unserer Freigabe sehen alle, die Maal nutzen, den Eintrag. Einträge nur für den Haushalt bleiben dort. Wir prüfen sie nicht und zeigen sie niemandem sonst.
+
+## Agenten
+
+Verbindest du einen Agenten, geben wir ihm im Rahmen unseres Vertrags den von dir gewählten Zugriff. Je nach Berechtigung kann er Rezepte, Mahlzeiten, Check-ins, Einstellungen und Haushaltsdaten lesen oder ändern. Hochgeladene Bilder sieht er nicht. Bei Bildern von anderen Websites erhält er die Webadresse.
+
+Wir speichern Bezeichnungen, Berechtigungen und die letzte Nutzung der MCP-Schlüssel, damit du Zugriffe prüfen oder entziehen kannst. Verbindungen über eine Anmeldung laufen ohne Verlängerung nach 90 Tagen ab. Wir entfernen abgelaufene und getrennte Anmeldungen jede Nacht. Daten zu selbst erstellten Schlüsseln bleiben bis zur Kontolöschung, auch wenn du den Zugriff entziehst.
+
+## Zahlungen
+
+Um gemäß unserem Vertrag einen Probezeitraum oder ein Abo zu starten, übermitteln wir Stripe deine E-Mail-Adresse, Benutzer-ID und Haushalts-ID. Für ein kostenpflichtiges Abo braucht Stripe eine Zahlungsmethode. Stripe übernimmt Kaufabschluss, Zahlungen, Abos, Rechnungen und die Seite zur Verwaltung deiner Abrechnung. Stripe informiert uns über Änderungen bei Zahlungen. Wir speichern keine vollständigen Kartennummern. Überträgst du die Abrechnung, sieht die nächste zahlende Person deine Rechnungen nicht.
+
+Mit diesen Daten verwalten wir Probezeiträume und Abrechnungen und prüfen, welche Funktionen deines Abos du nutzen kannst.
+
+- Kunden-, Abo-, Produkt- und Preis-IDs bei Stripe sowie der Status von Probezeitraum und Abo
+- Sitzungen beim Kaufabschluss oder bei der Verwaltung der Abrechnung
+- Angaben zu automatischen Zahlungsmitteilungen von Stripe
+
+## Automatische Prüfungen
+
+Vor Abschluss eines Abos prüft Maal deine Benutzer-ID und die Haushalts-ID. Hattest du oder dein Haushalt schon einen Probezeitraum, ist kein weiterer möglich. Nach zwei Erstattungen wegen Widerrufs für dich oder deinen Haushalt sperrt Maal neue Abos und Probezeiträume. Erstattungen nach einer Haushaltslöschung zählen mit, solche für doppelte Zahlungen nicht. Eine Erstattung kann für dich zählen, auch wenn du die Abrechnung nach der Zahlung übertragen hast.
+
+Wir haben ein berechtigtes Interesse daran, wiederholte kostenlose Probezeiträume und den Missbrauch von Erstattungen zu verhindern. Schreib an [support@maal.is](mailto:support@maal.is), um deine Situation zu erklären, eine Entscheidung anzufechten und die Überprüfung durch einen Menschen zu verlangen.
+
+Maal prüft auch den Zahlungsstatus bei Stripe, damit dein Haushalt den bezahlten Zugang erhält. Bei überfälliger Zahlung oder pausiertem Abo kann der Zugang noch bis zu 30 Tage bestehen bleiben.
+
+## Hosting und Fehlerberichte
+
+Cloudflare betreibt Maal und speichert die Daten.
+
+Wir haben ein berechtigtes Interesse daran, Maal sicher zu halten, Fehler zu finden und die Zuverlässigkeit zu verbessern. Wir verwenden Serverprotokolle, Sicherheitsereignisse und Angaben zu Anfragen, Fehlern und der Zustellung automatischer Meldungen anderer Systeme. Cloudflare speichert Workers-Protokolle bis zu 7 Tage.
+
+Sentry speichert Fehlerberichte in der Europäischen Union. Sie enthalten die Fehlerart, die Stelle in unserem Code, die Art der besuchten Seite und die Maal-Version. Wir senden Sentry weder deinen Namen noch deine E-Mail-Adresse, Rezepte oder Essenspläne.
+
+Dein Browser sendet Berichte direkt an Sentry. So kann Sentry deine IP-Adresse sehen. Wir haben Sentry so eingestellt, dass es sie verwirft, ohne sie zu speichern.
+
+Die übliche Speicherfrist bei Sentry beträgt je nach Tarif 30 oder 90 Tage. Sicherungskopien löscht Sentry innerhalb weiterer 14 Tage.
+
+## Daten außerhalb des Europäischen Wirtschaftsraums
+
+[WorkOS](https://workos.com/legal/data-processing-addendum) kann Kontodaten in den USA verarbeiten. Wo die Europäische Kommission kein angemessenes Schutzniveau festgestellt hat, verwendet WorkOS die Standardvertragsklauseln der Kommission.
+
+[Stripe](https://stripe.com/legal/dta), [Cloudflare](https://www.cloudflare.com/cloudflare-customer-dpa/) und [Sentry](https://sentry.io/legal/dpa/) können Daten außerhalb des Europäischen Wirtschaftsraums verarbeiten, auch in den USA. Das kann den Zugriff auf in der EU gespeicherte Daten einschließen.
+
+Diese drei Anbieter nutzen für die erfassten Übermittlungen in die USA das EU-US Data Privacy Framework. Die Kommission hält diesen Schutz für angemessen. Wo nötig, verwenden die Anbieter Standardvertragsklauseln. Eine Kopie der Garantien erhältst du unter [support@maal.is](mailto:support@maal.is).
+
+## Dein Konto löschen
+
+Öffne in den Einstellungen den Bereich „Konto“, um dein Konto zu löschen. Zahlst du für einen Haushalt, kündige zuerst das Abo oder übertrage die Abrechnung. Verwaltet sonst niemand den Haushalt und gibt es weitere Mitglieder, übertrage zuerst einer weiteren Person Verwaltungsrechte.
+
+Synchronisierung und MCP-Zugriff enden sofort. Du kannst dein Konto 30 Tage lang wiederherstellen. Danach beginnen wir mit der Löschung und eine Wiederherstellung ist ausgeschlossen.
+
+## Was wir löschen
+
+- Deine Rezepte und früheren Fassungen, Einstellungen für Lebensmittel und Einheiten sowie Check-ins
+- Deine hochgeladenen Bilder, außer denen in Mahlzeiten, die ein Haushalt behält
+- Deinen Einladungslink und deine Benutzer-ID in den Einladungsdaten
+- Deine MCP-Schlüssel, Geräteliste, Haushaltsmitgliedschaften und deinen Synchronisierungsverlauf
+- Dein WorkOS-Konto und deinen Kundeneintrag bei Stripe. Nutzen andere ein von dir gekündigtes Abo noch, läuft es bis zum Ende des bezahlten Zeitraums. Bis dahin behält Stripe den Kundeneintrag ohne Namen, Kontaktdaten oder Zahlungskarten. Nutzt sonst niemand das Abo, endet es sofort.
+- Haushalte ohne weitere Mitglieder und deren Essenspläne
+- Von dir hinzugefügte Lebensmittel, Einheiten und Namen, die wir noch prüfen und sonst niemand nutzt
+
+## Was wir ohne deinen Namen oder deine Benutzer-ID behalten
+
+- Mahlzeiten in gemeinsamen Haushalten. Hat jemand eine Mahlzeit mit deinem Rezept geplant, behält der Haushalt eine eigene Kopie mit Bild.
+- Lebensmittel, Einheiten und Namen, die wir freigegeben haben oder die jemand anders noch nutzt.
+- Den Vermerk, dass du jemanden eingeladen hast oder selbst eingeladen wurdest, solange die andere Person ein Konto hat.
+
+## Was wir mit deiner Benutzer-ID behalten
+
+Das Steuerrecht verpflichtet uns, Buchungsunterlagen aufzubewahren. Wir haben zudem ein berechtigtes Interesse daran, Zahlungen zu prüfen und Streitfälle zu klären. Wir speichern deine Benutzer-ID in folgenden Unterlagen für 7 Jahre nach Ablauf des Jahres ihrer Erstellung. Danach löschen wir den Eintrag oder entfernen deine Benutzer-ID.
+
+- Widerrufe und Zahlungen, die wir erstattet haben, weil der Haushalt bereits ein Abo hatte
+- Übertragungen der Abrechnung
+- Haushaltslöschungen, die ein Abo beendet haben, und die Höhe der Erstattung
+
+## Weitere Kopien deiner Daten
+
+[Stripe](https://stripe.com/privacy) bewahrt Zahlungsdaten zur Betrugsprävention und zur Erfüllung seiner Rechts- und Buchführungspflichten auf. Gelöschte Daten können bis zum Ablauf der Datenbanksicherungen von Cloudflare darin bleiben, höchstens 30 Tage.
+
+Die Kontolöschung entfernt keine Kopien auf Geräten. Entferne dein Profil auf jedem Gerät, um private Rezepte und Einstellungen zu löschen. Dabei werden auch Namen, E-Mail-Adressen und Links zu Profilbildern anderer entfernt, sofern kein anderes Profil dort sie braucht. Geräte von Personen, mit denen du einen Haushalt geteilt hast, können deine entsprechenden Daten und gemeinsame Mahlzeiten behalten, bis diese Personen ihr Profil entfernen.
+
+## Deine Rechte und wie du uns erreichst
+
+In Maal kannst du deine Rezepte, Mahlzeiten und Einstellungen exportieren. Schreib bei Datenschutzfragen oder für eine Kopie aller weiteren Daten an [support@maal.is](mailto:support@maal.is). Du kannst Berichtigung oder Löschung deiner Daten oder die Einschränkung der Verarbeitung verlangen. Eventuell müssen wir deine Identität prüfen.
+
+Du kannst eine maschinenlesbare Kopie der Daten verlangen, die du uns gegeben hast und die wir zur Vertragserfüllung automatisiert verarbeiten. Soweit technisch möglich, kannst du die direkte Übermittlung an einen anderen Anbieter verlangen.
+
+Microsoft hostet unsere E-Mails. Wir nutzen deine Nachrichten für den vertraglich vereinbarten Support und um unserer gesetzlichen Pflicht nachzukommen, Datenschutzanfragen zu beantworten. Wir bewahren deine E-Mails auf, bis du uns um Löschung bittest. Du kannst dich bei der niederländischen Datenschutzbehörde [Autoriteit Persoonsgegevens](https://www.autoriteitpersoonsgegevens.nl/een-tip-of-klacht-indienen-bij-de-ap) beschweren.
+
+## Dein Widerspruchsrecht
+
+Wenn wir uns auf ein berechtigtes Interesse stützen, kannst du jederzeit widersprechen. Schreib an [support@maal.is](mailto:support@maal.is) und erkläre, wie dich das betrifft. Wir müssen die Verarbeitung einstellen, außer wir können zwingende Gründe nachweisen, die deine Rechte überwiegen, oder brauchen die Daten für Rechtsansprüche.

@@ -1,0 +1,154 @@
+<script module lang="ts">
+	export const meta = {
+		title: 'Informativa sulla privacy',
+		description: 'Quali dati usa Maal, chi può vederli e cosa succede quando elimini il tuo account.',
+		effectiveDate: '2026-12-31',
+		summary: 'Chi può vedere i tuoi dati, come ottenerne una copia e cosa conserviamo quando elimini il tuo account.'
+	};
+</script>
+
+## Titolare del trattamento
+
+mia.cx opera con il nome Maal e decide come e perché usiamo i tuoi dati personali. Puoi contattarci a [support@maal.is](mailto:support@maal.is), al numero [+31 6 4036 2794](tel:+31640362794) o all’indirizzo Carel Beukerhof 22I, 6866 DJ Heelsum, Paesi Bassi.
+
+## Il tuo account e la tua casa
+
+Per accedere ti serve un indirizzo e-mail, anche se pianifichi su un solo dispositivo. WorkOS gestisce gli account e ci invia i dati di accesso e di appartenenza alle case.
+
+Per eseguire il contratto con te ti permettiamo di accedere, proteggiamo la tua sessione e ti diamo accesso alla casa. WorkOS tratta il tuo indirizzo e-mail e lo stato della verifica. Ci comunica l’indirizzo, il tuo ID utente e, se disponibili, il tuo nome e la foto del profilo.
+
+Chi gestisce la casa sceglie i ruoli dei membri. Usiamo nomi delle case, elenchi dei membri, ruoli e dati degli inviti per verificare chi può vedere o modificare i pasti. Ricordiamo la casa che scegli e ne applichiamo lingua, area geografica e altre preferenze.
+
+I membri della casa vedono nomi, indirizzi e-mail e foto del profilo degli altri membri. Vedono anche i pasti della casa, le relative ricette, i resoconti e le note di tutti e chi paga. Se collegano un agente, anche l’agente può vedere pasti, ricette e resoconti della casa con il tuo nome ma senza il tuo indirizzo e-mail.
+
+Conserviamo i dati dell’account finché hai un account. Se elimini una casa, hai 30 giorni per ripristinarla. Poi iniziamo a rimuoverne i dati, inclusi i piani dei pasti e i dati degli inviti alla casa. La sola disdetta dell’abbonamento non elimina la casa.
+
+## Inviti
+
+Conserviamo il tuo link d’invito personale con l’account e registriamo tramite ID utente chi ha invitato chi. Abbiamo un legittimo interesse a limitare quante persone possono entrare con ogni link e a capire come scoprono Maal. Chi ti ha invitato può vedere il tuo nome.
+
+Per creare un account su tua richiesta, WorkOS usa il tuo indirizzo e-mail per inviare l’invito. Invece dell’indirizzo conserviamo un codice illeggibile per riconoscerlo se lo inserisci di nuovo. Eliminiamo il codice quando ti registri o entro circa 4 giorni dall’ultimo invito.
+
+Se ti iscrivi alla lista d’attesa, WorkOS conserva il tuo indirizzo e-mail per permetterci di invitarti. Lo teniamo lì finché la lista non chiude o ci chiedi di rimuoverlo.
+
+## Ricette e pasti
+
+Scegli tu cosa aggiungere. In base al contratto usiamo questi dati per organizzare le ricette, pianificare i pasti, mostrarti la cronologia e creare esportazioni. Comprendono le ricette, le fonti, i pasti con e senza data, i resoconti, le note di cucina e lo stato dei pasti. Anche gli altri membri della casa possono aggiungere pasti e resoconti.
+
+Le ricette restano nella tua raccolta finché non le elimini. Dopo 30 giorni nel cestino, Maal le rimuove quando usi l’app. Puoi svuotare il cestino prima. Le versioni precedenti possono restare se servono ancora a un pasto o a un resoconto. I pasti restano finché non vengono eliminati. I resoconti possono restare anche dopo il pasto, fino all’eliminazione dell’account o della casa.
+
+Per sincronizzare i dispositivi conserviamo copie di ogni modifica, incluso ciò che hai scritto. Eliminiamo le copie delle modifiche dopo 90 giorni e quelle delle eliminazioni dopo un anno. Se elimini definitivamente una ricetta o un pasto, il contenuto scompare dalle copie entro 2 giorni, salvo che serva ancora a un pasto o a un resoconto. Lo stesso vale per una copia inviata più tardi da un dispositivo che era offline.
+
+## Immagini delle ricette
+
+Il contratto comprende la visualizzazione delle immagini che aggiungi alle ricette. Prima di inviare qualsiasi cosa, il dispositivo crea una copia ridotta senza posizione, data, dati della fotocamera o altre informazioni sulla foto. Maal conserva solo la copia.
+
+Senza abbonamento l’immagine resta sul dispositivo. Con un abbonamento la salviamo in Cloudflare R2. Così tu e i membri della casa potete vederla nelle ricette e nei pasti su più dispositivi.
+
+Solo tu e i membri attuali di una casa che usa l’immagine potete aprirla. Una casa la usa se un pasto la mostra o segue la ricetta a cui appartiene. Sono comprese le immagini di versioni precedenti della ricetta.
+
+Se sostituisci un’immagine, quella vecchia resta con la versione precedente della ricetta. Se lasci una casa, la casa conserva le immagini che compaiono nei suoi pasti.
+
+Ogni notte eliminiamo da Cloudflare R2 le immagini che nessuna ricetta, versione precedente o pasto usa più. Aspettiamo almeno 7 giorni dal caricamento.
+
+L’esportazione include le immagini delle tue ricette e dei tuoi pasti. Il file non è cifrato. Non ne riceviamo una copia.
+
+Se usi un’immagine di un altro sito, il browser la richiede a quel sito, che può vedere il tuo indirizzo IP.
+
+## Alimenti, unità e nomi
+
+In base al contratto usiamo le tue preferenze per alimenti e unità per mostrare gli ingredienti che scegli. Sono inclusi gli alimenti che segnali di non poter mangiare. Non ti chiediamo perché e non salviamo il motivo. Conserviamo le preferenze finché non le cambi o rimuovi o elimini il tuo account.
+
+Se aggiungi un alimento, un’unità o un nome all’elenco condiviso e sincronizzi, le tue case possono usarlo subito. Abbiamo un legittimo interesse a mantenere corretto l’elenco, quindi controlliamo le voci. Dopo l’approvazione, chiunque usi Maal può vederle. Le voci riservate alla casa restano lì. Non le controlliamo né le mostriamo ad altri.
+
+## Agenti
+
+Se colleghi un agente, il contratto prevede che gli diamo l’accesso che scegli. A seconda dei permessi può leggere o modificare ricette, pasti, resoconti, preferenze e dati della casa. Non vede le immagini che hai caricato. Riceve però l’indirizzo web delle immagini di altri siti.
+
+Conserviamo le etichette, i permessi e l’ultimo uso delle chiavi MCP per permetterti di controllare o rimuovere l’accesso. I collegamenti tramite autenticazione scadono dopo 90 giorni senza rinnovo. Ogni notte rimuoviamo gli accessi scaduti e scollegati. I dati delle chiavi che crei tu restano fino all’eliminazione dell’account, anche dopo la revoca dell’accesso.
+
+## Pagamenti
+
+Per avviare una prova o un abbonamento secondo il contratto inviamo a Stripe il tuo indirizzo e-mail, il tuo ID utente e l’ID della casa. Per un abbonamento a pagamento Stripe richiede un metodo di pagamento. Stripe gestisce l’acquisto, i pagamenti, gli abbonamenti, le fatture e la pagina di gestione della fatturazione. Ci aggiorna sui pagamenti. Non salviamo i numeri completi delle carte. Se trasferisci la fatturazione, chi paga dopo di te non vede le tue fatture.
+
+Usiamo questi dati per gestire le prove, la fatturazione e verificare quali funzioni dell’abbonamento puoi usare.
+
+- ID Stripe di cliente, abbonamento, prodotto e prezzo e stato della prova e dell’abbonamento
+- Sessioni in cui completi l’acquisto o gestisci la fatturazione
+- Dettagli degli aggiornamenti automatici di Stripe sui pagamenti
+
+## Controlli automatici
+
+Prima di iniziare un abbonamento, Maal controlla il tuo ID utente e l’ID della casa. Se tu o la casa avete già avuto una prova, non puoi iniziarne un’altra. Se tu o la casa avete ricevuto due rimborsi per recesso, Maal blocca nuovi abbonamenti e prove. Contano i rimborsi per l’eliminazione di una casa. Quelli per doppi pagamenti non contano. Un rimborso può contare per te anche se dopo aver pagato hai trasferito la fatturazione.
+
+Abbiamo un legittimo interesse a prevenire prove gratuite ripetute e abusi dei rimborsi. Puoi scrivere a [support@maal.is](mailto:support@maal.is) per spiegare la tua situazione, contestare una decisione e chiedere che la riesamini una persona.
+
+Maal controlla anche lo stato del pagamento su Stripe per dare alla casa l’accesso che hai pagato. In caso di pagamento in ritardo o abbonamento in pausa, l’accesso può continuare fino a 30 giorni.
+
+## Hosting e segnalazioni di errore
+
+Cloudflare ospita Maal e ne conserva i dati.
+
+Abbiamo un legittimo interesse a mantenere Maal sicuro, individuare errori e migliorare l’affidabilità. Usiamo registri del server, eventi di sicurezza e dettagli su richieste, errori e consegna degli aggiornamenti automatici di altri sistemi. Cloudflare conserva i registri di Workers fino a 7 giorni.
+
+Sentry conserva le segnalazioni di errore nell’Unione europea. Includono il tipo di errore, il punto del codice in cui si è verificato, il tipo di pagina visitata e la versione di Maal. Non inviamo a Sentry nome, indirizzo e-mail, ricette o piani dei pasti.
+
+Il browser invia le segnalazioni direttamente a Sentry, che quindi può vedere il tuo indirizzo IP. Abbiamo configurato Sentry per scartarlo senza salvarlo.
+
+Di norma Sentry conserva gli errori per 30 o 90 giorni, a seconda del piano. Elimina le copie di sicurezza entro altri 14 giorni.
+
+## Dati fuori dallo Spazio economico europeo
+
+[WorkOS](https://workos.com/legal/data-processing-addendum) può trattare i dati dell’account negli Stati Uniti. Dove la Commissione europea non ha riconosciuto un livello di protezione adeguato, WorkOS usa le clausole contrattuali tipo della Commissione.
+
+[Stripe](https://stripe.com/legal/dta), [Cloudflare](https://www.cloudflare.com/cloudflare-customer-dpa/) e [Sentry](https://sentry.io/legal/dpa/) possono trattare dati fuori dallo Spazio economico europeo, anche negli Stati Uniti. Questo può includere l’accesso a dati conservati nell’UE.
+
+Questi tre fornitori usano il quadro UE-USA per la protezione dei dati personali per i trasferimenti verso gli Stati Uniti che rientrano nel suo ambito. La Commissione ritiene adeguata questa protezione. Usano le clausole contrattuali tipo dove necessario. Scrivi a [support@maal.is](mailto:support@maal.is) per una copia delle garanzie.
+
+## Eliminare il tuo account
+
+Vai su Account in Impostazioni per eliminare l’account. Se paghi per una casa, prima disdici l’abbonamento o trasferisci la fatturazione. Se solo tu gestisci la casa e ci sono altri membri, assegna prima la gestione anche a un’altra persona.
+
+La sincronizzazione e l’accesso MCP si interrompono subito. Puoi ripristinare l’account per 30 giorni. Poi iniziamo a eliminarlo e non puoi più ripristinarlo.
+
+## Cosa eliminiamo
+
+- Le tue ricette e versioni precedenti, preferenze per alimenti e unità e resoconti
+- Le immagini che hai caricato, tranne quelle nei pasti che una casa conserva
+- Il tuo link d’invito e il tuo ID utente nei dati degli inviti
+- Le tue chiavi MCP, l’elenco dei dispositivi, le appartenenze alle case e la cronologia della sincronizzazione
+- Il tuo account WorkOS e la tua scheda cliente su Stripe. Se altri usano ancora un abbonamento che hai disdetto, continua fino alla fine del periodo pagato. Fino ad allora Stripe conserva la scheda senza nome, recapiti o carte. Se nessun altro usa l’abbonamento, termina subito.
+- Le case senza altri membri e i relativi piani dei pasti
+- Alimenti, unità e nomi che hai aggiunto, ancora in fase di verifica e che nessun altro usa
+
+## Cosa conserviamo senza il tuo nome o ID utente
+
+- I pasti nelle case che condividevi. Se qualcuno ha pianificato un pasto dalla tua ricetta, la casa ne conserva una copia con l’immagine.
+- Alimenti, unità e nomi che abbiamo approvato o che qualcun altro usa ancora.
+- La registrazione di un invito inviato o ricevuto, finché l’altra persona ha un account.
+
+## Cosa conserviamo con il tuo ID utente
+
+La normativa fiscale ci obbliga a conservare i documenti contabili. Abbiamo anche un legittimo interesse a conservare dati per controllare i pagamenti e risolvere controversie. Conserviamo il tuo ID utente in questi documenti per 7 anni dopo l’anno di creazione. Poi eliminiamo il documento o rimuoviamo il tuo ID.
+
+- Recessi e pagamenti restituiti perché la casa aveva già un abbonamento
+- Trasferimenti della fatturazione
+- Eliminazioni di case che hanno chiuso un abbonamento e importi rimborsati
+
+## Altre copie dei tuoi dati
+
+[Stripe](https://stripe.com/privacy) conserva i dati dei pagamenti per prevenire frodi e rispettare gli obblighi legali e contabili. I dati eliminati possono rimanere nelle copie di sicurezza del database di Cloudflare fino alla scadenza, per un massimo di 30 giorni.
+
+Eliminare l’account non cancella le copie sui dispositivi. Rimuovi il tuo profilo su ogni dispositivo per cancellare le ricette private e le preferenze. Così elimini anche nomi, indirizzi e-mail e link alle foto del profilo di altre persone, a meno che servano a un altro profilo sul dispositivo. I dispositivi delle persone con cui condividevi una casa possono conservare questi dati su di te e i pasti condivisi finché non rimuovono il proprio profilo.
+
+## I tuoi diritti e come contattarci
+
+Puoi esportare ricette, pasti e preferenze in Maal. Scrivi a [support@maal.is](mailto:support@maal.is) per domande sulla privacy o per una copia di tutto il resto. Puoi chiedere la rettifica o la cancellazione dei dati o la limitazione del trattamento. Potremmo dover verificare la tua identità.
+
+Puoi chiedere una copia in un formato leggibile da dispositivo automatico dei dati che ci hai fornito e che trattiamo automaticamente in base al contratto. Se tecnicamente possibile, puoi chiederci di trasmetterli direttamente a un altro fornitore.
+
+Microsoft ospita la nostra posta elettronica. Usiamo i messaggi per fornirti l’assistenza prevista dal contratto e rispettare l’obbligo legale di rispondere alle richieste sulla privacy. Conserviamo le tue e-mail finché non ci chiedi di eliminarle. Puoi presentare reclamo all’autorità olandese per la protezione dei dati, l’[Autoriteit Persoonsgegevens](https://www.autoriteitpersoonsgegevens.nl/een-tip-of-klacht-indienen-bij-de-ap).
+
+## Il tuo diritto di opposizione
+
+Quando ci basiamo su un legittimo interesse puoi opporti in qualsiasi momento. Scrivi a [support@maal.is](mailto:support@maal.is) e spiega come il trattamento ti riguarda. Dobbiamo interromperlo, salvo che possiamo dimostrare motivi cogenti che prevalgono sui tuoi diritti o i dati ci servano per far valere diritti in sede giudiziaria.

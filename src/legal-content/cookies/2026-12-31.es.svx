@@ -1,0 +1,35 @@
+<script module lang="ts">
+	export const meta = {
+		title: 'Política de cookies',
+		description: 'Cómo usan las cookies Maal, WorkOS y Stripe y qué ocurre si las bloqueas.',
+		effectiveDate: '2026-12-31',
+		summary: 'Por qué usamos cookies y cómo gestionarlas en tu navegador.'
+	};
+</script>
+
+## Cookies en tu dispositivo
+
+- Las cookies de inicio de sesión comprueban que tú iniciaste el proceso y te devuelven al perfil correcto. Duran hasta 10 minutos.
+- Las cookies de sesión e identidad separan los perfiles y mantienen tu sesión abierta. Cada una dura hasta 365 días desde que la instalamos o renovamos.
+- Cuando conectas un agente, las cookies relacionan su solicitud con la cuenta que da permiso. Duran hasta 10 minutos.
+
+En sus propias páginas, [WorkOS](https://workos.com/legal/privacy) puede usar cookies para iniciar sesión y [Stripe](https://stripe.com/legal/cookies-policy) para finalizar compras, gestionar la facturación y evitar fraudes. Algunas duran hasta que cierras el navegador. Otras permanecen hasta que caducan o las borras.
+
+## Qué más guarda el navegador
+
+- Tu idioma se guarda en el dispositivo hasta que lo cambias o borras los datos del sitio.
+- Para funcionar sin conexión, el planificador guarda perfiles, el hogar elegido, ajustes, recetas, comidas e imágenes en una base de datos del navegador. Cerrar sesión no los borra. Al quitar un perfil se borran sus recetas privadas y preferencias. Las comidas compartidas y los datos guardados de los miembros pueden permanecer hasta que borres los datos del sitio.
+- El navegador guarda una copia de la aplicación hasta que una actualización la sustituye. Puede conservar fotos de otros sitios hasta que necesite espacio o quites un perfil.
+- Si Maal no se abre, cuenta las recargas hasta que se abre o cierras la pestaña. Otro ajuste muestra la pantalla de recuperación hasta que vuelves a intentarlo o restableces el planificador.
+
+Si borras los datos del sitio de Maal, eliminas estas copias, incluidos los cambios que aún no hayas sincronizado.
+
+## Análisis y publicidad
+
+No usamos cookies de análisis ni de marketing.
+
+## Bloquear cookies
+
+Puedes gestionar las cookies en los ajustes del navegador. Bloquear las cookies necesarias puede impedirte iniciar sesión, conectar un agente o pagar una suscripción. Sin almacenamiento en el navegador, el planificador no se abre.
+
+Si tienes preguntas sobre cookies o privacidad, escribe a [support@maal.is](mailto:support@maal.is).

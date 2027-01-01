@@ -1,0 +1,35 @@
+<script module lang="ts">
+	export const meta = {
+		title: 'Retningslinjer for informasjonskapsler',
+		description: 'Hvordan Maal, WorkOS og Stripe bruker informasjonskapsler, og hva som skjer hvis du blokkerer dem.',
+		effectiveDate: '2026-12-31',
+		summary: 'Hvorfor vi bruker informasjonskapsler og hvordan du styrer dem i nettleseren.'
+	};
+</script>
+
+## Informasjonskapsler på enheten din
+
+- Informasjonskapsler for innlogging sjekker at det var du som startet innloggingen, og tar deg tilbake til riktig profil. De varer i opptil 10 minutter.
+- Informasjonskapsler for økt og identitet holder profiler atskilt og lar deg være innlogget. Hver av dem varer i opptil 365 dager fra vi oppretter eller fornyer den.
+- Når du kobler til en agent, knytter informasjonskapsler forespørselen til kontoen som gir tillatelse. De varer i opptil 10 minutter.
+
+På egne sider kan [WorkOS](https://workos.com/legal/privacy) bruke informasjonskapsler til innlogging og [Stripe](https://stripe.com/legal/cookies-policy) til kjøp, fakturering og forebygging av svindel. Noen varer til du lukker nettleseren. Andre blir til de utløper eller du sletter dem.
+
+## Hva nettleseren ellers lagrer
+
+- Språket ditt blir på enheten til du endrer det eller sletter nettstedsdata.
+- Planleggeren lagrer profiler, valgt husstand, innstillinger, oppskrifter, måltider og bilder i en database i nettleseren for bruk uten nett. De blir der når du logger ut. Fjerner du en profil, slettes profilens private oppskrifter og preferanser. Delte måltider og lagrede medlemsopplysninger kan bli til du sletter nettstedsdata.
+- Nettleseren beholder en kopi av appen til en oppdatering erstatter den. Den kan beholde bilder fra andre nettsteder til den trenger plass eller du fjerner en profil.
+- Hvis Maal ikke åpnes, teller appen hvor mange ganger den lastes på nytt, til den åpnes eller du lukker fanen. En egen innstilling viser gjenopprettingsskjermen til du prøver igjen eller tilbakestiller planleggeren.
+
+Sletter du nettstedsdata for Maal, fjerner du disse kopiene, også endringer du ikke har synkronisert.
+
+## Analyse og markedsføring
+
+Vi bruker ikke informasjonskapsler til analyse eller markedsføring.
+
+## Blokkere informasjonskapsler
+
+Du kan styre informasjonskapsler i nettleserinnstillingene. Blokkerer du nødvendige informasjonskapsler, kan det hindre deg i å logge inn, koble til en agent eller betale for et abonnement. Uten lagring i nettleseren åpnes ikke planleggeren.
+
+Skriv til [support@maal.is](mailto:support@maal.is) hvis du har spørsmål om informasjonskapsler eller personvern.

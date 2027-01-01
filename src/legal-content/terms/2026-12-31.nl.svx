@@ -1,0 +1,104 @@
+<script module lang="ts">
+	export const meta = {
+		title: 'Gebruiksvoorwaarden',
+		description: 'Waar je mee instemt als je Maal gebruikt, hoe je abonnement wordt verlengd en wanneer je geld terugkrijgt.',
+		effectiveDate: '2026-12-31',
+		summary: 'Wanneer je betaalt, hoe je opzegt of de overeenkomst herroept en wat je kunt doen als Maal niet werkt.'
+	};
+</script>
+
+## Wat je met een abonnement kunt
+
+Op je eigen apparaat plan je gratis maaltijden. Met een abonnement op Maal kun je apparaten synchroniseren, delen met je huishouden en agents koppelen.
+
+Elk abonnement geldt voor één huishouden. Een beheerder van het huishouden kan het afsluiten. Alleen wie betaalt kan het abonnement wijzigen of opzeggen of de overeenkomst herroepen.
+
+Om te beginnen heb je een browser nodig waarin JavaScript, cookies en opslag aanstaan. Log één keer online in om offline te kunnen plannen. Voor synchroniseren, delen en agents heb je internet nodig. Je agent moet MCP ondersteunen, de standaard waarmee Maal verbinding maakt.
+
+## Gratis proefperiode
+
+Je kunt een abonnement 30 dagen gratis proberen, één keer per persoon en één keer per huishouden. Je hebt geen betaalkaart nodig. Start je de proefperiode bij het maken van een huishouden, dan geldt de maandprijs.
+
+Zonder betaalmethode stopt je abonnement na de proefperiode en betaal je niets. Voeg je er een toe, dan brengt Stripe na de proefperiode de gekozen prijs in rekening, tenzij je eerder opzegt.
+
+## Verlengen, overstappen en opzeggen
+
+Je kiest of je per week, maand of jaar betaalt. Je ziet de prijs voordat je betaalt. Bij het afrekenen laat Stripe de beschikbare betaalmethoden zien. Je kunt de functies van je abonnement gebruiken zodra je proefperiode begint of Stripe je abonnement bevestigt.
+
+Betaalde abonnementen worden automatisch verlengd tot je opzegt. Stripe brengt het bedrag aan het begin van elke betaalperiode in rekening.
+
+Overstappen op een andere prijs tijdens de proefperiode verlengt die niet. Na de proefperiode gaat een overstap in aan het einde van de periode waarvoor je hebt betaald.
+
+Je kunt altijd opzeggen op de pagina Abonnement. Je abonnement wordt dan na de proefperiode of de betaalde periode niet verlengd. Als je laatste betaling is mislukt, stopt het abonnement zodra je opzegt.
+
+Verwijder je een huishouden, dan stopt het abonnement direct. Kun je de overeenkomst nog herroepen, dan zien we de verwijdering als herroeping en krijg je je geld terug.
+
+Na de eerste verlenging van een jaarabonnement kun je altijd opzeggen met een opzegtermijn van één maand. Mail naar [support@maal.is](mailto:support@maal.is) en we betalen je de rest van het jaar terug.
+
+Je krijgt geen geld terug voor ongebruikte tijd, tenzij je de overeenkomst herroept of de wet ons tot terugbetaling verplicht.
+
+## Je herroepingsrecht
+
+Je kunt de overeenkomst zonder opgave van redenen herroepen. De wettelijke termijn is 14 dagen, vanaf de dag nadat je de overeenkomst sluit. Valt de laatste dag in het weekend of op een feestdag, dan heb je tot het einde van de eerstvolgende werkdag.
+
+Je kunt al vóór je eerste betaling herroepen, ook tijdens de proefperiode. Daarnaast geven we je 20 dagen vanaf je eerste betaling. Bij de eerste betaling tegen een nieuwe prijs na een overstap krijg je opnieuw 20 dagen. Bij een verlenging niet.
+
+Kies op de pagina Abonnement voor ‘Overeenkomst herroepen’ en bevestig je keuze. Je kunt de bevestiging bewaren. Je kunt het ons ook duidelijk laten weten per e-mail of brief via de gegevens hieronder. Het is genoeg als je je bericht voor het einde van de termijn verstuurt.
+
+Je abonnement stopt direct. We storten de betaling waarmee de 20 dagen ingingen en alle latere betalingen terug. Overlappen twee termijnen elkaar, dan geldt de vroegste. Je krijgt je geld onverwijld terug, binnen 14 dagen na je bericht, via dezelfde betaalmethode en zonder kosten.
+
+## Modelformulier voor herroeping
+
+Je mag dit formulier gebruiken, maar dat hoeft niet.
+
+(dit formulier alleen invullen en terugzenden als u de overeenkomst wilt herroepen)
+
+- Aan mia.cx (Maal), Carel Beukerhof 22I, 6866 DJ Heelsum, Nederland, [support@maal.is](mailto:support@maal.is):
+- Ik/Wij (\*) deel/delen (\*) u hierbij mede dat ik/wij (\*) onze overeenkomst betreffende de verkoop van de volgende goederen/levering van de volgende dienst (\*) herroep/herroepen (\*)
+- Besteld op (\*) /Ontvangen op (\*)
+- Naam/Namen consument(en)
+- Adres consument(en)
+- Handtekening van consument(en) (alleen wanneer dit formulier op papier wordt ingediend)
+- Datum
+
+(\*) Doorhalen wat niet van toepassing is.
+
+## Na twee terugbetalingen
+
+Heb jij of heeft je huishouden twee keer geld teruggekregen wegens herroeping? Mail dan eerst naar [support@maal.is](mailto:support@maal.is) voordat je een nieuw abonnement of een nieuwe proefperiode start. Terugbetalingen bij het verwijderen van een huishouden tellen mee. Die voor dubbele betalingen niet. Een lopende overeenkomst kun je nog steeds binnen de termijn herroepen.
+
+## Je account en huishouden
+
+Als je Maal gebruikt, ga je ermee akkoord dat je je aan de wet houdt en je inloggegevens beschermt. Je mag alleen huishoudens en gegevens openen waarvoor je toestemming hebt.
+
+Beheerders zijn verantwoordelijk voor wie ze uitnodigen, hoe uitnodigingslinks worden gedeeld en de instellingen van het huishouden. Kom je er op uitnodiging bij, dan kunnen andere leden afhankelijk van hun rechten zien en beheren wat je toevoegt.
+
+## Wat je toevoegt
+
+Je bent verantwoordelijk voor je recepten, notities, maaltijdplannen, uitnodigingslinks, MCP-sleutels voor agents en alles wat je verder toevoegt. Upload alleen wat je mag gebruiken of delen.
+
+## Als Maal niet werkt
+
+De wettelijke garantie geldt zolang je abonnement loopt. Maal moet werken zoals beloofd en zoals je redelijkerwijs mag verwachten. We moeten je informeren over noodzakelijke updates, ook voor de beveiliging, en ze beschikbaar stellen.
+
+Mail problemen of klachten naar [support@maal.is](mailto:support@maal.is). Je kunt vragen om gratis herstel binnen een redelijke termijn en zonder ernstige overlast.
+
+Lukt dat niet binnen een redelijke termijn, dan kun je minder betalen of de overeenkomst schriftelijk ontbinden. Ontbinden kan alleen als het probleem niet gering is. Bij een ernstig probleem kan dit meteen. We betalen je binnen 14 dagen terug, ook wat je voor de resterende tijd hebt betaald.
+
+## Wijzigingen en onderbrekingen
+
+We proberen Maal betrouwbaar te houden, maar kunnen niet beloven dat het altijd beschikbaar is. Maal kan niet van elke website recepten importeren.
+
+We kunnen een functie wijzigen, onderbreken of stopzetten om accounts te beschermen, de wet na te leven of wijzigingen in browsers op te vangen. We leggen de wijziging uit en brengen er niets extra’s voor in rekening.
+
+Wordt Maal door een wijziging merkbaar slechter voor jou, dan mailen we je ruim van tevoren wat er verandert en wanneer. Je kunt de overeenkomst dan binnen 30 dagen na de e-mail of de wijziging kosteloos schriftelijk ontbinden. De laatste van die twee datums telt. We betalen je binnen 14 dagen terug voor de resterende tijd. Dit geldt niet als je de oude versie zonder extra kosten kunt blijven gebruiken en die nog werkt zoals afgesproken.
+
+## Wie we zijn en hoe je ons bereikt
+
+Maal is een handelsnaam van mia.cx, een Nederlandse eenmanszaak. Je koopt je betaalde abonnement bij mia.cx.
+
+- **Adres:** Carel Beukerhof 22I, 6866 DJ Heelsum, Nederland
+- **KvK-nummer:** 83419233
+- **Btw-nummer:** NL003816158B23
+- **E-mail:** [support@maal.is](mailto:support@maal.is), ook voor vragen over deze voorwaarden
+- **Telefoon:** [+31 6 4036 2794](tel:+31640362794)

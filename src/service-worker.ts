@@ -17,7 +17,10 @@ const addresses = (files: ReadonlyArray<{ path: string }>) => files.map(({ path 
 const immutableAssets = new Set(addresses(immutable));
 /** Unhashed precached files (manifest, icons, prerendered pages): network-first, cache when offline. */
 const shellFiles = new Set([...addresses(assets), ...addresses(prerendered)]);
-const installAssets = [...new Set([...immutableAssets, ...shellFiles])];
+// Keep the English originals offline. Translations enter the same cache on first use.
+const installAssets = [...new Set([...immutableAssets, ...shellFiles])].filter(
+	(path) => !path.startsWith('/_app/immutable/legal/')
+);
 /**
  * Marks this build as a critical update: open tabs drain local commits and reload without a prompt.
  * Set `VITE_MAAL_CRITICAL_UPDATE=true` in the environment of the `pnpm build` that ships the fix.

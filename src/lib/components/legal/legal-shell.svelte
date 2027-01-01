@@ -1,4 +1,6 @@
 <script lang="ts">
+	import * as m from '$lib/paraglide/messages';
+	import { legalDate } from '$lib/legal/policies';
 	import { resolve } from '$app/paths';
 	import type { Component } from 'svelte';
 	import LegalPage from '$lib/components/legal/legal-page.svelte';
@@ -17,23 +19,29 @@
 
 <LegalPage
 	title={document.title}
+	titleLanguage={document.language}
 	links={[
-		{ label: 'Legal index', href: resolve('/legal') },
-		{ label: 'Archive', href: resolve('/legal/[policy]/archive', { policy: document.policy }) }
+		{ label: m.legal_index(), href: resolve('/legal') },
+		{
+			label: m.legal_archive(),
+			href: resolve('/legal/[policy]/archive', { policy: document.policy })
+		}
 	]}
 >
 	<div class="grid gap-6">
 		{#if document.archived}
 			<p class="rounded-control bg-field px-5 py-3 text-base">
-				This is an archived version. <a
+				{m.legal_archived()}
+				<a
 					class="font-semibold underline underline-offset-4"
-					href={resolve('/legal/[policy]', { policy: document.policy })}
-					>View the current version.</a
+					href={resolve('/legal/[policy]', { policy: document.policy })}>{m.legal_view_current()}</a
 				>
 			</p>
 		{/if}
-		<p class="text-base text-muted-foreground">Effective {document.effectiveDate}</p>
-		<div class="legal-content"><Content /></div>
+		<p class="text-base text-muted-foreground">
+			{m.legal_effective({ date: legalDate(document.effectiveDate) })}
+		</p>
+		<div lang={document.language} class="legal-content"><Content /></div>
 	</div>
 </LegalPage>
 

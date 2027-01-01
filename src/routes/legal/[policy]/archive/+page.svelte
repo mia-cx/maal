@@ -1,4 +1,6 @@
 <script lang="ts">
+	import * as m from '$lib/paraglide/messages';
+	import { legalDate } from '$lib/legal/policies';
 	import { resolve } from '$app/paths';
 	import LegalPage from '$lib/components/legal/legal-page.svelte';
 	import { Badge } from '$lib/components/ui/badge';
@@ -8,16 +10,16 @@
 </script>
 
 <svelte:head>
-	<title>{data.policy.title} archive · Maal</title>
-	<meta name="description" content={`Archived versions of the Maal ${data.policy.title}.`} />
+	<title>{m.legal_archive_title({ title: data.policy.title })} · Maal</title>
+	<meta name="description" content={m.legal_archive_description({ title: data.policy.title })} />
 </svelte:head>
 
 <LegalPage
-	title={`${data.policy.title} archive`}
+	title={m.legal_archive_title({ title: data.policy.title })}
 	links={[
-		{ label: 'Legal index', href: resolve('/legal') },
+		{ label: m.legal_index(), href: resolve('/legal') },
 		{
-			label: 'Current version',
+			label: m.legal_current_version(),
 			href: resolve('/legal/[policy]', { policy: data.policy.slug })
 		}
 	]}
@@ -33,11 +35,15 @@
 							version: version.version
 						})}
 					>
-						{version.title} · {version.effectiveDate}
+						<span lang={version.language}>{version.title}</span> · {legalDate(
+							version.effectiveDate
+						)}
 					</a>
-					{#if !version.archived}<Badge variant="secondary">Current</Badge>{/if}
+					{#if !version.archived}<Badge variant="secondary">{m.legal_current()}</Badge>{/if}
 				</h2>
-				<p class="text-base text-pretty text-muted-foreground">{version.summary}</p>
+				<p lang={version.language} class="text-base text-pretty text-muted-foreground">
+					{version.summary}
+				</p>
 			</li>
 		{/each}
 	</ul>

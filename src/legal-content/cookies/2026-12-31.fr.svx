@@ -1,0 +1,35 @@
+<script module lang="ts">
+	export const meta = {
+		title: 'Politique relative aux cookies',
+		description: 'Comment Maal, WorkOS et Stripe utilisent les cookies et ce qui se passe si vous les bloquez.',
+		effectiveDate: '2026-12-31',
+		summary: 'Pourquoi nous utilisons des cookies et comment les gérer dans votre navigateur.'
+	};
+</script>
+
+## Cookies sur votre appareil
+
+- Les cookies de connexion vérifient que vous avez lancé la connexion et vous ramènent au bon profil. Ils durent jusqu’à 10 minutes.
+- Les cookies de session et d’identité séparent les profils et maintiennent votre connexion. Chacun dure jusqu’à 365 jours à compter de son dépôt ou de son renouvellement.
+- Quand vous connectez un agent, des cookies associent sa demande au compte qui donne l’autorisation. Ils durent jusqu’à 10 minutes.
+
+Sur leurs propres pages, [WorkOS](https://workos.com/legal/privacy) peut utiliser des cookies pour vous connecter et [Stripe](https://stripe.com/legal/cookies-policy) pour le paiement, la facturation et la prévention de la fraude. Certains durent jusqu’à la fermeture du navigateur. D’autres restent jusqu’à leur expiration ou leur suppression.
+
+## Ce que votre navigateur enregistre aussi
+
+- Votre langue reste sur cet appareil jusqu’à ce que vous la changiez ou effaciez les données du site.
+- Pour fonctionner hors connexion, le planning enregistre les profils, le foyer choisi, les réglages, les recettes, les repas et les images dans une base de données du navigateur. La déconnexion ne les efface pas. Retirer un profil efface ses recettes privées et ses préférences. Les repas partagés et les informations enregistrées sur les membres peuvent rester jusqu’à ce que vous effaciez les données du site.
+- Votre navigateur garde une copie de l’application jusqu’à ce qu’une mise à jour la remplace. Il peut garder les photos d’autres sites jusqu’à ce qu’il ait besoin d’espace ou que vous retiriez un profil.
+- Si Maal ne s’ouvre pas, l’application compte les rechargements jusqu’à son ouverture ou la fermeture de l’onglet. Un réglage distinct affiche l’écran de récupération jusqu’à ce que vous réessayiez ou réinitialisiez le planning.
+
+Effacer les données du site Maal supprime ces copies, y compris les modifications que vous n’avez pas encore synchronisées.
+
+## Analyse et marketing
+
+Nous n’utilisons pas de cookies d’analyse ou de marketing.
+
+## Bloquer les cookies
+
+Vous pouvez gérer les cookies dans les réglages du navigateur. Bloquer les cookies indispensables peut vous empêcher de vous connecter, de connecter un agent ou de payer un abonnement. Sans stockage dans le navigateur, le planning ne s’ouvre pas.
+
+Pour toute question sur les cookies ou la confidentialité, écrivez à [support@maal.is](mailto:support@maal.is).

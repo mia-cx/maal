@@ -1,10 +1,11 @@
+import * as m from '$lib/paraglide/messages';
 import { error } from '@sveltejs/kit';
-import { getPolicy } from '$lib/legal/policies';
+import { loadDocument, getPolicy } from '$lib/legal/policies';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = ({ params }) => {
 	const policy = getPolicy(params.policy);
-	if (!policy) error(404, 'Legal policy not found');
+	if (!policy) error(404, m.legal_missing());
 
-	return { document: policy.current };
+	return loadDocument(policy.current);
 };

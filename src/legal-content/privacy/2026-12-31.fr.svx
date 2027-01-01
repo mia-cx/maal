@@ -1,0 +1,154 @@
+<script module lang="ts">
+	export const meta = {
+		title: 'Politique de confidentialité',
+		description: 'Quelles données Maal utilise, qui peut les voir et ce qui se passe quand vous supprimez votre compte.',
+		effectiveDate: '2026-12-31',
+		summary: 'Qui peut voir vos données, comment en obtenir une copie et ce que nous gardons après la suppression de votre compte.'
+	};
+</script>
+
+## Responsable du traitement
+
+mia.cx exerce son activité sous le nom de Maal et décide comment et pourquoi nous utilisons vos données personnelles. Vous pouvez nous joindre à [support@maal.is](mailto:support@maal.is), au [+31 6 4036 2794](tel:+31640362794) ou à l’adresse Carel Beukerhof 22I, 6866 DJ Heelsum, Pays-Bas.
+
+## Votre compte et votre foyer
+
+Vous avez besoin d’une adresse e-mail pour vous connecter, même si vous ne planifiez que sur un appareil. WorkOS gère les comptes et nous envoie les informations sur votre connexion et votre appartenance aux foyers.
+
+Pour exécuter notre contrat, nous vous connectons, protégeons votre session et vous donnons accès au foyer. WorkOS traite votre adresse e-mail et son état de vérification. Nous recevons votre adresse, votre identifiant et, le cas échéant, votre nom et votre photo de profil.
+
+Les personnes qui gèrent le foyer choisissent les rôles des membres. Les noms des foyers, listes de membres, rôles et données d’invitation nous permettent de vérifier qui peut voir ou modifier les repas. Nous retenons le foyer choisi et appliquons sa langue, sa région et ses autres préférences.
+
+Les membres de votre foyer voient les noms, adresses e-mail et photos de profil des autres membres. Ils voient aussi les repas du foyer, les recettes correspondantes, les bilans et notes de chacun et qui paie. S’ils connectent un agent, celui-ci peut aussi voir les repas, recettes et bilans du foyer avec votre nom, mais sans votre adresse e-mail.
+
+Nous gardons les données de votre compte tant qu’il existe. Si vous supprimez un foyer, vous avez 30 jours pour le restaurer. Nous commençons ensuite à supprimer ses données, notamment ses plannings et ses données d’invitation. Résilier l’abonnement ne suffit pas à supprimer le foyer.
+
+## Invitations
+
+Nous gardons votre lien personnel d’invitation avec votre compte et enregistrons qui a invité qui à l’aide des identifiants. Nous avons un intérêt légitime à limiter le nombre de personnes admises par lien et à comprendre comment elles découvrent Maal. La personne qui vous a invité peut voir votre nom.
+
+Pour créer un compte à votre demande, WorkOS utilise votre adresse e-mail pour envoyer l’invitation. Au lieu de l’adresse, nous conservons un code brouillé pour la reconnaître si vous la saisissez à nouveau. Nous supprimons ce code lors de votre inscription ou dans un délai d’environ 4 jours après la dernière invitation.
+
+Si vous vous inscrivez sur la liste d’attente, WorkOS garde votre adresse e-mail pour que nous puissions vous inviter. Nous l’y conservons jusqu’à la fermeture de la liste ou jusqu’à ce que vous demandiez son retrait.
+
+## Recettes et repas
+
+Vous choisissez ce que vous ajoutez. Dans le cadre de notre contrat, nous utilisons ces données pour organiser les recettes, planifier les repas, afficher votre historique et créer des exports. Cela comprend les recettes, leurs sources, les repas datés ou non, les bilans, les notes de cuisine et le statut des repas. Les autres membres peuvent aussi ajouter des repas et des bilans.
+
+Les recettes restent dans votre collection jusqu’à leur suppression. Après 30 jours dans la corbeille, Maal les efface quand vous utilisez l’application. Vous pouvez vider la corbeille plus tôt. Les anciennes versions peuvent rester si un repas ou un bilan en a encore besoin. Les repas restent jusqu’à leur suppression. Les bilans peuvent subsister après un repas, jusqu’à la suppression du compte ou du foyer.
+
+Pour synchroniser vos appareils, nous gardons des copies de chaque changement, y compris de ce que vous avez écrit. Nous effaçons les copies des modifications après 90 jours et celles des suppressions après un an. Si vous supprimez définitivement une recette ou un repas, son contenu disparaît de ces copies sous 2 jours, sauf si un repas ou un bilan en a encore besoin. Il en va de même pour une copie envoyée plus tard par un appareil qui était hors ligne.
+
+## Images des recettes
+
+Notre contrat couvre l’affichage des images ajoutées aux recettes. Avant tout envoi, votre appareil crée une copie réduite sans lieu, date, informations sur l’appareil photo ni autres métadonnées. Maal ne garde que cette copie.
+
+Sans abonnement, l’image reste sur votre appareil. Avec un abonnement, nous la stockons dans Cloudflare R2. Votre foyer et vous pouvez ainsi la voir dans les recettes et les repas sur plusieurs appareils.
+
+Seuls vous et les membres actuels d’un foyer qui utilise l’image pouvez l’ouvrir. Un foyer utilise une image si un repas l’affiche ou suit la recette correspondante. Cela inclut les images des versions précédentes de la recette.
+
+Si vous remplacez une image, l’ancienne reste associée à la version précédente de la recette. Si vous quittez un foyer, il garde les images affichées dans ses repas.
+
+Chaque nuit, nous supprimons de Cloudflare R2 les images qui ne servent plus à aucune recette, ancienne version ou repas. Nous attendons au moins 7 jours après l’envoi.
+
+Votre export contient les images de vos recettes et repas. Le fichier n’est pas chiffré. Nous n’en recevons pas de copie.
+
+Si vous utilisez une image d’un autre site, votre navigateur la demande à ce site, qui peut voir votre adresse IP.
+
+## Aliments, unités et noms
+
+Dans le cadre de notre contrat, nous utilisons vos préférences en matière d’aliments et d’unités pour afficher les ingrédients choisis. Elles comprennent les aliments que vous indiquez ne pas pouvoir manger. Nous ne demandons pas pourquoi et n’enregistrons pas la raison. Nous gardons vos préférences jusqu’à ce que vous les changiez, les retiriez ou supprimiez votre compte.
+
+Si vous ajoutez un aliment, une unité ou un nom à la liste commune et synchronisez vos données, vos foyers peuvent l’utiliser immédiatement. Nous avons un intérêt légitime à assurer l’exactitude de la liste et vérifions donc les ajouts. Après validation, toute personne qui utilise Maal peut les voir. Les ajouts réservés à un foyer restent dans ce foyer. Nous ne les vérifions pas et ne les montrons à personne d’autre.
+
+## Agents
+
+Si vous connectez un agent, nous lui donnons l’accès que vous choisissez dans le cadre du contrat. Selon ses autorisations, il peut lire ou modifier recettes, repas, bilans, préférences et informations du foyer. Il ne voit pas les images que vous avez envoyées. Il reçoit toutefois l’adresse web des images provenant d’un autre site.
+
+Nous conservons les libellés, les autorisations et la dernière utilisation des clés MCP pour vous permettre de vérifier ou retirer les accès. Les connexions avec authentification expirent après 90 jours sans renouvellement. Chaque nuit, nous supprimons les connexions expirées ou interrompues. Les données des clés que vous créez restent jusqu’à la suppression du compte, même après révocation de l’accès.
+
+## Paiements
+
+Pour démarrer un essai ou un abonnement conformément au contrat, nous transmettons à Stripe votre adresse e-mail, votre identifiant et celui du foyer. Pour un abonnement payant, Stripe a besoin d’un moyen de paiement. Stripe gère le passage en caisse, les paiements, les abonnements, les factures et la page de gestion de la facturation. Stripe nous informe des changements liés aux paiements. Nous ne stockons pas les numéros de carte complets. Si vous transférez la facturation, la prochaine personne qui paie ne voit pas vos factures.
+
+Ces données nous permettent de gérer les essais et la facturation et de vérifier à quelles fonctions de l’abonnement vous avez accès.
+
+- Identifiants Stripe du client, de l’abonnement, du produit et du tarif, et statut de l’essai et de l’abonnement
+- Sessions de paiement ou de gestion de la facturation
+- Détails des notifications automatiques de paiement de Stripe
+
+## Contrôles automatiques
+
+Avant de démarrer un abonnement, Maal vérifie votre identifiant et celui du foyer. Si vous ou votre foyer avez déjà bénéficié d’un essai, vous ne pouvez pas en commencer un autre. Après deux remboursements pour rétractation pour vous ou votre foyer, Maal bloque les nouveaux abonnements et essais. Les remboursements liés à la suppression d’un foyer comptent. Ceux liés à un double paiement ne comptent pas. Un remboursement peut compter pour vous même si vous avez transféré la facturation après avoir payé.
+
+Nous avons un intérêt légitime à éviter les essais gratuits répétés et les abus de remboursement. Vous pouvez écrire à [support@maal.is](mailto:support@maal.is) pour expliquer votre situation, contester une décision et demander à une personne de la réexaminer.
+
+Maal vérifie aussi le statut du paiement auprès de Stripe pour donner à votre foyer l’accès que vous avez payé. En cas de retard de paiement ou de suspension de l’abonnement, l’accès peut se poursuivre pendant 30 jours au maximum.
+
+## Hébergement et rapports d’erreur
+
+Cloudflare héberge Maal et stocke ses données.
+
+Nous avons un intérêt légitime à protéger Maal, à repérer les pannes et à améliorer la fiabilité du service. Nous utilisons des journaux de serveur, des événements de sécurité et des informations sur les requêtes, les erreurs et la réception des mises à jour automatiques d’autres systèmes. Cloudflare conserve les journaux Workers jusqu’à 7 jours.
+
+Sentry stocke les rapports d’erreur dans l’Union européenne. Ils indiquent le type d’erreur, son emplacement dans notre code, le type de page consultée et la version de Maal. Nous ne transmettons à Sentry ni votre nom, ni votre adresse e-mail, ni vos recettes, ni vos plannings.
+
+Votre navigateur envoie directement les rapports à Sentry, qui peut donc voir votre adresse IP. Nous avons configuré Sentry pour l’écarter sans la stocker.
+
+Sentry conserve normalement les erreurs pendant 30 ou 90 jours selon la formule. Sentry supprime les sauvegardes dans un délai supplémentaire de 14 jours.
+
+## Données hors de l’Espace économique européen
+
+[WorkOS](https://workos.com/legal/data-processing-addendum) peut traiter les données du compte aux États-Unis. En l’absence de décision d’adéquation de la Commission européenne, WorkOS utilise les clauses contractuelles types de la Commission.
+
+[Stripe](https://stripe.com/legal/dta), [Cloudflare](https://www.cloudflare.com/cloudflare-customer-dpa/) et [Sentry](https://sentry.io/legal/dpa/) peuvent traiter vos données hors de l’Espace économique européen, notamment aux États-Unis. Cela peut inclure l’accès à des données stockées dans l’UE.
+
+Ces trois prestataires utilisent le cadre de protection des données UE-États-Unis pour les transferts vers les États-Unis qu’il couvre. La Commission juge cette protection adéquate. Ils utilisent les clauses contractuelles types si nécessaire. Pour obtenir une copie des garanties, écrivez à [support@maal.is](mailto:support@maal.is).
+
+## Supprimer votre compte
+
+Ouvrez Compte dans Réglages pour supprimer votre compte. Si vous payez pour un foyer, résiliez l’abonnement ou transférez la facturation au préalable. Si vous êtes seul à gérer un foyer avec d’autres membres, confiez d’abord ce rôle à une autre personne.
+
+La synchronisation et l’accès MCP cessent immédiatement. Vous avez 30 jours pour restaurer votre compte. Ensuite, nous commençons à le supprimer et vous ne pouvez plus le restaurer.
+
+## Ce que nous supprimons
+
+- Vos recettes et leurs versions précédentes, vos préférences d’aliments et d’unités et vos bilans
+- Les images envoyées, sauf celles des repas que garde un foyer
+- Votre lien d’invitation et votre identifiant dans les données d’invitation
+- Vos clés MCP, votre liste d’appareils, vos appartenances aux foyers et votre historique de synchronisation
+- Votre compte WorkOS et votre fiche client Stripe. Si d’autres utilisent encore un abonnement que vous avez résilié, il continue jusqu’à la fin de la période payée. Jusque-là, Stripe garde la fiche sans votre nom, vos coordonnées ni vos cartes. Si personne d’autre n’utilise l’abonnement, il s’arrête immédiatement.
+- Les foyers sans autres membres et leurs plannings
+- Les aliments, unités et noms que vous avez ajoutés, encore en cours de vérification et que personne d’autre n’utilise
+
+## Ce que nous gardons sans votre nom ni votre identifiant
+
+- Les repas des foyers que vous partagiez. Si quelqu’un a planifié un repas à partir de votre recette, le foyer en garde sa propre copie avec l’image.
+- Les aliments, unités et noms que nous avons approuvés ou qu’une autre personne utilise encore.
+- La trace d’une invitation envoyée ou reçue, tant que l’autre personne a un compte.
+
+## Ce que nous gardons avec votre identifiant
+
+La législation fiscale nous oblige à conserver les pièces comptables. Nous avons aussi un intérêt légitime à conserver des données pour vérifier les paiements et régler les litiges. Nous gardons votre identifiant dans ces documents pendant 7 ans après l’année de leur création. Puis nous supprimons le document ou en retirons votre identifiant.
+
+- Les rétractations et les paiements remboursés parce que le foyer avait déjà un abonnement
+- Les transferts de facturation
+- Les suppressions de foyers qui ont mis fin à un abonnement et les montants remboursés
+
+## Autres copies de vos données
+
+[Stripe](https://stripe.com/privacy) conserve les données de paiement pour prévenir la fraude et respecter ses obligations légales et comptables. Les données supprimées peuvent rester dans les sauvegardes des bases de données de Cloudflare jusqu’à leur expiration, au maximum 30 jours.
+
+Supprimer votre compte n’efface pas les copies sur les appareils. Retirez votre profil de chaque appareil pour effacer vos recettes privées et vos préférences. Cela efface aussi les noms, adresses e-mail et liens vers les photos de profil des autres, sauf si un autre profil en a besoin sur cet appareil. Les appareils des personnes avec qui vous partagiez un foyer peuvent garder ces données vous concernant et les repas partagés jusqu’à ce qu’elles retirent leur propre profil.
+
+## Vos droits et comment nous joindre
+
+Vous pouvez exporter vos recettes, repas et préférences dans Maal. Écrivez à [support@maal.is](mailto:support@maal.is) pour toute question sur la confidentialité ou pour obtenir une copie de toutes les autres données. Vous pouvez demander la rectification ou l’effacement de vos données ou la limitation du traitement. Nous pouvons avoir besoin de vérifier votre identité.
+
+Vous pouvez demander une copie lisible par machine des données que vous nous avez fournies et que nous traitons automatiquement en vertu du contrat. Si c’est techniquement possible, vous pouvez nous demander de les transmettre directement à un autre prestataire.
+
+Microsoft héberge notre messagerie. Nous utilisons vos messages pour assurer l’assistance prévue au contrat et répondre à notre obligation légale de traiter les demandes liées à la vie privée. Nous gardons vos e-mails jusqu’à ce que vous nous demandiez de les supprimer. Vous pouvez déposer une réclamation auprès de l’autorité néerlandaise de protection des données, l’[Autoriteit Persoonsgegevens](https://www.autoriteitpersoonsgegevens.nl/een-tip-of-klacht-indienen-bij-de-ap).
+
+## Votre droit d’opposition
+
+Quand nous invoquons un intérêt légitime, vous pouvez vous opposer au traitement à tout moment. Écrivez à [support@maal.is](mailto:support@maal.is) et expliquez les conséquences pour vous. Nous devons arrêter le traitement, sauf si nous démontrons des motifs impérieux qui prévalent sur vos droits ou si les données sont nécessaires pour faire valoir des droits en justice.

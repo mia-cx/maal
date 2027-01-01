@@ -1,3 +1,5 @@
+import * as m from '$lib/paraglide/messages';
+import { locales } from '$lib/paraglide/runtime';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
 	buildPolicy,
@@ -42,3 +44,37 @@ describe('legal policies', () => {
 		);
 	});
 });
+
+const sources = import.meta.glob<string>('/src/legal-content/*/*.svx', {
+	eager: true,
+	query: '?raw',
+	import: 'default'
+});
+
+function essentials(text: string) {
+	return {
+		headings: text.match(/^#+ /gm)?.length,
+		items: text.match(/^- /gm)?.length,
+		paragraphs: text.split(/\n\n+/).length,
+		links: [...text.matchAll(/\]\(([^)]+)\)/g)].map((match) => match[1]).sort(),
+		facts: text
+			.match(
+				/Carel Beukerhof 22I, 6866 DJ Heelsum|NL003816158B23|[\w.+-]+@[\w.-]+\w|\+\d+(?: \d+)+|\d{4}-\d\d-\d\d|\d+/g
+			)
+			?.sort()
+	};
+}
+
+for (const { slug, current } of getPolicyList()) {
+	const path = '/src/legal-content/' + slug + '/' + current.version;
+	const original = essentials(sources[path + '.svx']!);
+	it.each(locales.filter((locale) => locale !== 'en'))(
+		slug + ' in %s keeps every section, list item, link and number',
+		(locale) => {
+			const translation = sources[path + '.' + locale + '.svx'];
+			expect(translation).toBeDefined();
+			expect(essentials(translation!)).toEqual(original);
+			if (slug === 'terms') expect(translation).toContain(m.billing_withdraw({}, { locale }));
+		}
+	);
+}
