@@ -1,0 +1,93 @@
+# maal
+
+## 0.1.0
+
+### Minor Changes
+
+- ca71278: You can add a missing food, unit or name while you edit a recipe, even offline, and keep it to your household if you want.
+- c71d4aa: Your assistant knows who is in your household and finds foods by name in any language, so you can say "let Sam cook on Friday".
+- 35f4e4e: The header of the homepage and the legal pages lies flat at the top and starts to float once you scroll, while the page softly blurs away underneath it.
+- ff1208c: Every plan starts with a 30-day trial: settings that need one show greyed out in their usual place and lead to a page with the prices, and once the trial starts you are back where you were.
+- aaa082f: You can invite 5 people to Maal with your own link, in Settings under Account. A household invite link now also works for someone without an account.
+- 18f95e6: You can read Maal’s terms, privacy policy and cookie policy in all ten app languages.
+- 5f2a2af: A household can only be paid for once: if two people pay at the same moment, the second one gets all their money back and the first plan stays.
+- 40e1ed1: The homepage and your meal plan open much faster, above all on a slow computer.
+- 60fa58c: The plan now starts cooking by how long a recipe really takes your household. It uses the cooking times from your last check-ins, and My Menu uses the same time.
+- 5477236: You can create your own OAuth client in the settings, for an agent that asks for a client ID and a client secret.
+- e6f0ae7: Maal knows 488 foods and all its units by name in 10 languages, and a cup, pint or pound has the size it has where the recipe comes from.
+- 5264226: You can switch between paying per week, month or year, cancel, and withdraw within the legal period on the plan page, and deleting a household no longer pays back unused time.
+- c494dbf: The meal plan is now a table of plates, recipes can use a drawing as their picture, and the homepage lets you try the planner.
+- d4b163c: The terms explain trials, plans, canceling and your right to withdraw, and the privacy policy names the service that receives error reports.
+- 566c2f5: After two refunds, a new plan starts only once you email support, and the plan page says so.
+- 6faa66b: The whole app now looks like the meal plan: recipes are plates, settings and your household have room to breathe, and everything works with a keyboard and a thumb.
+- 4624bf5: People and households who get Maal for free sync and connect other apps without a subscription, and opening a profile picks up household, role and plan changes without signing in again.
+
+### Patch Changes
+
+- cd4a990: Ingredient amounts and oven temperatures show in the units you cook with, and imports read amounts such as "1,5 dl melk" in the recipe's own language.
+- 5393b41: Menus, dialogs, the food list and your archives open much faster on a slow computer, and you can scroll through every food.
+- 6d5b5bc: Archiving a recipe happens at once and can be undone. Removed recipes, ingredients and steps fade out before the rest closes up, and menus open from the button you pressed.
+- 70c941c: A food you marked as one you can't eat stays known by its name when the household that added it is deleted, or when you leave it. Only you see it.
+- 6ea0992: You can read the terms and your right to withdraw before you pay, whoever pays can always withdraw in time, and after billing changes hands you only see your own invoices.
+- c2a418a: The homepage cat’s arm stays attached to her side while a paw comes home, and no longer pokes across her cheek.
+- 7fb72f6: The homepage cat's arms grow out of her body, with no line where they meet her chest.
+- acecd85: The homepage cat’s elbows stay visible when she catches the pointer over the edge of the table.
+- 94d8980: The homepage cat has elbows, and her legs come out from under her chin instead of lying across her face.
+- bdb7523: The homepage cat keeps her paws above the pointer and folds her arms smoothly across the table.
+- b3ba0f8: The homepage cat lands on the pointer and pins it under both paws when she can reach it with both.
+- 9ad3e18: The homepage cat catches the new hand-drawn pointer on the table and bats at it in the air.
+- 1ebe480: The homepage cat bats at the pointer in the air with the pointer in front of her paw, and her arms run on from her body over the table.
+- 4656bf9: The homepage cat’s arms grow out of her side, fold in as her paws come home, and her paws lie flat on the table.
+- 48e2f5c: The homepage cat keeps a rounded foreleg when she reaches across her chest just above the table.
+- 21a71f2: Ingredient ranges such as "2–3 cups" keep both amounts, and a unit name you add works for everyone in your household.
+- f1f9025: Claude, ChatGPT, and other agents connect to Maal by signing in, and you choose which households they reach and whether they may change anything.
+- 0dc7e44: One damaged recipe, meal, or check-in no longer hides the rest: Maal shows everything else and says what it couldn't read.
+- 7946f5e: Deleting a household right after paying for its first plan now ends that plan and pays it back.
+- ad961e3: You can delete your account in Settings, and restore it for 30 days.
+- 9cc60e6: Recipes and meals you delete for good also leave the copies Maal keeps for syncing, and removing a profile from a device also removes the details of people only that profile knew.
+- c5c82f7: Right after an update, the homepage no longer shows an error to one of the first visitors.
+- 69e3553: On a new device, and after an update of the food list, the starter foods and units are ready to pick much sooner.
+- eefb67c: The grocery list is called "Grocery list" everywhere in English, and Maal says in your language when your units and names could not be saved.
+- 9b11726: The homepage says that you can connect Claude, ChatGPT or another agent, instead of asking for an MCP key.
+- e695a90: The homepage uses the same words for your household, subscription and meal plan as the rest of the app, in every language.
+- f4fa97b: An import never overwrites what changed on your device while you looked at the preview. Maal shows you the list again first.
+- ed9273b: Importing the same backup twice now names the food or unit each conflict is about.
+- 6f0117f: Recipes you import from a website keep their photo when the page names it, lists several sizes, or uses a short address.
+- 0a38348: Maal lives at maal.is, and www.maal.is takes you to the same page there.
+- 041d22f: The homepage and plan page now lead with connecting your own AI agent, and invoices explain how to cancel or withdraw in your language.
+- f43e4f2: An MCP key works in whichever header your assistant sends it.
+- c68088f: The drawings you can pick for a recipe are new, and there are 28 instead of 14.
+- de2301e: The recipes in your menu stay where they are once you see them. Before, they could change places under your finger a moment later.
+- 06e6972: A page you open while an update is going out no longer stays broken afterwards.
+- f09eef8: The nightly cleanup finishes on busy days, so deleted households are removed on time.
+- e8a6ed7: Maal no longer records why you like, dislike or can't have a food, and removes the reasons it had.
+- d099932: One change that can't be saved no longer keeps the changes after it from syncing. What you can't eat always gets there, also for a food only your household knows.
+- cafa05d: Checking in on the same meal on two devices, or adding the same appliance, no longer stops them from syncing. The newer one stays.
+- 9e331e2: If you open the planner for the first time during an update, it now opens by itself instead of staying empty.
+- aaf77fd: Your own recipes and preferences sync in any household with a plan, also when your role there only lets you read.
+- bf28dde: On a phone, the photo buttons in German stand side by side, "50 MB" stays on one line, and the homepage's button to the planner is one line on small phones.
+- 20810a6: Maal explains trials, sharing and data recovery in plainer language across all ten languages.
+- bb28bf6: The terms, privacy policy and cookie policy explain payments and data use in plain language.
+- 5838b0f: An assistant that may only change meals no longer adds recipes to your collection, and assistants are told what to correct when they get a date, time or field wrong.
+- 3937d55: The planner opens in the language you picked on the homepage, or else in the language of your profile or device, and you can change it under Settings, Account.
+- c278c76: The whole planner speaks your language: every button, question and message is now in Dutch, German, Swedish, Danish, Norwegian, Spanish, French, Italian and Portuguese too.
+- a114bc9: The homepage cat can catch the pointer with both paws, follows it down to the table and keeps playing while you type.
+- 705b1fa: The homepage is available in 10 languages, shows what is free and what sync costs, and can be found through search engines.
+- 500520f: Someone who may only read a household sees its plan without the buttons that change it, and their device keeps syncing after their role changes.
+- 48a5fcc: Upload your own photo for a recipe, also offline and without a plan. With the Maal plan it reaches your other devices and your household. Photos you have seen on other websites stay visible offline.
+- 2de345b: When you are removed from a household, an assistant that changes your recipes stops sharing them with it at once.
+- 95e32be: Someone removed from a household on a shared device now keeps their own copy of it, and no longer sees what the others change afterwards.
+- 05dd43a: A recipe you restore at the last moment is no longer deleted for good.
+- 9e7812f: A device that was away for months gets every change it missed when it comes back.
+- b68d23c: Signing in works again for people who already have a household.
+- Maal keeps answering on a slow computer: opening the month, searching recipes and exporting your data no longer make it hang.
+- d31c723: Importing a recipe from a website that stops responding halfway now stops with an error instead of loading forever.
+- 8628145: Long names no longer push the sidebar and the page title around while Maal opens, and letters are evenly spaced on every screen.
+- ff1ea3c: Sync checks whose record it is before it saves a change.
+- ad4c336: You can enter a promotion code when you subscribe, and a household that can still try Maal for free is offered the trial before it is asked to pay.
+- 0023d6f: Sync starts for a household you create or join right after opening Maal, keeps working on devices with thousands of meals, and stops sharing your recipes with a household you were removed from.
+- cba4a8b: The homepage cat bats at your pointer when it comes close.
+- 60104f9: Closing the tab that started an important update no longer stops your other tabs from saving.
+- 1d43d49: The homepage starts with the week calendar you can try, and then tells the rest in the order of a week.
+- 0da709f: Focus rings go around the whole control, and nothing cuts them off.
+- 354b65d: The legal pages now include a withdrawal form, your rights if Maal stops working and how long we keep your data.
