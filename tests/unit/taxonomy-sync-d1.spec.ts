@@ -17,6 +17,7 @@ import {
 	type UserSyncEnvironment,
 	type UserSyncTransport
 } from '$lib/client/sync/index.js';
+import { applyUserPullPage } from '$lib/client/sync/apply.js';
 import { linkRecipeFoods } from '$lib/client/recipes/food-links.js';
 import { createRecipeFromEditor } from '$lib/client/recipes/index.js';
 import {
@@ -193,8 +194,7 @@ const drafts: {
 		id: uuidv7(),
 		workosUserId: userId,
 		foodId: 'tomatoes',
-		preference: 'disallowed',
-		reason: 'allergy'
+		preference: 'disallowed'
 	},
 	userFoodDisplayPreference: {
 		id: uuidv7(),
@@ -313,6 +313,72 @@ test('every editable taxonomy kind survives Dexie -> mutation -> D1 -> Dexie unc
 	for (const [kind, record] of written) {
 		await expect(replica.table(storeFor(kind)).get(record.id), kind).resolves.toEqual(record);
 	}
+});
+
+test('a food preference with a reason from an older app syncs, and nobody gets the reason back', async () => {
+	const repository = new D1UserSyncRepository(d1);
+	const deviceId = uuidv7();
+	const id = uuidv7();
+	const request = {
+		protocolVersion: CURRENT_PROTOCOL_VERSION,
+		deviceId,
+		audience: { kind: 'user', id: userId }
+	} as const;
+	const { receipts } = await pushUserSync(
+		repository,
+		userId,
+		{
+			...request,
+			baseCursor: null,
+			mutations: [
+				{
+					schemaVersion: 1,
+					mutationId: uuidv7(),
+					originDeviceId: deviceId,
+					entityKind: 'userFoodPreference',
+					entityId: id,
+					conflictGroups: ['row'],
+					operation: 'upsert',
+					occurredAt: timestamp,
+					aggregate: {
+						id,
+						workosUserId: userId,
+						foodId: 'tomatoes',
+						preference: 'disallowed',
+						reason: 'Allergy',
+						schemaVersion: 1,
+						revision: 0,
+						createdAt: timestamp,
+						updatedAt: timestamp,
+						deletedAt: null,
+						conflictClocks: {}
+					}
+				}
+			]
+		},
+		now
+	);
+	expect(receipts).toMatchObject([{ status: 'accepted' }]);
+
+	const pulled = await pullUserSync(repository, userId, { ...request, after: 0, limit: 100 });
+	const started = await bootstrapUserSync(repository, userId, {
+		...request,
+		manifest: [],
+		afterEntityKey: null,
+		limit: 100
+	});
+	// An older app refuses the whole page when the field is missing, so it is there, and empty.
+	const answer = { aggregate: { id, preference: 'disallowed', reason: null } };
+	expect(pulled.changes).toMatchObject([answer]);
+	expect(started.aggregates).toMatchObject([answer]);
+	const { results } = await d1.prepare('SELECT payload FROM sync_changes').all();
+	expect(JSON.stringify(results)).not.toMatch(/reason|Allergy/);
+
+	const device = await openDevice();
+	await applyUserPullPage(device, { authSlotId, workosUserId: userId }, pulled, now());
+	const [stored] = await device.userFoodPreferences.toArray();
+	expect(stored).toMatchObject({ id, preference: 'disallowed' });
+	expect(stored).not.toHaveProperty('reason');
 });
 
 const addMember = (workosUserId: string, household: string) =>

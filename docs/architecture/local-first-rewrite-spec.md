@@ -532,8 +532,10 @@ a name: that comes only from a row the reader receives.
 
 Preferences are personal or household records:
 
-- `UserFoodPreference`: `id`, `workosUserId`, `foodId`, optional `foodName` and `foodHouseholdId`, `preference`,
-  nullable `reason`; one per user/food. Preference is `favourite`, `like`, `dislike`, or `disallowed`. For a food
+- `UserFoodPreference`: `id`, `workosUserId`, `foodId`, optional `foodName` and `foodHouseholdId`, `preference`;
+  one per user/food. Preference is `favourite`, `like`, `dislike`, or `disallowed`. Maal never records why,
+  because that can be health information. Older apps and archives can still send a `reason`: it is dropped, and
+  sync answers carry an empty one, because older apps refuse a preference without it. For a food
   that a household keeps to itself, `foodName` holds its name and `foodHouseholdId` that household, so what
   someone can't eat stays known once they leave or the household is deleted. Only that person ever receives
   them. The Worker fills them in when an active member saves the preference, and keeps them when a device sends

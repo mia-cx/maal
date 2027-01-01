@@ -178,7 +178,6 @@ const USER_TABLE_COLUMNS = {
 		'foodName',
 		'foodHouseholdId',
 		'preference',
-		'reason',
 		'schemaVersion',
 		'revision',
 		'createdAt',

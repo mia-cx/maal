@@ -139,7 +139,6 @@ describe('shared remote D1 domain port', () => {
 				workosUserId: MCP_TEST_USER,
 				foodId,
 				preference: 'like',
-				reason: null,
 				schemaVersion: 1,
 				revision: 0,
 				createdAt: now,

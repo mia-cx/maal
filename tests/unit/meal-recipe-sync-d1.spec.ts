@@ -297,7 +297,12 @@ describe('what outlives a purged household whose unit it used', () => {
 						  '${joinedAt}', '${joinedAt}')`
 				)
 			);
-		const avoid = (device: Device, member: typeof alice, reason: string, id = uuidv7()) =>
+		const avoid = (
+			device: Device,
+			member: typeof alice,
+			preference: 'dislike' | 'disallowed' = 'disallowed',
+			id = uuidv7()
+		) =>
 			upsertTaxonomyRecord(
 				{
 					database: device.database,
@@ -305,7 +310,7 @@ describe('what outlives a purged household whose unit it used', () => {
 					originDeviceId: device.context.originDeviceId
 				},
 				'userFoodPreference',
-				{ id, workosUserId: member.userId, foodId: 'crisp', preference: 'disallowed', reason }
+				{ id, workosUserId: member.userId, foodId: 'crisp', preference }
 			);
 		/** Sends a preference that its device made under an ID of its own, without a name. */
 		const note = (
@@ -313,7 +318,7 @@ describe('what outlives a purged household whose unit it used', () => {
 			foodId: string,
 			occurredAt = new Date().toISOString() as `${string}Z`,
 			receivedAt: string = occurredAt,
-			reason = 'Allergy'
+			preference: 'dislike' | 'disallowed' = 'disallowed'
 		) => {
 			const id = uuidv7();
 			const originDeviceId = uuidv7();
@@ -335,8 +340,7 @@ describe('what outlives a purged household whose unit it used', () => {
 						id,
 						workosUserId,
 						foodId,
-						preference: 'disallowed',
-						reason,
+						preference,
 						schemaVersion: 1,
 						revision: 0,
 						createdAt: occurredAt,
@@ -377,12 +381,12 @@ describe('what outlives a purged household whose unit it used', () => {
 			const laptop = await openDevice(alice);
 			await storeCrisp(alice.userId);
 			await holdCrisp(phone);
-			const { id } = await avoid(phone, alice, 'Allergy');
+			const { id } = await avoid(phone, alice);
 			await phone.sync();
 			await laptop.sync();
 			// An older app sends no name, and doesn’t know the food any more.
 			await holdCrisp(laptop);
-			await avoid(laptop, alice, 'Severe allergy', id);
+			await avoid(laptop, alice, 'dislike', id);
 			await laptop.database.userFoodPreferences.update(id, { foodName: undefined });
 
 			await expect(purge()).resolves.toMatchObject({ purged: ['org_gone'] });
@@ -391,7 +395,7 @@ describe('what outlives a purged household whose unit it used', () => {
 			const fresh = await openDevice(alice);
 			await fresh.sync();
 
-			const known = { id, foodId: 'crisp', foodName: 'Peanut crisp', reason: 'Severe allergy' };
+			const known = { id, foodId: 'crisp', foodName: 'Peanut crisp', preference: 'dislike' };
 			await expect(avoided(alice.userId)).resolves.toMatchObject([known]);
 			for (const { database } of [phone, laptop, fresh]) {
 				await expect(database.userFoodPreferences.toArray()).resolves.toMatchObject([known]);
@@ -414,13 +418,13 @@ describe('what outlives a purged household whose unit it used', () => {
 			const phone = await openDevice(alice);
 			await storeCrisp(alice.userId);
 			await holdCrisp(phone);
-			await avoid(phone, alice, 'Allergy');
+			await avoid(phone, alice);
 
 			await expect(purge()).resolves.toMatchObject({ purged: ['org_gone'] });
 			await phone.sync();
 
 			await expect(avoided(alice.userId)).resolves.toMatchObject([
-				{ foodId: 'crisp', foodName: 'Peanut crisp', reason: 'Allergy' }
+				{ foodId: 'crisp', foodName: 'Peanut crisp', preference: 'disallowed' }
 			]);
 		});
 
@@ -508,7 +512,7 @@ describe('what outlives a purged household whose unit it used', () => {
 							args
 						)
 				);
-			const crisp = { foodId: 'crisp', preference: 'disallowed', reason: 'Allergy' };
+			const crisp = { foodId: 'crisp', preference: 'disallowed' };
 
 			// It can't note a food it may not see, and hears the same about one that doesn't exist.
 			for (const foodId of ['crisp', 'made-up']) {
@@ -518,10 +522,10 @@ describe('what outlives a purged household whose unit it used', () => {
 			}
 			await note(alice.userId, 'crisp');
 			const written = await ask('set_food_preference', [householdId], crisp);
-			expect(written).toContain('Allergy');
+			expect(written).toContain('disallowed');
 			expect(written).not.toContain('Peanut crisp');
 			const read = await ask('get_food_profile', [householdId]);
-			expect(read).toContain('Allergy');
+			expect(read).toContain('disallowed');
 			expect(read).not.toContain('Peanut crisp');
 			const both = await ask('get_food_profile', [householdId, 'org_gone']);
 			expect(both).toContain('Peanut crisp');
@@ -533,26 +537,24 @@ describe('what outlives a purged household whose unit it used', () => {
 			const phone = await openDevice(alice);
 			await phone.sync();
 			const [{ id }] = await avoided(alice.userId);
-			await avoid(phone, alice, 'Severe allergy', id);
+			await avoid(phone, alice, 'dislike', id);
 			await phone.database.userFoodPreferences.update(id, { foodHouseholdId: undefined });
 			await phone.sync();
 			const after = await ask('get_food_profile', [householdId]);
-			expect(after).toContain('Severe allergy');
+			expect(after).toContain('dislike');
 			expect(after).toContain('Peanut crisp');
 		});
 
 		test('isn’t named to an agent when its household never synced', async () => {
 			const phone = await openDevice(alice);
 			await holdCrisp(phone);
-			await avoid(phone, alice, 'Allergy');
+			await avoid(phone, alice);
 			await phone.sync();
 			const names = async (households: readonly string[]) =>
-				(await avoided(alice.userId, households)).map(({ foodName, reason }) => [foodName, reason]);
+				(await avoided(alice.userId, households)).map(({ foodName }) => foodName);
 
-			await expect(names([householdId])).resolves.toEqual([[null, 'Allergy']]);
-			await expect(names([householdId, 'org_gone'])).resolves.toEqual([
-				['Peanut crisp', 'Allergy']
-			]);
+			await expect(names([householdId])).resolves.toEqual([null]);
+			await expect(names([householdId, 'org_gone'])).resolves.toEqual(['Peanut crisp']);
 			// Her own devices know it.
 			const laptop = await openDevice(alice);
 			await laptop.sync();
@@ -586,12 +588,12 @@ describe('what outlives a purged household whose unit it used', () => {
 				'crisp',
 				'2026-02-01T13:00:00.000Z',
 				new Date().toISOString(),
-				'Severe allergy'
+				'dislike'
 			);
 
 			expect(later).toMatchObject({ status: 'accepted' });
 			await expect(avoided(alice.userId)).resolves.toMatchObject([
-				{ foodName: 'Peanut crisp', reason: 'Severe allergy' }
+				{ foodName: 'Peanut crisp', preference: 'dislike' }
 			]);
 		});
 
@@ -599,27 +601,27 @@ describe('what outlives a purged household whose unit it used', () => {
 			const phone = await openDevice(alice);
 			await storeCrisp(alice.userId);
 			await holdCrisp(phone);
-			const { id } = await avoid(phone, alice, 'Allergy');
+			const { id } = await avoid(phone, alice);
 			await phone.sync();
 			await expect(purge()).resolves.toMatchObject({ purged: ['org_gone'] });
 			const fresh = await openDevice(alice);
 			await fresh.sync();
 
-			await avoid(fresh, alice, 'Severe allergy', id);
+			await avoid(fresh, alice, 'dislike', id);
 			await fresh.sync();
 
-			const changed = { id, foodId: 'crisp', foodName: 'Peanut crisp', reason: 'Severe allergy' };
+			const changed = { id, foodId: 'crisp', foodName: 'Peanut crisp', preference: 'dislike' };
 			await expect(fresh.database.userFoodPreferences.toArray()).resolves.toMatchObject([changed]);
 			await expect(avoided(alice.userId)).resolves.toMatchObject([changed]);
 			// A new preference still needs its food.
-			await expect(avoid(fresh, alice, 'Allergy')).rejects.toThrow('does not exist');
+			await expect(avoid(fresh, alice)).rejects.toThrow('does not exist');
 		});
 
 		test('keeps its food when a new device is backed up and restored', async () => {
 			const phone = await openDevice(alice);
 			await storeCrisp(alice.userId);
 			await holdCrisp(phone);
-			await avoid(phone, alice, 'Allergy');
+			await avoid(phone, alice);
 			await phone.sync();
 			await expect(purge()).resolves.toMatchObject({ purged: ['org_gone'] });
 			const fresh = await openDevice(alice);
@@ -643,7 +645,7 @@ describe('what outlives a purged household whose unit it used', () => {
 			);
 
 			await expect(restored.database.userFoodPreferences.toArray()).resolves.toMatchObject([
-				{ foodId: 'crisp', foodName: 'Peanut crisp', reason: 'Allergy' }
+				{ foodId: 'crisp', foodName: 'Peanut crisp', preference: 'disallowed' }
 			]);
 		});
 
@@ -653,13 +655,13 @@ describe('what outlives a purged household whose unit it used', () => {
 			await holdCrisp(shared);
 			const bobs = await openDevice(bob, shared.database);
 
-			await avoid(bobs, bob, 'Allergy');
+			await avoid(bobs, bob);
 			await bobs.sync();
 
 			await expect(
-				d1.prepare('SELECT food_id, food_name, reason FROM user_food_preferences').all()
+				d1.prepare('SELECT food_id, food_name, preference FROM user_food_preferences').all()
 			).resolves.toMatchObject({
-				results: [{ food_id: 'crisp', food_name: null, reason: 'Allergy' }]
+				results: [{ food_id: 'crisp', food_name: null, preference: 'disallowed' }]
 			});
 		});
 
@@ -668,14 +670,14 @@ describe('what outlives a purged household whose unit it used', () => {
 			await storeCrisp(alice.userId);
 			// Bob knows only the ID, from a recipe.
 			await phone.database.foods.put({ ...crispRow, id: 'crisp', mergedIntoId: null });
-			await avoid(phone, bob, 'Allergy');
+			await avoid(phone, bob);
 			await phone.sync();
 			await expect(avoided(bob.userId)).resolves.toMatchObject([{ foodName: null }]);
 
 			await expect(purge()).resolves.toMatchObject({ purged: ['org_gone'] });
 
 			await expect(avoided(bob.userId)).resolves.toMatchObject([
-				{ foodId: 'crisp', foodName: null, reason: 'Allergy' }
+				{ foodId: 'crisp', foodName: null, preference: 'disallowed' }
 			]);
 		});
 	});
@@ -1039,8 +1041,7 @@ describe('one thing made on two devices while apart', () => {
 							: {
 									workosUserId: alice.userId,
 									foodId: 'flour',
-									preference: 'disallowed',
-									reason: `change ${index}`
+									preference: index === 0 ? 'dislike' : 'disallowed'
 								})
 					}
 				}));
@@ -1083,10 +1084,10 @@ describe('one thing made on two devices while apart', () => {
 					.prepare(
 						isAppliance
 							? 'SELECT notes AS last FROM household_appliances'
-							: 'SELECT reason AS last FROM user_food_preferences'
+							: 'SELECT preference AS last FROM user_food_preferences'
 					)
 					.all()
-			).resolves.toMatchObject({ results: [{ last: 'change 1' }] });
+			).resolves.toMatchObject({ results: [{ last: isAppliance ? 'change 1' : 'disallowed' }] });
 		}
 	);
 
@@ -1240,8 +1241,7 @@ describe('one thing made on two devices while apart', () => {
 				...stamped(minutesAgo(minutes)),
 				workosUserId: alice.userId,
 				foodId: 'flour',
-				preference: 'disallowed' as const,
-				reason: 'allergy'
+				preference: 'disallowed' as const
 			});
 			const push = (entry: ReturnType<typeof flour>, at: `${string}Z`, deleted: boolean) =>
 				pushUserSync(new D1UserSyncRepository(d1), alice.userId, {
